@@ -2,7 +2,7 @@
 
 Race through the streets of Port Azur, climb Col du Vent and slipstream down the long straight at Sirocco Park. Fly over a canyon or a glacier, then take a jet-powered car into orbit. Dive beneath Arctic ice at Borealis Sound. Seven original courses, playable offline.
 
-**[Download APEX Riviera 3.1 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v3.1.0/Apex-Riviera-3.1.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v3.1.0)
+**[Download APEX Riviera 3.1.1 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v3.1.1/Apex-Riviera-3.1.1-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v3.1.1)
 
 Extract the **entire ZIP** into a fresh folder, then open **Apex Riviera.exe**. The Windows build is unsigned. GitHub’s source archives omit the executable.
 
@@ -13,6 +13,8 @@ Extract the **entire ZIP** into a fresh folder, then open **Apex Riviera.exe**. 
 [Seven 1440p captures](PLAYTEST.md) · [Download the 2.6 and 3.1 comparison viewer](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/Riviera-Refinement.zip)
 
 Extract the comparison ZIP and open **Riviera-Refinement.html**. Drag the divider or press **1** and **2** to switch versions. Both sides use Ultra+. Press **D** to zoom in on a detail.
+
+**3.1.1** releases old graphics and race radio references when you switch circuits. Extract the ZIP into a new folder. The game reads your existing local save.
 
 **3.1 · The refinement series** Select **Performance test → All seven** to drive the full comparison straight from the main menu. Choose **Export CSV** to keep every sample, including the four special circuits’ sector times. **Last results** keeps your most recent road or comparison report until you quit.
 
@@ -285,7 +287,7 @@ Place the official Electron 45.7.0 x64 runtime archive in runtime/ beside SHASUM
 ```sh
 curl -fL https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-win32-x64.zip -o runtime/electron-v45.7.0-win32-x64.zip
 npm run package
-unzip -tq Apex-Riviera-3.1.0-Windows-x64.zip
+unzip -tq Apex-Riviera-3.1.1-Windows-x64.zip
 ```
 
 The portable build uses an unmodified runtime executable with a new filename. The game itself is unsigned. The Linux desktop and benchmark smoke tests in tests/ are optional. They expect the matching Electron Linux x64 archive extracted under runtime/linux/ and the unpacked app directory from npm run package.

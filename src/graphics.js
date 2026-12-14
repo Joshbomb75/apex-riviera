@@ -1,3 +1,4 @@
+import {releaseScene} from './sceneResources.js';
 import {cloudVolume,cloudShader,configureAir} from './daylight.js';
 import {sunCascades} from './cascades.js';
 import {solarDirection,sunsetPhase} from './golden.js';
@@ -642,26 +643,14 @@ export function createGraphics(canvas,settings){
     scene.add(car);
     car.userData.setWet(settings.wet);
     // Keep shared tyres, materials and texture atlases alive across changes.
-    const collect=root=>{
-      const set=new Set();
-      root.traverse(obj=>{
-        if(obj.geometry)set.add(obj.geometry);
-        if(obj.isInstancedMesh)set.add(obj);
-        if(obj.material)for(const material of [obj.material].flat()){
-          set.add(material);
-          for(const map of Object.values(material))if(map?.isTexture&&!map.isRenderTargetTexture)set.add(map);
-        }
-      });
-      return set;
-    };
-    const inUse=collect(scene);
-    for(const item of collect(old))if(!inUse.has(item))item.dispose();
+    releaseScene(old,scene);
     wasMenu=false;
     updateSettings();
   }
   function dispose(){
     removeEventListener('resize',updateSettings);
     cascades.dispose();
+    releaseScene(scene);
     renderer.dispose();
     renderer.forceContextLoss();
   }

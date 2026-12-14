@@ -2,7 +2,7 @@
 
 ## Refinement series
 
-Start with [3.1 for Windows](https://github.com/Joshbomb75/apex-riviera/releases/tag/v3.1.0) for the full series. These builds keep your existing local records, championship saves and graphics preset.
+Start with [3.1.1 for Windows](https://github.com/Joshbomb75/apex-riviera/releases/tag/v3.1.1) for the full series. These builds keep your existing local records, championship saves and graphics preset.
 
 | Version | Focus | What to try |
 | --- | --- | --- |
@@ -11,6 +11,8 @@ Start with [3.1 for Windows](https://github.com/Joshbomb75/apex-riviera/releases
 | [2.9](releases/2.9.0.md) | Air, orbit and ice | Cross the waterfalls and frozen fjord, check the station trusses on approach and follow the light across the deep channel. |
 | [3.0](releases/3.0.0.md) | Driving | Ease the stick into a hairpin. Check front and rear grip with **T**. Listen to an inside kerb, a car behind and the pressure seal closing. |
 | [3.1](releases/3.1.0.md) | Everyday use | Jump straight into **Performance test → All seven**, export the results and try quarter-speed replay with the HUD off. |
+
+[Patch 3.1.1](releases/3.1.1.md) fixes memory retention when moving between circuits.
 
 At 2560 × 1440 with a 60 FPS target, look for a 1% low of at least 55 FPS, a GPU p95 below 14 ms and no frames over 33.3 ms. The older measurements below predate the new geometry and lighting. The seven-circuit CSV includes section timings to help isolate a slow stretch.
 

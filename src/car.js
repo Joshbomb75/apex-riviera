@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import {headNod} from './helmet.js';
 import {wingService,tyreTime} from './damage.js';
 import {bodyPlan, getChassis, getLivery} from './constructor.js';
-import { mirrorGlass, enamel, tyreSurface } from './coachwork.js';
+import { mirrorGlass, enamel, tyreSurface, coachworkTextures } from './coachwork.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const TAU = 2 * Math.PI;
@@ -12,6 +12,15 @@ const sides = [-1,1];
 const V = arr => new THREE.Vector3(...arr);
 const signedPow = (v,p) => Math.sign(v) * Math.pow(Math.abs(v),p);
 let shared;
+
+// Mesh traversal only finds the current tread and compound. Include all
+// versions that a driver might have used before a pit stop or weather change.
+export function cachedCarAssets(){
+  if(!shared)return [];
+  return [...Object.values(shared).filter(x=>x?.isMaterial||x?.isTexture),
+    ...shared.rings,...Object.values(shared.markings).flat(),...shared.treads,
+    rotorGeometry,rotorMaterial,linkProfile,...coachworkTextures()].filter(Boolean);
+}
 
 // Pair each colour with its own entry number and team, including the six
 // AI drivers. The emblems are drawn into the paint layer once at startup.
@@ -273,6 +282,7 @@ function materials() {
     flare,
     shadow:new THREE.MeshBasicMaterial({map:shadow,depthWrite:false,transparent:true,opacity:.8}),
   };
+  mats.treads=[dryTread,wetTread,fastTread].flatMap(tread=>Object.values(tread).filter(t=>t?.isTexture));
   mats.fastRubber=standard({...fastTread,roughness:.78});
   mats.rings=rolling.map(map=>standard({map,alphaTest:.109,roughness:.58}));
   // Separate markings let cars on the same track change compounds during

@@ -167,6 +167,7 @@ function weather(dir){
   save();g.updateSettings();home(2);
 }
 function home(which=lastHome){
+  audio.releaseSession();
   lab.start(null);
   session=new Session(g.track,false,settings.wet);
   film=recording=null;
@@ -215,6 +216,7 @@ function visit(venue,ready){
   requestAnimationFrame(()=>requestAnimationFrame(()=>{
     try{
       recording=film=null;
+      audio.releaseSession();
       g.dispose();
       const world=document.createElement('canvas');
       world.id='world';
@@ -1100,6 +1102,7 @@ const flightOptions={settings,key,panel,keys,
     requestAnimationFrame(()=>requestAnimationFrame(()=>{
       try{
         lab.start(null);
+        audio.releaseSession();
         g?.dispose();
         recording=film=session=hud=g=null;
         const canvas=document.createElement('canvas');

@@ -345,6 +345,13 @@ export class RaceAudio {
     return { source, filter, gain }
   }
 
+  // Pause preserves the radio history. Only a session exit should forget
+  // the driver and the track referenced by the engineer.
+  releaseSession() {
+    this.engineer.silence()
+    this.engineer.session = this.prevPlayer = null
+  }
+
   setVolume(v) {
     this.volume = clip(v)
     if (this.volume === 0) this.engineer.silence()

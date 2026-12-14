@@ -201,3 +201,19 @@ test('eye vibration uses recorded suspension, pressure hull and drivetrain chann
   assert.ok(headNod({shiftTime:.107,shiftDirection:1})<0)
   assert.ok(headNod({shiftTime:.107,shiftDirection:-1})>0)
 })
+
+import {releaseScene} from '../src/sceneResources.js'
+import {Mesh,BoxGeometry,MeshBasicMaterial,Texture,Group} from 'three'
+
+test('garage changes preserve live assets, then venue exit releases shared resources exactly once',()=>{
+  const texture=new Texture(),material=new MeshBasicMaterial({map:texture})
+  const geometry=new BoxGeometry(),outgoing=new Group(),active=new Group(),old=new MeshBasicMaterial()
+  outgoing.add(new Mesh(geometry,[material,old]))
+  active.add(new Mesh(geometry,material),new Mesh(geometry,material))
+  const counts=[0,0,0,0]
+  ;[geometry,material,texture,old].forEach((asset,i)=>asset.addEventListener('dispose',()=>counts[i]++))
+  releaseScene(outgoing,active)
+  assert.deepEqual(counts,[0,0,0,1])
+  releaseScene(active)
+  assert.deepEqual(counts,[1,1,1,1])
+})

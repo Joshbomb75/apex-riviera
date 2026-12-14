@@ -1,3 +1,4 @@
+import {releaseScene} from '../sceneResources.js';
 import {sunCascades} from '../cascades.js';
 import * as T from 'three';
 import {headMotion} from '../helmet.js';
@@ -321,6 +322,7 @@ export function createFlightGraphics(canvas,settings){
     rear.rt.dispose();
     cascades.dispose();
     light.shadow.dispose();
+    releaseScene(scene);
     renderer.dispose();
     renderer.forceContextLoss();
   }

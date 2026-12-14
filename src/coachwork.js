@@ -4,6 +4,8 @@
 import * as T from 'three';
 
 let glassTile, rubberTile;
+// These uniforms are injected at shader compile time, outside material.map.
+export const coachworkTextures=()=>[glassTile,rubberTile];
 function tile(n, bytes){
   const tex = new T.DataTexture(bytes,n,n);
   tex.wrapS=tex.wrapT=T.RepeatWrapping;

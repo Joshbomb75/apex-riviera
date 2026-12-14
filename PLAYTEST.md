@@ -1,6 +1,6 @@
 # APEX Riviera 3.1 playtest
 
-[Windows x64 game](https://github.com/Joshbomb75/apex-riviera/releases/download/v3.1.0/Apex-Riviera-3.1.0-Windows-x64.zip) · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v3.1.0) · [Controls](PLAY.txt) · [Offline comparison](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/Riviera-Refinement.zip)
+[Windows x64 game](https://github.com/Joshbomb75/apex-riviera/releases/download/v3.1.1/Apex-Riviera-3.1.1-Windows-x64.zip) · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v3.1.1) · [Controls](PLAY.txt) · [Offline comparison](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/Riviera-Refinement.zip)
 
 ## Seven circuits at 1440p
 
@@ -44,7 +44,8 @@ For an RTX 5060 at **2560 × 1440**, try 100% render scale and a 60 FPS target. 
 
 ## Verification
 
-- The 3.1 suite passed 310 automated checks. A separate scripted run completed all 21 World Tour laps with the real simulation, controlled inputs and substitute renderers. It checked standings, replays, reloads, restarts and saved progress. A cancellation test counted 14 renderer creations with no more than one active at a time.
+- In 3.1.1 the [WebGL cleanup test](tests/scene-disposal.mjs) visited all seven circuits and returned to Port Azur, including a weather and chassis change. All eight graphics contexts were released. After garbage collection, no scene or renderer from those visits remained reachable in the test. To repeat the check with Chromium, run `npm run test:disposal`.
+- A separate scripted run completed all 21 World Tour laps with the real simulation, controlled inputs and substitute renderers. It checked standings, replays, reloads, restarts and saved progress. A cancellation test counted 14 renderer creations with no more than one active at a time.
 - Browser checks covered the six road comparisons, all seven circuits, individual orbital results and CSV downloads. Menu layout checks ran at 800 × 500, 1280 × 720 and 3440 × 1440. The comparison viewer was tested at desktop and phone sizes. A Linux Electron session launched the offline desktop game, ran a quick sample and saved a 27-column CSV.
 - [GitHub’s 3.1 Windows checks](https://github.com/Joshbomb75/apex-riviera/actions/runs/49384912890) run a DirectInput self-test and launch the extracted executable with software WebGL. Steering resistance, controller vibration and RTX 5060 frame times still need a physical device.
 

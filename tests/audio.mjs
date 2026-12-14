@@ -134,3 +134,14 @@ test('rear drivers sound more occluded in the cockpit than in chase view',()=>{
   driver.x=90
   assert.ok(trafficMix(driver,passing(player,driver,1000),true).level<side.level*.05)
 })
+
+test('pausing keeps the radio history while a session exit drops the old driver and track',()=>{
+  const sound=new RaceAudio(),s=grid()
+  sound.engineer.event(s)
+  sound.prevPlayer=s.player
+  sound.setVolume(0)
+  assert.equal(sound.engineer.session,s)
+  sound.releaseSession()
+  assert.equal(sound.engineer.session,null)
+  assert.equal(sound.prevPlayer,null)
+})
