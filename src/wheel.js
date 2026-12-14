@@ -55,10 +55,49 @@ function dashboard(rotor) {
   const mint = '#1affce';
   const pale = '#b9cdde';
   let prev = '', next = 0;
-  return (speed, gear, rpm, lap, c={}, t=0, wet=false) => {
+  // Replace the road readouts while the tyres are clear of the deck.
+  // The same instruments stay visible with the HUD off and in replays.
+  function flightPage(c,speed,lap,gateCount){
+    const orbital=c.canopy!=null,returning=c.gates>=gateCount;
+    const target=returning?(orbital?'DOCK':'LAND'):'GATE';
+    const caution=c.stall||c.reverse>.13||returning&&c.vertical<-7;
+    const color=caution?'#ff9842':orbital?'#76ebff':mint;
+    const vectoring=Math.abs(c.jetX)>.02||Math.abs(c.jetY)>.02;
+    const mode=c.capture?'MAG LOCK':c.stall?'STALL':orbital?
+      (c.reverse>.04?'BRAKE':c.thrust>.04?'THRUST':vectoring?'VECTOR':'COAST'):c.wake>.28?'WAKE':'FLIGHT';
+    const drift=Math.round((orbital?c.drift:c.bank)*180/Math.PI);
+    const climb=Math.round(c.vertical);
+    const height=Math.max(0,Math.round(c.y));
+    const key=['air',speed,lap,c.gates,height,climb,drift,mode,caution].join('-');
+    if(prev===key)return;
+    prev=key;
+    ctx.fillStyle=glass;
+    ctx.fillRect(0,0,512,360);
+    ctx.fillStyle=color;
+    ctx.fillRect(12,9,488,6);
+    label(mode,128,62,40,color);
+    label(orbital?'ZERO G':'AERO',390,62,40,pale);
+    ctx.fillStyle=color;
+    ctx.fillRect(12,78,152,148);
+    label(returning?(orbital?'187':'↓'):c.gates+1,88,176,returning?72:110,'#02121b');
+    label(target,88,214,33,'#02121b');
+    label(speed,334,186,141,'#fff',900);
+    label('KM/H',335,221,30,pale);
+    ctx.fillStyle='#183448';
+    ctx.fillRect(12,235,488,58);
+    const signed=x=>(x>0?'+':'')+x;
+    label('ALT '+height+' M',121,277,38,'#fff');
+    label(signed(climb)+' M/S',384,277,39,caution?color:'#fff');
+    label('LAP '+lap,96,341,37,pale);
+    label((orbital?'DRIFT ':'BANK ')+signed(drift)+'°',345,341,37,color);
+    texture.needsUpdate=true;
+  }
+  return (speed, gear, rpm, lap, c={}, t=0, wet=false, gateCount=0) => {
     const now = performance.now();
     if (now < next) return;
     next = now + 32;
+    if(c.air&&gateCount)return flightPage(c,speed,lap,gateCount);
+    wet=wet||c.compound==='Wet';
     const shift = (rpm >= 0.968 || c.limiter) && Math.floor(t * 5) % 2 === 1;
     const rev = Math.round(rpm * 100);
     const kmh = Math.round(Math.abs(speed));
@@ -588,7 +627,7 @@ export function createWheel(liveryIndex=0) {
   for (const [mat, geo] of batches) rotor.add(new THREE.Mesh(mergeGeometries(geo), mat));
 
   const draw = dashboard(rotor);
-  column.userData.update = (steer, kmh, gear, rpm, lap, currentCar, t=0, wet=false) => {
+  column.userData.update = (steer, kmh, gear, rpm, lap, currentCar, t=0, wet=false,gateCount=0) => {
     rotor.rotation.z = -1.15 * Math.tanh(7.8 * steer);
     // Phase follows the drivetrain timer. Replaying, pausing, or rendering
     // at a low frame rate never advances it independently of the car.
@@ -605,7 +644,7 @@ export function createWheel(liveryIndex=0) {
       sleeve.position.copy(wrist).applyQuaternion(rotor.quaternion);
       sleeve.quaternion.setFromUnitVectors(forward, direction.subVectors(elbow, sleeve.position).normalize());
     }
-    draw(kmh, gear, rpm, lap,currentCar,t,wet);
+    draw(kmh, gear, rpm, lap,currentCar,t,wet,gateCount);
   };
   const forward = new THREE.Vector3(0,0,1), direction = new THREE.Vector3();
   column.userData.update(0, 0, 1, 0.18, 1);

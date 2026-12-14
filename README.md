@@ -1,8 +1,29 @@
-# APEX · Riviera Grand Prix 1.5
+# APEX · Riviera Grand Prix 1.6
 
-Take flight through two gates above the canyon and race back across the suspension bridge. On the road, race the streets of Port Azur, climb into the mountains at Col du Vent and slipstream down the long straight at Sirocco Park. Championship spans full weekends, with saved grids, live title positions and a race archive. The game runs offline.
+Race through the streets of Port Azur, climb Col du Vent and slipstream down the long straight at Sirocco Park. Fly over a canyon or a glacier, then take a jet-powered car into orbit. Six original courses, playable offline.
 
-**[Download APEX Riviera 1.5 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v1.5.0/Apex-Riviera-1.5.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v1.5.0)
+**[Download APEX Riviera 1.6 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v1.6.0/Apex-Riviera-1.6.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v1.6.0)
+
+Extract the **entire ZIP** into a fresh folder, then open **Apex Riviera.exe**. All five updates are included. The Windows build is unsigned. GitHub’s source archives omit the executable.
+
+**1.6 · Earthrise** Choose **Earthrise → Start event**. Leave **Assisted** on, hold **W** or **RT**, and keep steering and pitch neutral for a guided lap. Watch the canopy close, fly through three gates and match the rotating deck for magnetic capture. Press **C** to see the jets in chase view. In **Direct**, steer under power, coast between burns and brake for a 187 km/h approach. The new **Test flight** option measures a five-car launch in any of the three flight events without touching records.
+
+[Watch the launch and orbital turn with game audio](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/v1.6.0/media/Earthrise-16.mp4) · [View the cockpit](media/cockpit-16.jpg) · [Magnetic capture](media/capture-16.jpg)
+
+![Jets firing as five cars depart the station](media/burn-16.jpg)
+
+| Orbital turn | Docking approach |
+| --- | --- |
+| ![Race over Earth](media/earthrise-16.jpg) | ![The three gates lead back to the station](media/dock-16.jpg) |
+
+### Direct flight
+
+- The white chevron marks the nose. The mint circle shows your velocity. **A / D** aims the car. Hold **W** to turn under power, release to coast, and use **S** for reverse thrust.
+- **E / Q** applies vertical thrust. Tap the opposite direction to arrest a climb or descent. A controller uses the left stick and triggers. Steering wheel paddles control vertical thrust.
+- Follow the guidance through three gates, hold right through the bend and line up for capture. **R** retries a missed approach. **H** hides the overlay. The wheel itself shows the next gate and flight data.
+- Press **Esc → Instant replay** to watch the transformation from four angles. Each event saves its own best times. [Full controls](PLAY.txt)
+
+### Also in this build
 
 **1.2 · Daylight and wing clarity** Wing lettering stays sharp as the panels swing out and pivot in flight. Temporal AA and shutter blur now follow each panel. High and Ultra pick up local colour on the bodywork, and all three road circuits gain softer skylight, shade and more varied dry asphalt. The six-run comparison now identifies the highest GPU p95 and shows render scale.
 
@@ -20,7 +41,7 @@ Matched chase views of deployment and flight. Top row 1.1, bottom row 1.2. [Port
 
 ![Over the ice at Frostfjord](media/fjord-15.jpg)
 
-[Gate two from the cockpit](media/fjord-seat-15.jpg) · [Ghost at Port Azur](media/ghost-14.jpg)
+[Gate two from the cockpit](media/fjord-seat-15.jpg) · [Aurora over the grid](media/aurora-15.jpg) · [Ghost at Port Azur](media/ghost-14.jpg)
 
 Use the [road-only 1.0 release](https://github.com/Joshbomb75/apex-riviera/releases/tag/v1.0.0) for comparison. Keep the two builds in separate folders.
 
@@ -50,7 +71,7 @@ Select **Canyon Flight → Start event**. Hold **W** or **RT**. The wings extend
 | ![Alpine daylight](media/summit-day.jpg) | ![Desert daylight](media/dune-day.jpg) |
 | ![Alpine night rain](media/summit-night.jpg) | ![Desert night rain](media/dune-night.jpg) |
 
-[Compare daylight in 0.8 and 1.1](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/Riviera-11-Daylight.zip) · [See the 1.2–1.6 roadmap](ROADMAP.md#release-sequence) · [Earthrise orbital circuit concept](ROADMAP.md#16-earthrise)
+[Compare daylight in 0.8 and 1.1](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/Riviera-11-Daylight.zip) · [See the 1.2–1.6 roadmap](ROADMAP.md#release-sequence) · [Earthrise design and testing](ROADMAP.md#16-earthrise)
 
 Extract the comparison ZIP and open the HTML file. Drag the divider across each cockpit or chase view to compare the same corner in the two releases. It runs offline. The two directories passed to `node scripts/daylight.mjs BEFORE AFTER` should contain the three circuits' cockpit and chase JPEGs produced by `WIDTH=1280 VENUES=azur,summit,dune npm run test:landscapes` in the respective checkouts.
 
@@ -75,7 +96,7 @@ Choose **Championship → Start season → Race weekend**. The default six-round
 - Practice freely, try a single flying qualifying lap or start at the back. A qualifying retry replaces the previous attempt, even if you invalidate the new lap.
 - **Live title** shows your projected championship rank and points from the current running order. Your result saves at the flag, before the finish film.
 - Review the grid, final order, times, pit stops and penalties in **Round results**. **Standings** tracks points, wins, podiums and poles. If you leave a race early you can restart that weekend's race from the saved grid.
-- **Riviera Cup** remains a separate sprint series. Versions 0.8 through 1.5 share road progress. First launch reads your previous preferences, wheel calibration, Cup results, standalone qualifying grids and lap records when available. Keep 0.7 in a separate folder if you want to return to it.
+- **Riviera Cup** remains a separate sprint series. Versions 0.8 through 1.6 share road progress. First launch reads your previous preferences, wheel calibration, Cup results, standalone qualifying grids and lap records when available. Keep 0.7 in a separate folder if you want to return to it.
 
 ![The six-round mixed-weather calendar](media/championship-08.jpg)
 
@@ -130,7 +151,9 @@ npm run build
 
 Open dist/index.html in a WebGL 2 browser to play locally. On systems with Chromium installed, set CHROME to the browser executable path and run npm run test:play for an optional headless software-rendering test. This can take several minutes. The default browser executable is /usr/bin/chromium. Run npm run test:render for deterministic race, camera and quality checks and JPEG output under /tmp/.
 
-`npm test` covers driving physics, race timing, recording, suspension, head movement, visor simulation, gamepad feedback, profile scaling and benchmark measurements. Set WIDTH=1600 for larger render captures. Run `node tests/paddock.mjs` after building to check the selector, live car changes, session flow, pit stops and venue switching in Chromium. Run `npm run test:wheel` after building for simulated device, menu and disconnect tests. Run `npm run test:season` to drive the real season menus and sessions in Chromium with rendering stubbed out. Run `npm run test:landscapes` for eighteen WebGL captures under dist/views including both weather settings, motion and low quality. Use `npm run test:flight` for the full event and control flow with a simulated clock and `npm run test:canyon` for 26 WebGL views including wet flight and replays. These tests do not measure RTX 5060 performance.
+`npm test` covers driving physics, race timing, recording, suspension, head movement, visor simulation, gamepad feedback, profile scaling and benchmark measurements. Set WIDTH=1600 for larger render captures. Run `node tests/paddock.mjs` after building to check the selector, live car changes, session flow, pit stops and venue switching in Chromium. Run `npm run test:wheel` after building for simulated device, menu and disconnect tests. Run `npm run test:season` to drive the real season menus and sessions in Chromium with rendering stubbed out. Run `npm run test:landscapes` for 27 WebGL captures under dist/views including both weather settings, motion and low quality. Use `npm run test:flight` for the full event and control flow with a simulated clock and `npm run test:canyon` for 26 WebGL views including wet flight and replays. Set `COURSE=fjord` to repeat the camera tests on the ice course. Run `node tests/orbit-views.mjs` for the orbital camera sweep, `node tests/orbit-audio.mjs` for audio, and `node tests/driver-views.mjs` after building to play through the HUD and menus with real WebGL and a controlled clock. These tests do not measure RTX 5060 performance.
+
+The coastline mask in `src/orbit/coast.js` uses public-domain [Natural Earth](https://www.naturalearthdata.com/) country outlines. The atmosphere, surface colour, cloud patterns and star field are generated locally.
 
 ### Windows packaging
 
@@ -139,7 +162,7 @@ Place the official Electron 45.7.0 x64 runtime archive in runtime/ beside SHASUM
 ```sh
 curl -fL https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-win32-x64.zip -o runtime/electron-v45.7.0-win32-x64.zip
 npm run package
-unzip -tq Apex-Riviera-1.5.0-Windows-x64.zip
+unzip -tq Apex-Riviera-1.6.0-Windows-x64.zip
 ```
 
 The portable build uses an unmodified runtime executable with a new filename. The game itself is unsigned. The Linux desktop and benchmark smoke tests in tests/ are optional. They expect the matching Electron Linux x64 archive extracted under runtime/linux/ and the unpacked app directory from npm run package.

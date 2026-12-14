@@ -1,5 +1,5 @@
 
-#panel.home button,#panel.home button.option{height:2.23rem}
+#panel.home button,#panel.home button.option{height:2.04rem}
 #panel.home #brand{margin-bottom:1.15rem}
 #panel:is(.hangar,.flightHelp){
   background:linear-gradient(90deg,#06101cfc 0%,#081729ef 24%,#07132220 57%,transparent 83%),
@@ -8,6 +8,7 @@
   background-size:cover,cover,max(90vw,177.78vh) auto,cover;
   background-position:center,center,15vw center,center
 }
+#panel[data-course="orbit"]{--scene:url(orbit-still.jpg)}
 #panel[data-course="fjord"]{--scene:url(fjord-still.jpg)}
 #panel:is(.hangar,.flightHelp) .sheet{width:26rem}
 #panel:is(.hangar,.flightHelp) #subtitle{color:#ffba7b}
@@ -16,7 +17,8 @@
 #panel.hangar .row{font-size:1.05rem;letter-spacing:.02em}
 #panel.hangar .row b{color:var(--a)}
 #panel.hangar nav{gap:.32rem}
-#panel.hangar button{height:2.37rem}
+#panel.hangar button{height:2.23rem}
+#flightSample{position:fixed;bottom:6vh;left:50%;transform:translateX(-50%);font:700 .9rem var(--reg);letter-spacing:.12em;color:var(--a);background:#081622e8;padding:.6rem 1rem;text-transform:uppercase}
 #panel.hangar button:first-child{height:3.1rem}
 #panel.flightHelp p{font:500 1rem/1.4 var(--reg);margin:.9rem 0}
 #panel.flightHelp .row{font-size:1rem}

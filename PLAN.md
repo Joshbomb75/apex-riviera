@@ -1,14 +1,24 @@
-# APEX Riviera 1.5
+# APEX Riviera 1.6
 
 The design goal is a legible, immersive driver's view at speed. Port Azur, Col du Vent and Sirocco Park are original circuits with fictional teams, cars and branding. Its night racing and moving cameras were inspired by the [Astra announcement](https://openai.com/index/introducing-gpt-6-3-astra/).
 
 See the [roadmap](ROADMAP.md) for circuit graphics and flight development.
 
-## Canyon Flight
+## Earthrise
 
-Test a 3-lap event in rain. Hold throttle with neutral steering and pitch in Assisted. Confirm all cars extend their wings, clear both gates, settle on their suspension and fold the wings. Use the replay to compare the cockpit and flyby views through a gate. In Direct try an early descent and a hard touchdown, then check the approach reset, timer and record eligibility. Verify that your championship grid, road records and selected road weather survive a return to the main menu.
+The orbital course combines the road solver with free motion relative to a rotating frame. Test lateral drift with thrust off, vertical impulses, a three-lap run in traffic, an off-centre approach and magnetic capture. Check the canopy, jets, auxiliary thrusters and wheel in live and replay views. The simulation has a designed corridor, simplified rotation and guided docking. The gate layout and controls are tuned for an approximately 50-second lap.
 
-The standalone event uses a standard flight setup for the selected car, two-axis guidance and a simplified lift and drag model. Opponents manage airborne spacing. Vehicle collisions are resolved on the ground only. Flight recordings hold up to five minutes and omit audio. Wheel force feedback is disabled for the event.
+## Canyon Flight and Frostfjord
+
+Test a 3-lap event in rain. Hold throttle with neutral steering and pitch in Assisted. Confirm all cars extend their wings, clear every gate, settle on their suspension and fold the wings. Use the replay to compare the cockpit and flyby views through a gate. In Direct try an early descent and a hard touchdown, then check the approach reset, timer and record eligibility. Verify that your championship grid, road records and selected road weather survive a return to the main menu.
+
+The standalone event uses a standard flight setup for the selected car, two-axis guidance and a simplified lift and drag model. Opponents manage airborne spacing. Airborne contact uses separate approximations for the wings and body. Follow a rival through the same gate to feel downwash and roll. Flight recordings hold up to five minutes and omit audio. Wheel force feedback is disabled for the event.
+
+## Changing skies and coaching
+
+Choose a nine-lap race in Changing conditions. Compare staying out against following the pit advice. Check that traffic displaces water, the forecast changes with simulation time and radio prompts match tyre decisions. Verify that fixed weather records remain intact.
+
+In Time trial, compare two clean laps in the same chassis, changing the front wing setting before the second lap. Check sector totals and the largest loss on the graph, quit, reload and confirm persistence. Invalidate the next lap and verify the reference stays put.
 
 ## Road release
 

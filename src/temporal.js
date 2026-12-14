@@ -21,6 +21,7 @@ export const motionShader=`
   uniform vec2 jitter, nearFar;
   uniform mat4 reproject, eyeToBody[7], oldProjection[7];
   uniform vec4 carEye[7];
+  uniform bool pods[7];
   uniform vec4 kit[84]; // current and previous 6 vec4 poses, up to 7 cars
   // Project a point into a hinge's rotating frame. The opposite wing is a
   // mirror image, so both sides share the same six uniforms per pose.
@@ -81,6 +82,11 @@ export const motionShader=`
       // Exclude the road under the wheels. The allowance for suspension
       // travel follows the floor and inclines across both axles.
       bool body=local.y>.027&&local.y<1.43&&abs(local.x)<1.08&&abs(local.z)<2.78;
+      // The canopy rises above the halo and the pods extend past the tyres.
+      if(pods[i]){
+        if(abs(local.x)<1.61&&local.y>.16&&local.y<1.01&&local.z>-.2&&local.z<1.85)body=true;
+        if(abs(local.x)<.65&&local.y>1.42&&local.y<1.65&&abs(local.z)<1.2)body=true;
+      }
       if(carEye[i].w>11.&&wingMotion(i,local))body=true;
       if(body){
         prior=oldProjection[i]*local;
@@ -149,6 +155,7 @@ export function createTemporal(src,pass){
     nearFar:{value:new T.Vector2()},ray:{value:new T.Vector4()},jitter:{value:new T.Vector2()},
     bodies:{value:0},reproject:{value:new T.Matrix4()},eyeToBody:{value:matrices()},
     oldProjection:{value:matrices()},carEye:{value:centres()},
+    pods:{value:new Int32Array(maxCars)},
     kit:{value:new Float32Array(maxCars*wingStride*2)}
   };
   const resolve=pass({
@@ -189,6 +196,7 @@ export function createTemporal(src,pass){
       const eye=motion.carEye.value[n].copy(model.position).applyMatrix4(camera.matrixWorldInverse);
       if(eye.z<(wing?5.5:3.2)&&eye.z>-200){
         eye.w=wing?29:10.4;
+        motion.pods.value[n]=model.userData.thrusters?1:0;
         if(wing){
           const base=2*wingStride*n;
           motion.kit.value.set(wing,base);

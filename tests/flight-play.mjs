@@ -28,9 +28,10 @@ const bundle=await build({
         track.setLights=()=>{};
         return {renderer:{domElement:canvas},track,draw(){},updateSettings(){},dispose(){}};
       }`}));
-    builder.onLoad({filter:/[\\/]flight[\\/]render\.js$/},()=>({contents:`
+    builder.onLoad({filter:/[\\/](flight|orbit)[\\/]render\.js$/},()=>({contents:`
+      export {createFlightGraphics as createOrbitGraphics};
       export function createFlightGraphics(canvas,settings){
-        return {draw(dt,race,view){
+        return {renderer:{getContext:()=>null,domElement:canvas},draw(dt,race,view){
           window.flightFrame={p:{...race.player},count:race.cars.length,laps:race.totalLaps,
             view,wet:settings.wet,time:race.time,replay:!!race.replay};
         },dispose(){window.flightFrame=null}};
@@ -226,6 +227,51 @@ try{
   await page.keyboard.up('j');
   assert.ok(state.roadSpeed>10 && await visible('#hud'));
   await key('Escape');await click('Main menu');await mode('home');await checkRoad();
+  await click('Earthrise');await mode('hangar');
+  assert.match(await text('#heading'),/Earthrise/);
+  assert.match(await text('#choices'),/5 cars.*1 lap.*Assisted.*Cockpit/);
+  await click('Flight controls');
+  assert.match(await text('#extra'),/187 km/);
+  await key('Escape');
+  await click('Start event');await mode('sky');
+  await page.keyboard.down('j');
+  state=await advance(9);
+  assert.ok(state.p.canopy>0&&state.p.canopy<1);
+  assert.equal(state.view,0);
+  assert.match(await text('#orbitPlace'),/Earthrise.*Lap 1/);
+  state=await advance(14);
+  assert.ok(state.p.air&&state.p.canopy===1&&state.p.jets===1);
+  await key('c');assert.equal((await advance()).view,1);
+  await page.keyboard.up('j');
+  await key('Escape');await click('Instant replay');
+  state=await advance(16);
+  assert.ok(state.replay&&state.p.air&&state.p.jets===1);
+  await key('Space');await key('ArrowLeft');assert.equal((await advance()).time,13);
+  await key('Escape');await click('Resume');
+  await page.keyboard.down('j');
+  state=await advance(40);
+  await page.keyboard.up('j');
+  assert.equal(state.mode,'skyResults');
+  assert.match(await text('#note'),/personal best/);
+  await click('Leave event');await mode('hangar');
+  const orbitSave=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('riviera-earthrise-16')));
+  const pb=await orbitSave();
+  assert.ok(pb.records['0101']>40);
+  assert.equal((await save()).records['0101'],dry.records['0101']);
+  await click('Start event');await mode('sky');await pad([7],14);
+  await pad([2]);await pad([7],69);
+  assert.match(await text('#note'),/Recovered/);
+  await key('Escape');await mode('hangar');
+  assert.deepEqual(await orbitSave(),pb);
+  await click('Test flight');await mode('sky');
+  await advance(24);
+  assert.match(await text('#extra'),/Earthrise/);
+  assert.equal((await advance()).mode,'skyReport');
+  await click('Run again');await advance(6);
+  await key('Escape');await mode('hangar');
+  assert.deepEqual(await orbitSave(),pb);
+  await click('Back');await mode('home');await checkRoad();
   assert.deepEqual(errors,[]);
+  console.log('Frostfjord and Earthrise, transformation, docking, seeking and record isolation passed.');
   console.log('Canyon Flight UI, clock, replay, recovery, keyboard, gamepad, wheel, records, reboot and road return passed.');
 }finally{await browser.close()}

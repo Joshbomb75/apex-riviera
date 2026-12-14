@@ -1,0 +1,186 @@
+// The station deck carries the regular car and its reflections. Only sounds
+// coupled to the cabin cross the airlock: feed pumps, steering jets through
+// the frame, navigation tones and magnetic capture.
+import {RaceAudio} from '../audio.js'
+import {length} from './course.js'
+
+const {min,max,abs,hypot,sin,PI}=Math
+const clamp=x=>max(0,min(1,x))
+
+// A quiet, slightly detuned pair of pumps. All partials and the slow beat
+// complete integer cycles across the two-second buffer.
+function feedPumps(ctx){
+  const hz=24000
+  const buffer=ctx.createBuffer(2,2*hz,hz)
+  for(let side=0;side<2;side++){
+    const out=buffer.getChannelData(side)
+    for(let i=0;i<out.length;i++){
+      const t=2*PI*i/hz
+      const rotor=58*t+.11*sin((3+side)*t)
+      out[i]=.145*sin(rotor)+.081*sin(2*rotor+side*.5*t)+.042*sin(3*rotor+sin(t))
+    }
+  }
+  return buffer
+}
+
+export class OrbitAudio {
+  start(){
+    if(!globalThis.AudioContext)return
+    if(this.mix){
+      this.mix.ctx.resume()
+      return
+    }
+    const mix=this.mix=new RaceAudio(length)
+    mix.setVolume(0)
+    mix.start()
+    this.muted=true
+    this.race=null
+    const ctx=mix.ctx
+    // Place the entire exterior mix upstream of the seal filter so an
+    // exhaust transient or delayed wall echo cannot leak out into vacuum.
+    mix.mix.disconnect(mix.limiter)
+    const seal=ctx.createBiquadFilter(), outside=ctx.createGain()
+    seal.type='lowpass'
+    seal.frequency.value=18500
+    outside.gain.value=0
+    mix.mix.connect(seal).connect(outside).connect(mix.limiter)
+    const pan=ctx.createStereoPanner()
+    pan.connect(mix.limiter)
+    this.cabin={
+      seal,outside,pan,
+      slide:mix.loop(mix.gears.source.buffer,'lowpass',1750,0,.12,mix.limiter),
+      vents:mix.loop(mix.hiss,'bandpass',930,.9,1.53,mix.limiter),
+      pumps:mix.loop(feedPumps(ctx),'lowpass',640,0,0,mix.limiter),
+      burn:mix.loop(mix.hiss,'lowpass',240,.45,.23,mix.limiter),
+      retro:mix.loop(mix.hiss,'bandpass',620,1.45,.75,mix.limiter),
+      trim:mix.loop(mix.hiss,'bandpass',1320,1.16,2.43,pan)
+    }
+  }
+
+  // Both transient types share the limiter and the user's master volume.
+  // The instruments are heard inside the sealed shell even on the chase cam.
+  cue(hz,level,duration,delay=0){
+    const {ctx,limiter,hit}=this.mix
+    const t=ctx.currentTime+delay
+    const source=hz?ctx.createOscillator():ctx.createBufferSource()
+    if(hz)source.frequency.value=hz
+    else source.buffer=hit
+    const gain=ctx.createGain()
+    gain.gain.setValueAtTime(0,t)
+    gain.gain.linearRampToValueAtTime(level,t+.006)
+    gain.gain.exponentialRampToValueAtTime(.0001,t+duration)
+    source.connect(gain).connect(limiter)
+    source.start(t)
+    source.stop(t+duration)
+  }
+
+  events(race,p,dt){
+    const lamps=Math.ceil(race.countdown)
+    const first=this.race!==race||race.time<this.time
+    const reset=!first&&p.resets!==this.resets
+    const live=!first&&!reset&&!this.muted&&abs(p.s-this.s)<max(18,dt*130)
+    if((first&&lamps>0)||(live&&lamps<this.lamps))this.mix.beep(!lamps)
+    this.travel=0
+    if(!live){
+      this.mix.prevPlayer=null
+      if(reset&&!this.muted)this.cue(196,.105,.43)
+    }else{
+      this.travel=clamp((abs(p.canopy-this.canopy)+.74*abs(p.jets-this.jets))/dt)
+      if(this.canopy<1&&p.canopy===1){
+        this.cue(0,.34,.22)
+        this.cue(0,.21,.19,.081)
+        this.cue(880,.065,.32,.11)
+      }
+      if(this.jets<1&&p.jets===1)this.cue(0,.23,.24)
+      if(!this.air&&p.air){
+        this.cue(220,.12,.72)
+        this.cue(330,.083,.9,.092)
+      }
+      if(p.gates>this.gates){
+        const note=[0,554.37,659.26,880][p.gates]||880
+        this.cue(note,.103,.43)
+        this.cue(1.5*note,.065,.57,.088)
+      }
+      if(p.capture&&!this.capture){
+        this.cue(660,.09,.43)
+        this.cue(440,.11,.54,.105)
+        this.cue(220,.1,.72,.21)
+      }
+      if(this.air&&!p.air){
+        this.mix.prevPlayer=null
+        this.cue(0,.31+.43*p.impact,.25)
+      }else if(p.air&&p.impact>this.impact+.1)this.cue(0,.21+.43*p.impact,.2)
+    }
+    this.race=race
+    this.time=race.time
+    this.lamps=lamps
+    this.s=p.s
+    this.resets=p.resets
+    this.canopy=p.canopy
+    this.jets=p.jets
+    this.gates=p.gates
+    this.air=p.air
+    this.capture=p.capture
+    this.impact=p.impact
+  }
+
+  update(dt,race,view=0,volume=1){
+    const mix=this.mix
+    if(!mix)return
+    if(!(volume>0)||!race?.player||race.replay)return this.mute()
+    if(!(dt>0))return
+    const p=race.player
+    this.events(race,p,dt)
+    this.muted=false
+    if(mix.volume!==volume)mix.setVolume(volume)
+    if(!p.air){
+      const deck=race.road.cars
+      const others=deck.filter(d=>{
+        const c=race.cars[d.id]
+        return !c.air&&!c.ghost&&c.finishTime===null
+      })
+      mix.update(dt,deck[p.id],others,null,false,view)
+    }
+    const t=mix.ctx.currentTime
+    const set=(param,value,response=.04)=>param.setTargetAtTime(value,t,response)
+    const {seal,outside,slide,vents,pumps,burn,retro,trim,pan}=this.cabin
+    const closed=p.canopy*(view===0?1:.61)
+    set(seal.frequency,18500*.055**closed,.073)
+    set(outside.gain,p.air?0:1-.51*closed,p.air?.029:.067)
+    set(slide.gain.gain,.24*this.travel)
+    set(slide.source.playbackRate,.27+.24*p.canopy+.13*p.jets)
+    set(vents.gain.gain,.086*p.canopy+.32*this.travel)
+    set(vents.filter.frequency,630+970*this.travel)
+
+    // Coasting should sound different from a powered pass at identical
+    // speed. Drive the vibration from the actual burn, including the
+    // autopilot's correction pulses and automatic braking before the dock.
+    const forward=p.air?p.thrust:0, back=p.air?p.reverse:0
+    const jets=p.air?clamp(hypot(p.jetX,p.jetY)):0
+    const capture=Number(p.capture)
+    const power=clamp(forward+.81*back+.48*jets)
+    set(pumps.gain.gain,.081*p.jets+.41*power+.27*capture,.095)
+    set(pumps.source.playbackRate,.83+.69*forward+.41*back+.18*jets+.25*capture,.157)
+    set(burn.gain.gain,.61*forward+.33*back+.26*capture)
+    set(burn.filter.frequency,148+294*forward+64*capture)
+    set(retro.gain.gain,.41*back)
+    set(retro.filter.frequency,570+680*back)
+    set(pan.pan,-.83*p.jetX,.026)
+    set(trim.gain.gain,.295*jets,.022)
+    set(trim.filter.frequency,840+870*abs(p.jetY)+316*jets)
+  }
+
+  mute(){
+    if(!this.mix||this.muted)return
+    this.muted=true
+    this.mix.setVolume(0)
+  }
+
+  dispose(){
+    if(!this.mix)return
+    this.mute()
+    this.mix.output.disconnect()
+    if(this.mix.ctx.state!=='closed')this.mix.ctx.close()
+    this.mix=this.cabin=this.race=null
+  }
+}

@@ -3,15 +3,26 @@
 const rate = 30, duration = 300, capacity = rate*duration+2
 const bucket = t => Math.floor(t*rate+1e-7)
 const circle = 2*Math.PI
-const motion = ['s','x','y','speed','heading','pitch','bank','steer','spin','brake',
+const common = ['s','x','y','speed','heading','pitch','bank','steer','spin','brake',
   'throttle','rpm','ride','shock','slip','latG','longG','impact','deploy','vertical',
-  'alpha','climb','ghost','wind','wake']
-const discrete = ['id','gear','gates','lap','resets']
+  'alpha','climb','ghost']
+const discrete = ['id','gear','resets']
 const flags = ['stall','aided']
-const fields = [...motion,...discrete,...flags]
-const height = fields.indexOf('y'), deploy = fields.indexOf('deploy')
-const resets = fields.indexOf('resets'), speed = fields.indexOf('speed')
-const finish = fields.length, cut = finish+1, air = cut+1, airSince = air+1, stride = airSince+1
+
+// Each format retains only the channels its renderer and instruments use.
+// Discrete transitions need the time of the actual physics tick. In a four-
+// tick interval the nearest sample can claim deck contact two ticks early.
+function format(orbit) {
+  const motion = orbit ? [...common,'canopy','jets','thrust','reverse','jetX','jetY',
+    'drift','targetSpeed','vx','vz'] : [...common,'wind','wake']
+  const transitions = orbit ? ['air','gates','lap','capture'] : ['air','gates','lap']
+  const fields = [...motion,...discrete,...flags]
+  const finish = fields.length, cut = finish+1, air = cut+1
+  return {motion,fields,transitions,finish,cut,air,stride:air+2*transitions.length,
+    resets:fields.indexOf('resets'),speed:fields.indexOf('speed'),
+    height:fields.indexOf('y'),deploy:fields.indexOf('deploy')}
+}
+const wing = format(false), orbit = format(true)
 
 export class FlightReplay {
   constructor() {
@@ -35,8 +46,10 @@ export class FlightReplay {
       this.route = race.route
       this.wet = race.wet
       this.totalLaps = race.totalLaps
-      this.width = stride*this.count
-      // About 12 MB for the entire five-car field. No references to the
+      this.assist = race.assist
+      this.format = race.course==='orbit' ? orbit : wing
+      this.width = this.format.stride*this.count
+      // Under 18 MB for the entire five-car field. No references to the
       // road solver, contact patches, live cars or prior races survive.
       this.frames = new Float64Array(capacity*this.width)
       this.length = 0
@@ -50,6 +63,7 @@ export class FlightReplay {
     this.times[slot] = t
     this.positions[slot] = race.position
     const data = this.frames
+    const {fields,transitions,resets,finish,cut,air,stride} = this.format
     let prev = last*this.width, base = slot*this.width
     for (const c of race.cars) {
       // Inspect the preceding tick before replacing the provisional sample.
@@ -57,10 +71,13 @@ export class FlightReplay {
       const jump = last>=0 && (data[prev+resets]!==c.resets ||
         Math.hypot(c.s-data[prev],c.x-data[prev+1],c.y-data[prev+2])>3+130*elapsed)
       data[base+cut] = jump ? t : last>=0 ? data[prev+cut] : -1
-      // The renderer switches between contact shadows and open air on
-      // the physics tick, even when the transition falls between samples.
-      data[base+airSince] = last>=0 && !!data[prev+air]===c.air ? data[prev+airSince] : t
-      data[base+air] = c.air
+      let offset = air
+      for (const key of transitions) {
+        const value = Number(c[key])
+        data[base+offset+1] = last>=0 && data[prev+offset]===value ? data[prev+offset+1] : t
+        data[base+offset] = value
+        offset += 2
+      }
       data[base+finish] = c.finishTime ?? Infinity
       for (let i=0;i<fields.length;i++) data[base+i] = c[fields[i]]
       prev += stride
@@ -82,6 +99,7 @@ export class FlightReplay {
     const span = this.times[b]-this.times[a]
     const mix = span ? (time-this.times[a])/span : 0
     const data = this.frames, cars = []
+    const {motion,transitions,speed,finish,cut,air,height,deploy,stride} = this.format
     for (let n=0;n<this.count;n++) {
       const from = a*this.width+n*stride, to = b*this.width+n*stride
       // A recovery snaps only the affected car. Rivals continue moving.
@@ -92,7 +110,7 @@ export class FlightReplay {
       for (let j=0;j<motion.length;j++) {
         const key = motion[j], x = data[from+j], y = data[to+j]
         let delta = y-x
-        if (key==='heading') delta -= circle*Math.round(delta/circle)
+        if (key==='heading'||key==='drift') delta -= circle*Math.round(delta/circle)
         if (key==='spin') {
           // A fast wheel makes more than a complete turn in one frame.
           const expected = (data[from+speed]+data[to+speed])*.5*span/.36
@@ -103,8 +121,14 @@ export class FlightReplay {
       let i = nearest+motion.length
       for (const key of discrete) c[key] = data[i++]
       for (const key of flags) c[key] = !!data[i++]
-      const contact = data[to+airSince]
-      c.air = !!data[(time<contact ? from : to)+air]
+      let offset = air
+      for (const key of transitions) {
+        const changed = data[to+offset+1]
+        const value = data[(time<changed ? from : to)+offset]
+        c[key] = key==='air'||key==='capture' ? !!value : value
+        offset += 2
+      }
+      const contact = data[to+air+1]
       // Do not retract panels before the tyres touch. Split descent and
       // folding at the exact contact tick instead of across the whole span.
       if (data[from+air] && !data[to+air] && jump<=this.times[a]) {
@@ -112,12 +136,25 @@ export class FlightReplay {
         const folded = time>contact ? (time-contact)/(this.times[b]-contact) : 0
         c.y = data[from+height]*descent
         c.deploy = 1+(data[to+deploy]-1)*folded
+        if (this.format===orbit) c.jets = c.deploy
+      }
+      if (this.format===orbit && !data[from+air] && data[to+air] && jump<=this.times[a]) {
+        // The deck drives the car right up to release. Do not fade the
+        // exhaust on early or lift the wheels through the deck.
+        const free = time>contact ? (time-contact)/(this.times[b]-contact) : 0
+        c.y = data[to+height]*free
+        if (!c.air) c.vx = c.vz = c.thrust = c.reverse = c.jetX = c.jetY = 0
       }
       c.finishTime = data[to+finish]<=time ? data[to+finish] : null
       cars.push(c)
     }
     const player = cars[0]
-    return {replay:true,course:this.course,route:this.route,cars,player,time,countdown:0,wet:this.wet,totalLaps:this.totalLaps,
+    // This marker is stable under random seeks. Only a jump by the player
+    // invalidates the chase camera, not a recovery elsewhere in the field.
+    const jump = data[b*this.width+cut]
+    const cutTime = jump<=time ? jump : data[a*this.width+cut]
+    return {replay:true,cutTime,course:this.course,route:this.route,assist:this.assist,
+      cars,player,time,countdown:0,wet:this.wet,totalLaps:this.totalLaps,
       lap:player.lap,position:this.positions[mix<.5?a:b],finishTime:player.finishTime}
   }
 }

@@ -1,6 +1,6 @@
 # APEX Riviera roadmap
 
-The 1.1 game includes all three road circuits and a separate Canyon Flight event. The first priority after 1.1 is **daylight driving**. The stages below are proposals, with a driving test for each. Version numbers indicate sequence. Dates and performance on specific hardware remain open.
+The 1.6 game includes three road venues, Canyon Flight, Frostfjord and Earthrise. The checks below connect the features to repeatable driving tests. On the target computer, use the six-run comparison on the road and Test flight inside each flight event. The original GPU data below applies to 1.1.
 
 ## 1.2 wing clarity
 
@@ -20,7 +20,7 @@ In 1.1 the velocity pass stopped at the body even when the wings reached 4.6 m o
 
 Use `WEATHER_FULL=1 node --test tests/weather.mjs` for two nine-lap strategies on the same weather clock. In one assisted simulation at Port Azur, a switch to Wet at lap three and Soft at lap six yielded 576.00 seconds against 594.48 seconds staying on Medium. The three-lap sprint favoured staying out. Traffic, wear and your own pace affect the result.
 
-### 1.2 daylight plan
+### 1.2 daylight checks
 
 [Download the 0.8 and 1.1 daylight comparison](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/Riviera-11-Daylight.zip). Extract and open the HTML file. Drag the divider to compare the same Ultra, 1280 × 720 frame, with the same rivals, sun, car and camera. This is a visual reference. It cannot measure frame pacing.
 
@@ -43,18 +43,18 @@ One RTX 5060 comparison at 2560 × 1440, Ultra, cockpit, targeting 60 FPS. Each 
 
 ### 1.6 Earthrise
 
-**Proposed standalone circuit · Working title.** The first view of Earth should come from the driver's seat. On the final straight inside the station, the cockpit seals. The exit fills the view with stars. As the car clears the structure, Earth's blue horizon rises beside the front wheel. The driver keeps control throughout.
+**Playable from the main menu.** Start on the launch deck in cockpit view, seal the canopy and complete the 4.03 km lap via three orbital gates and the banked station road. [See the launch](media/burn-16.jpg) and [the approach](media/dock-16.jpg). The original concept and driving checks follow.
 
 ![Earthrise concept map. A station road links the launch and recovery decks. A zero-g route through three gates crosses open space above Earth.](media/earthrise-concept.svg)
 
 1. **Station run.** Start on the inner road of a rotating station. Use the banked curve to build speed. Light strips on the approach mark the point where the car begins to transform.
 2. **Seal and launch.** Transparent panels unfold from the cockpit sides and latch over the halo. Twin propulsion jets swing out of the sidepods and smaller thrusters open at the corners. Give the driver a clear view of the next gate as the tyres leave the deck. Preserve the car's velocity through release.
-3. **Zero-g sector.** Coast with the jets off. Turning the nose changes where the car points. Firing the jets changes where it travels. Show both directions on the canopy so the driver can line up a burn, drift past the station's solar arrays and brake for the return. Offer optional drift correction. Keep Earth and the stars visible in peripheral vision. Fade tyre and wind noise into cabin vibration, thruster pulses and radio.
+3. **Zero-g sector.** Coast with the jets off. Turning the nose changes where the car points. Firing the jets changes where it travels. Show both directions on the canopy so the driver can line up a burn, drift past the station's solar arrays and brake for the return. Offer optional drift correction. Keep Earth and the stars visible in peripheral vision. Fade tyre and wind noise into cabin vibration, thruster pulses and docking tones.
 4. **Dock and rejoin.** Match the moving deck's direction and speed using reverse thrust and alignment lights. Let the suspension take the load before the jets retract and the canopy folds away. Carry the race clock through the transition and offer a safe retry after a missed approach.
 
 **First playable check.** Complete an uninterrupted lap from the cockpit with assistance on and off. Test a side-by-side launch, missed gate and off-centre docking. In chase view and replay, check that both the player's car and rivals transform without clipping. Verify steering, thrust and braking on keyboard, gamepad and wheel. Keep orbital times separate from Canyon Flight and the road championship.
 
-## Released versions
+## Earlier releases
 
 | Version | Focus | Scope |
 | --- | --- | --- |

@@ -1,0 +1,436 @@
+// The ring and its approach decks rotate together. The ground model uses
+// the road car's contact patches and springs. Free flight advances a point
+// mass in an inertial frame before projecting it back onto the course map.
+import {Race} from '../physics.js'
+import {transmission,resetTransmission} from '../transmission.js'
+import {resetTyres,wheelbase,wrap} from '../tyres.js'
+import {prepareRide,suspension} from '../suspension.js'
+import {
+  radius,width,length,spinRate,ring,launch,turnIn,turnOut,dock,touchdown,
+  reference,gates,distance,curvature,bank,sample,locate
+} from './course.js'
+
+const {max,min,abs,atan,atan2,hypot,sin,cos,exp,sqrt,PI}=Math
+const clamp=(x,lo=0,hi=1)=>max(lo,min(hi,x))
+const smooth=(v,target,rate,dt)=>v+(target-v)*(1-exp(-rate*dt))
+const ease=t=>clamp(t)**2*(3-2*clamp(t))
+const track={length,width,curvature}
+const g=9.81,sealAt=95
+const lane=id=>id?(id%2?-4.5:4.5):0
+export const launchSpeed=160/3.6,dockSpeed=52
+const roadFields=['s','x','speed','steer','spin','gear','rpm','throttle','brake',
+  'impact','latG','longG','ride','shock','slip']
+
+function vehicle(id){
+  return {
+    id,x:lane(id),s:id*13,y:0,speed:0,heading:0,pitch:0,bank:0,
+    spin:0,steer:0,brake:0,throttle:0,gear:1,rpm:.26,ride:0,shock:0,
+    slip:0,latG:0,longG:0,impact:0,air:false,deploy:0,stall:false,
+    vertical:0,climb:0,alpha:0,ghost:0,resets:0,gates:0,finishTime:null,
+    lap:1,aided:false,canopy:0,jets:0,capture:false,thrust:0,reverse:0,
+    jetX:0,jetY:0,drift:0,targetSpeed:97,vx:0,vz:0
+  }
+}
+
+// The engine burns along/across the course in station coordinates. Keep
+// inertial momentum on coast: remove frame rotation, advance position,
+// then rotate the axes and subtract the new deck velocity. This exact
+// drift also gives the Coriolis and centrifugal effects without Euler slip.
+function integrate(c,f,dt,along,across,up){
+  const sn=-sin(f.yaw),cs=cos(f.yaw)
+  const x=f.x+c.x*cs-radius,z=f.z+c.x*sn-launch
+  const u=c.vx-spinRate*z,v=c.vz+spinRate*x
+  const du=(along*sn+across*cs)*dt,dv=(-along*cs+across*sn)*dt
+  const x1=x+dt*(u+.5*du),z1=z+dt*(v+.5*dv)
+  const co=cos(spinRate*dt),si=sin(spinRate*dt)
+  const x2=x1*co+z1*si,z2=z1*co-x1*si
+  c.vx=(u+du)*co+(v+dv)*si+spinRate*z2
+  c.vz=(v+dv)*co-(u+du)*si-spinRate*x2
+  c.y+=dt*(c.vertical+.5*up*dt)
+  c.vertical+=dt*up
+  const next=locate(x2+radius,z2+launch)
+  c.s+=next.s-distance(c.s)
+  c.x=next.x
+  const horizontal=hypot(c.vx,c.vz)
+  c.speed=hypot(horizontal,c.vertical)
+  c.climb=atan2(c.vertical,horizontal)
+  c.heading=wrap(c.heading+sample(c.s).yaw-f.yaw-spinRate*dt)
+  c.drift=wrap(atan2(c.vx,-c.vz)+sample(c.s).yaw-c.heading)
+}
+
+const pace=[1,.984,.951,1.003,.972]
+function orbitTarget(s,id){
+  // Start firing retrojets before the deck, holding a straight approach
+  // for the final metres. AI pace differences carry over between sectors.
+  const bend=clamp(min((s-turnIn+130)/130,(turnOut-s+130)/130))
+  return min((101-14*ease(bend))*pace[id],
+    sqrt(dockSpeed**2+2*14*max(0,dock-60-s)))
+}
+
+function thrust(c,input,f,limit){
+  const s=distance(c.s),sn=-sin(f.yaw),cs=cos(f.yaw)
+  const vf=c.vx*sn-c.vz*cs,vr=c.vx*cs+c.vz*sn
+  const v=hypot(vf,vr),drift=atan2(vr,vf)
+  const bot=!!c.id,steer=bot?0:input.steer,pitch=bot?0:input.pitch
+  const throttle=bot?1:input.throttle,brake=bot?0:input.brake
+  let forward,right,up
+  if(bot||c.aided){
+    const ds=vf/(1-f.curvature*c.x)
+    const omega=f.curvature*ds+2*spinRate
+    const speed=min(c.targetSpeed,limit)
+    const accel=clamp(4*(speed-vf),-27,throttle*17)*(1-brake)-27*brake
+    // Feed forward the bend, rotation and reference height, then correct
+    // off-line drift. Driver inputs can shift the selected line in flight.
+    const a=reference(s-10),b=reference(s),d=reference(s+10)
+    const correction=(a,b,d,x,v)=>{
+      const slope=(d-a)/20, curve=(d-2*b+a)/100
+      return curve*ds*ds+slope*accel+3.8*(slope*ds-v)+3.6*(b-x)
+    }
+    const rx=f.x+c.x*cs-radius,rz=f.z+c.x*sn-launch
+    forward=accel-omega*vr-spinRate**2*(rx*sn-rz*cs)
+    right=omega*vf-spinRate**2*(rx*cs+rz*sn)
+      +correction(a.x,b.x,d.x,c.x-lane(c.id)-steer*12,vr)
+    up=correction(a.y,b.y,d.y,c.y-pitch*15,c.vertical)
+  }else{
+    // Direct mode never follows the ribbon or cancels drift. Steering with
+    // the jets off can rotate the nose without changing the trajectory.
+    // With power, vector the horizontal burn relative to the velocity.
+    const burn=throttle*clamp(3*(105-v),0,18)*(1-brake)-brake*27
+    const authority=max(throttle,brake)
+    // Reserve 20% turning authority to recover a late turn-in.
+    const lateral=steer*authority*1.2*max(12,v*v/radius+2*spinRate*v)
+    forward=burn*cos(drift)-lateral*sin(drift)
+    right=burn*sin(drift)+lateral*cos(drift)
+    up=15*pitch
+  }
+  return {forward:clamp(forward,-30,20),right:clamp(right,-44,44),up:clamp(up,-21,21),drift}
+}
+
+function fly(c,dt,input,limit){
+  const f=sample(c.s)
+  const {forward,right,up,drift}=thrust(c,input,f,limit)
+  const direct=!c.id&&!c.aided
+  const yaw=direct?input.steer*clamp(c.speed*.0032,.12,.32):clamp(right*.006,-.25,.25)
+  const pitch=direct?input.pitch*.22:clamp(up*.008,-.18,.18)
+  c.heading+=wrap(drift+yaw-c.heading)*(1-exp(-7*dt))
+  c.pitch=smooth(c.pitch,clamp(c.climb+pitch,-.48,.48),8,dt)
+  c.bank=smooth(c.bank,-right*.011,5,dt)
+  c.jetX=right/44
+  c.jetY=up/21
+  c.thrust=clamp(forward/18)
+  c.reverse=clamp(-forward/27)
+  c.throttle=c.thrust
+  c.brake=c.reverse
+  c.latG=right/g
+  c.longG=forward/g
+  c.rpm=smooth(c.rpm,.18+.35*c.thrust+.27*c.reverse,7,dt)
+  c.steer=smooth(c.steer,0,12,dt)
+  c.ride=smooth(c.ride,0,10,dt)
+  c.slip*=exp(-dt*10)
+  c.shock*=exp(-dt*12)
+  c.impact*=exp(-dt*6)
+  c.spin=(c.spin+c.speed*dt/.36)%(2*PI)
+  integrate(c,f,dt,forward,right,up)
+}
+
+export class OrbitRace {
+  constructor({assist=true,solo=false,laps=1}={}){
+    this.course='orbit'
+    this.wet=false
+    this.assist=assist
+    this.totalLaps=laps===3?3:1
+    this.road=new Race(track,solo?0:4,false)
+    this.road.wall=width/2-1.2
+    // Grip is provided by the ring's magnetic deck. On the arc, camber
+    // supports part of the turn, while the rotating frame pushes outward.
+    this.road.slope=d=>{
+      d.grade=0
+      d.bank=g*sin(bank(d.s))-2*spinRate*d.speed-spinRate**2*(radius-d.x)
+    }
+    this.cars=this.road.cars.map(d=>{
+      Object.assign(d,{frontWing:5,rearWing:5,bias:.61,springs:5,pressure:23})
+      const c=vehicle(d.id)
+      d.x=c.x; d.s=c.s
+      return c
+    })
+    this.player=this.cars[0]
+    this.order=this.cars.slice().reverse()
+    this.countdown=3
+    this.time=0
+    this.lastSplit=0
+    this.laps=[]
+    this.message=''
+    this.messageTime=0
+    this.starts=new Float64Array(this.cars.length)
+  }
+
+  get lap(){return this.player.lap}
+  get position(){return this.order.indexOf(this.player)+1}
+  get finishTime(){return this.player.finishTime}
+
+  notify(c,text,seconds=1.8){
+    if(c.id)return
+    this.message=text
+    this.messageTime=seconds
+  }
+
+  recover(){
+    if(!this.countdown&&this.finishTime===null)this.reset(this.player,'Back on track')
+  }
+
+  reset(c,message){
+    const p=distance(c.s)
+    // A retry cannot skip space, earn extra velocity, or advance a lap.
+    // Restart before either shell moves so a cut never skips the seal.
+    const retry=c.air||p>sealAt&&p<dock
+    const s=retry ? c.s-p+sealAt : c.s
+    const speed=min(c.speed,retry?30:16)
+    Object.assign(c,vehicle(c.id),{
+      s,speed,lap:c.lap,ghost:2,resets:c.resets+1,gates:retry?0:c.gates
+    })
+    this.attach(c)
+    this.notify(c,message,2.5)
+  }
+
+  attach(c){
+    const d=this.road.cars[c.id]
+    Object.assign(d,{s:c.s,x:c.x,speed:c.speed,spin:c.spin,
+      heading:0,yaw:0,impact:c.impact,wallTimer:0})
+    resetTyres(d)
+    resetTransmission(d)
+    prepareRide(d)
+  }
+
+  speedLimit(c){
+    const p=distance(c.s)
+    if(c.air)return orbitTarget(p,c.id)
+    return p>=ring-100?89*pace[c.id]:97
+  }
+
+  // Predict slowing traffic and keep room on adjacent approach lanes.
+  traffic(c){
+    let limit=110,offset=lane(c.id)
+    for(const b of this.cars){
+      if(b===c||c.ghost||b.ghost||b.finishTime!==null)continue
+      const gap=this.road.gap(c,b)
+      if(gap<0||gap>80||abs(c.x-b.x)>3.8||abs(c.y-b.y)>4)continue
+      if(c.id&&!c.air&&gap<60&&b.speed+8<c.speed)offset=b.x>0?-4.6:4.6
+      limit=min(limit,max(0,b.speed+.95*(gap-10)))
+    }
+    return {limit,offset}
+  }
+
+  drive(c,dt,input){
+    const p=distance(c.s),d=this.road.cars[c.id],v=c.speed
+    if(p<=launch){
+      c.canopy=ease((p-sealAt)/155)
+      c.jets=ease((p-185)/215)
+    }else if(p>=dock){
+      if(p>touchdown+12)c.jets=max(0,c.jets-dt*.72)
+      if(c.jets<.55)c.canopy=max(0,c.canopy-dt*.62)
+    }
+    c.deploy=c.jets
+    const bot=!!c.id,guide=bot||this.assist
+    const t=this.road.tyres,lock=t.steeringLock(v)
+    const drag=.32+.00104*v*v
+    d.power=min(12.2+.0032*v*v,900/max(1,v))
+    let throttle=bot?(this.time>d.reaction?1:0):input.throttle
+    let brake=bot?0:input.brake,steer=input.steer
+    if(guide){
+      const {limit,offset}=this.traffic(c)
+      const goal=bot?offset:steer*6
+      const accel=(min(limit,c.targetSpeed)-v)*4
+      throttle=min(throttle,clamp((accel+drag)/d.power))
+      brake=max(brake,clamp((-accel-drag)/t.peakBraking(v)))
+      const k=curvature(c.s+v*.14)
+      const aim=k/(1-k*c.x)+(4*(goal-c.x)-3.9*v*sin(d.heading))/max(14,v)**2
+      steer=clamp(aim/lock,-1,1)
+    }else if(input.digital){
+      // At racing speed a held key commands the station's turning radius.
+      // Damping fades at low speed so a trapped car can turn off the wall.
+      const maxK=min(lock,1/radius+.00015)
+      const turn=steer*maxK-d.heading/max(12,v*.42)
+      steer+=(clamp(turn/lock,-1,1)-steer)*clamp((v-18)/28)
+    }
+    d.x=c.x
+    d.s=c.s
+    d.speed=v
+    d.stability=!!guide||input.digital
+    d.tcEnabled=d.absEnabled=true
+    d.throttle=smooth(c.throttle,throttle*(1-brake),18,dt)
+    d.brake=smooth(c.brake,brake,29,dt)
+    d.steer=smooth(c.steer,atan(wheelbase*lock*steer),guide?20:input.digital?6:14,dt)
+    transmission(d,dt,false,0)
+    this.road.integrate(d,dt,drag)
+    suspension(d,track,dt)
+    for(const k of roadFields)c[k]=d[k]
+    c.heading=d.yaw
+    c.bank=d.roll
+    c.pitch=d.pitch
+    c.y=0
+    c.drift=wrap(d.heading-d.yaw)
+  }
+
+  release(c){
+    const heading=this.road.cars[c.id].heading
+    if(c.speed<launchSpeed||abs(heading)>.19||abs(wrap(c.heading))>.36){
+      this.reset(c,'Launch straight above 160 km/h')
+      return
+    }
+    c.air=true
+    c.canopy=c.deploy=c.jets=1
+    c.vx=c.speed*sin(heading)
+    c.vz=-c.speed*cos(heading)
+    c.vertical=c.climb=0
+    c.gates=0
+    c.targetSpeed=this.speedLimit(c)
+    this.notify(c,'Released   /   Gate 1')
+  }
+
+  freeFlight(c,dt,input){
+    const before=distance(c.s),x=c.x,y=c.y
+    fly(c,dt,input,this.traffic(c).limit)
+    const p=distance(c.s)
+    const gate=gates[c.gates]
+    if(gate&&p>=gate.s){
+      // Intersect the gate plane between ticks. Require clearance for the
+      // chassis, including the side pods, rather than just its centre.
+      const t=clamp((gate.s-before)/max(.001,p-before))
+      if(hypot(x+t*(c.x-x)-gate.x,y+t*(c.y-y)+.8-gate.y)>gate.radius-2.2){
+        this.reset(c,'Missed gate '+(1+c.gates))
+        return
+      }
+      c.gates++
+      this.notify(c,'Gate '+c.gates+' / '+gates.length)
+    }
+    if(abs(c.x)>105||c.y < -18||c.y>145||c.speed<12||abs(c.drift+c.heading)>1.35){
+      this.reset(c,'Off course   /   Retry launch')
+    }else if(p>=dock){
+      if(c.gates!==gates.length||abs(c.x)>8||abs(c.heading)>.26||abs(c.vx)>8){
+        this.reset(c,'Dock missed   /   Centre on the lights')
+      }else if(c.y<-.7||c.y>7||abs(c.vertical)>7){
+        this.reset(c,'Dock missed   /   Level above deck')
+      }else if(c.vz<20||c.vz>66){
+        this.reset(c,'Match deck speed   /   Aim for 187 km/h')
+      }else{
+        c.capture=true
+        this.notify(c,'Docking',.85)
+      }
+    }
+  }
+
+  approach(c,dt){
+    // Inside the magnetic capture zone the deck matches the remaining
+    // velocity, eases out drift and sets the tyres down with a small load.
+    const p=distance(c.s)
+    const v0=c.vz,x0=c.vx
+    c.vz=smooth(v0,dockSpeed,3.8,dt)
+    c.vx=smooth(c.vx,0,6,dt)
+    c.s+=dt*c.vz
+    c.x-=dt*c.vx
+    c.speed=hypot(c.vx,c.vz)
+    const descent=clamp(-c.y*c.vz/max(1,touchdown-p),-8,2)
+    c.vertical=smooth(c.vertical,descent,12,dt)
+    c.y=max(0,c.y+dt*c.vertical)
+    c.climb=atan2(c.vertical,c.speed)
+    c.heading=smooth(c.heading,0,7,dt)
+    c.drift=atan2(-c.vx,c.vz)-c.heading
+    c.bank=smooth(c.bank,0,6,dt)
+    c.pitch=smooth(c.pitch,0,6,dt)
+    c.latG=(x0-c.vx)/(dt*g)
+    c.longG=(c.vz-v0)/(dt*g)
+    c.impact*=exp(-dt*6)
+    c.jetX=c.jetY=c.reverse=c.thrust=c.brake=c.throttle=0
+    c.rpm=smooth(c.rpm,.18,7,dt)
+    c.spin=(c.spin+c.speed*dt/.36)%(2*PI)
+    if(distance(c.s)<touchdown)return
+    c.capture=c.air=false
+    c.y=c.heading=c.bank=c.pitch=c.drift=c.climb=c.vx=c.vz=0
+    c.impact=.18+.6*clamp(-c.vertical/8)
+    this.attach(c)
+    this.road.cars[c.id].dampers.fill(-.32-max(0,-c.vertical)*.25,4)
+    c.vertical=0
+    this.notify(c,'Deck contact')
+  }
+
+  contacts(){
+    for(const a of this.cars){
+      if(a.finishTime!==null||a.ghost)continue
+      for(let j=a.id+1;j<this.cars.length;j++){
+        const b=this.cars[j]
+        if(b.finishTime!==null||b.ghost||abs(this.road.gap(a,b))>8)continue
+        if(a.air||b.air){
+          if(!a.air||!b.air||a.capture||b.capture)continue
+          // In space use a three-dimensional contact normal and transfer
+          // momentum. Two cars can safely pass above or below each other.
+          const fa=sample(a.s),fb=sample(b.s)
+          const x=fb.x+b.x*cos(fb.yaw)-fa.x-a.x*cos(fa.yaw)
+          const z=fb.z-b.x*sin(fb.yaw)-fa.z+a.x*sin(fa.yaw)
+          const y=b.y-a.y
+          const scale=1/max(.001,hypot(x,y,z))
+          if(scale<1/4.1)continue
+          const closing=scale*((a.vx-b.vx)*x+(a.vertical-b.vertical)*y+(a.vz-b.vz)*z)
+          if(closing<=0)continue
+          const impulse=closing*.57*scale
+          a.vx-=impulse*x; b.vx+=impulse*x
+          a.vz-=impulse*z; b.vz+=impulse*z
+          a.vertical-=impulse*y; b.vertical+=impulse*y
+          a.impact=b.impact=clamp(closing/10)
+        }else{
+          this.road.contact(this.road.cars[a.id],this.road.cars[b.id])
+          for(const c of [a,b]){
+            const d=this.road.cars[c.id]
+            c.x=d.x
+            c.s=d.s
+            c.speed=d.speed
+            c.heading=d.yaw
+            c.impact=d.impact
+          }
+        }
+      }
+    }
+  }
+
+  tick(dt,controls={}){
+    if(!(dt>0)||this.finishTime!==null)return
+    if(this.countdown>0){
+      this.countdown=max(0,this.countdown-dt)
+      if(this.countdown<1e-8)this.countdown=0
+      return
+    }
+    this.time+=dt
+    this.messageTime=max(0,this.messageTime-dt)
+    if(!this.messageTime)this.message=''
+    const input={steer:clamp(controls.steer||0,-1,1),pitch:clamp(controls.pitch||0,-1,1),
+      throttle:clamp(controls.throttle||0),brake:clamp(controls.brake||0),digital:controls.digital}
+    for(const c of this.cars){
+      this.starts[c.id]=c.s
+      if(c.finishTime!==null)continue
+      c.ghost=max(0,c.ghost-dt)
+      c.aided=this.assist||!!c.id
+      c.targetSpeed=this.speedLimit(c)
+      if(c.capture)this.approach(c,dt)
+      else if(c.air)this.freeFlight(c,dt,input)
+      else this.drive(c,dt,input)
+    }
+    this.contacts()
+    for(const c of this.cars){
+      if(c.finishTime!==null)continue
+      const start=this.starts[c.id],from=distance(start)
+      if(!c.air&&from<launch&&from+(c.s-start)>=launch)this.release(c)
+      if(!c.air&&from>=dock&&from+(c.s-start)<dock)this.reset(c,'Return to the approach')
+      const line=c.lap*length
+      if(c.s>=line){
+        const crossing=this.time-dt*clamp((c.s-line)/max(.001,c.s-start))
+        if(!c.id){
+          this.laps.push(crossing-this.lastSplit)
+          this.lastSplit=crossing
+        }
+        if(c.lap===this.totalLaps)c.finishTime=crossing
+        else{c.lap++;c.gates=0}
+      }
+    }
+    this.order.sort((a,b)=>a.finishTime!==null||b.finishTime!==null
+      ?(a.finishTime??Infinity)-(b.finishTime??Infinity):b.s-a.s)
+  }
+}

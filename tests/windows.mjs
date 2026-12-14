@@ -139,6 +139,19 @@ try {
   await page.waitForSelector('#panel.home');
   assert.match(await page.locator('#event').textContent(),/Sirocco Park/);
 
+  await click('Earthrise');
+  if(/Distance\s*1\s*lap/i.test(await page.locator('#choices').textContent()))await click('Distance');
+  await click('Start event');
+  await page.waitForSelector('#orbitHUD #orbitPlace');
+  assert.match(await page.locator('#orbitPlace').textContent(),/Earthrise\s*P[1-5]\s*\/\s*5\s*Lap 1\s*\/\s*3/i);
+  assert.equal(await page.locator('#orbitProgress em').count(),3);
+  await page.keyboard.press('Escape');
+  await click('Leave event');
+  await page.locator('#choices button').filter({hasText:/^Start event/}).waitFor();
+  await click('Back');
+  await page.waitForSelector('#panel.home');
+  assert.match(await page.locator('#event').textContent(),/Sirocco Park/);
+  console.log('Windows opened the three-lap Earthrise grid and restored the previous road circuit.');
   assert.deepEqual(errors,[]);
   console.log('Time trial, tyre telemetry and pause passed on Windows.');
 } finally {
