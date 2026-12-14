@@ -5,12 +5,10 @@
 #panel:is(.hangar,.flightHelp){
   background:linear-gradient(90deg,#06101cfc 0%,#081729ef 24%,#07132220 57%,transparent 83%),
     linear-gradient(0deg,#05111fdd,transparent 24%),
-    var(--scene,url(canyon-still.jpg)) right center / 80% auto no-repeat,#0a1825;
+    var(--scene) right center / 80% auto no-repeat,#0a1825;
   background-size:cover,cover,max(90vw,177.78vh) auto,cover;
   background-position:center,center,15vw center,center
 }
-#panel[data-course="orbit"]{--scene:url(orbit-still.jpg)}
-#panel[data-course="fjord"]{--scene:url(fjord-still.jpg)}
 #panel:is(.hangar,.flightHelp) .sheet{width:26rem}
 #panel:is(.hangar,.flightHelp) #subtitle{color:#ffba7b}
 #panel:is(.hangar,.flightHelp) h1{font-size:3.75rem;white-space:nowrap}
@@ -57,3 +55,20 @@
 }
 
 .skyReport.comparison tbody tr:last-child{font-weight:700;background:#32f7ce1c;border-top:2px solid var(--a)}
+
+/* Direct adds one extra option to the two flight menus. */
+#panel.hangar nav:has(button:nth-child(12)){gap:.22rem}
+#panel.hangar nav:has(button:nth-child(12)) button:not(:first-child){height:1.94rem}
+:is(#flightHUD,#orbitHUD,#diveHUD) :is(#flightCue,#orbitCue,#diveCue).final{
+  border-color:#ffc16b;background:linear-gradient(110deg,#261d13f5,#161d26eb);
+  min-width:17rem;font-variant-numeric:tabular-nums
+}
+:is(#flightHUD,#orbitHUD,#diveHUD) :is(#flightCue,#orbitCue,#diveCue).final small{color:#ffcb80}
+:is(#flightHUD,#orbitHUD,#diveHUD) :is(#flightCue,#orbitCue,#diveCue).final.warn{
+  background:#952215f5;border-color:#ffbbaa
+}
+:is(#flightHUD,#orbitHUD,#diveHUD) :is(#flightCue,#orbitCue,#diveCue).final.warn :is(small,b){color:white}
+@media(prefers-reduced-motion:no-preference){
+  :is(#flightCue,#orbitCue,#diveCue).final.warn{animation:approachAlert .8s ease-in-out 2}
+  @keyframes approachAlert{50%{box-shadow:inset 0 0 0 .15rem #ffbbaa;background-color:#bf3324}}
+}

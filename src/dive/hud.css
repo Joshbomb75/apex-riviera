@@ -1,4 +1,3 @@
-#panel[data-course="dive"]{--scene:url(borealis-still.jpg)}
 #panel.hangar[data-course="dive"] h1{font-size:3.12rem}
 #diveHUD{
   position:fixed;inset:0;pointer-events:none;--edge:3.2vw;--info:#77ffed;

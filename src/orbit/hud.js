@@ -1,3 +1,4 @@
+import {approachCue} from '../flight/approach.js'
 import {specialHelp} from '../replayControls.js'
 import {Vector3} from 'three'
 import {length,launch,turnIn,turnOut,dock,touchdown,ring,gates,distance,reference,sample} from './course.js'
@@ -122,6 +123,9 @@ export function orbitHud(){
       label=(r.lap===r.totalLaps?'Finish':'Next lap')+'   /   '+m(length-s)
       guide=r.assist?'Station ring':'Hold right'
     }
+    const final=approachCue(r,s,gates,dock,guide)
+    cue.classList.toggle('final',!!final)
+    if(final){label=final.label;guide=final.guide;warn=final.warn}
     cue.classList.toggle('warn',warn)
     set(cue.firstElementChild,label)
     set(cue.lastElementChild,guide)

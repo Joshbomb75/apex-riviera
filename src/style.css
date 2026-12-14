@@ -400,3 +400,29 @@ body.tuning #lens{display:none}
 #coach span{font-size:1.1rem;letter-spacing:.03em}
 #coach.braking{border-color:#ff7042}
 #coach.braking b{color:#ff8155}
+
+/* Live gamepad telemetry */
+#panel.settings button{height:2.38rem}
+#panel.gamepad .sheet{width:min(40vw,28rem)}
+#panel.gamepad #note{font-size:1rem;text-transform:none;letter-spacing:.018em;line-height:1.32;min-height:4em}
+#padPanel{position:absolute;right:8%;top:48%;transform:translateY(-50%);width:min(40vw,30rem);padding:1.65rem 1.95rem;background:linear-gradient(115deg,#153142f7,#071420eb);border-top:.2rem solid var(--a)}
+#padPanel header,#padPanel small{text-transform:uppercase;font-size:.83rem;font-weight:700;letter-spacing:.14em;color:#acc4d6}
+#padPanel b,#padPanel span{float:right;color:var(--a)}
+#padPanel strong{display:block;line-height:1.15;font-size:1.42rem;margin-top:.78rem;overflow-wrap:anywhere}
+#padPanel .axes{display:grid;grid-template-columns:1fr 1fr;gap:2.4rem;margin:2rem 0}
+#padPanel .stick{display:grid;place-items:center;border:1px solid #eefaff6d;background:linear-gradient(#afd5ff60,#afd5ff60) center / 100% 1px no-repeat,linear-gradient(#afd5ff60,#afd5ff60) center / 1px 100% no-repeat,#081621;border-radius:50%;width:min(13vw,8.75rem);aspect-ratio:1;margin:1rem auto}
+#padPanel .stick i{width:20%;aspect-ratio:1;border-radius:50%;background:var(--a);box-shadow:0 0 1.1rem #17f8d480}
+#padPanel .trigger{background:#2c4356;margin-top:.48rem}
+#padPanel .trigger i{display:block;background:var(--a);height:.4rem;transform-origin:left}
+#padPanel .switches{display:grid;grid-template-columns:repeat(4,1fr);gap:.35rem}
+#padPanel em{padding:.36rem 0;text-align:center;background:#ffffff12;color:#b6cde0;font:700 .89rem var(--reg)}
+#padPanel em.lit{background:var(--a);color:#051623}
+
+#panel.venues{background:linear-gradient(90deg,#05101cf7 3%,#031425d9 26%,#04142330 62%,#0913194a),linear-gradient(0deg,#021020d9,transparent 30%),var(--scene) center / cover no-repeat,#04121f;backdrop-filter:none}
+#panel.venues #survey{right:5.75%;width:min(33vw,26rem);background:linear-gradient(135deg,#0b2032dc,#071221bf);backdrop-filter:blur(13px);padding:1.6rem 1.8rem}
+#panel.venues #survey strong{font-size:clamp(1.6rem,3vw,2.25rem)}
+#panel.venues #survey footer{font-size:.75rem;letter-spacing:.055em}
+#panel.venues #paint{margin-bottom:.72rem}
+#panel.venues #extra .row{line-height:1.95;font-size:.99rem}
+#panel.venues #extra .row b{color:var(--a)}
+@media(max-aspect-ratio:4/3){#panel.venues #survey{width:39vw;right:4%;padding:1rem}#panel.venues .sheet{width:43vw}}

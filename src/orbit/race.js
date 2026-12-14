@@ -1,6 +1,7 @@
 // The ring and its approach decks rotate together. The ground model uses
 // the road car's contact patches and springs. Free flight advances a point
 // mass in an inertial frame before projecting it back onto the course map.
+import {approachMode,approachBlend} from '../flight/approach.js'
 import {orient,magnet} from './systems.js'
 import {Race} from '../physics.js'
 import {transmission,resetTransmission} from '../transmission.js'
@@ -68,14 +69,14 @@ function orbitTarget(s,id){
     sqrt(dockSpeed**2+2*14*max(0,dock-60-s)))
 }
 
-function thrust(c,input,f,limit){
+function thrust(c,input,f,limit,trim){
   const s=distance(c.s),sn=-sin(f.yaw),cs=cos(f.yaw)
   const vf=c.vx*sn-c.vz*cs,vr=c.vx*cs+c.vz*sn
   const v=hypot(vf,vr),drift=atan2(vr,vf)
   const bot=!!c.id,steer=bot?0:input.steer,pitch=bot?0:input.pitch
   const throttle=bot?1:input.throttle,brake=bot?0:input.brake
   let forward,right,up
-  if(bot||c.aided){
+  if(bot||c.aided||trim){
     const ds=vf/(1-f.curvature*c.x)
     const omega=f.curvature*ds+2*spinRate
     const speed=min(c.targetSpeed,limit)
@@ -92,24 +93,27 @@ function thrust(c,input,f,limit){
     right=omega*vf-spinRate**2*(rx*cs+rz*sn)
       +correction(a.x,b.x,d.x,c.x-lane(c.id)-steer*12,vr)
     up=correction(a.y,b.y,d.y,c.y-pitch*15,c.vertical)
-  }else{
-    // Direct mode never follows the ribbon or cancels drift. Steering with
-    // the jets off can rotate the nose without changing the trajectory.
+  }
+  if(!bot&&!c.aided){
+    // Manual jets preserve drift. Steering with the jets off can rotate
+    // the nose without changing the trajectory.
     // With power, vector the horizontal burn relative to the velocity.
     const burn=throttle*clamp(3*(105-v),0,18)*(1-brake)-brake*27
     const authority=max(throttle,brake)
     // Reserve 20% turning authority to recover a late turn-in.
     const lateral=steer*authority*1.2*max(12,v*v/radius+2*spinRate*v)
-    forward=burn*cos(drift)-lateral*sin(drift)
-    right=burn*sin(drift)+lateral*cos(drift)
-    up=15*pitch
+    const along=burn*cos(drift)-lateral*sin(drift)
+    const side=burn*sin(drift)+lateral*cos(drift)
+    forward=trim?along+trim.blend*(forward-along):along
+    right=trim?side+trim.x*(right-side):side
+    up=trim?15*pitch+trim.y*(up-15*pitch):15*pitch
   }
   return {forward:clamp(forward,-30,20),right:clamp(right,-44,44),up:clamp(up,-21,21),drift}
 }
 
-function fly(c,rates,dt,input,limit){
+function fly(c,rates,dt,input,limit,trim){
   const f=sample(c.s)
-  const {forward,right,up,drift}=thrust(c,input,f,limit)
+  const {forward,right,up,drift}=thrust(c,input,f,limit,trim)
   const direct=!c.id&&!c.aided
   const yaw=direct?input.steer*clamp(c.speed*.0032,.12,.32):clamp(right*.006,-.25,.25)
   const pitch=direct?input.pitch*.22:clamp(up*.008,-.18,.18)
@@ -133,10 +137,11 @@ function fly(c,rates,dt,input,limit){
 }
 
 export class OrbitRace {
-  constructor({assist=true,solo=false,laps=1}={}){
+  constructor({approach,assist=true,solo=false,laps=1}={}){
     this.course='orbit'
     this.wet=false
     this.assist=assist
+    this.approach=approachMode({assist,approach})
     this.totalLaps=laps===3?3:1
     this.road=new Race(track,solo?0:4,false,{roadSpec:false})
     this.road.wall=width/2-1.2
@@ -294,7 +299,8 @@ export class OrbitRace {
 
   freeFlight(c,dt,input){
     const before=distance(c.s),x=c.x,y=c.y
-    fly(c,this.attitude[c.id],dt,input,this.traffic(c).limit)
+    const trim=approachBlend(this,c,before,gates,dock,input)
+    fly(c,this.attitude[c.id],dt,input,this.traffic(c).limit,trim)
     const p=distance(c.s)
     const gate=gates[c.gates]
     if(gate&&p>=gate.s){
@@ -327,7 +333,7 @@ export class OrbitRace {
     }
   }
 
-  approach(c,dt){
+  captureDeck(c,dt){
     // Bounded electromagnetic braking. Cross-track springs steer each
     // chassis toward its own rail, not toward a shared point in traffic.
     const p=distance(c.s),force=magnet(c.s),rates=this.attitude[c.id]
@@ -429,7 +435,7 @@ export class OrbitRace {
       c.ghost=max(0,c.ghost-dt)
       c.aided=this.assist||!!c.id
       c.targetSpeed=this.speedLimit(c)
-      if(c.capture)this.approach(c,dt)
+      if(c.capture)this.captureDeck(c,dt)
       else if(c.air)this.freeFlight(c,dt,input)
       else this.drive(c,dt,input)
     }

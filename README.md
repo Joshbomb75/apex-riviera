@@ -1,8 +1,8 @@
-# APEX · Riviera Grand Prix 3.2
+# APEX · Riviera Grand Prix 3.3
 
 Race through the streets of Port Azur, climb Col du Vent and slipstream down the long straight at Sirocco Park. Fly over a canyon or a glacier, then take a jet-powered car into orbit. Dive beneath Arctic ice at Borealis Sound. Seven original courses, playable offline.
 
-**[Download APEX Riviera 3.2.0 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v3.2.0/Apex-Riviera-3.2.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v3.2.0)
+**[Download APEX Riviera 3.3.0 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v3.3.0/Apex-Riviera-3.3.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v3.3.0)
 
 Extract the **entire ZIP** into a fresh folder, then open **Apex Riviera.exe**. The Windows build is unsigned. GitHub’s source archives omit the executable.
 
@@ -11,6 +11,12 @@ Extract the **entire ZIP** into a fresh folder, then open **Apex Riviera.exe**. 
 [![Cockpit view at golden hour in Port Azur](media/refinement/port-azur.jpg)](PLAYTEST.md)
 
 <!-- releases -->
+
+**3.3 · Driver controls** **Circuit & car** now includes all seven circuits. Browse the high-resolution course images, route maps, conditions and records, or open Frostfjord directly.
+
+Use the left stick or D-pad to navigate, **A** to choose and **B** to go back. **Settings → Gamepad** detects intentional input from another pad in menus, lets you lock a controller, switches between Xbox and Nintendo button labels, shows live inputs and tests vibration.
+
+Choose **Guidance → Direct**, then set **Approach** to Manual, Cues or Assist. After the last gate, Assist helps you flare at Canyon and Frostfjord, dock at Earthrise or resurface from either channel at Borealis Sound. Amber shows the handoff and red warns of an unsafe approach. A firm stick input overrides the correction on that axis. Assisted event records stay separate. Direct World Tour rounds remain manual.
 
 **3.2 · Mechanical transformations** Sidepod doors lift before the wing spars extend. Earthrise seals the cockpit, slides the jets out on rails and steers their nozzles. At Borealis Sound the wheels coast to a stop underwater and pick up speed as the tyres touch the ramp. The covers, fins and waterjets follow the same sequence in replay.
 
@@ -221,7 +227,7 @@ Choose **Championship → Start season → Race weekend**. The default six-round
 - Practice freely, try a single flying qualifying lap or start at the back. A qualifying retry replaces the previous attempt, even if you invalidate the new lap.
 - **Live title** shows your projected championship rank and points from the current running order. Your result saves at the flag, before the finish film.
 - Review the grid, final order, times, pit stops and penalties in **Round results**. **Standings** tracks points, wins, podiums and poles. If you leave a race early you can restart that weekend's race from the saved grid.
-- **Riviera Cup** remains a separate sprint series. Versions 0.8 through 3.2 share road progress. First launch reads your previous preferences, wheel calibration, Cup results, standalone qualifying grids and lap records when available. Keep 0.7 in a separate folder if you want to return to it.
+- **Riviera Cup** remains a separate sprint series. Versions 0.8 through 3.3 share road progress. First launch reads your previous preferences, wheel calibration, Cup results, standalone qualifying grids and lap records when available. Keep 0.7 in a separate folder if you want to return to it.
 
 ![The six-round mixed-weather calendar](media/championship-08.jpg)
 
@@ -289,7 +295,7 @@ Place the official Electron 45.7.0 x64 runtime archive in runtime/ beside SHASUM
 ```sh
 curl -fL https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-win32-x64.zip -o runtime/electron-v45.7.0-win32-x64.zip
 npm run package
-unzip -tq Apex-Riviera-3.2.0-Windows-x64.zip
+unzip -tq Apex-Riviera-3.3.0-Windows-x64.zip
 ```
 
 The portable build uses an unmodified runtime executable with a new filename. The game itself is unsigned. The Linux desktop and benchmark smoke tests in tests/ are optional. They expect the matching Electron Linux x64 archive extracted under runtime/linux/ and the unpacked app directory from npm run package.

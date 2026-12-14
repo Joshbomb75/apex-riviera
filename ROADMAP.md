@@ -5,6 +5,7 @@
 | Version | Focus | What to try |
 | --- | --- | --- |
 | [3.2](releases/3.2.0.md) | Mechanical transformations | Watch a launch in chase view, then replay it at quarter speed to see each mechanism lock. |
+| [3.3](releases/3.3.0.md) | Driver controls | Try Direct with Approach set to Assist at Borealis Sound. Clear the last gate, ease off the stick and let the fins guide you up the slipway. |
 <!-- guide -->
 
 ## Refinement series

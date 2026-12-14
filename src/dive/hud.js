@@ -1,3 +1,4 @@
+import {approachCue} from '../flight/approach.js'
 import {specialHelp} from '../replayControls.js'
 import {length,gates,launch,split,merge,landing,waterIn,waterOut,hairpin,distance} from './course.js'
 import {diveCue} from './race.js'
@@ -82,6 +83,9 @@ export function diveHud(){
       text=!r.assist&&target.brake?'Brake':m(length-s)+' to line'
       warn=!r.assist&&target.brake
     }
+    const final=approachCue(r,s,gates,landing,text)
+    cue.classList.toggle('final',!!final)
+    if(final){label=final.label;text=final.guide;warn=final.warn}
     put(cue.firstElementChild,label)
     put(cue.lastElementChild,text)
     cue.classList.toggle('warn',warn)

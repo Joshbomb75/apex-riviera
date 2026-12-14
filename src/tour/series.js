@@ -67,7 +67,7 @@ export function score(tour,round,s) {
   if(!race||race.cars.length!==points.length||race.wet!==event.wet||
     race.cars.some((c,id)=>c.id!==id)||s.player!==race.cars[0])return false
   if(road?(s.stage!=='world'||s.worldRound!==round||s.track.id!==event.course||s.solo):
-    (s.course!==event.course||s.assist!==tour.assist))return false
+    (s.course!==event.course||s.assist!==tour.assist||s.approach==='assist'))return false
   const result=clean({
     course:event.course, assist:road?null:s.assist, order:s.order.map(c=>c.id),
     times:race.cars.map(c=>road?s.results.get(c)??null:c.finishTime)

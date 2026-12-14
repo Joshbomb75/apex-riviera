@@ -1,3 +1,4 @@
+import {approachCue} from './approach.js'
 import {specialHelp} from '../replayControls.js'
 import {launchSpeed} from './race.js';
 import {duration} from '../session.js';
@@ -85,6 +86,9 @@ export function instruments(){
         break;
       }
     }
+    const final=approachCue(r,s,gates,touchdown,guide)
+    cue.classList.toggle('final',!!final)
+    if(final){label=final.label;guide=final.guide;warn=final.warn}
     cue.hidden=!guide;
     cue.classList.toggle('warn',warn);
     set(cue.firstElementChild,label);set(cue.lastElementChild,guide);

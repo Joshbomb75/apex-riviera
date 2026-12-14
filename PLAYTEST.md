@@ -1,6 +1,6 @@
 # APEX Riviera 3.1 playtest
 
-[Windows x64 game](https://github.com/Joshbomb75/apex-riviera/releases/download/v3.2.0/Apex-Riviera-3.2.0-Windows-x64.zip) · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v3.2.0) · [Controls](PLAY.txt)
+[Windows x64 game](https://github.com/Joshbomb75/apex-riviera/releases/download/v3.3.0/Apex-Riviera-3.3.0-Windows-x64.zip) · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v3.3.0) · [Controls](PLAY.txt)
 
 ## Seven circuits at 1440p
 

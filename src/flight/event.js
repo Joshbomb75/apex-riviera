@@ -1,4 +1,5 @@
 import {EventRumble} from './rumble.js';
+import {approaches,eventKey} from './approach.js';
 import {DiveRace} from '../dive/race.js';
 import * as strait from '../dive/course.js';
 import {DiveAudio} from '../dive/audio.js';
@@ -24,7 +25,7 @@ import {DiveGhost} from '../tour/trace.js';
 import {step,duration} from '../session.js';
 
 const station={name:'Earthrise',launch,landing,length:orbitalLength,gates:orbitalGates};
-const defaults={course:'canyon',wet:false,assist:true,solo:false,laps:1,view:1};
+const defaults={course:'canyon',approach:'manual',wet:false,assist:true,solo:false,laps:1,view:1};
 const views=['Cockpit','Chase','T-cam'];
 const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
 const row=(name,value)=>'<div class="row"><span>'+name+'</span><b>'+value+'</b></div>';
@@ -34,6 +35,7 @@ function restore(slot,orbital,dive){
   try{
     const data=JSON.parse(localStorage.getItem(slot));
     if(data?.config?.course==='fjord')config.course='fjord';
+    if(approaches.includes(data?.config?.approach))config.approach=data.config.approach;
     for(const k of presets){
       const v=data?.config?.[k];
       if(k==='view'?[0,1,2].includes(v):k==='laps'?[1,3].includes(v):typeof v==='boolean')config[k]=v;
@@ -41,8 +43,10 @@ function restore(slot,orbital,dive){
     // 1.9 stored a forced solo field. Keep its records and other choices,
     // but introduce the full grid once, until a driver picks a field.
     if(dive&&!data?.config?.hasField)config.solo=false;
+    // Old records encode weather, guidance, field and laps. Only Direct
+    // times with active approach trim can carry the -land suffix.
     for(const [k,t] of Object.entries(data?.records||{}))
-      if(/^(?:fjord-)?[01]{3}[13]$/.test(k)&&Number.isFinite(t)&&t>0)records[k]=t;
+      if(/^(?:fjord-)?[01](?:[01][01][13]|0[01][13]-land)$/.test(k)&&Number.isFinite(t)&&t>0)records[k]=t;
   }catch{}
   if(orbital){config.wet=false;config.course='orbit'}
   return {config,records};
@@ -77,10 +81,16 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
   const route=()=>dive?{...strait,name:'Borealis Sound'}:orbital?station:flightCourse(config.course);
   const fjord=()=>config.course==='fjord';
   const decorate=()=>document.getElementById('panel').dataset.course=config.course;
-  const category=()=>(fjord()?'fjord-':'')+[+config.wet,+config.assist,+config.solo,config.laps].join('');
-  const personal=()=>duration(records[category()]);
+  const category=(course=config.course)=>eventKey({...config,course});
+  const personal=course=>duration(records[category(course)]);
   const conditions=()=>dive?(config.wet?'Aurora':'Polar day'):orbital?'Orbital station':config.wet?'Night rain':'Sunny day';
-  const hint=()=>dive?(config.assist?'Hold '+key('KeyW')+' or RT. Stay shallow or tap '+key('KeyQ')+' underwater to pass in the deep current.':
+  const finalName=dive?'slipway':orbital?'dock':'runway';
+  const landingAssist=()=>!config.assist&&config.approach==='assist';
+  const finalHint=()=>config.approach==='assist'?
+    'After the last gate, centre the stick to line up with the '+finalName+'. Push firmly to override. Separate best time.':
+    config.approach==='cues'?'Final approach prompts only. You control the car and keep your Manual record.':
+    'No extra help. Choose Cues for final approach alerts or Assist to guide you to the '+finalName+'.';
+  const hint=()=>landingAssist()?finalHint():dive?(config.assist?'Hold '+key('KeyW')+' or RT. Stay shallow or tap '+key('KeyQ')+' underwater to pass in the deep current.':
     'Follow the depth cues. Use '+key('KeyE')+' to rise, '+key('KeyQ')+' to dive. Brake early after the ramp.'):config.assist?'Hold '+key('KeyW')+' or RT. Keep steering and pitch neutral for a guided first lap.':
     orbital?'Fire the jets to steer. Use the velocity marker and brake to 187 km/h for capture.':
     'Direct control. Climb after launch, clear all gates, then descend and flare over the runway.';
@@ -88,7 +98,7 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
   function startRound(request,award,done){
     // Temporary tour settings must never replace the standalone event.
     round={original:{...config},award,done};
-    Object.assign(config,request);
+    Object.assign(config,request,{approach:'manual'});
     start(false);
   }
   function surveyLap(options,number,done){
@@ -107,6 +117,16 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
     if(round||survey)return;
     try{localStorage.setItem(slot,JSON.stringify({config,records}));saved=true}catch{saved=false}
   }
+  // Previewing a circuit in the picker must not replace the saved choice.
+  const courseId=id=>dive?'dive':orbital?'orbit':id==='fjord'?'fjord':'canyon';
+  function summary(id){
+    return {conditions:conditions(),best:personal(courseId(id))};
+  }
+  function selectCourse(id){
+    config.course=courseId(id);
+    save();
+    menu();
+  }
   function menu(index=0,error=''){
     const items=[];
     const change=(k,values,index=items.length)=>dir=>{
@@ -119,7 +139,11 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
     items.push(['Field',change('solo'),null,config.solo?'Solo':'5 cars','Race four rivals or practise alone. Each field has its own records.']);
     items.push(['Distance',change('laps',[1,3]),null,config.laps===1?'1 lap':'3 laps',dive?'Each lap combines a dive, the wet hairpin and a run along the seawall.':'Each lap combines one flight with a road section.']);
     if(!orbital)items.push(['Conditions',change('wet'),null,conditions(),dive?'Drive in polar daylight or follow the station lights under the aurora.':'Night rain reduces grip on the road and strengthens crosswinds.']);
-    items.push(['Guidance',change('assist'),null,config.assist?'Assisted':'Direct',dive?'Assisted follows the depth profile. Direct gives you control of the fins, steering and speed.':orbital?'Assisted trims drift and speed. Direct gives you control over thrust, coasting and braking.':'Assisted steers and brakes on the road and trims the flight path. Direct gives you control of the line.']);
+    items.push(['Guidance',change('assist'),null,config.assist?'Assisted':'Direct',
+      !config.assist?'Steer and pitch manually through the gates. Set Approach below to customise the final section.':
+      dive?'Assisted follows the depth profile. Direct gives you control of the fins, steering and speed.':orbital?'Assisted trims drift and speed. Direct gives you control over thrust, coasting and braking.':'Assisted steers and brakes on the road and trims the flight path. Direct gives you control of the line.']);
+    if(!config.assist)items.push(['Approach',change('approach',approaches),null,
+      {manual:'Manual',cues:'Cues',assist:'Assist'}[config.approach],finalHint()]);
     items.push(['Camera',change('view',[0,1,2]),null,views[config.view],dive?'Watch the pressure canopy from inside or see the waterjets and fins unfold in chase view.':orbital?'See the canopy seal from the cockpit or watch the jets swing out in chase view.':'Chase shows the wing deployment. You can change views throughout the race.']);
     if(dive)items.push(
       ['Dive controls',help,'help',undefined,'Learn how to steer, dive and ride the current.'],
@@ -135,7 +159,7 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
     decorate();
     if(!saved)document.getElementById('note').textContent='Storage unavailable. Event times are kept for this session.';
   }
-  function briefing(){menu(dive?6:orbital?5:7)}
+  function briefing(){menu((dive?6:orbital?5:7)+Number(!config.assist))}
   function help(){
     const lines=[
       ['Throttle / brake',key('KeyW')+' / '+key('KeyS')+'   ·   RT / LT'],
@@ -145,18 +169,21 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
       ['View / recover',key('KeyC')+' / '+key('KeyR')+'   ·   Y / X'],
       ['Hide HUD / pause',key('KeyH')+' / Esc   ·   D-pad left / Start']
     ];
+    const finalInstructions=landingAssist()?
+      (dive?'Let the fins guide you up to the slipway.':orbital?'The jets correct drift and match deck speed.':'Keep speed up while the wings level for touchdown.'):
+      (dive?'Follow the depth cues up to the ramp.':orbital?'Slow to 187 km/h and centre over the deck for magnetic capture.':'Centre the car, level the wings and ease the nose up before touchdown.');
     panel('flightHelp',dive?'Dive controls':'Flight controls',route().name+(dive?'   /   Briefing':'   /   Pilot briefing'),[
       ['Back',briefing,'back']
     ],lines.map(([l,r])=>row(l,r)).join('')+
       (dive?'<p>Hold throttle down the slipway. The canopy seals and the wheels retract behind fairings. Pass through the first gate at 18 m.</p>'+
-      '<p>Defend the narrow mint Ice Slot at 18 m. In Assisted, tap Dive before the first gate for the amber Current Channel. In Direct, tap Dive at gate one, descend to 50 m, then climb for the merge at 18 m. Brake before the wet hairpin.</p>':
+      '<p>Defend the narrow mint Ice Slot at 18 m. In Assisted, tap Dive before the first gate for the amber Current Channel. In Direct, tap Dive at gate one, descend to 50 m, then climb for the merge at 18 m. '+finalInstructions+' Brake before the wet hairpin.</p>':
       orbital?'<p>Reach 160 km/h on the launch deck. The canopy seals and the jets extend automatically. The white chevron shows your nose. The mint circle shows your direction of travel.</p>'+
-      '<p>In Direct, hold thrust to steer and release to coast. Use short vertical bursts. Follow the three gates, slow to 187 km/h and centre over the deck for magnetic capture.</p>':
+      '<p>In Direct, hold thrust to steer and release to coast. Use short vertical bursts. Follow the three gates. '+finalInstructions+'</p>':
       fjord()?'<p>Reach 188 km/h. Follow the gates left, right, then left. Keep both wing tips inside each ring. Watch the crosswind and allow room behind another car.</p>'+
-      '<p>Level out above the strip and ease the nose up. Brake for the left sweeper, follow the viaduct through the double bend and slow down for the last hairpin.</p>':
+      '<p>'+finalInstructions+' Brake for the left sweeper, follow the viaduct through the double bend and slow down for the last hairpin.</p>':
       '<p>Stay straight and reach 188 km/h before the ramp. The wings extend automatically. Clear both rings with both wing tips.</p>'+
-      '<p>In Direct, tap climb as you leave the ramp, then aim right and left. Lower the nose after the second ring. Centre the car, level the wings and ease the nose up just before touchdown.</p>'),
-      'A missed gate returns you to the approach. The clock keeps running. Only clean events set records.');
+      '<p>In Direct, tap climb as you leave the ramp, then aim right and left. '+finalInstructions+'</p>'),
+      config.assist?'A missed gate returns you to the approach. The clock keeps running. Only clean events set records.':finalHint());
     decorate();
   }
   function start(test){
@@ -345,5 +372,5 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
     trace?.show(race);
     if(!sample&&race.finishTime!==null)finish();
   }
-  return {menu,briefing,surveyLap,startRound,home,press,exit,pause,resume,frame,failed,get active(){return !!graphics}};
+  return {menu,selectCourse,summary,briefing,surveyLap,startRound,home,press,exit,pause,resume,frame,failed,get active(){return !!graphics}};
 }

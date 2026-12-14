@@ -1,6 +1,7 @@
 // Borealis Sound. Contact with a slipway uses the normal four-tyre model.
 // Between the slipways the car can move on three independent axes. World
 // +Y is up and -Z points down the channel. Distances and speeds are SI.
+import {approachMode,approachBlend} from '../flight/approach.js'
 import {resistance,buoyancy,wakeAt} from './hydrodynamics.js'
 import {Race} from '../physics.js'
 import {resetTyres,wheelbase,wrap} from '../tyres.js'
@@ -73,10 +74,10 @@ function equip(c,p){
 // Use independent damped fins. Guidance can trim a lateral lane and a
 // depth profile, while Direct has only the driver's commands, drag and
 // the slight positive buoyancy of the sealed cockpit.
-function fins(c,p,input,dt,offset,wakeX,wakeY){
+function fins(c,p,input,dt,offset,wakeX,wakeY,guide){
   const v=-c.vz,bot=!!c.id,steer=bot?0:input.steer,pitch=bot?0:input.pitch
   let ax,ay
-  if(c.aided||c.capture){
+  if(c.aided||c.capture||guide){
     const a=reference(p-2,c.route).y,b=reference(p,c.route).y,d=reference(p+2,c.route).y
     const slope=(d-a)/4,curve=(d+a-2*b)/4
     const trim=c.capture?0:pitch*min(2.6,max(0,-b-2.5))
@@ -89,9 +90,12 @@ function fins(c,p,input,dt,offset,wakeX,wakeY){
       const h=max(dt,(landing-p)/v),exitV=v*roadSlope
       ay=6*(lip-c.y)/(h*h)-(4*c.vertical+2*exitV)/h
     }
-  }else{
-    ax=22*steer-(2.24+.055*abs(c.vx))*c.vx
-    ay=27*pitch+buoyancy(c.y)-(1.49+.028*abs(c.vertical))*c.vertical
+  }
+  if(!c.aided&&!c.capture){
+    const side=22*steer-(2.24+.055*abs(c.vx))*c.vx
+    const up=27*pitch+buoyancy(c.y)-(1.49+.028*abs(c.vertical))*c.vertical
+    ax=guide?side+guide.x*(ax-side):side
+    ay=guide?up+guide.y*(ay-up):up
   }
   // Auto-trim counters steady buoyancy, but a jet crossing can still
   // buffet the car. Blend the disturbance out as the ramp takes over.
@@ -109,7 +113,7 @@ function fins(c,p,input,dt,offset,wakeX,wakeY){
 
 // The current acts through relative speed. It can carry a coasting car,
 // but the second dive and climb both spend thrust overcoming cross-flow.
-function swim(c,p,input,dt,{offset,limit,wakeX,wakeY,turbulence}){
+function swim(c,p,input,dt,{offset,limit,wakeX,wakeY,turbulence},guide){
   const v=-c.vz
   const flow=1.1*deep(p)*ease((-c.y-21)/18)
   const relative=v-flow
@@ -127,7 +131,7 @@ function swim(c,p,input,dt,{offset,limit,wakeX,wakeY,turbulence}){
   c.current=flow
   const next=max(0,v+(power*c.thrust-drag-18*brake)*dt)
   c.longG=(next-v)/(dt*g)
-  fins(c,p,input,dt,offset,wakeX,wakeY)
+  fins(c,p,input,dt,offset,wakeX,wakeY,guide)
   c.s+=dt*(v+next)*.5
   c.vz=-next
   c.x+=dt*c.vx
@@ -151,11 +155,12 @@ function swim(c,p,input,dt,{offset,limit,wakeX,wakeY,turbulence}){
 }
 
 export class DiveRace {
-  constructor({assist=true,solo=false,laps=1,wet=false}={}){
+  constructor({approach,assist=true,solo=false,laps=1,wet=false}={}){
     this.course='dive'
     this.wet=wet // Aurora variant. Road wetness comes from the slipway.
     this.totalLaps=laps===3?3:1
     this.assist=assist
+    this.approach=approachMode({assist,approach})
     this.road=new Race(track,solo?0:4,false,{roadSpec:false})
     this.road.wall=width/2-1.2
     this.road.enableWeather()
@@ -374,7 +379,8 @@ export class DiveRace {
       // diver can take the lower line either by depth or by pitching down.
       if(c.aided&&abs(input.pitch)>.3)c.selection=input.pitch<0?2:1
     }
-    swim(c,start,input,dt,this.traffic(c,input))
+    const guide=approachBlend(this,c,start,gates,landing-54,input)
+    swim(c,start,input,dt,this.traffic(c,input),guide)
     const p=distance(c.s)
     const gate=gates[c.gates]
     if(gate&&p>=gate.s){

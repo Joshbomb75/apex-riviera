@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 3.2.0 | Offline
+Windows x64 | 3.3.0 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -7,9 +7,25 @@ the extracted folder. Keep the other files beside the executable.
 No installation or internet connection is needed. This build has no
 publisher signature. Only run a download from a source you trust.
 
+CONTROLLER
+Use the left stick or D-pad to navigate. Left and right adjust values.
+A selects and B backs out. Settings > Gamepad shows live inputs, an
+Xbox or Nintendo layout, a vibration test and a controller selector.
+Automatic follows the last pad used in a menu. Racing locks the active
+pad. Manual device selection lasts for the session.
+
+FINAL APPROACH
+Set Guidance to Direct. Choose Approach > Cues for instructions or
+Assist to add steering and pitch correction after the last gate.
+Keep throttle on and ease the stick towards centre. Push firmly on
+either axis to override that axis. Amber marks the handoff. Red warns
+of an unsafe approach. This works for both airstrips, Earthrise and
+both channels at Borealis Sound. It cannot rescue a missed gate.
+Assist records are separate. Direct World Tour rounds remain manual.
+
 Press F11 to switch between full screen and a window. Navigate with
-arrows and Enter, click a menu item, or use a standard Xbox-style
-controller's D-pad and A / B buttons. Tab and Shift+Tab move between
+arrows and Enter, click a menu item, or use a standard controller's
+left stick, D-pad and A / B buttons. Tab and Shift+Tab move between
 options. Home and End jump to the first and last option. Use Esc to cancel
 a reset without losing your keys or wheel calibration.
 
@@ -215,8 +231,10 @@ pedal devices and combining controllers are unsupported.
 
 CIRCUIT & CAR
 Open Circuit & car. Use left and right on Circuit to preview the actual
-layout. The red mark shows the line and the coloured sections show the
-dry DRS zones. Select Load circuit to change venue. The previous venue
+layout of all seven circuits. The red mark shows the line. Colour marks
+DRS zones on roads and gates on special courses. Choose Open event for
+Canyon Flight, Frostfjord, Earthrise or Borealis Sound. For the roads,
+choose Load circuit to change venue. The previous venue
 is released from graphics memory before the next one loads.
 
 Port Azur         2.81 km   12 turns   Harbour, tight streets and hills

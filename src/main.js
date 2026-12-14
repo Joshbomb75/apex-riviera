@@ -1,3 +1,5 @@
+import {courses,courseCard} from './courseCards.js';
+import {Gamepads,instruments,monitor,pulse} from './gamepad.js';
 import {roadLabel,roadKey,cycleConditions} from './golden.js';
 import {lapLab} from './lab/lab.js';
 import {flightEvent,flightInput} from './flight/event.js';
@@ -32,7 +34,7 @@ const app=navigator.userAgent.includes('Electron/');
 const prefs='riviera-08';
 const feedback=new Feedback(),tyrePanel=gripDisplay(el('grip'));
 const defaults={...wheelDefaults,...baseline,venue:"azur",chassis:0,livery:0,distance:3,golden:false,dynamic:false,startingTyre:"Medium",manual:false,coach:false,radio:true,helmet:false,dirt:true,hud:true,
-  damage:false,preset:2,shadows:-1,mirrors:-1,reflections:-1,taa:true,goal:60,quality:2,profile5060:true,scale:1,seat:0,reach:0,apex:1,abs:true,tc:true,rumble:.5,telemetry:false,deadzone:.08,view:0,motion:1,fov:63,assist:true,halo:0,volume:70,fps:false,wet:true,blur:.65,films:true};
+  damage:false,preset:2,shadows:-1,mirrors:-1,reflections:-1,taa:true,goal:60,quality:2,profile5060:true,scale:1,seat:0,reach:0,apex:1,abs:true,tc:true,nintendo:false,rumble:.5,telemetry:false,deadzone:.08,view:0,motion:1,fov:63,assist:true,halo:0,volume:70,fps:false,wet:true,blur:.65,films:true};
 const loaded=loadSave({getItem:k=>localStorage.getItem(k)},prefs,defaults);
 const {settings,records,qualifications}=loaded;
 let {cup:history,season}=loaded;
@@ -105,7 +107,7 @@ function focus(index){
 function footer(){
   if(mode==='film')updateFilmHints();
   if(mode==='tests'||mode==='skyReport'||mode==='confirmReset'||el('panel').classList.contains('benchmark')){
-    el('footer').innerHTML=padUsed?hint(['Navigate','D-pad'],['Select','A'],['Back','B']):
+    el('footer').innerHTML=padUsed?hint(['Navigate','LS / D-pad'],['Select','A'],['Back','B']):
       hint(['Navigate','↑','↓'],['Select','Enter'],['Back','Esc']);
     return;
   }
@@ -116,7 +118,7 @@ function footer(){
     return;
   }
   el('footer').innerHTML=padUsed
-    ?hint(['Steer','LS'],['Throttle','RT'],['Brake','LT'],['Camera','Y'],['Select','A'],['Back','B'])
+    ?hint(['Navigate','LS / D-pad'],['Throttle','RT'],['Brake','LT'],['Camera','Y'],['Select','A'],['Back','B'])
     :hint(['Steer',key('KeyA'),key('KeyD')],['Throttle',key('KeyW')],['Brake',key('KeyS')],['Camera',key('KeyC')],['Select','Enter'],['Back','Esc']);
 }
 function panel(id,title,sub,options,extra='',note='',which=0){
@@ -237,16 +239,27 @@ function visit(venue,ready){
     }
   }));
 }
+let fromPicker=false;
 function paddock(index=0,which=venues.indexOf(g.track.id)){
-  venueIndex=(which+venues.length)%venues.length;
-  const target=venues[venueIndex],map=venuePreview(target);
+  fromPicker=false;
+  venueIndex=(which+courses.length)%courses.length;
+  const target=courses[venueIndex],map=courseCard(target);
+  const special={canyon:airEvent,fjord:airEvent,orbit:orbitEvent,dive:diveEvent}[target];
+  const details=special?special.summary(target):{conditions:conditions(),best:duration(records[target+'-'+roadKey(settings)])};
   const items=[
-    ['Circuit',dir=>paddock(0,venueIndex+dir),null,venueName(target),map.description],
+    ['Circuit',dir=>paddock(0,venueIndex+dir),null,map.name,map.description],
     ['Car & livery',()=>customize(),'tune',undefined,'Choose your chassis and paint scheme.'],
-    [target===g.track.id?'Keep circuit':'Load circuit',()=>visit(target,()=>home()),'go',undefined,'Select this venue for Grand Prix, Time trial and Race weekend.'],
+    special?['Open event',()=>{flight=special;fromPicker=true;flight.selectCourse(target)},'go',undefined,'Choose field, distance and guidance before starting '+map.name+'.']:
+      [target===g.track.id?'Keep circuit':'Load circuit',()=>visit(target,()=>home()),'go',undefined,'Select this venue for Grand Prix, Time trial and Race weekend.'],
     ['Back',()=>home(4),'back',undefined,'Return to '+g.track.name+'.']
   ];
-  panel('venues','Circuit & car','Paddock   /   '+g.track.name,items,map.text+swatches(settings),map.description,index);
+  const info=row('Conditions',details.conditions)+row(special?'Best event':'Best lap',details.best);
+  panel('venues','Circuit & car','Paddock   /   0'+(venueIndex+1)+' of 07',items,map.text+swatches(settings)+info,map.description,index);
+  el('panel').dataset.course=target;
+}
+function eventHome(index){
+  if(fromPicker)paddock(2,venueIndex);
+  else home(index);
 }
 function customize(index=0){
   const items=[
@@ -576,6 +589,7 @@ function back(){
   else if(mode==='drive')pause();
   else if(mode==='pause')drive();
   else if(mode==='lab')pauseMenu();
+  else if(mode==='gamepad')settingsMenu(8);
   else if(mode==='keyboard')settingsMenu(7);
   else if(mode==='wheel')settingsMenu(6);
   else if(mode==='calibrate')wheelUI.menu(1);
@@ -597,13 +611,13 @@ function back(){
 }
 const groups=['driving','seating','display','garage','sound'];
 function resetPrompt(keysOnly){
-  const cancel=()=>keysOnly?keyMenu(bindings.length):settingsMenu(8);
+  const cancel=()=>keysOnly?keyMenu(bindings.length):settingsMenu(9);
   const confirm=()=>{
     const ok=keyboard.clear();
     if(keysOnly){keyMenu(bindings.length,ok?'Original bindings restored.':'Storage unavailable. Defaults restored for this session.');return}
     const {wet,golden,venue,chassis,livery}=settings;
     Object.assign(settings,defaults,{wet,golden,venue,chassis,livery});
-    wheel.connect();save();g.updateSettings();settingsMenu(8);
+    pads.manual=null;wheel.connect();save();g.updateSettings();settingsMenu(9);
     if(!ok)el('note').textContent='Key bindings reset for this session only.';
   };
   panel('confirmReset',keysOnly?'Reset keys?':'Restore defaults?','Settings',[
@@ -621,10 +635,11 @@ function settingsMenu(index=0){
     option('Race cinematics','films',[false,true],['Off','On'],()=>settingsMenu(5)),
     ['Steering wheel',()=>wheelUI.menu(),'tune'],
     ['Keyboard',()=>keyMenu(),'tune'],
+    ['Gamepad',()=>padMenu(),'tune'],
     ['Restore defaults',()=>resetPrompt(false),'retry'],
     ['Back',back,'back']
   ];
-  panel('settings','Settings','Garage   /   3.2',items,'','Left / right to adjust   •   Autosaved',index);
+  panel('settings','Settings','Garage   /   3.3',items,'','Left / right to adjust   •   Autosaved',index);
 }
 function option(name,prop,values,labels,after,unit=''){
   const current=values.indexOf(settings[prop]);
@@ -741,7 +756,7 @@ function help(){
   const items=[
     ['Steer',key('KeyA')+' / '+key('KeyD')+' or ← / →','Left stick'],['Accelerate',key('KeyW')+' or ↑','RT'],['Brake',key('KeyS')+' or ↓','LT'],
     ['Change camera',key('KeyC'),'Y'],['Look back',key('Space'),'LB'],['Recover car',key('KeyR'),'X'],
-    ['Shift down / up',key('KeyQ')+' / '+key('KeyE'),'B / A'],['Deploy energy',key('ShiftLeft'),'RB'],['Call / cancel pit',key('KeyX'),'D-pad right'],['Tear-off',key('KeyV'),'D-pad up'],['Skip intro','Enter','A'],['Toggle HUD / tyres',key('KeyH')+' / '+key('KeyT'),''],['Pause','Esc','Start'],['Navigate','Arrows','D-pad'],['Confirm / Back','Enter / Esc','A / B']
+    ['Shift down / up',key('KeyQ')+' / '+key('KeyE'),'B / A'],['Deploy energy',key('ShiftLeft'),'RB'],['Call / cancel pit',key('KeyX'),'D-pad right'],['Tear-off',key('KeyV'),'D-pad up'],['Skip intro','Enter','A'],['Toggle HUD / tyres',key('KeyH')+' / '+key('KeyT'),''],['Pause','Esc','Start'],['Navigate','Arrows','LS / D-pad'],['Confirm / Back','Enter / Esc','A / B']
   ];
   if(app)items.push(['Full screen','F11','']);
   panel('help','Controls','Driving school',[['Back',back,'back']],
@@ -872,31 +887,49 @@ function resized(){
   }
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden){wheel.stop(true);pause()}else{dirty=true;last=performance.now()}});
-let padRearmed=true;
-function readPad(){
-  const previous=pad;
-  pad=Array.from(navigator.getGamepads?.()||[]).find(g=>g?.mapping==='standard');
-  if(previous && (!pad||previous.index!==pad.index||previous.id!==pad.id)){
-    // A different controller may already have A or Start held. Do not
-    // activate Resume or drive the car until the next deliberate press.
-    padState=pad?pad.buttons.map(b=>b.pressed):[];
-    padRearmed=false;
+const pads=new Gamepads();
+function padMenu(index=0){
+  const labels=['Automatic',...pads.devices.map(d=>'Pad '+(d.index+1))];
+  const manual=pads.devices.findIndex(d=>d.key===pads.manual);
+  panel('gamepad','Gamepad','Settings   /   Controller',[
+    ['Controller',dir=>{pads.select(dir);padMenu()},null,labels[manual+1],'Automatic follows the last pad used in menus. In a race the selected controller stays in control.'],
+    [...option('Layout','nintendo',[false,true],['Xbox','Nintendo'],()=>padMenu(1)),'Match the letters on your controller. A selects and B goes back.'],
+    [...option('Vibration','rumble',[0,.5,1],['Off','Reduced','Full'],()=>padMenu(2)),'Adjust the motors for kerbs, slip, touchdown and transformations.'],
+    ['Test vibration',async()=>{
+      const panel=el('padPanel');
+      const result=await pulse(pad,settings.rumble);
+      if(panel===el('padPanel')&&selected===3)el('note').textContent=result;
+    },'gauge',undefined,'Send a short pulse at your selected strength.'],
+    ['Back',back,'back',undefined,'Return to Settings.']
+  ],instruments(settings.nintendo),'',index);
+  monitor(el('padPanel'),pads,pad);
+}
+function readPad(now){
+  const menu=!['drive','sky','film','skyReplay'].includes(mode);
+  const manual=pads.manual;
+  const sample=pads.read(navigator.getGamepads?.()||[],menu,now,settings.nintendo);
+  pad=sample.pad;
+  padState=sample.buttons;
+  if(mode==='gamepad'){
+    if(manual!==pads.manual)padMenu(selected);
+    monitor(el('padPanel'),pads,pad);
+  }
+  if(sample.disconnected){
     padUsed=false;footer();pause();
     return;
   }
   if(!pad)return;
-  const buttons=pad.buttons.map(b=>b.pressed);
-  if(!padRearmed){
-    padRearmed=true;
-    padState=buttons;
+  if(!padUsed&&sample.active){padUsed=true;footer()}
+  const b=sample.edges;
+  if(menu){
+    // Never route B through the adjustable row's previous-value action.
+    if(b[1]||b[9])press('Escape');
+    else if(b[0])press('Enter');
+    else if(sample.step)press(sample.step);
     return;
   }
-  if(!padUsed && (buttons.some(Boolean)||Math.abs(pad.axes[0])>.24)){
-    padUsed=true;footer();
-  }
-  const map=mode==='film'||mode==='skyReplay'?{0:'Enter',1:'Escape',2:'Space',3:'KeyC',4:'KeyH',9:'Escape',14:'ArrowLeft',15:'ArrowRight'}:mode==='drive'||mode==='sky'?{0:'KeyE',1:'KeyQ',2:'KeyR',3:'KeyC',9:'Escape',12:'KeyV',13:'KeyT',14:'KeyH',15:'KeyX'}:{0:'Enter',1:'Escape',9:'Escape',12:'ArrowUp',13:'ArrowDown',14:'ArrowLeft',15:'ArrowRight'};
-  for(const [n,code] of Object.entries(map))if(buttons[n]&&!padState[n])press(code);
-  padState=buttons;
+  const map=mode==='film'||mode==='skyReplay'?{0:'Enter',1:'Escape',2:'Space',3:'KeyC',4:'KeyH',9:'Escape',14:'ArrowLeft',15:'ArrowRight'}:{0:'KeyE',1:'KeyQ',2:'KeyR',3:'KeyC',9:'Escape',12:'KeyV',13:'KeyT',14:'KeyH',15:'KeyX'};
+  for(const [n,code] of Object.entries(map))if(b[n])press(code);
 }
 function controls(){
   const key=(a,b)=>Number(keys.has(a)||keys.has(b));
@@ -990,7 +1023,7 @@ function drawFilm(dt){
 
 function loop(now){
   if(mode==='loading'||document.hidden){requestAnimationFrame(loop);return}
-  readPad();
+  readPad(now);
   wheel.poll(mode==='sky'||mode==='drive'&&!benchmark,press,()=>{
     pause();
     el('note').textContent='Wheel disconnected. Motor off. Reconnect or resume with keyboard or gamepad.';
@@ -1110,7 +1143,7 @@ const flightOptions={settings,key,panel,keys,
         if(returning){
           g=createGraphics(canvas,settings);
           hud=createHud(g.track);
-          flight.home();
+          if(fromPicker)home(4);else flight.home();
         }
         await ready(canvas);
         el('loading').hidden=true;
@@ -1124,11 +1157,12 @@ const flightOptions={settings,key,panel,keys,
     }));
   }
 };
-const airEvent=flightEvent({...flightOptions,home:()=>home(7)});
-const orbitEvent=flightEvent({...flightOptions,home:()=>home(8),orbital:true});
-const diveEvent=flightEvent({...flightOptions,home:()=>home(9),dive:true});
+const airEvent=flightEvent({...flightOptions,home:()=>eventHome(7)});
+const orbitEvent=flightEvent({...flightOptions,home:()=>eventHome(8),orbital:true});
+const diveEvent=flightEvent({...flightOptions,home:()=>eventHome(9),dive:true});
 let flight=airEvent;
 function openFlight(event){
+  fromPicker=false;
   flight=event;
   flight.menu();
 }

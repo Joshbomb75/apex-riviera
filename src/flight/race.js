@@ -1,6 +1,7 @@
 // The flight event uses the same four contact patches, transmission,
 // steering and dampers as the road circuits. Only the power and control
 // surfaces change at the ramp. No renderer or wall clock in this module.
+import {approachMode,approachBlend} from './approach.js'
 import {Race} from '../physics.js'
 import {transmission, resetTransmission} from '../transmission.js'
 import {resetTyres, wheelbase} from '../tyres.js'
@@ -36,17 +37,19 @@ function car(id) {
 // Feed forward the curvature, then damp errors in position and velocity.
 // Joystick commands act on the controls as well, so a pilot can deliberately
 // fly outside the gates even with assistance enabled.
-function guidance(c, steer, pitch, {distance,reference}) {
+function guidance(c, steer, pitch, {distance,reference,landing}, blend) {
   const speed = c.speed*cos(c.climb)
   const forward = speed*cos(c.heading), across = speed*sin(c.heading)
   const p = distance(c.s)
+  let manual
   if (!c.id && !c.aided) {
     // Manual mode has a wing leveller and shallow glide trim. The pilot
     // supplies the entire turn, climb, descent and runway alignment.
-    return {
+    manual={
       ax:2.15*(steer*19-across),
       ay:1.9*(pitch*14-1.6-c.vertical)
     }
+    if(!blend)return manual
   }
   const h = 10
   const prev = reference(p-h), aim = reference(p), next = reference(p+h)
@@ -57,15 +60,25 @@ function guidance(c, steer, pitch, {distance,reference}) {
   }
   // Alternate left/right flight lines to leave passing space in the gates.
   const lane = c.id ? (c.id%2 ? -4.7 : 4.7) : 0
-  return {
+  const guided={
     ax:command(prev.x,aim.x,next.x,c.x-lane,across)+steer*33,
     ay:command(prev.y,aim.y,next.y,c.y,c.vertical)+pitch*28
+  }
+  if(!blend)return guided
+  // A small downward bias on short final prevents the ground cushion
+  // balancing the glider just above the deck. Contact is still physical.
+  guided.ay-=1.55*clamp((p-landing+45)/65)
+  return {
+    ax:manual.ax+blend.x*(guided.ax-manual.ax),
+    ay:manual.ay+blend.y*(guided.ay-manual.ay)
   }
 }
 
 function fly(c, dt, steer, pitch, race) {
   const v = c.speed
-  const {ax,ay} = guidance(c,steer,pitch,race.route)
+  const {distance,gates,landing}=race.route
+  const blend=approachBlend(race,c,distance(c.s),gates,landing,{steer,pitch})
+  const {ax,ay} = guidance(c,steer,pitch,race.route,blend)
   const flow=airflow(c,race)
   // Point-mass flight in velocity coordinates. Lift is perpendicular to
   // velocity. Banking tilts lift, trading vertical support for turn rate.
@@ -78,7 +91,7 @@ function fly(c, dt, steer, pitch, race) {
   const cushion=groundEffect(c,race.route)
   // Anticipate the flare in guided mode. In direct control the pilot
   // feels the full increase in lift and must ease the nose down.
-  const flare=(c.aided||c.id) ? .109*cushion : 0
+  const flare=.109*cushion*((c.aided||c.id)?1:blend?.y??0)
   const demand = normal/((1+flare)*max(.01,q*cos(c.bank)))
   const trim = clamp((demand-.2)/4.7, -.042, .36)
   // An excessive angle of attack separates flow. Unload the wing by
@@ -114,13 +127,14 @@ function fly(c, dt, steer, pitch, race) {
 }
 
 export class CanyonRace {
-  constructor({wet=false, assist=true, solo=false, laps=1, course='canyon'}={}) {
+  constructor({approach,wet=false, assist=true, solo=false, laps=1, course='canyon'}={}) {
     const route=this.route=flightCourse(course)
     this.course=route.id
     const {length,width,curvature,rampAngle}=route
     const track=this.track={length,width,curvature}
     this.wet = wet
     this.assist = assist
+    this.approach=approachMode({assist,approach})
     this.totalLaps = laps===3 ? 3 : 1
     this.road = new Race(track, solo ? 0 : 4, wet, {roadSpec:false})
     this.road.slope = d => { d.grade = -g*sin(rampAngle(d.s)); d.bank = 0 }
