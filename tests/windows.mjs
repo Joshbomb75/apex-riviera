@@ -121,17 +121,24 @@ try {
   await click('Main menu');
   await click('Canyon Flight');
   await page.waitForSelector('#panel.hangar');
-  await click('Start event');
-  await page.waitForSelector('#flightHUD');
-  assert.match(await page.locator('#flightPlace').textContent(),/Lap 1/);
-  await page.keyboard.press('Escape');
-  await page.waitForSelector('#panel.skyPause');
-  await click('Leave event');
-  await page.waitForSelector('#panel.hangar');
+  // Use the live HUD after the first rendered frame, without waiting for a
+  // countdown or a timed drive on a software GPU.
+  for(const course of ['Canyon','Frostfjord']){
+    if(course==='Frostfjord')await click('Circuit');
+    assert.match(await page.locator('#choices').textContent(),new RegExp(course,'i'));
+    await click('Start event');
+    await page.waitForSelector('#flightHUD #flightPlace');
+    assert.match(await page.locator('#flightPlace').textContent(),/Lap 1/);
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#panel.skyPause');
+    await click('Leave event');
+    await page.waitForSelector('#panel.hangar');
+    console.log('Windows started and exited the '+course+' grid.');
+  }
   await click('Back');
   await page.waitForSelector('#panel.home');
   assert.match(await page.locator('#event').textContent(),/Sirocco Park/);
-  console.log('Windows opened the flight grid and restored the previous road circuit.');
+
   assert.deepEqual(errors,[]);
   console.log('Time trial, tyre telemetry and pause passed on Windows.');
 } finally {

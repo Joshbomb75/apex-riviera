@@ -12,7 +12,7 @@ function random(seed){
 
 // Four tileable scales of stone grain, also reused for the water surface.
 // No canvas, asset fetches, or per-frame texture uploads.
-function noiseTexture(){
+export function noiseTexture(){
   const n=512,pixels=new Uint8Array(n*n*4),rand=random(8315)
   for(const [channel,k] of [12,42,132,512].entries()){
     const grid=Float32Array.from({length:k*k},()=>rand()*255)

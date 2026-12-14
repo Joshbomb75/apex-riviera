@@ -164,7 +164,7 @@ function updateDescription(){
     g.track.name+'   /   '+getChassis(settings.chassis).code+'   /   '+getLivery(settings.livery).name,
     '3 rounds   /   '+history.length+' complete   /   Points standings',
     season?season.results.length+' / '+season.rounds+' weekends   /   '+(eventFor(season)?'Next   '+venueName(eventFor(season).venue):'Season complete'):'Full weekends   /   3 or 6 rounds   /   Saved progress',
-    '3.61 km   /   Deploy wings, fly through two gates and race back across the bridge',
+    'Canyon or Frostfjord   /   Deploy wings and race between gates',
     'Car setup, driving aids, camera, sound and graphics',
     'Keyboard and gamepad bindings','22 seconds   /   Auto drive   /   Esc to exit','Return to Windows'
   ][selected];
@@ -440,7 +440,7 @@ function results(){
 }
 function back(){
   if(mode==='hangar')home(7);
-  else if(mode==='flightHelp')flight.menu(6);
+  else if(mode==='flightHelp')flight.menu(7);
   else if(mode==='skyPause')flight.resume();
   else if(mode==='skyResults')flight.exit();
   else if(mode==='drive')pause();
@@ -477,7 +477,7 @@ function settingsMenu(index=0){
     ['Restore defaults',()=>{keyboard.clear();Object.assign(settings,defaults,{wet:settings.wet,venue:settings.venue,chassis:settings.chassis,livery:settings.livery});wheel.connect();save();g.updateSettings();settingsMenu(8)},'retry'],
     ['Back',back,'back']
   ];
-  panel('settings','Settings','Garage   /   1.4',items,'','Left / right to adjust   •   Autosaved',index);
+  panel('settings','Settings','Garage   /   1.5',items,'','Left / right to adjust   •   Autosaved',index);
 }
 function option(name,prop,values,labels,after,unit=''){
   const current=values.indexOf(settings[prop]);

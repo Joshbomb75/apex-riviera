@@ -3,8 +3,7 @@
 import * as T from 'three';
 import {Surface} from '../surface.js';
 import {rainSurface,drySurface,lampBloom,mistBanks} from '../wetroad.js';
-import {distance,curvature,launch,landing,north,south,sample,width,length,rampAngle} from './course.js';
-import {lip} from './path.js';
+import {flightCourse,width} from './course.js';
 import {flightGates} from './gates.js';
 
 const {sin,cos,abs,round}=Math;
@@ -14,7 +13,7 @@ const steel=0x2b3743,papaya=0xff5316,white=0xfff4de;
 const cyan=0x66ffef,amber=0xff7822;
 const unitZ=V(0,0,1);
 
-function asphalt(){
+function asphalt(fjord){
   const canvas=document.createElement('canvas');
   const w=canvas.width=1024,h=canvas.height=2048,ctx=canvas.getContext('2d');
   const image=ctx.createImageData(w,h);
@@ -31,8 +30,8 @@ function asphalt(){
   for(const side of [-1,1]){
     ctx.save();
     if(side===1){ctx.translate(w,0);ctx.scale(-1,1)}
-    ctx.fillStyle='#ea531a';ctx.fillRect(0,0,58,h);
-    ctx.fillStyle='#fdedcd';ctx.fillRect(72,0,9,h);
+    ctx.fillStyle=fjord?'#00a6ce':'#ea531a';ctx.fillRect(0,0,58,h);
+    ctx.fillStyle=fjord?'#f9ffff':'#fdedcd';ctx.fillRect(72,0,9,h);
     ctx.fillRect(249,410,8,447);
     for(let i=0;i<16;i++){
       ctx.beginPath();
@@ -52,7 +51,7 @@ function asphalt(){
   return map;
 }
 
-function frame(s){
+function localFrame({sample,rampAngle,distance,launch,lip},s){
   const {x,z,yaw}=sample(s),grade=rampAngle(s),r=V(cos(yaw),0,-sin(yaw));
   const pos=V(x,distance(s)<=launch?lip(z):0,z);
   const f=V(-sin(yaw)*cos(grade),sin(grade),-cos(yaw)*cos(grade));
@@ -60,6 +59,7 @@ function frame(s){
 }
 
 function ribbon(track,shade,settings){
+  const {length,launch,landing,id}=track.route,frame=track.sample;
   const rows=Math.ceil(length+launch-landing),cols=10;
   const position=[],normal=[],uv=[],color=[],laneRight=[],indices=[];
   for(let j=0;j<=rows;j++){
@@ -81,12 +81,12 @@ function ribbon(track,shade,settings){
   for(const [key,data] of Object.entries({position,normal,color,uv,laneRight}))
     geom.setAttribute(key,new T.Float32BufferAttribute(data,key==='uv'?2:3));
   geom.setIndex(indices);
-  const texture=asphalt(),rain=rainSurface(track,texture);
+  const texture=asphalt(id==='fjord'),rain=rainSurface(track,texture);
   track.setQuality(settings.quality);
   track.updateSurface(new Surface(track,settings.wet));
   rain.userData.road.wetLighting.value=settings.wet;
   const mesh=new T.Mesh(geom,settings.wet?rain:drySurface(texture,rain));
-  mesh.name='Canyon circuit';
+  mesh.name=id==='fjord'?'Frostfjord circuit':'Canyon circuit';
   mesh.receiveShadow=true;
   track.road=mesh;
   track.coating=rain;
@@ -173,9 +173,53 @@ function bridge({box,beam}){
   }
 }
 
+// Seven tied arches carry the double bend. Work in road coordinates so
+// the hangers follow the outer edge of each radius through the S curves.
+function viaduct({beam},track){
+  const start=track.route.turns[0].end+340,span=174,stone=0x768fa3,snow=0xd7edf5;
+  const point=(s,x,h)=>{
+    const {pos,right}=track.sample(s);
+    return pos.addScaledVector(right,x).add(V(0,h,0));
+  };
+  for(let i=0;i<7;i++){
+    const at=start+i*span, rise=i===3?47:i%2?29:34;
+    const height=u=>4*u*(1-u)*rise;
+    for(let j=0;j<24;j++){
+      const s=at+j*span/24,t=s+span/24;
+      const h=height(j/24),k=height((j+1)/24);
+      // Narrow parallel stringers avoid gaps on the outside of the bends.
+      for(const x of [-8,0,8])beam(point(s-.18,x,-1.34),point(t+.18,x,-1.34),8.1,2.59,steel);
+      for(const side of [-1,1]){
+        const x=side*12.4, a=point(s,x-side*h*.09,h),b=point(t,x-side*k*.09,k);
+        beam(point(s,x,-1),point(t,x,-1),1.26,2.3,snow);
+        beam(point(s,x+side*.68,-.22),point(t,x+side*.68,-.22),.22,.21,cyan,true);
+        beam(a,b,1.34,1.58,snow);
+        beam(a.clone().add(V(-side*.68,0,0)),b.clone().add(V(-side*.68,0,0)),.17,.16,cyan,true);
+        if(j){
+          beam(point(s,x,0),a,.16,.16,steel);
+          if(j%3===0&&side>0&&h>12){
+            beam(point(s,-x+h*.09,h),a,.65,.65,stone);
+            beam(point(s,-x+h*.09,h-.36),point(s,x-h*.09,h-.36),.08,.08,white,true);
+          }
+        }else{
+          beam(point(s,x,-58),point(s,x,.24),5.5,5.5,stone);
+          beam(point(s,x,-1),point(s+22,x,-2.1),1.3,1.3,stone);
+          beam(point(s,x,-25),point(s+22,x,-2.1),1.3,1.3,stone);
+          beam(point(s,x,-25),point(s-22,x,-2.1),1.3,1.3,stone);
+        }
+      }
+    }
+  }
+}
+
 // High contrast, double-stroked numerals read against both sunlit canyon
 // walls and the dark gorge. Each graphics panel reuses one canvas texture.
-function signs(scene,structure){
+function crossSpan(route){
+  return route.id==='fjord'?route.turns[0].end+269:route.south-1104;
+}
+
+function signs(scene,structure,track){
+  const {sample,launch,turns,id}=track.route,frame=track.sample;
   const {beam}=structure,designs=new Map();
   function panel(title,s,side,y,w,h,ink='#fcf6e1',paper='#142033'){
     const {pos,right,forward}=frame(s);
@@ -215,19 +259,22 @@ function signs(scene,structure){
     beam(col(-11,7.08),col(11,7.08),.58,.19,color,true);
     panel(title,s-.65,0,8.4,21.7,2.03,color===cyan?'#60fff1':'#ff852f');
   }
-  gantry('A P E X    /    CANYON  FLIGHT',0,cyan);
-  gantry('W I N G S     /     D E P L O Y',108,amber);
-  gantry('S K Y B R I D G E     /     6 2 0  M',south-1104,cyan);
-  for(const s of [north,south]){
+  gantry(id==='fjord'?'A P E X    /    FROSTFJORD':'A P E X    /    CANYON  FLIGHT',0,cyan);
+  gantry('W I N G S     /     D E P L O Y',launch-252,amber);
+  gantry(id==='fjord'?'I C E F A L L    /    9 6 0  M':'S K Y B R I D G E     /     6 2 0  M',crossSpan(track.route),cyan);
+  for(const {start:s,dir,end,radius} of turns){
+    if(radius<300)
     for(const n of [250,200,150,100,50])
-      panel(String(n),s-n,-10.98,2.24,2.82,1.57,n<=100?'#fff5df':'#122338',n<=100?'#e83f08':'#fff5df');
-    for(let i=0;i<8;i++)panel('❯ ❯ ❯',s+14+44*i,-10.87,2.1,4.6,1.7,'#ff7628');
+      panel(String(n),s-n,-dir*10.98,2.24,2.82,1.57,n<=100?'#fff5df':'#122338',n<=100?'#e83f08':'#fff5df');
+    for(let p=s+14;p<end-5;p+=44)panel(dir>0?'❯ ❯ ❯':'❮ ❮ ❮',p,-dir*10.87,2.1,4.6,1.7,'#ff7628');
   }
   for(const side of [-1,1])panel('LAUNCH',launch-64,side*12.9,2.07,4.5,1.4,'#62fff1');
 }
 
 function roadFurniture(scene,track,structure,wet){
-  const {beam,box}=structure;
+  const {beam,box}=structure,frame=track.sample;
+  const {length,launch,landing,curvature,lip,ramp,id}=track.route;
+  const threshold=launch-landing, stripe=id==='fjord'?0x087eb5:papaya;
   const lamps=[],aim=[];
   const count=Math.ceil((length+launch-landing)/4),step=(length+launch-landing)/count;
   for(let i=0;i<count;i++){
@@ -244,7 +291,7 @@ function roadFurniture(scene,track,structure,wet){
         beam(p,q,w,height,col,lit);
       };
       wall(.25,.52,step,steel,false,0,.86);
-      wall(.74,.53,step,(i>>1)%2?papaya:white);
+      wall(.74,.53,step,(i>>1)%2?stripe:white);
       wall(.44,.066,zone||bend?2.93:1.06,zone?cyan:bend?amber:white,true,-.27);
       if(i%6===3&&zone){
         const post=a.pos.clone().addScaledVector(a.right,side*10.6);
@@ -259,7 +306,7 @@ function roadFurniture(scene,track,structure,wet){
   for(let i=0;i<round(length/track.lampSpacing);i++){
     const s=track.lampOffset+i*track.lampSpacing;
     if(s>=launch-140&&s<landing+126)continue;
-    if([0,108,south-1104].some(v=>abs(v-s)<10))continue;
+    if([0,launch-252,crossSpan(track.route)].some(v=>abs(v-s)<10))continue;
     const {pos,right,forward}=frame(s);
     for(const sign of [-1,1]){
       const p=(x,y,z=0)=>pos.clone().addScaledVector(right,x*sign).addScaledVector(forward,z).add(V(0,y,0));
@@ -273,20 +320,20 @@ function roadFurniture(scene,track,structure,wet){
   }
   if(wet)scene.add(lampBloom(lamps),mistBanks(lamps,aim,track.coating));
   // Close the front and both sides of the parabolic takeoff ramp.
-  for(let i=0;i<59;i++)for(const side of [-1,1])
+  for(let i=0;i<ramp;i++)for(const side of [-1,1])
     box(side*9.88,lip(i)/2-.06,i+.5,.32,lip(i),1.005,steel);
-  box(0,1.37,.027,width,3.21,.072,steel);
-  box(0,2.78,-.022,width,.22,.1,cyan,true);
+  box(0,lip(0)*.5-.13,.027,width,lip(0)+.21,.072,steel);
+  box(0,lip(0)-.22,-.022,width,.22,.1,cyan,true);
   for(let i=0;i<32;i++)for(let j=0;j<2;j++)
-    box((i-15.5)*.625,.002,360+(j-.5)*.625,.625,.004,.625,(i+j)%2?0x191d23:white);
+    box((i-15.5)*.625,.002,launch+(j-.5)*.625,.625,.004,.625,(i+j)%2?0x191d23:white);
   // Distant threshold piano keys and a PAPI-style pair of approach bars.
-  box(0,-1,-620.09,20,1.95,.19,steel);
+  box(0,-1,threshold-.09,20,1.95,.19,steel);
   for(const side of [-1,1]){
-    for(let i=0;i<6;i++)box(side*(1.13+i*1.19),.004,-628,.68,.008,13,white);
-    box(side*5,-.16,-619.9,9.9,.23,.25,cyan,true);
+    for(let i=0;i<6;i++)box(side*(1.13+i*1.19),.004,threshold-8,.68,.008,13,white);
+    box(side*5,-.16,threshold+.1,9.9,.23,.25,cyan,true);
     for(let i=0;i<4;i++){
-      box(side*(11+i*2),1.2,-622,.18,2.9,.15,steel);
-      box(side*(11+i*2),2.9,-622,1.19,.52,.4,i<2?white:amber,true);
+      box(side*(11+i*2),1.2,threshold-2,.18,2.9,.15,steel);
+      box(side*(11+i*2),2.9,threshold-2,1.19,.52,.4,i<2?white:amber,true);
     }
     for(let i=0;i<11;i++){
       const z=12+i*13;
@@ -298,14 +345,17 @@ function roadFurniture(scene,track,structure,wet){
 }
 
 export function buildCircuit(scene,settings,shade){
-  const track={length,curvature,sample:frame,lampSpacing:length/98,lampOffset:18};
+  const route=flightCourse(settings.course),{length,curvature}=route;
+  const track={route,length,curvature,sample:s=>localFrame(route,s),
+    lampSpacing:length/round(length/37),lampOffset:18};
   ribbon(track,shade,settings);
   scene.add(track.road);
   const structure=steelwork(scene,settings.wet);
-  bridge(structure);
+  if(route.id==='fjord')viaduct(structure,track);
+  else bridge(structure);
   roadFurniture(scene,track,structure,settings.wet);
-  signs(scene,structure);
+  signs(scene,structure,track);
   structure.finish();
-  track.gates=flightGates(scene,settings.wet);
+  track.gates=flightGates(scene,settings.wet,route);
   return track;
 }

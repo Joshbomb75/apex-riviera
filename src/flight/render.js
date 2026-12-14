@@ -7,7 +7,8 @@ import {graphicsBudget,pixelRatio} from '../profile.js';
 import {createOptics} from '../optics.js';
 import {createRain} from '../rain.js';
 import {createReflection} from '../reflection.js';
-import {sample,distance,launch,landing,curvature,rampAngle} from './course.js';
+import {flightCourse} from './course.js';
+import {createFjord} from './fjord.js';
 import {createWings} from './wings.js';
 import {createCanyon} from './canyon.js';
 import {buildCircuit} from './road.js';
@@ -18,7 +19,7 @@ const V=(...p)=>new T.Vector3(...p);
 const up=V(0,1,0);
 const colors=[0xff5d0a,0x0fe2c7,0xffb815,0x2a75f0,0xfafcfc];
 
-function makeCar(scene,id,settings){
+function makeCar(scene,id,settings,{sample,rampAngle}){
   const player=id===0,primary=player?getLivery(settings.livery).primary:colors[id];
   const model=createCar(primary,player,id,settings.chassis,settings.livery);
   model.userData.setWet(settings.wet);
@@ -54,7 +55,7 @@ function makeCar(scene,id,settings){
   return {model,update};
 }
 
-function setCamera(camera,car,p,view,t,s){
+function setCamera(camera,car,p,view,t,s,{sample,curvature}){
   const world=(out,x,y,z)=>out.set(x,y,z).applyQuaternion(car.quaternion).add(car.position);
   const motion=s.motion??1,zoom=motion*clamp((p.speed-18)*.049,0,4.1);
   const bob=motion*(.0013*p.rpm*sin(t*102)+.006*p.shock*sin(t*51)+.026*p.impact*sin(t*81));
@@ -175,18 +176,25 @@ function wingVapour(scene,wet){
 }
 
 export function createFlightGraphics(canvas,settings){
+  const route=flightCourse(settings.course),{distance,launch,landing}=route,fjord=route.id==='fjord';
   const {wet,quality}=settings,budget=graphicsBudget(settings);
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(53,1,.065,4300);
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
   renderer.toneMapping=T.ACESFilmicToneMapping;
   renderer.toneMappingExposure=wet?1.12:1.0;
   renderer.info.autoReset=false;
-  const sky=atmosphere(scene,renderer,'dune');
+  const sky=atmosphere(scene,renderer,fjord?'summit':'dune');
   // This vector is also used by the baked cliff occlusion and river glints.
-  sky.direction.set(-310,270,-430).normalize();
+  if(fjord)sky.direction.set(.58,.39,-.73).normalize();
+  else sky.direction.set(-310,270,-430).normalize();
   sky.switchSky(wet);
   scene.fog.density=wet?.00187:.00112;
-  if(!wet){
+  if(fjord){
+    scene.fog.color.setHex(wet?0x142a44:0xc4dfec);
+    scene.fog.density=wet?.00121:.00073;
+    sky.light.intensity=wet?1.18:3.51;
+    scene.children.find(o=>o.isHemisphereLight).color.setHex(wet?0x7ca8d4:0xaccffa);
+  }else if(!wet){
     scene.fog.color.setHex(0xf8c4a0);
     const fill=scene.children.find(o=>o.isHemisphereLight);
     fill.color.setHex(0xb8deff);fill.groundColor.setHex(0xb48065);fill.intensity=1.47;
@@ -201,15 +209,15 @@ export function createFlightGraphics(canvas,settings){
   light.shadow.mapSize.set(budget.shadow,budget.shadow);
   Object.assign(light.shadow.camera,{left:-radius,right:radius,top:radius,bottom:-radius});
   light.shadow.camera.updateProjectionMatrix();
-  const canyon=createCanyon(scene,{course:true,wet});
-  const track=buildCircuit(scene,settings,canyon.shade);
+  const terrain=fjord?createFjord(scene,route,settings):createCanyon(scene,{course:true,wet});
+  const track=buildCircuit(scene,settings,terrain.shade);
   const optics=quality?createOptics(renderer):null;
   const rain=wet?createRain(scene):null;
   const reflection=wet&&budget.reflection?createReflection(renderer,scene,track):null;
   const entries=[],models=[];
   const contrails=quality?wingVapour(scene,wet):null;
   function appendCar(){
-    const entry=makeCar(scene,entries.length,settings);
+    const entry=makeCar(scene,entries.length,settings,route);
     entries.push(entry);models.push(entry.model);
     contrails?.add(entry.model);
   }
@@ -247,11 +255,11 @@ export function createFlightGraphics(canvas,settings){
     }
     sky.wind.value=t;
     contrails?.update(race.cars,t);
-    canyon(t);track.setTime(t);track.gates(t);
+    terrain(t);track.setTime(t);track.gates(t);
     wheel.visible=cockpit;
     if(car.userData.haloPost)car.userData.haloPost.opacity=cockpit?[.17,1,0][settings.halo]:1;
     if(cockpit)wheel.userData.update(p.steer,Math.round(p.speed*3.6),p.gear,p.rpm,race.lap,p,t,wet);
-    setCamera(camera,car,p,view,t,settings);
+    setCamera(camera,car,p,view,t,settings,route);
     if(budget.shadow){
       const grid=budget.shadow/(2*radius),q=light.shadow.camera.quaternion;
       shadow.set(0,0,view===3?0:-radius*.39).applyQuaternion(car.quaternion).add(car.position);
@@ -274,7 +282,7 @@ export function createFlightGraphics(canvas,settings){
       rain.visible=true;
     }
     renderer.shadowMap.needsUpdate=true;
-    if(optics)optics.render(scene,camera,dt,settings,'canyon-'+view,0,frame);
+    if(optics)optics.render(scene,camera,dt,settings,route.id+'-'+view,0,frame);
     else renderer.render(scene,camera);
     track.setReflection(null);
     if(rain)rain.visible=false;

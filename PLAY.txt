@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 1.4.0 | Offline
+Windows x64 | 1.5.0 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -27,7 +27,12 @@ Pause > Pit strategy lets you override the next set before pit entry.
 Wets clear water. Slicks regain their advantage as the racing line dries.
 DRS becomes unavailable in heavy rain or when the road holds too much water.
 
-CANYON FLIGHT
+CANYON FLIGHT AND FROSTFJORD
+Use Circuit to switch between Canyon and Frostfjord. Frostfjord's gates
+go left, right, left. Hold the line across the gusts. Allow extra space
+behind rivals and between wing tips. Bank out of a wake before passing.
+The two courses have separate records.
+
 Choose Canyon Flight > Start event. The default is a one-lap race with
 four rivals. Hold W or RT. Keep steering and pitch neutral for a guided
 first flight. The chase camera shows the wings deploying. C or Y cycles

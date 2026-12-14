@@ -1,8 +1,8 @@
-# APEX · Riviera Grand Prix 1.4
+# APEX · Riviera Grand Prix 1.5
 
 Take flight through two gates above the canyon and race back across the suspension bridge. On the road, race the streets of Port Azur, climb into the mountains at Col du Vent and slipstream down the long straight at Sirocco Park. Championship spans full weekends, with saved grids, live title positions and a race archive. The game runs offline.
 
-**[Download APEX Riviera 1.4 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v1.4.0/Apex-Riviera-1.4.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v1.4.0)
+**[Download APEX Riviera 1.5 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v1.5.0/Apex-Riviera-1.5.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v1.5.0)
 
 **1.2 · Daylight and wing clarity** Wing lettering stays sharp as the panels swing out and pivot in flight. Temporal AA and shutter blur now follow each panel. High and Ultra pick up local colour on the bodywork, and all three road circuits gain softer skylight, shade and more varied dry asphalt. The six-run comparison now identifies the highest GPU p95 and shows render scale.
 
@@ -16,13 +16,19 @@ Matched chase views of deployment and flight. Top row 1.1, bottom row 1.2. [Port
 
 [Open the lap comparison](media/lab-14.jpg) · [Daytime shower at Port Azur](media/shower-13.jpg)
 
+**1.5 · Frostfjord and closer racing** Open **Canyon Flight → Circuit → Frostfjord**. The 4.72 km course takes you over glacial water through three offset gates and back across a curved viaduct. Gusts, the wake of a car ahead and wing contact affect both circuits. Watch the wind cue and leave room for your wing tips. Each course has its own event records.
+
+![Over the ice at Frostfjord](media/fjord-15.jpg)
+
+[Gate two from the cockpit](media/fjord-seat-15.jpg) · [Ghost at Port Azur](media/ghost-14.jpg)
+
 Use the [road-only 1.0 release](https://github.com/Joshbomb75/apex-riviera/releases/tag/v1.0.0) for comparison. Keep the two builds in separate folders.
 
 ![Canyon Flight in the playable 1.1 event](media/canyon-flight-11.jpg)
 
 ### Take your first flight
 
-Select **Canyon Flight → Start event**. Hold **W** or **RT**. The wings extend on the way to the ramp. For the first lap leave **Assisted** on and keep steering and pitch neutral. Switch to **Direct** for full responsibility over your line, climb, landing and braking. Choose solo or four rivals, one or three laps, daylight or night rain.
+Select **Canyon Flight → Start event**. Hold **W** or **RT**. The wings extend on the way to the ramp. For the first lap leave **Assisted** on and keep steering and pitch neutral. Switch to **Direct** for full responsibility over your line, climb, landing and braking. Choose solo or four rivals, one or three laps, daylight or night rain. Switch **Circuit** to **Frostfjord** for the longer flight.
 
 | Launch | Through the gates |
 | --- | --- |
@@ -69,7 +75,7 @@ Choose **Championship → Start season → Race weekend**. The default six-round
 - Practice freely, try a single flying qualifying lap or start at the back. A qualifying retry replaces the previous attempt, even if you invalidate the new lap.
 - **Live title** shows your projected championship rank and points from the current running order. Your result saves at the flag, before the finish film.
 - Review the grid, final order, times, pit stops and penalties in **Round results**. **Standings** tracks points, wins, podiums and poles. If you leave a race early you can restart that weekend's race from the saved grid.
-- **Riviera Cup** remains a separate sprint series. Versions 0.8 through 1.4 share road progress. First launch reads your previous preferences, wheel calibration, Cup results, standalone qualifying grids and lap records when available. Keep 0.7 in a separate folder if you want to return to it.
+- **Riviera Cup** remains a separate sprint series. Versions 0.8 through 1.5 share road progress. First launch reads your previous preferences, wheel calibration, Cup results, standalone qualifying grids and lap records when available. Keep 0.7 in a separate folder if you want to return to it.
 
 ![The six-round mixed-weather calendar](media/championship-08.jpg)
 
@@ -133,7 +139,7 @@ Place the official Electron 45.7.0 x64 runtime archive in runtime/ beside SHASUM
 ```sh
 curl -fL https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-win32-x64.zip -o runtime/electron-v45.7.0-win32-x64.zip
 npm run package
-unzip -tq Apex-Riviera-1.4.0-Windows-x64.zip
+unzip -tq Apex-Riviera-1.5.0-Windows-x64.zip
 ```
 
 The portable build uses an unmodified runtime executable with a new filename. The game itself is unsigned. The Linux desktop and benchmark smoke tests in tests/ are optional. They expect the matching Electron Linux x64 archive extracted under runtime/linux/ and the unpacked app directory from npm run package.

@@ -5,7 +5,7 @@ const bucket = t => Math.floor(t*rate+1e-7)
 const circle = 2*Math.PI
 const motion = ['s','x','y','speed','heading','pitch','bank','steer','spin','brake',
   'throttle','rpm','ride','shock','slip','latG','longG','impact','deploy','vertical',
-  'alpha','climb','ghost']
+  'alpha','climb','ghost','wind','wake']
 const discrete = ['id','gear','gates','lap','resets']
 const flags = ['stall','aided']
 const fields = [...motion,...discrete,...flags]
@@ -29,8 +29,10 @@ export class FlightReplay {
   record(race) {
     const t = race.time
     if (!this.length || t<this.end || race.cars.length!==this.count ||
-        race.wet!==this.wet || race.totalLaps!==this.totalLaps) {
+        race.course!==this.course || race.wet!==this.wet || race.totalLaps!==this.totalLaps) {
       this.count = race.cars.length
+      this.course = race.course
+      this.route = race.route
       this.wet = race.wet
       this.totalLaps = race.totalLaps
       this.width = stride*this.count
@@ -115,7 +117,7 @@ export class FlightReplay {
       cars.push(c)
     }
     const player = cars[0]
-    return {replay:true,cars,player,time,countdown:0,wet:this.wet,totalLaps:this.totalLaps,
+    return {replay:true,course:this.course,route:this.route,cars,player,time,countdown:0,wet:this.wet,totalLaps:this.totalLaps,
       lap:player.lap,position:this.positions[mix<.5?a:b],finishTime:player.finishTime}
   }
 }

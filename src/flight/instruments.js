@@ -1,8 +1,6 @@
-import {length,launch,landing,touchdown,gates,distance,north,south,radius} from './course.js';
 import {launchSpeed} from './race.js';
 import {duration} from '../session.js';
 
-const mark=s=>'left:'+(100*s/length)+'%';
 const names=['Cockpit','Chase','T-cam','Flyby'];
 export function instruments(){
   const hud=document.createElement('div');
@@ -14,15 +12,24 @@ export function instruments(){
     <div id="flightCue"><small></small><b></b></div>
     <section id="flightSpeed"><small></small><b></b><span>km/h</span><div><i></i></div></section>
     <section id="flightLevel"><small></small><b></b><span></span></section>
-    <div id="flightProgress"><i style="${mark(launch)};width:${100*(landing-launch)/length}%"></i>${gates.map(g=>'<em style="'+mark(g.s)+'"></em>').join('')}<b></b></div>
+    <div id="flightProgress"></div>
     <div id="flightFilm"><span></span><b></b><div><i></i></div></div>`;
   document.body.insertBefore(hud,document.getElementById('film'));
   const [place,timer,cue,speed,level,progress,film]=hud.children;
   const set=(el,text)=>{if(el.textContent!==text)el.textContent=text};
+  let active;
   function drive(r,view,hidden,pad,key){
     hud.hidden=hidden&&r.countdown===0;
     if(hud.hidden)return;
     hud.className='';
+    const {length,launch,landing,gates,distance,touchdown,north,south,turns,name}=r.route;
+    if(active!==r.route){
+      active=r.route;
+      const mark=s=>'left:'+(100*s/length)+'%';
+      place.firstElementChild.textContent=name;
+      progress.innerHTML=`<i style="${mark(launch)};width:${100*(landing-launch)/length}%"></i>`+
+        gates.map(g=>'<em style="'+mark(g.s)+'"></em>').join('')+'<b></b>';
+    }
     const p=r.player,s=distance(p.s);
     const solo=r.cars.length===1,air=p.air;
     const m=d=>Math.max(0,Math.ceil(d))+' m';
@@ -30,7 +37,9 @@ export function instruments(){
     set(place.children[1],solo?'Solo':'P'+r.position+' / '+r.cars.length);
     set(place.children[2],'Lap '+r.lap+' / '+r.totalLaps);
     set(timer.lastElementChild,duration(r.time));
-    set(speed.firstElementChild,air?'Airspeed':'Gear '+p.gear);
+    const wind=Math.round(Math.abs(p.wind));
+    const flow=p.wake>.28?'Wake':wind?'Wind '+(p.wind>0?'→ ':'← ')+wind+' m/s':'Airspeed';
+    set(speed.firstElementChild,air?flow:'Gear '+p.gear);
     set(speed.children[1],String(Math.round(p.speed*3.6)));
     speed.lastElementChild.firstElementChild.style.width=Math.round(100*Math.min(1,p.rpm))+'%';
     progress.lastElementChild.style.left=100*s/length+'%';
@@ -45,8 +54,8 @@ export function instruments(){
       guide=String(Math.ceil(r.countdown));
     }else if(p.stall){
       warn=true;guide='Lower nose';label='Stall';
-    }else if(r.message&&(!air||r.message.includes('Gate 2'))){
-      guide=r.message;label=p.ghost?'Recovery':'Canyon Flight';
+    }else if(r.message&&(!air||r.message.startsWith('Gate '+gates.length)||r.message==='Air contact')){
+      guide=r.message;label=p.ghost?'Recovery':name;warn=r.message==='Air contact';
     }else if(air){
       const gate=gates[p.gates];
       if(gate){
@@ -60,13 +69,14 @@ export function instruments(){
       }
     }else if(s<launch){
       label='Ramp   /   '+m(launch-s);
-      warn=s>220&&p.speed<launchSpeed;
+      warn=s>launch-140&&p.speed<launchSpeed;
       guide=warn?'Accelerate   ·   188 km/h':ready?'Wings deploying':s>55?'Wings ready':'Full throttle';
     }else{
-      for(const start of [north,south]){
-        if(s<start-310||s>start+Math.PI*radius)continue;
-        label='Right hairpin   /   '+m(start-s);
-        if(s>=start){label='Right hairpin';guide='Hold right'}
+      for(const {start,end,dir,radius} of turns){
+        if(s<start-(radius>300?155:310)||s>end)continue;
+        const turn=(dir>0?'Right':'Left')+(radius>300?' sweep':' hairpin');
+        label=turn+'   /   '+m(start-s);
+        if(s>=start){label=turn;guide=dir>0?'Hold right':'Hold left'}
         else if(p.speed>r.speedLimit({...p,s:p.s+p.speed*.26})){guide='Brake';warn=true}
         else guide='Approach';
         if(r.assist){guide=s>=start?'Cornering':'Approach';warn=false}

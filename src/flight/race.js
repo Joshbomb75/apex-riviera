@@ -5,23 +5,17 @@ import {Race} from '../physics.js'
 import {transmission, resetTransmission} from '../transmission.js'
 import {resetTyres, wheelbase} from '../tyres.js'
 import {prepareRide, suspension} from '../suspension.js'
-import {lip} from './path.js'
-import {
-  length, width, launch, landing, touchdown, gates, reference, curvature,
-  distance, rampAngle, north, south, radius
-} from './course.js'
+import {flightCourse} from './course.js'
+import {airflow,airContact} from './flow.js'
 
 const {abs, atan, atan2, cos, exp, max, min, PI, sin, sqrt} = Math
 const clamp = (x, lo=0, hi=1) => min(hi, max(lo, x))
 const smooth = (v, target, rate, dt) => v + (target-v)*(1-exp(-rate*dt))
 const g = 9.81
 export const launchSpeed = 52, stallSpeed = 43
-const track = {length, width, curvature}
-const runwayEnd = touchdown + 110
-const extendAt = launch - 225
 const halfSpan = 4.6
-const wall = c => width*.5-1.05-(halfSpan-1)*c.deploy
-const wrapGap = (a,b) => b.s - a.s - Math.round((b.s-a.s)/length)*length
+const wall = (c,width) => width*.5-1.05-(halfSpan-1)*c.deploy
+const wrapGap = (a,b,length) => b.s - a.s - Math.round((b.s-a.s)/length)*length
 const roadFields = ['s','x','speed','steer','spin','gear','rpm','throttle','brake',
   'impact','latG','longG','ride','shock','slip']
 
@@ -33,7 +27,7 @@ function car(id) {
     heading:0, pitch:0, bank:0, steer:0, spin:0, brake:0, throttle:0,
     gear:1, rpm:.26, ride:0, shock:0, slip:0, latG:0, longG:0, impact:0,
     air:false, deploy:0, gates:0, stall:false, vertical:0, alpha:0,
-    climb:0, ghost:0, resets:0, finishTime:null, lap:1, aided:false
+    climb:0, ghost:0, wake:0, wind:0, resets:0, finishTime:null, lap:1, aided:false
   }
 }
 
@@ -41,7 +35,7 @@ function car(id) {
 // Feed forward the curvature, then damp errors in position and velocity.
 // Joystick commands act on the controls as well, so a pilot can deliberately
 // fly outside the gates even with assistance enabled.
-function guidance(c, steer, pitch) {
+function guidance(c, steer, pitch, {distance,reference}) {
   const speed = c.speed*cos(c.climb)
   const forward = speed*cos(c.heading), across = speed*sin(c.heading)
   const p = distance(c.s)
@@ -68,14 +62,15 @@ function guidance(c, steer, pitch) {
   }
 }
 
-function fly(c, dt, steer, pitch) {
+function fly(c, dt, steer, pitch, race) {
   const v = c.speed
-  const {ax,ay} = guidance(c,steer,pitch)
+  const {ax,ay} = guidance(c,steer,pitch,race.route)
+  const flow=airflow(c,race)
   // Point-mass flight in velocity coordinates. Lift is perpendicular to
   // velocity. Banking tilts lift, trading vertical support for turn rate.
   const normal = clamp(g*cos(c.climb)+ay, .4, 25)
   const bank = clamp(atan2(-ax,max(normal,.55*g)), -1.18,1.18)
-  c.bank = smooth(c.bank,bank,7.8,dt)
+  c.bank = smooth(c.bank,bank,7.8,dt) + flow.roll*1.35*dt
   // qS/m, for a nine square metre lifting surface on an 800 kg car.
   const q = .5*1.205*9/800*v*v
   const demand = normal/max(.01, q*cos(c.bank))
@@ -85,14 +80,14 @@ function fly(c, dt, steer, pitch) {
   c.alpha = smooth(c.alpha, trim, 13, dt)
   const separation = clamp((c.alpha-.225)/.105)
   const cl = (.2+4.7*c.alpha)*(1-.7*separation)
-  const lift = q*cl
+  const lift = q*cl*(1-.095*c.wake)
   const drag = q*(.105+.13*cl*cl+.47*c.brake+.26*separation)
   const thrust = 430*c.throttle / max(36,v)
   const acceleration = thrust-drag-g*sin(c.climb)
-  const lateral = -lift*sin(c.bank)
+  const lateral = -lift*sin(c.bank)+.43*c.wind
   c.speed = clamp(v+acceleration*dt, 1, 105)
   c.heading += dt*lateral / max(1,v*cos(c.climb))
-  c.climb = clamp(c.climb + dt*(lift*cos(c.bank)-g*cos(c.climb))/v, -1.25, 1.25)
+  c.climb = clamp(c.climb + dt*(lift*cos(c.bank)-g*cos(c.climb)+.8*flow.up)/v, -1.25, 1.25)
   c.vertical = c.speed*sin(c.climb)
   const horiz = c.speed*cos(c.climb)
   c.y += dt*c.vertical
@@ -112,7 +107,11 @@ function fly(c, dt, steer, pitch) {
 }
 
 export class CanyonRace {
-  constructor({wet=false, assist=true, solo=false, laps=1}={}) {
+  constructor({wet=false, assist=true, solo=false, laps=1, course='canyon'}={}) {
+    const route=this.route=flightCourse(course)
+    this.course=route.id
+    const {length,width,curvature,rampAngle}=route
+    const track=this.track={length,width,curvature}
     this.wet = wet
     this.assist = assist
     this.totalLaps = laps===3 ? 3 : 1
@@ -144,6 +143,7 @@ export class CanyonRace {
   }
 
   reset(c, reason) {
+    const {distance,landing}=this.route
     const p = distance(c.s)
     // A failed flight always returns to the approach, never across the gap.
     // Keep accrued time and lap position. Do not grant speed on a reset.
@@ -171,12 +171,15 @@ export class CanyonRace {
   speedLimit(c) {
     const t = this.road.tyres
     const reserve = c.id ? .70 + .018*c.id : .79
-    const turn = sqrt(t.staticGrip*reserve / (1/radius-t.aeroGrip*reserve))
-    const p = distance(c.s)
-    const bend = p < north+PI*radius ? north : south
-    if (p >= south+PI*radius) return 97
-    const approach = max(0, bend-p-10)
-    return min(97, sqrt(turn*turn+2*t.peakBraking(turn)*.68*approach))
+    const p=this.route.distance(c.s)
+    let limit=97
+    for (const {start,end,radius} of this.route.turns) {
+      if(p>=end || start-p>400)continue
+      const turn = sqrt(t.staticGrip*reserve / max(.001,1/radius-t.aeroGrip*reserve))
+      const approach = max(0,start-p-10)
+      limit=min(limit,sqrt(turn*turn+2*t.peakBraking(turn)*.68*approach))
+    }
+    return limit
   }
 
   // Track cars leave a larger gap while extending. The AI looks ahead for
@@ -185,7 +188,7 @@ export class CanyonRace {
     let limit = 105
     for (const other of this.cars) {
       if (c===other || other.ghost || c.ghost || other.finishTime!==null) continue
-      const gap = wrapGap(c,other)
+      const gap = wrapGap(c,other,this.route.length)
       if (gap <= 0 || gap > 80) continue
       const span = 2.55 + 7*max(c.deploy,other.deploy)
       if (abs(c.x-other.x) > span) continue
@@ -198,6 +201,8 @@ export class CanyonRace {
   }
 
   drive(c, dt, input) {
+    const {distance,launch,lip,curvature,rampAngle,width}=this.route
+    const extendAt=launch-225
     const d = this.road.cars[c.id], v = c.speed
     const p = distance(c.s)
     if (p <= launch) c.deploy = clamp((p-extendAt)/(launch-extendAt-7))
@@ -235,9 +240,9 @@ export class CanyonRace {
     const rate = guide ? 21 : input.digital ? 6 : 14
     d.steer = smooth(c.steer, atan(wheelbase*lock*steer), rate, dt)
     transmission(d,dt,false,0)
-    this.road.wall = wall(c)
+    this.road.wall = wall(c,width)
     this.road.integrate(d,dt,drag)
-    suspension(d,track,dt)
+    suspension(d,this.track,dt)
     for (const field of roadFields) c[field] = d[field]
     c.heading = d.yaw
     c.bank = d.roll
@@ -247,6 +252,7 @@ export class CanyonRace {
   }
 
   takeoff(c) {
+    const {lip,launch,rampAngle}=this.route
     const heading = this.road.cars[c.id].heading
     if (c.speed < launchSpeed || abs(heading) > .18 || cos(c.heading)<.92) {
       this.reset(c,'Launch straight above 188 km/h')
@@ -265,6 +271,7 @@ export class CanyonRace {
   }
 
   land(c) {
+    const {width,gates}=this.route
     if (abs(c.x)>width/2-halfSpan || abs(c.heading)>.15 || abs(c.bank)>.24) {
       this.reset(c,'Line up and level the wings')
       return
@@ -275,6 +282,7 @@ export class CanyonRace {
     }
     const d = this.road.cars[c.id]
     c.air = c.stall = false
+    c.wind=c.wake=0
     c.y = 0
     c.impact = clamp(-c.vertical/9)
     c.speed *= cos(c.climb)*(1-.065*c.impact*c.impact)
@@ -295,6 +303,7 @@ export class CanyonRace {
   }
 
   airborne(c, dt, input) {
+    const {distance,landing,gates,touchdown}=this.route
     const bot = c.id!==0
     let throttle = bot ? 1 : input.throttle
     let brake = bot ? 0 : input.brake
@@ -306,7 +315,7 @@ export class CanyonRace {
     c.throttle = smooth(c.throttle,throttle*(1-brake),12,dt)
     c.brake = smooth(c.brake,brake,15,dt)
     const before = distance(c.s), x = c.x, y = c.y
-    fly(c,dt,bot ? 0 : input.steer,bot ? 0 : input.pitch)
+    fly(c,dt,bot ? 0 : input.steer,bot ? 0 : input.pitch,this)
     const p = distance(c.s)
     const gate = gates[c.gates]
     if (gate && p >= gate.s) {
@@ -327,18 +336,25 @@ export class CanyonRace {
     } else if (p >= landing && c.y<=0) {
       if (before<landing && y<=0) this.reset(c,'Short landing  /  Raise the nose')
       else this.land(c)
-    } else if (p>runwayEnd) this.reset(c,'Missed runway  /  Descend sooner')
+    } else if (p>touchdown+110) this.reset(c,'Missed runway  /  Descend sooner')
   }
 
   contacts() {
+    const {length,width}=this.route
     // Wing deployment opens the following distance. On tarmac the actual
     // chassis can still touch, so use the standard road collision solver.
     for (const a of this.cars) {
-      if (a.finishTime!==null || a.ghost || a.air) continue
+      if (a.finishTime!==null || a.ghost) continue
       for (let j=a.id+1; j<this.cars.length; j++) {
         const b = this.cars[j]
-        if (b.finishTime!==null || b.ghost || b.air || abs(wrapGap(a,b))>8) continue
-        this.road.wall = min(wall(a),wall(b))
+        if (b.finishTime!==null || b.ghost) continue
+        const gap=wrapGap(a,b,length)
+        if(abs(gap)>8)continue
+        if(a.air||b.air) {
+          if(airContact(a,b,gap))this.notify(a,'Air contact',.75)
+          continue
+        }
+        this.road.wall = min(wall(a,width),wall(b,width))
         this.road.contact(this.road.cars[a.id],this.road.cars[b.id])
         for (const c of [a,b]) {
           const d = this.road.cars[c.id]
@@ -359,6 +375,7 @@ export class CanyonRace {
       if (this.countdown<1e-8) this.countdown = 0
       return
     }
+    const {distance,launch,landing,length}=this.route
     this.time += dt
     this.messageTime = max(0,this.messageTime-dt)
     if (!this.messageTime) this.message = ''
@@ -372,7 +389,7 @@ export class CanyonRace {
       // lane. Move it to the approach only if another racer needs the ramp.
       if (!c.air && c.deploy>.2 && c.speed<2 && distance(c.s)<launch &&
         this.cars.some(other => {
-          const gap = wrapGap(other,c)
+          const gap = wrapGap(other,c,length)
           return other.finishTime===null && other.speed>15 && gap>0 && gap<155
         })) this.reset(c,'Launch lane blocked  /  Back on approach')
       c.ghost = max(0,c.ghost-dt)

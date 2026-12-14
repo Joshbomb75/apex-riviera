@@ -9,7 +9,8 @@ const bundle=await build({entryPoints:['src/main.js'],bundle:true,format:'iife',
 const js=bundle.outputFiles[0].text;
 let style=['src/style.css','src/flight/event.css','src/lab/lab.css']
   .map(path=>fs.readFileSync(path,'utf8')).join('\n')
-  .replace('canyon-still.jpg','data:image/jpeg;base64,'+fs.readFileSync('media/canyon-flight-11.jpg').toString('base64'));
+  .replace('canyon-still.jpg','data:image/jpeg;base64,'+fs.readFileSync('media/canyon-flight-11.jpg').toString('base64'))
+  .replace('fjord-still.jpg','data:image/jpeg;base64,'+fs.readFileSync('media/fjord-15.jpg').toString('base64'));
 const licenses=['three/LICENSE','@fontsource/barlow/LICENSE','@fontsource/barlow-condensed/LICENSE'].map(path=>path+'\n'+fs.readFileSync('node_modules/'+path,'utf8')).join('\n\n');
 const font=(name,weight,type='normal')=>{
   const data=fs.readFileSync('node_modules/@fontsource/'+name+'/files/'+name+'-latin-'+weight+'-'+type+'.woff2','base64');

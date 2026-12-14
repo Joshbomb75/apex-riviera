@@ -85,7 +85,7 @@ export class FlightAudio {
         mix.knock(.28,1.23)
       if (!this.air && p.air) mix.transient(mix.hiss,1.28,.52,.64,.74,680)
       if (p.gates>this.gates) {
-        const root=p.gates===1 ? 784 : 988
+        const root=p.gates===1 ? 784 : p.gates===2 ? 988 : 1175
         this.tone(root,.125,.34)
         this.tone(root*1.5,.103,.43,.074)
       }
@@ -114,7 +114,7 @@ export class FlightAudio {
     this.deploy=p.deploy
   }
 
-  traffic(cars,p,inside) {
+  traffic(cars,p,inside,length) {
     const mix=this.mix, t=mix.ctx.currentTime
     let i=0
     for (const car of cars) {
@@ -156,6 +156,7 @@ export class FlightAudio {
     const p=race.player, airborne=Number(p.air), inside=view===0
     this.events(race,p,dt)
     this.muted=false
+    mix.trackLength=race.route?.length??length
     if (mix.wet!==race.wet) mix.setWet(race.wet)
     if (mix.volume!==volume) mix.setVolume(volume)
     // Preserve a stable identity for RaceAudio's shift and impact detectors.
@@ -167,7 +168,7 @@ export class FlightAudio {
     d.slip=p.slip; d.slipFront=tyres?.slipFront; d.slipRear=tyres?.slipRear
     d.lockup=tyres?.lockup; d.wheelspin=tyres?.wheelspin; d.loads=tyres?.loads
     mix.update(dt,d,noTraffic,null,false,view)
-    this.traffic(race.cars,p,inside)
+    this.traffic(race.cars,p,inside,mix.trackLength)
 
     const t=mix.ctx.currentTime
     const set=(param,v,response=.046)=>param.setTargetAtTime(v,t,response)
@@ -179,14 +180,15 @@ export class FlightAudio {
     // up the ramp. Flow separation adds low-frequency buffet before stall.
     const speed=clamp(p.speed/100)
     const extension=sin(Math.PI*p.deploy)
-    const buffet=airborne*clamp(((p.alpha || 0)-.12)/.16)
+    const wind=(p.wind||0)/7
+    const buffet=airborne*clamp(clamp(((p.alpha || 0)-.12)/.16)+.65*(p.wake||0))
     set(this.servo.gain.gain,abs(this.motion)*(.34+.39*extension))
     set(this.servo.filter.frequency,530+410*p.deploy+290*extension)
     set(this.drive.gain.gain,abs(this.motion)*(.11+.09*extension))
     set(this.drive.source.playbackRate,.32+.15*p.deploy+.09*extension)
-    set(this.wingPan.pan,clamp(p.bank*.56,-.74,.74))
-    set(this.airflow.gain.gain,p.deploy*speed**1.5*(.14+.31*airborne+.12*buffet))
-    set(this.airflow.filter.frequency,780+1160*speed+430*abs(p.bank))
+    set(this.wingPan.pan,clamp(p.bank*.56-wind*.28,-.74,.74))
+    set(this.airflow.gain.gain,p.deploy*speed**1.5*(.14+.31*airborne+.12*buffet+.08*abs(wind)))
+    set(this.airflow.filter.frequency,780+1160*speed+430*abs(p.bank)+210*abs(wind))
     const flutter=.85+.15*sin(race.time*83)
     set(this.shudder.gain.gain,(.12*speed**2*airborne+.78*buffet)*flutter,.022)
     set(this.shudder.filter.frequency,148+125*buffet)

@@ -1,5 +1,4 @@
 import * as T from 'three';
-import {gates,launch,landing,reference} from './course.js';
 
 const {cos,sin,PI}=Math;
 const tau=2*PI;
@@ -7,7 +6,7 @@ const teal=0x38fff4,orange=0xff6623;
 
 // Keep the luminous inner edge exactly on the scoring radius. The truss,
 // numbered headboard and mounting cleats sit outside the flight aperture.
-function ring(scene,{s,x,y,radius},index,wet){
+function ring(scene,{s,x,y,radius},index,wet,launch){
   const gate=new T.Group();
   gate.position.set(x,y,launch-s);
   scene.add(gate);
@@ -49,8 +48,8 @@ function ring(scene,{s,x,y,radius},index,wet){
   };
 }
 
-export function flightGates(scene,wet){
-  const lights=gates.map((g,i)=>ring(scene,g,i,wet));
+export function flightGates(scene,wet,{gates,launch,landing,reference}){
+  const lights=gates.map((g,i)=>ring(scene,g,i,wet,launch));
   // A sparse series of paired glide lights gives distance and lateral
   // references above the void, including the otherwise blind final descent.
   const markers=[];

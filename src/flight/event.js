@@ -1,5 +1,5 @@
 import {CanyonRace} from './race.js';
-import {length} from './course.js';
+import {flightCourse} from './course.js';
 import {FlightReplay} from './replay.js';
 import {createFlightGraphics} from './render.js';
 import {instruments} from './instruments.js';
@@ -7,7 +7,7 @@ import {FlightAudio} from './audio.js';
 import {step,duration} from '../session.js';
 
 const slot='riviera-flight-11';
-const defaults={wet:false,assist:true,solo:false,laps:1,view:1};
+const defaults={course:'canyon',wet:false,assist:true,solo:false,laps:1,view:1};
 const views=['Cockpit','Chase','T-cam'];
 const speeds=[1,.5,.25,2];
 const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
@@ -17,12 +17,13 @@ function restore(){
   const config={...defaults},records={};
   try{
     const data=JSON.parse(localStorage.getItem(slot));
+    if(data?.config?.course==='fjord')config.course='fjord';
     for(const k of presets){
       const v=data?.config?.[k];
       if(k==='view'?[0,1,2].includes(v):k==='laps'?[1,3].includes(v):typeof v==='boolean')config[k]=v;
     }
     for(const [k,t] of Object.entries(data?.records||{}))
-      if(/^[01]{3}[13]$/.test(k)&&Number.isFinite(t)&&t>0)records[k]=t;
+      if(/^(?:fjord-)?[01]{3}[13]$/.test(k)&&Number.isFinite(t)&&t>0)records[k]=t;
   }catch{}
   return {config,records};
 }
@@ -41,11 +42,14 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys}){
   const {config,records}=restore();
   const hud=instruments(),sound=new FlightAudio();
   let race,graphics,clip,replay,acc=0,hidden=false,saved=true,record=false;
-  const category=()=>[+config.wet,+config.assist,+config.solo,config.laps].join('');
+  const route=()=>flightCourse(config.course);
+  const fjord=()=>config.course==='fjord';
+  const decorate=()=>document.getElementById('panel').dataset.course=config.course;
+  const category=()=>(fjord()?'fjord-':'')+[+config.wet,+config.assist,+config.solo,config.laps].join('');
   const personal=()=>duration(records[category()]);
   const conditions=()=>config.wet?'Night rain':'Sunny day';
   const hint=()=>config.assist?'Hold '+key('KeyW')+' or RT. Keep steering and pitch neutral for a guided first lap.':
-    'Direct control. Climb after launch, clear both gates, then descend and flare over the runway.';
+    'Direct control. Climb after launch, clear all gates, then descend and flare over the runway.';
   function save(){
     try{localStorage.setItem(slot,JSON.stringify({config,records}));saved=true}catch{saved=false}
   }
@@ -54,16 +58,19 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys}){
       config[k]=values?values[(values.indexOf(config[k])+dir+values.length)%values.length]:!config[k];
       save();menu(i);
     };
-    panel('hangar','Canyon Flight','Special event   /   '+(length/1000).toFixed(2)+' km   /   2 gates',[
+    const {length,name,gates}=route();
+    panel('hangar',name,'Special event   /   '+(length/1000).toFixed(2)+' km   /   '+gates.length+' gates',[
       ['Start event',start,'go',undefined,error||hint()],
-      ['Field',change(1,'solo'),null,config.solo?'Solo':'5 cars','Race four rivals or practise alone. Each field has its own records.'],
-      ['Distance',change(2,'laps',[1,3]),null,config.laps===1?'1 lap':'3 laps','Take off, cross the gorge, land and drive back over the suspension bridge.'],
-      ['Conditions',change(3,'wet'),null,conditions(),'Night rain reduces grip on the approach and the two hairpins.'],
-      ['Guidance',change(4,'assist'),null,config.assist?'Assisted':'Direct','Assisted steers and brakes on the road and trims the flight path. Direct gives you control of the line.'],
-      ['Camera',change(5,'view',[0,1,2]),null,views[config.view],'Chase shows the wing deployment. You can change views throughout the race.'],
+      ['Circuit',change(1,'course',['canyon','fjord']),null,fjord()?'Frostfjord':'Canyon',fjord()?'Three gates over glacial water and a double bend on the viaduct.':'Two gates above a canyon and a suspension bridge on the return.'],
+      ['Field',change(2,'solo'),null,config.solo?'Solo':'5 cars','Race four rivals or practise alone. Each field has its own records.'],
+      ['Distance',change(3,'laps',[1,3]),null,config.laps===1?'1 lap':'3 laps','Each lap combines one flight with a road section.'],
+      ['Conditions',change(4,'wet'),null,conditions(),'Night rain reduces grip on the road and strengthens crosswinds.'],
+      ['Guidance',change(5,'assist'),null,config.assist?'Assisted':'Direct','Assisted steers and brakes on the road and trims the flight path. Direct gives you control of the line.'],
+      ['Camera',change(6,'view',[0,1,2]),null,views[config.view],'Chase shows the wing deployment. You can change views throughout the race.'],
       ['Flight controls',help,'help',undefined,'Check steering, pitch and speed controls before heading out.'],
       ['Back',home,'back',undefined,'Return to road racing.']
     ],row('Best event',personal()),'',index);
+    decorate();
     if(!saved)document.getElementById('note').textContent='Storage unavailable. Flight times are kept for this session.';
   }
   function help(){
@@ -75,17 +82,20 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys}){
       ['View / recover',key('KeyC')+' / '+key('KeyR')+'   ·   Y / X'],
       ['Hide HUD / pause',key('KeyH')+' / Esc   ·   D-pad left / Start']
     ];
-    panel('flightHelp','Flight controls','Canyon Flight   /   Pilot briefing',[
-      ['Back',()=>menu(6),'back']
+    panel('flightHelp','Flight controls',route().name+'   /   Pilot briefing',[
+      ['Back',()=>menu(7),'back']
     ],lines.map(([l,r])=>row(l,r)).join('')+
+      (fjord()?'<p>Reach 188 km/h. Follow the gates left, right, then left. Keep both wing tips inside each ring. Watch the crosswind and allow room behind another car.</p>'+
+      '<p>Level out above the strip and ease the nose up. Brake for the left sweeper, follow the viaduct through the double bend and slow down for the last hairpin.</p>':
       '<p>Stay straight and reach 188 km/h before the ramp. The wings extend automatically. Clear both rings with both wing tips.</p>'+
-      '<p>In Direct, tap climb as you leave the ramp, then aim right and left. Lower the nose after the second ring. Centre the car, level the wings and ease the nose up just before touchdown.</p>',
+      '<p>In Direct, tap climb as you leave the ramp, then aim right and left. Lower the nose after the second ring. Centre the car, level the wings and ease the nose up just before touchdown.</p>'),
       'A missed gate returns you to the approach. The clock keeps running. Only clean events set records.');
+    decorate();
   }
   function start(){
     sound.start();
-    swap('Preparing Canyon Flight',canvas=>{
-      graphics=createFlightGraphics(canvas,{...settings,wet:config.wet,view:config.view,tear:0});
+    swap('Preparing '+route().name,canvas=>{
+      graphics=createFlightGraphics(canvas,{...settings,course:config.course,wet:config.wet,view:config.view,tear:0});
       restart();
       graphics.draw(0,race,config.view);
     },failed);
@@ -120,7 +130,7 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys}){
     replay=null;
     hud.hide();sound.mute();keys.clear();
     if(race.finishTime!==null){results();return}
-    panel('skyPause','Paused','Canyon Flight   /   '+conditions(),[
+    panel('skyPause','Paused',route().name+'   /   '+conditions(),[
       ['Resume',resume,'go'],['Restart',restart,'retry'],
       ...(clip.end-clip.start>.25?[['Instant replay',watch,'film']]:[]),
       ['Leave event',exit,'back']
@@ -138,8 +148,8 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys}){
     hud.hide();sound.mute();keys.clear();
     const headline=config.solo?'Event complete':'P'+race.position+'  /  '+race.cars.length;
     const status=!saved?'Storage unavailable. This time is kept in memory.':race.player.resets?'Recovered '+race.player.resets+' times. Complete a clean event to set a record.':
-      record?'New personal best for this field, distance, weather and guidance level.':'Both gates cleared on every lap.';
-    panel('skyResults',headline,'Canyon Flight   /   '+conditions(),[
+      record?'New personal best for this field, distance, weather and guidance level.':'All gates cleared on every lap.';
+    panel('skyResults',headline,route().name+'   /   '+conditions(),[
       ['Watch replay',watch,'film'],['Race again',restart,'retry'],['Leave event',exit,'back']
     ],row('Event time',duration(race.finishTime))+row('Best event',personal())+
       race.laps.map((t,i)=>row('Lap '+(i+1),duration(t))).join(''),status);
