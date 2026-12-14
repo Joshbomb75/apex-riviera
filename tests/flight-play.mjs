@@ -270,6 +270,14 @@ try{
   await click('Run again');await advance(6);
   await key('Escape');await mode('hangar');
   assert.deepEqual(await orbitSave(),pb);
+  await click('Test full lap');await mode('sky');
+  await advance(70);await mode('skyReport');
+  assert.match(await text('#extra'),/Zero-g.*Docking.*Station bend.*Full lap/);
+  assert.equal(await page.locator('#extra tbody tr').count(),5);
+  await click('Run again');await advance(8);
+  assert.match(await text('#flightSample'),/Full lap/);
+  await key('Escape');await mode('hangar');
+  assert.deepEqual(await orbitSave(),pb);
   await click('Back');await mode('home');await checkRoad();
   assert.deepEqual(errors,[]);
   console.log('Frostfjord and Earthrise, transformation, docking, seeking and record isolation passed.');

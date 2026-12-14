@@ -1,3 +1,4 @@
+import {roadLabel} from './golden.js';
 import {circuits} from './circuits.js';
 import {activeProfile,graphicsBudget} from './profile.js';
 import {recommend} from './benchmark.js';
@@ -18,7 +19,7 @@ export function performanceReport(stats,settings,canvas,view){
     '<path d="'+path+'V90H10Z" fill="url(#trace)"/><path d="M10 '+line+'H390" fill="none" stroke="#ffffffa1" stroke-dasharray="4 5"/>'+
     '<path d="'+path+'" stroke="#32f7ce" stroke-linejoin="round" stroke-width="2.25" fill="none"/>'+
     '<g fill="#99b6c7" font-size="10"><text x="9" y="102">0 s</text><text x="191" y="102">10 s</text><text x="370" y="102">20 s</text></g></svg>';
-  const surface=settings.orbital?'Zero-g':settings.wet?'Night rain':'Sunny day';
+  const surface=settings.orbital?'Zero-g':settings.eventName&&!settings.wet?'Sunny day':roadLabel(settings);
   const name=settings.eventName||circuits.find(c=>c.id===settings.venue)?.name;
   const meta=[activeProfile(settings).name,Math.round(100*settings.scale)+'%',width+' × '+height,surface,view,name].filter(Boolean).join('　/　');
   const aa=settings.taa&&settings.quality>=2?'Temporal AA':'';

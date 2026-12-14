@@ -1,3 +1,4 @@
+import {solarDirection,sunsetPhase} from './golden.js';
 import {graphicsBudget,pixelRatio} from './profile.js';
 import {HelmetMotion} from './suspension.js';
 import {createOptics} from './optics.js';
@@ -29,12 +30,13 @@ const MAX_DIST=4500;
 export function atmosphere(scene,renderer,venue){
   const climate=sunlight[venue]||sunlight.azur;
   const direction=new V(-.52,climate.height,-.78).normalize();
+  const solar=scene.userData.solar={sun:{value:direction},gold:{value:0},drift:{value:0}};
   scene.fog=new T.FogExp2(0xffebd6,.00115);
   // Infinite, hazy afternoon sky with a fine layer of cirrus and a lower cloud bank.
   const sky=new T.Mesh(new T.SphereGeometry(1,36,24), new T.ShaderMaterial({
     side:T.BackSide,depthWrite:false,
     defines:{ALPINE:venue==='summit'?1:0,DESERT:venue==='dune'?1:0},
-    uniforms:{front:{value:0},wind:{value:0},sun:{value:direction},night:{value:false},bake:{value:false}},
+    uniforms:{front:{value:0},wind:{value:0},...solar,night:{value:false},bake:{value:false}},
     vertexShader:`
       varying vec3 dir;
       void main(){
@@ -44,7 +46,7 @@ export function atmosphere(scene,renderer,venue){
     fragmentShader:`
       varying vec3 dir;
       uniform vec3 sun;
-      uniform float wind,front;
+      uniform float wind,front,gold,drift;
       uniform bool night,bake;
       float hash(vec2 p){
         vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
@@ -114,6 +116,28 @@ export function atmosphere(scene,renderer,venue){
           c=mix(c,cloudLight+silver*sunlight,max(cloud,top));
           c*=1.-.13*smoothstep(.22,.88,y)*(1.-top);
         }
+        if(gold>0.){
+          // High cirrus catches the light long after the undersides of
+          // the lower cloud bank have fallen into blue shadow.
+          float facing=pow(mu,2.);
+          float glow=exp(-y*5.8);
+          float red=exp(-abs(y-.114)*8.);
+          vec3 blue=mix(vec3(.038,.14,.38),vec3(.064,.051,.165),gold);
+          vec3 peach=mix(vec3(.55,.42,.57),vec3(1.72,.55,.15),facing);
+          vec3 dusk=mix(blue,peach,glow)+vec3(.49,.09,.08)*red;
+          float high=smoothstep(.473,.72,wisps)*smoothstep(.02,.43,y);
+          dusk+=high*mix(vec3(.36,.18,.15),vec3(1.26,.54,.25),facing);
+          float strata=fbm(p*vec2(1.31,3.45)+vec2(drift*.012,3.));
+          float body=.57*n+.34*strata+.09*wisps;
+          float edge=smoothstep(.504,.58,body);
+          float thick=smoothstep(.53,.71,body);
+          float deck=edge*smoothstep(.026,.17,y)*(1.-smoothstep(.43,.86,y));
+          vec3 shade=mix(vec3(.135,.087,.152),vec3(.35,.133,.093),facing);
+          vec3 rim=mix(vec3(.55,.28,.29),vec3(2.06,.84,.31),facing);
+          dusk=mix(dusk,mix(rim,shade,thick),deck);
+          c=mix(c,dusk,gold);
+          sunlight=mix(sunlight,vec3(1.,.38,.082),gold)*mix(1.,.60,deck);
+        }
         c+=sunlight*(.12*pow(mu,4.)+.047/(.007+dist*dist)+8.*exp(-dist*38.)+42.*(1.-smoothstep(.012,.016,dist)));
         if(front>0.){
           float band=smoothstep(.23,.8,n+.28*(wisps-.5));
@@ -177,16 +201,43 @@ export function atmosphere(scene,renderer,venue){
   light.shadow.bias=-.000095;
   light.shadow.radius=2;
   scene.add(light,light.target);
-  function switchSky(wet){
+  // One filtered golden probe, rotated with the sun. The car's close
+  // reflections still sample the changing skyline from the live image.
+  const bakedSun=new V(),turn=new T.Quaternion();
+  const duskFog=new T.Color(0xffa077),duskAir=new T.Color(0x98b5ff);
+  const duskBounce=new T.Color(0xba7868),duskSun=new T.Color(0xff873e);
+  function goldenSky(phase,clock){
+    const gold=skyU.gold.value=.36+.64*phase;
+    skyU.drift.value=clock;
+    skyU.wind.value=clock*2.4;
+    solarDirection(direction,phase,venue==='summit');
+    scene.environmentRotation.setFromQuaternion(turn.setFromUnitVectors(bakedSun,direction),'YXZ');
+    scene.environmentIntensity=.64-.19*phase;
+    scene.fog.color.set(climate.fog).lerp(duskFog,gold);
+    scene.fog.density=climate.density*(1+.28*phase);
+    hemi.color.set(climate.sky).lerp(duskAir,gold);
+    hemi.groundColor.set(climate.ground).lerp(duskBounce,gold);
+    hemi.intensity=1.5-.34*phase;
+    light.color.set(climate.direct).lerp(duskSun,gold);
+    light.intensity=climate.power*(1.42-.57*phase);
+  }
+  function switchSky(wet,golden=false){
+    const key=golden?'golden':wet;
+    if(skyU.gold.value)direction.set(-.52,climate.height,-.78).normalize();
+    skyU.gold.value=skyU.drift.value=skyU.wind.value=0;
     skyU.front.value=0;
     skyU.night.value=wet;
-    if(!maps.has(wet)){
-      skyU.bake.value=true;
-      maps.set(wet,pmrem.fromScene(probe,.015,.1,100));
-      skyU.bake.value=false;
-      if(maps.size===2)pmrem.dispose();
+    if(golden){
+      solarDirection(bakedSun,.55,venue==='summit');
+      goldenSky(.55,0);
     }
-    scene.environment=maps.get(wet).texture;
+    if(!maps.has(key)){
+      skyU.bake.value=true;
+      maps.set(key,pmrem.fromScene(probe,.015,.1,100));
+      skyU.bake.value=false;
+      if(maps.size===3)pmrem.dispose();
+    }
+    scene.environment=maps.get(key).texture;
     scene.environmentIntensity=wet?.96:.62;
     scene.environmentRotation.set(0,0,0,'YXZ');
     scene.fog.color.set(wet?0x172744:climate.fog);
@@ -238,7 +289,7 @@ export function atmosphere(scene,renderer,venue){
     light.color.set(climate.direct).lerp(stormLight,amount);
     light.intensity=climate.power*1.18*(1.-.945*amount);
   }
-  return {light,lightCar,switchSky,changingSky,wind:skyU.wind,direction};
+  return {light,lightCar,switchSky,changingSky,goldenSky,wind:skyU.wind,direction};
 }
 
 export function rearView(car){
@@ -271,7 +322,7 @@ export function createGraphics(canvas,settings){
   renderer.shadowMap.autoUpdate=false;
   const scene=new T.Scene();
   const camera=new T.PerspectiveCamera(63,1,.064,MAX_DIST);
-  const {light:sun,lightCar,switchSky,changingSky,wind,direction}=atmosphere(scene,renderer,settings.venue);
+  const {light:sun,lightCar,switchSky,changingSky,goldenSky,wind,direction}=atmosphere(scene,renderer,settings.venue);
   const track=createTrack(scene,settings.venue);
   const waves=buildScenery(scene,track);
   // Static world geometry is baked in world space. Avoid recursively
@@ -315,12 +366,14 @@ export function createGraphics(canvas,settings){
   let helmet=createHelmet(settings.livery);
   car.add(helmet);
   const driver=new HelmetMotion();
-  let wet=null,avoidance=0,profile,lastRace=null;
+  let wet=null,golden=false,avoidance=0,profile,lastRace=null;
   renderer.info.autoReset=false;
   const updateSettings=()=>{
-    if(wet!==settings.wet){
+    const evening=!!settings.golden&&!settings.wet;
+    if(wet!==settings.wet||golden!==evening){
       wet=settings.wet;
-      switchSky(wet);
+      golden=evening;
+      switchSky(wet,golden);
       track.setWet(wet);
       models.forEach(c=>c.userData.setWet(wet));
       mirrorTime=0;
@@ -357,7 +410,8 @@ export function createGraphics(canvas,settings){
     track.setTime?.(t);
     track.updateSurface?.(race.surface);
     const weather=race.surface?.weather;
-    if(!wet)changingSky(weather);
+    if(golden)goldenSky(menu?.61:sunsetPhase(race.time,track.id,race.sunsetLaps),menu?t:race.time);
+    else if(!wet)changingSky(weather);
     // Wet air scatters the lighting increasingly as rain intensifies.
     if(wet)scene.fog.density=.00176+.00070*(race.surface?.rain??1);
     waves(t,wet,settings.quality);
@@ -519,14 +573,14 @@ export function createGraphics(canvas,settings){
     pos.copy(target).applyQuaternion(lightRotation.clone().invert()).multiplyScalar(grid).round().divideScalar(grid).applyQuaternion(lightRotation);
     sun.target.position.copy(pos);
     sun.position.copy(pos).addScaledVector(wet?NIGHT:direction,170);
-    if(!wasMenu||!menu) renderer.shadowMap.needsUpdate=true;
+    if(!wasMenu||!menu||golden) renderer.shadowMap.needsUpdate=true;
     wasMenu=menu;
     camera.updateMatrixWorld();
-    const frame={dt,t,camera,models,race,quality,cockpit,menu,behind,post:!!optics&&quality>0};
+    const frame={dt,t,camera,models,race,quality,golden,cockpit,menu,behind,post:!!optics&&quality>0};
     // Only allow refraction when looking down a long dry straight.
     if(!wet&&quality>=2&&track.id==='dune'&&!menu&&!behind&&!movingCam&&view!==4){
       const bend=Math.max(...[0,45,90].map(d=>Math.abs(track.curvature(p.s+d))));
-      frame.heat=clamp((.004-bend)*320,0,1)*(1-(weather?.cloud||0));
+      frame.heat=clamp((.004-bend)*320,0,1)*(1-(weather?.cloud||0))*(1-scene.userData.solar.gold.value);
     }
     if(wet||weather&&(weather.rain>0||weather.damp>.001)){
       if(wet)lightCar(p,track);

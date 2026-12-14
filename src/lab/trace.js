@@ -126,7 +126,7 @@ function unpack(source,length){
 }
 
 export function trialKey(session,settings){
-  return ['riviera-trial-14',session.track.id,session.race.wet?'wet':'dry',getChassis(settings.chassis).code].join('-');
+  return ['riviera-trial-14',session.track.id,session.race.wet?'wet':settings.golden?'golden':'dry',getChassis(settings.chassis).code].join('-');
 }
 const browserStore={getItem:key=>localStorage.getItem(key),setItem:(key,text)=>localStorage.setItem(key,text)};
 

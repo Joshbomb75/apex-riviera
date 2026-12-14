@@ -18,14 +18,15 @@ const {outputFiles}=await build({stdin:{resolveDir:process.cwd(),contents:`
   const g=createGraphics(canvas,settings);
   const session=new Session(g.track,false,false);
   const gl=g.renderer.getContext();
-  window.take=({s,view,wet=false,level=4,clock=4.5,showGrid=true,front=-1})=>{
-    if(settings.wet!==wet || settings.preset!==level){
-      settings.wet=wet;
+  window.take=({s,view,wet=false,golden=false,hour=0,level=4,clock=4.5,showGrid=true,front=-1})=>{
+    if(settings.golden!==golden || settings.wet!==wet || settings.preset!==level){
+      settings.wet=wet;settings.golden=golden;
       applyProfile(settings,profiles[level]);
       g.updateSettings();
     }
     const live=front>=0?new WeekendSession(g.track,false,'race',undefined,9,{dynamic:true}):null;
     const race=live?.race??(wet?new Session(g.track,false,true).race:session.race);
+    if(golden)race.time=hour;
     if(live){
       race.time=live.weather.duration*front;
       race.surface.step([],race.time);
@@ -65,6 +66,11 @@ try{
     let previous;
     for(const [title,options] of [
       ['cockpit',{view:0,s:alpine?175:202}],
+      ['late',{view:0,s:alpine?175:202,golden:true,hour:1,clock:5}],
+      ['golden',{view:0,s:alpine?175:202,golden:true,hour:alpine?115:94,clock:6.4}],
+      ['sunset',{view:0,s:alpine?175:202,golden:true,hour:300,clock:8.08}],
+      ['dusk',{view:1,s:alpine?175:202,golden:true,hour:153,clock:9.12}],
+      ['day-reset',{view:0,s:alpine?175:202,clock:9.8}],
       ['chase',{view:1,s:alpine?194:339,clock:5.3}],
       ['flyover',{view:-1,s:0,clock:6.2}],
       ['shower',{view:0,s:alpine?175:202,front:.42,clock:9.6}],

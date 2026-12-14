@@ -1,3 +1,4 @@
+import {roadLabel,roadKey,cycleConditions} from './golden.js';
 import {lapLab} from './lab/lab.js';
 import {flightEvent,flightInput} from './flight/event.js';
 import {seasonMenus} from './seasonMenu.js';
@@ -24,7 +25,7 @@ const app=navigator.userAgent.includes('Electron/');
 // Keep the original 0.7 records available if the player returns to that release.
 const prefs='riviera-08';
 const feedback=new Feedback(),tyrePanel=gripDisplay(el('grip'));
-const defaults={...wheelDefaults,...baseline,venue:"azur",chassis:0,livery:0,distance:3,dynamic:false,startingTyre:"Medium",manual:false,coach:false,radio:true,helmet:false,dirt:true,hud:true,
+const defaults={...wheelDefaults,...baseline,venue:"azur",chassis:0,livery:0,distance:3,golden:false,dynamic:false,startingTyre:"Medium",manual:false,coach:false,radio:true,helmet:false,dirt:true,hud:true,
   preset:2,shadows:-1,mirrors:-1,reflections:-1,taa:true,goal:60,quality:2,profile5060:true,scale:1,seat:0,reach:0,apex:1,abs:true,tc:true,rumble:.5,telemetry:false,deadzone:.08,view:0,motion:1,fov:63,assist:true,halo:0,volume:70,fps:false,wet:true,blur:.65,films:true};
 const loaded=loadSave({getItem:k=>localStorage.getItem(k)},prefs,defaults);
 const {settings,records,qualifications}=loaded;
@@ -36,9 +37,9 @@ let shift=0,tear=0;
 Object.defineProperty(settings,'tear',{get:()=>tear});
 const cameras=['Cockpit','Low chase','T-cam','High chase'];
 const replayCameras=[...cameras,'Trackside'];
-const conditions=()=>settings.wet?'Night rain':'Sunny day';
+const conditions=()=>roadLabel(settings);
 let venueIndex=0;
-const surface=()=>settings.venue+'-'+(settings.wet?'wet':'dry');
+const surface=()=>settings.venue+'-'+roadKey(settings);
 let best=records[surface()]??null,benchmark=null,tour=null;
 const stageName=()=>({qualifying:'Qualifying',practice:'Practice',cup:'Riviera Cup'})[session.stage]||(session.solo?'Time trial':'Grand Prix');
 let saveFailed=false;
@@ -134,9 +135,8 @@ const lab=lapLab({panel,settings,back:pauseMenu});
 const linkSettings=['Settings',()=>settingsMenu(),'tune'];
 const linkHelp=['Controls',()=>help(),'help'];
 const linkHome=['Main menu',()=>home(),'back'];
-function weather(){
-  settings.wet=!settings.wet;
-  settings.dynamic=false;
+function weather(dir){
+  cycleConditions(settings,dir);
   best=records[surface()];
   save();g.updateSettings();home(2);
 }
@@ -161,7 +161,7 @@ function updateDescription(){
     el('note').textContent=[
     '3 laps   /   7 drivers   /   Standing start',
     'Ghost & lap analysis   /   Best   '+duration(best),
-    settings.wet?'Wet tyres   /   Reduced grip':'Slick tyres   /   Full grip',
+    settings.wet?'Wet tyres   /   Reduced grip':settings.golden?'Slick tyres   /   Late afternoon to sunset':'Slick tyres   /   Full grip',
     'Practice   /   Qualifying   /   Race strategy',
     g.track.name+'   /   '+getChassis(settings.chassis).code+'   /   '+getLivery(settings.livery).name,
     '3 rounds   /   '+history.length+' complete   /   Points standings',
@@ -240,9 +240,10 @@ const championship=seasonMenus({
     const event=eventFor(season);
     if(!event)return;
     visit(event.venue,()=>{
-      if(settings.wet!==event.wet){
+      if(settings.wet!==event.wet||settings.golden){
         save();
         settings.wet=event.wet;
+        settings.golden=false;
         best=records[surface()];
         g.updateSettings();
         audio.setWet(settings.wet);
@@ -283,20 +284,17 @@ function weekend(index=0){
     items.push(option('Start tyres','startingTyre',['Soft','Medium','Hard'],null,()=>weekend(4)));
     items.at(-1)[4]='Soft has more grip. Hard resists wear on long runs.';
   }
-  const climates=['Night rain','Sunny day','Changing'];
-  const climate=settings.wet?0:settings.dynamic?2:1;
+  const changing=settings.dynamic&&!settings.wet;
   items.push(['Race weather',dir=>{
-    const next=(climate+dir+3)%3;
-    settings.wet=next===0;
-    settings.dynamic=next===2;
+    cycleConditions(settings,dir,true);
     best=records[surface()];
     audio.setWet(settings.wet);
     save();g.updateSettings();
     session=new Session(g.track,false,settings.wet);
     weekend(settings.wet?4:5);
-  },null,climates[climate],climate===2?'Qualify in the sun. Expect a shower and a drying line during the race.':'Select Changing for a daytime shower during the race.']);
+  },null,changing?'Changing':conditions(),settings.golden?'Dry race from late afternoon to sunset. Expect moving shadows and low sun.':changing?'Qualify in the sun. Expect a shower and a drying line during the race.':'Select Changing for a daytime shower during the race.']);
   items.push(linkHome);
-  panel('weekend','Race weekend',g.track.name+'   /   '+(climate===2?'Sun · Rain · Sun':conditions()),items,stats,'Return to the main menu.',index);
+  panel('weekend','Race weekend',g.track.name+'   /   '+(changing?'Sun · Rain · Sun':conditions()),items,stats,'Return to the main menu.',index);
 }
 function qualifyingResults(){
   const s=session;
@@ -349,9 +347,10 @@ function pauseMenu(){
 }
 // Group conditions by circuit to avoid building each venue twice.
 function startTour(){
-  const {venue,wet,view}=settings;
+  const {venue,wet,view,golden}=settings;
   const schedule=venues.flatMap(venue=>[false,true].map(wet=>({venue,wet})));
-  tour={original:{venue,wet,view},schedule,results:[]};
+  tour={original:{venue,wet,view,golden},schedule,results:[]};
+  settings.golden=false;
   settings.view=0;
   nextTest();
 }
@@ -370,6 +369,7 @@ function endTour(completed){
   benchmark?.dispose();
   benchmark=null;
   settings.wet=original.wet;
+  settings.golden=original.golden;
   settings.view=original.view;
   visit(original.venue,()=>{
     tour=null;
@@ -477,10 +477,10 @@ function settingsMenu(index=0){
     option('Race cinematics','films',[false,true],['Off','On'],()=>settingsMenu(5)),
     ['Steering wheel',()=>wheelUI.menu(),'tune'],
     ['Keyboard',()=>keyMenu(),'tune'],
-    ['Restore defaults',()=>{keyboard.clear();Object.assign(settings,defaults,{wet:settings.wet,venue:settings.venue,chassis:settings.chassis,livery:settings.livery});wheel.connect();save();g.updateSettings();settingsMenu(8)},'retry'],
+    ['Restore defaults',()=>{keyboard.clear();Object.assign(settings,defaults,{wet:settings.wet,golden:settings.golden,venue:settings.venue,chassis:settings.chassis,livery:settings.livery});wheel.connect();save();g.updateSettings();settingsMenu(8)},'retry'],
     ['Back',back,'back']
   ];
-  panel('settings','Settings','Garage   /   1.6',items,'','Left / right to adjust   •   Autosaved',index);
+  panel('settings','Settings','Garage   /   1.7',items,'','Left / right to adjust   •   Autosaved',index);
 }
 function option(name,prop,values,labels,after,unit=''){
   const current=values.indexOf(settings[prop]);
@@ -620,6 +620,7 @@ function start(solo,short=false,stage,round=null){
     new Session(g.track,solo,settings.wet);
   audio.setWet(settings.wet);
   session.round=round;
+  if(settings.golden)session.race.sunsetLaps=stage==='qualifying'?1:session.totalLaps;
   if(round!=null&&stage==='race'){
     session.priorOrders=season.results.map(r=>r.order);
     session.rounds=season.rounds;

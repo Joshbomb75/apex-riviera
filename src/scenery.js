@@ -705,7 +705,8 @@ export function buildScenery(scene,track) {
   facade.emissiveMap.repeat.set(.5,.5)
   facade.onBeforeCompile=shader=>{
     shader.uniforms.night=nocturnal
-    shader.fragmentShader='uniform float night;\n'+shader.fragmentShader
+    Object.assign(shader.uniforms,scene.userData.solar)
+    shader.fragmentShader='uniform vec3 sun; uniform float night,gold,drift;\n'+shader.fragmentShader
       .replace('#include <emissivemap_fragment>',`
         // The sky is analytic to keep distant windows cheap in mirror passes.
         vec3 eyeDir=normalize(vViewPosition);
@@ -715,8 +716,12 @@ export function buildScenery(scene,track) {
         float glass=(1.-smoothstep(.072,.30,sampledDiffuseColor.r))*
                      smoothstep(.0,.06,sampledDiffuseColor.b-sampledDiffuseColor.r);
         vec3 sky=mix(vec3(.65,.75,.9),vec3(.06,.23,.39),smoothstep(-.1,.46,reflected.y));
-        vec3 sun=normalize(vec3(-.52,.36,-.78));
-        sky+=vec3(2.24,1.52,.92)*pow(max(0.,dot(sun,reflected)),90.);
+        if(gold>0.){
+          float bank=sin(dot(reflected.xz,vec2(9.,16.))+drift*.13+reflected.y*44.);
+          vec3 dusk=mix(vec3(1.32,.53,.31),vec3(.106,.127,.24),smoothstep(.0,.49,reflected.y));
+          sky=mix(sky,dusk*(1.+.21*bank),gold);
+        }
+        sky+=mix(vec3(2.24,1.52,.92),vec3(3.2,1.25,.38),gold)*pow(max(0.,dot(sun,reflected)),90.);
         vec3 skyDark=vec3(.048,.072,.14);
         totalEmissiveRadiance+=glass*fres*mix(sky,skyDark,night);
         #include <emissivemap_fragment>
@@ -1099,6 +1104,9 @@ export function buildScenery(scene,track) {
     water.uniforms.t.value=t
     turnWheel(t,wet)
     beacon(t,wet)
+    // Let the windows light up as the sun drops. A single atlas holds
+    // the different blind positions, warm interiors and empty offices.
+    if(!wet)facade.emissive.setScalar(.82*smooth((scene.userData.solar.gold.value-.4)/.6))
     if(last===wet)return
     last=wet
     nocturnal.value=wet?1:0
@@ -1112,7 +1120,7 @@ export function buildScenery(scene,track) {
     fronds.emissive.setScalar(wet?.12:0)
     canopy.emissive.setScalar(wet?.051:0)
     facade.color.setScalar(wet?.155:1)
-    facade.emissive.setScalar(wet?1.72:0)
+    if(wet)facade.emissive.setScalar(1.72)
     branding.emissive.setScalar(wet?.74:0)
     fans.emissive.setScalar(wet?.17:0)
     flags.emissive.setScalar(wet?.024:0)
@@ -1172,7 +1180,7 @@ function sea(scene,rnd,nocturnal){
   noise.magFilter=THREE.LinearFilter;noise.minFilter=THREE.LinearMipmapLinearFilter
   noise.generateMipmaps=true;noise.needsUpdate=true
   const mat=new THREE.ShaderMaterial({
-    uniforms:{waves:{value:noise},t:{value:0},nocturnal},
+    uniforms:{waves:{value:noise},t:{value:0},nocturnal,...scene.userData.solar},
     vertexShader:`
       varying vec3 world;
       void main(){
@@ -1181,7 +1189,8 @@ function sea(scene,rnd,nocturnal){
       }`,
     fragmentShader:`
       uniform sampler2D waves;
-      uniform float t,nocturnal;
+      uniform float t,nocturnal,gold;
+      uniform vec3 sun;
       varying vec3 world;
       // Find the nearest reflected pier lamp on each row. Perturbed normals
       // break up the hot specular stripe without an extra reflection render.
@@ -1212,10 +1221,12 @@ function sea(scene,rnd,nocturnal){
                     +rowGlint(refl,25.,0.,vec2(-9.,14.))*vec3(.46,.69,1.));
           col=mix(col,vec3(.018,.031,.057),1.-exp(-.0000053*dist*dist));
         }else{
-          float sun=pow(max(0.,dot(refl,normalize(vec3(-.52,.36,-.78)))),110.);
+          float glint=pow(max(0.,dot(refl,sun)),110.);
           vec3 sea=mix(vec3(.014,.297,.276),vec3(.014,.114,.171),smoothstep(10.,140.,dist));
-          col=mix(sea,vec3(.4,.62,.74),fresnel*.72)+sun*vec3(3.2,2.4,1.4);
-          col=mix(col,vec3(1.,.83,.68),1.-exp(-.00000132*dist*dist));
+          sea*=mix(vec3(1.),vec3(.83,.36,.53),gold);
+          vec3 sky=mix(vec3(.4,.62,.74),vec3(.63,.28,.22),gold);
+          col=mix(sea,sky,fresnel*.72)+glint*mix(vec3(3.2,2.4,1.4),vec3(5.,1.93,.4),gold);
+          col=mix(col,mix(vec3(1.,.83,.68),vec3(1.,.42,.22),gold),1.-exp(-.00000132*dist*dist));
         }
         gl_FragColor=vec4(col,1.);
         #include <tonemapping_fragment>

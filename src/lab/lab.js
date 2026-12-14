@@ -1,3 +1,4 @@
+import {roadLabel} from '../golden.js';
 import {getChassis} from '../constructor.js';
 import {duration} from '../session.js';
 import {LapBook,Trial} from './trace.js';
@@ -74,7 +75,7 @@ export function lapLab({panel,settings,back}){
     switchItem('Ghost','ghost');
     switchItem('Live delta','delta');
     items.push(['Back',back,'back']);
-    const sub=['Time trial',s.track.name,getChassis(settings.chassis).code,s.race.wet?'Night rain':'Sunny day'].join('   /   ');
+    const sub=['Time trial',s.track.name,getChassis(settings.chassis).code,roadLabel(settings)].join('   /   ');
     const notes=[];
     if(!pair.persisted)notes.push('Local storage unavailable. Laps kept until you exit.');
     if(trial.invalid)notes.push('Last lap invalid. Reference unchanged.');

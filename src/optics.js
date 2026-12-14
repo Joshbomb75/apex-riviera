@@ -52,7 +52,25 @@ export function createOptics(renderer){
             +texture2D(sceneImage,v+vec2(d.x,-d.y)).rgb+texture2D(sceneImage,v+vec2(-d.x,d.y)).rgb;
       gl_FragColor=vec4(min(vec3(6.),c*.25),1.);
     }`);
-  let collected=false;
+  // Meter a strip of road around the vanishing point from the radiance
+  // pyramid. A 1 × 1 ping-pong avoids a costly synchronous GPU readback.
+  const pupils=[0,1].map(()=>new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:T.HalfFloatType}));
+  const adapt=pass({field:{value:field.texture},previous:{value:null},elapsed:{value:0},reset:{value:true}},`
+    uniform sampler2D field,previous;
+    uniform float elapsed;
+    uniform bool reset;
+    void main(){
+      vec3 weights=vec3(.2126,.7152,.0722);
+      vec3 area=textureLod(field,vec2(.50,.50),4.).rgb*.5
+               +textureLod(field,vec2(.35,.53),4.).rgb*.25
+               +textureLod(field,vec2(.65,.53),4.).rgb*.25;
+      float target=clamp(.58+.23/sqrt(.041+dot(area,weights)),.84,1.36);
+      float old=texture2D(previous,vec2(.5)).r;
+      float rate=target>old?2.4:5.2;
+      float gain=reset?target:mix(old,target,1.-exp(-rate*elapsed));
+      gl_FragColor=vec4(gain,0.,0.,1.);
+    }`);
+  let pupil=0,adapting=false,collected=false;
   const temporal=createTemporal(hdr,pass);
   const mat=pass({
     ...temporal.motion,
@@ -61,10 +79,11 @@ export function createOptics(renderer){
     wideBloom:{value:glow[2].texture},haze:{value:glow[3].texture},
     shutter:{value:0},rain:{value:1},
     wet:{value:true},aspect:{value:1},high:{value:true},
-    dayField:{value:null},maxTaps:{value:7},heat:{value:0},time:{value:0}
+    meter:{value:null},evening:{value:false},dayField:{value:null},maxTaps:{value:7},heat:{value:0},time:{value:0}
   },`
     varying vec2 v;
-    uniform sampler2D dayField;
+    uniform sampler2D dayField,meter;
+    uniform bool evening;
     uniform sampler2D src,depth,closeBloom,midBloom,wideBloom,haze;
     ${motionShader}
     uniform float shutter,aspect,rain,heat,time;
@@ -166,6 +185,12 @@ export function createOptics(renderer){
           float spread=smoothstep(.85,3.6,lit);
           col+=spread*room*vec3(.045,.034,.019);
         }
+        if(evening){
+          // Keep instrument luminance stable and protect the sun disc from
+          // overexposure when leaving a long section in shadow.
+          float room=smoothstep(1.35,5.,dist)*(1.-smoothstep(450.,1600.,dist));
+          col*=mix(1.,texture2D(meter,vec2(.5)).r,room);
+        }
         col+=spill*.28;
         float sun=smoothstep(.10,.9,dot(col,luma));
         col*=mix(vec3(.954,1.,1.083),vec3(1.032,1.,.958),sun);
@@ -214,6 +239,19 @@ export function createOptics(renderer){
       renderer.setRenderTarget(field);
       renderer.render(quad,view);
     }
+    const evening=day&&frame.golden===true;
+    if(evening){
+      const u=adapt.uniforms;
+      u.previous.value=pupils[pupil].texture;
+      u.elapsed.value=dt;
+      u.reset.value=cut||!adapting;
+      pupil=1-pupil;
+      quad.material=adapt;
+      renderer.setRenderTarget(pupils[pupil]);
+      renderer.render(quad,view);
+    }
+    adapting=mat.uniforms.evening.value=evening;
+    mat.uniforms.meter.value=evening?pupils[pupil].texture:null;
     collected=day;
     mat.uniforms.dayField.value=day?field.texture:null;
     quad.material=blur;

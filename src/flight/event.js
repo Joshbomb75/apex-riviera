@@ -1,7 +1,8 @@
+import {LapTest,lapReport} from './lapTest.js';
 import {Benchmark} from '../benchmark.js';
 import {performanceReport} from '../report.js';
 import {OrbitRace} from '../orbit/race.js';
-import {gates as orbitalGates,length as orbitalLength} from '../orbit/course.js';
+import {launch,landing,gates as orbitalGates,length as orbitalLength} from '../orbit/course.js';
 import {OrbitAudio} from '../orbit/audio.js';
 import {orbitHud} from '../orbit/hud.js';
 import {createOrbitGraphics} from '../orbit/render.js';
@@ -13,7 +14,7 @@ import {instruments} from './instruments.js';
 import {FlightAudio} from './audio.js';
 import {step,duration} from '../session.js';
 
-const station={name:'Earthrise',length:orbitalLength,gates:orbitalGates};
+const station={name:'Earthrise',launch,landing,length:orbitalLength,gates:orbitalGates};
 const defaults={course:'canyon',wet:false,assist:true,solo:false,laps:1,view:1};
 const views=['Cockpit','Chase','T-cam'];
 const speeds=[1,.5,.25,2];
@@ -85,6 +86,7 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
     items.push(['Camera',change('view',[0,1,2]),null,views[config.view],orbital?'See the canopy seal from the cockpit or watch the jets swing out in chase view.':'Chase shows the wing deployment. You can change views throughout the race.']);
     items.push(['Flight controls',help,'help',undefined,'Check steering, pitch and speed controls before heading out.'],
       ['Test flight',()=>start(true),'gauge',undefined,'Measure a five-car launch with this camera. Allow 22 seconds. Esc cancels.'],
+      ['Test full lap',()=>start('lap'),'gauge',undefined,'Automatic five-car lap. Compare launch, flight, return and finish. Esc cancels.'],
       ['Back',home,'back',undefined,'Return to road racing.']
     );
     panel('hangar',name,(orbital?'Orbital station':'Special event')+'   /   '+(length/1000).toFixed(2)+' km   /   '+gates.length+' gates',items,row('Best event',personal()),'',index);
@@ -117,7 +119,7 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
     sound.start();
     swap('Preparing '+route().name,canvas=>{
       graphics=create(canvas,{...settings,course:config.course,wet:config.wet,view:config.view,tear:0});
-      if(test)runTest();else restart();
+      if(test)runTest(test);else restart();
       graphics.draw(0,race,config.view);
     },failed);
   }
@@ -126,10 +128,12 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
     sample=null;
     indicator.hidden=true;
   }
-  function runTest(){
+  function runTest(test){
     stopTest();
     const renderer=graphics.renderer;
-    sample=new Benchmark(renderer.getContext(),settings.goal);
+    const labels=orbital?['Launch deck','Zero-g','Docking','Station bend']:['Takeoff','Flight','Landing','Road']
+    sample=test==='lap'?new LapTest(renderer.getContext(),settings.goal,route(),labels):new Benchmark(renderer.getContext(),settings.goal);
+    sample.kind=test;
     sample.width=renderer.domElement.width;
     sample.height=renderer.domElement.height;
     race=new Race({...config,assist:true,solo:false,laps:1});
@@ -140,15 +144,17 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
     resume();
   }
   function testResult(){
+    const test=sample.kind,full=test==='lap';
     const stats=sample.result();
     stopTest();
     sound.mute();hud.hide();keys.clear();
-    const prefs={...settings,view:config.view,wet:config.wet,eventName:route().name,orbital};
-    const {statsHtml,advice}=performanceReport(stats,prefs,graphics.renderer.domElement,views[config.view]);
-    panel('skyReport','Test flight','20 second sample   /   '+stats.goal+' FPS target',[
-      ['Run again',runTest,'retry'],['Start event',restart,'go'],['Back',exit,'back']
+    const prefs={...settings,view:config.view,wet:config.wet,eventName:route().name,golden:false,orbital};
+    const {statsHtml,advice}=full?lapReport(stats,prefs,graphics.renderer.domElement,conditions(),views[config.view]):performanceReport(stats,prefs,graphics.renderer.domElement,views[config.view]);
+    panel('skyReport',full?'Full lap':'Test flight',(full?'Section times':'20 second sample')+'   /   '+settings.goal+' FPS target',[
+      ['Run again',()=>runTest(test),'retry'],['Start event',restart,'go'],['Back',exit,'back']
     ],statsHtml,advice);
     document.getElementById('panel').classList.add('benchmark');
+    if(full)document.getElementById('panel').classList.add('comparison');
   }
   function restart(){
     race=new Race(config);
@@ -246,9 +252,13 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
     if(!input){if(refresh)graphics.draw(0,race,config.view);return}
     if(sample){
       const canvas=graphics.renderer.domElement;
-      if(sample.width!==canvas.width||sample.height!==canvas.height)runTest();
-      if(sample.update(delta)){testResult();return}
-      indicator.textContent='Test flight   /   '+Math.ceil(22-sample.elapsed)+' s';
+      if(sample.width!==canvas.width||sample.height!==canvas.height)runTest(sample.kind);
+      if(sample.update(delta,race)){testResult();return}
+      indicator.textContent=sample.kind==='lap'?sample.status(race):'Test flight   /   '+Math.ceil(22-sample.elapsed)+' s';
+      if(sample.kind==='lap'&&!sample.ready){
+        graphics.draw(dt,race,config.view);
+        return;
+      }
       input=thrust;
     }
     acc+=dt;
@@ -258,7 +268,7 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
       acc-=step;
     }
     sound.update(dt,race,config.view,settings.volume/100);
-    sample?.beginFrame();
+    sample?.beginFrame(race);
     graphics.draw(dt,race,config.view);
     sample?.endFrame();
     hud.drive(race,config.view,hidden,padUsed,key,graphics.camera);

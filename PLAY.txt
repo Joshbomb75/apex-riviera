@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 1.6.0 | Offline
+Windows x64 | 1.7.0 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -10,6 +10,14 @@ publisher signature. Only run a download from a source you trust.
 Press F11 to switch between full screen and a window. Navigate with
 arrows and Enter, click a menu item, or use a standard Xbox-style
 controller's D-pad and A / B buttons.
+
+GOLDEN HOUR
+Cycle Conditions to Golden hour to race from afternoon into sunset.
+Sunny day keeps a fixed sun. The two conditions have separate records.
+
+In any flight event, Test full lap drives a complete lap after two
+seconds of warm-up and reports each phase separately. Esc cancels.
+A dash in the GPU column means no timing was available.
 
 EARTHRISE
 Select Earthrise > Start event. The default is Assisted and Cockpit.

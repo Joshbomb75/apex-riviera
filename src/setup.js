@@ -1,3 +1,4 @@
+import {roadLabel} from './golden.js';
 import {getChassis} from './constructor.js';
 import {circuits} from './circuits.js';
 // These values are also the neutral reference in the dynamics model.
@@ -18,6 +19,6 @@ export function setupSheet(s){
     return '<div class="setting"><span>'+name+'</span><b>'+s[k]+unit+'</b><div>'+ticks+'</div></div>';
   });
   return '<aside id="sheet"><small>'+getChassis(s.chassis).code+'　 /　 SETUP SHEET</small><strong>'+(circuits.find(c=>c.id===s.venue)||circuits[0]).name+'</strong>'+
-    '<span>'+(s.wet?'Night rain　 •　 Wet tyres':'Sunny day　 •　 Slicks')+'</span>'+
+    '<span>'+roadLabel(s)+(s.wet?'　 •　 Wet tyres':'　 •　 Slicks')+'</span>'+
     lines.join('')+'<footer><i></i> Standard　　<i></i> Selected</footer></aside>';
 }

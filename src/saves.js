@@ -48,6 +48,7 @@ function preferences(saved, defaults) {
     settings.preset = profiles.indexOf(profile)
     settings.profile5060 = profile === profiles[2]
   }
+  if (settings.golden && (settings.wet || settings.dynamic)) settings.golden = false
   return settings
 }
 
@@ -60,8 +61,9 @@ function lap(seconds) {
 function bySurface(source, qualifying) {
   if (!object(source)) return
   const result = {}
-  for (const venue of venues) for (const wet of [false, true]) {
-    const key = venue + (wet ? '-wet' : '-dry')
+  for (const venue of venues) for (const surface of ['wet', 'dry', 'golden']) {
+    const wet = surface === 'wet'
+    const key = venue + '-' + surface
     const entry = source[key]
     if (!qualifying) {
       if (lap(entry)) result[key] = entry

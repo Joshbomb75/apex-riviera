@@ -17,7 +17,7 @@
 #panel.hangar .row{font-size:1.05rem;letter-spacing:.02em}
 #panel.hangar .row b{color:var(--a)}
 #panel.hangar nav{gap:.32rem}
-#panel.hangar button{height:2.23rem}
+#panel.hangar button{height:2.07rem}
 #flightSample{position:fixed;bottom:6vh;left:50%;transform:translateX(-50%);font:700 .9rem var(--reg);letter-spacing:.12em;color:var(--a);background:#081622e8;padding:.6rem 1rem;text-transform:uppercase}
 #panel.hangar button:first-child{height:3.1rem}
 #panel.flightHelp p{font:500 1rem/1.4 var(--reg);margin:.9rem 0}
@@ -54,3 +54,5 @@
 @media(max-aspect-ratio:16/10){
   #panel:is(.hangar,.flightHelp){background-position:center,center,5vw center,center}
 }
+
+.skyReport.comparison tbody tr:last-child{font-weight:700;background:#32f7ce1c;border-top:2px solid var(--a)}
