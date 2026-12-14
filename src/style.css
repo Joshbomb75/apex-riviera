@@ -215,3 +215,29 @@ body.tuning #lens{display:none}
 #panel:is(.strategy,.weekend,.pause) button{height:2.69rem}
 #panel:is(.weekend,.strategy) #note{font-size:.95rem;text-transform:none;min-height:3.2em;letter-spacing:.025em}
 #panel.help .row{line-height:1.72}
+/* Riviera Cup paddock */
+#panel.home nav{gap:.23rem}
+#panel.home button,#panel.home button.option{height:2.55rem;font-size:1.25rem}
+#panel.home #brand{margin-bottom:1.5rem}
+#panel.home #note{margin-top:.82rem}
+#panel:is(.venues,.car,.cup,.resetCup) .sheet{width:26.5rem}
+#panel:is(.venues,.car,.cup,.resetCup) #note{color:#cfe0e8;letter-spacing:.017em;font-size:.98rem;text-transform:none;min-height:3.2em;line-height:1.47}
+#panel.car{backdrop-filter:none;background:linear-gradient(90deg,#040c16f7,#061421bc 31%,#03132709 62%),linear-gradient(0deg,#031321df,transparent 21%,transparent 81%,#06142288)}
+#survey{--ink:var(--a);position:absolute;right:9%;top:48%;transform:translateY(-50%);width:min(39vw,33rem);background:linear-gradient(140deg,#0c2331f7,#09141df0);padding:1.9rem 2.1rem;border-top:.19rem solid var(--ink);box-shadow:0 2rem 5rem #020a1244}
+#survey header,#survey footer{display:flex;align-items:center;justify-content:space-between;letter-spacing:.112em;font:700 .81rem var(--reg);text-transform:uppercase}
+#survey small{color:var(--ink)}
+#survey header span{display:flex;gap:.5rem;align-items:center;font-size:.69rem;color:#c6dbe5}
+#survey header span::before{content:'';width:1.55rem;height:.22rem;background:var(--ink)}
+#survey strong{display:block;text-transform:uppercase;font:900 italic 2.35rem/1 var(--reg);letter-spacing:-.05em;margin:.55rem 0 .68rem}
+#survey svg{width:100%;display:block;background-size:2.36rem 2.36rem;background-image:linear-gradient(#edf9ff07 1px,transparent 1px),linear-gradient(90deg,#edf9ff07 1px,transparent 1px)}
+#survey svg+svg{margin-top:1.03rem}
+#survey footer{border-top:1px solid #7fa7bc55;padding-top:1.05rem}
+#paint{padding:1.08rem 1.2rem;background:#122230b8;color:#daecf2;letter-spacing:.08em;text-transform:uppercase;font-size:.88rem}
+#paint header{display:flex;height:.49rem;gap:.18rem;margin-bottom:.64rem;transform:skewX(-14deg)}
+#paint i{flex:1}
+#paint i:first-child{flex:4}
+#paint i:nth-child(2){flex:2}
+#paint b{color:white}
+.tricolor.summit{background:linear-gradient(90deg,#1b5bc8 33%,white 33%,white 66%,#29ba77 66%)}
+.tricolor.dune{background:linear-gradient(90deg,#a72446 33%,white 33%,white 66%,#ff942b 66%)}
+@media(max-aspect-ratio:3/2){#survey{right:4%;width:44vw}.home #footer{gap:.72rem}}

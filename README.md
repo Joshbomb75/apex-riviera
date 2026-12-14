@@ -1,10 +1,12 @@
-# APEX · Riviera Grand Prix 0.5
+# APEX · Riviera Grand Prix 0.6
 
-Race six rivals through Port Azur in a three-lap Grand Prix or chase your best time in a solo time trial. Choose sunny weather or a night race in the rain. Both modes run offline.
+Drive a single-seater through the streets of Port Azur, climb Col du Vent and race the long desert straight at Sirocco Park. Start a three-lap sprint, chase a solo record, set your grid position over a race weekend or enter the Riviera Cup. The game runs offline.
 
-**[Download APEX Riviera 0.5 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v0.5.0/Apex-Riviera-0.5.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v0.5.0)
+**[Download APEX Riviera 0.6 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v0.6.0/Apex-Riviera-0.6.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v0.6.0)
 
 Use the [stable 0.3 release](https://github.com/Joshbomb75/apex-riviera/releases/tag/v0.3.0) for comparison. Keep the two builds in separate folders.
+
+![Racing under the floodlights at Sirocco Park](media/sirocco-park.jpg)
 
 ### Play on Windows
 
@@ -16,9 +18,21 @@ The app is unsigned. Windows may display a publisher warning. No separate instal
 
 Use **W A S D** or a standard gamepad to drive. Press **C** to change cameras, **T** for tyre data and **Esc** to pause. See [PLAY.txt](PLAY.txt) for all controls and [PLAN.md](PLAN.md) for simulation details, limitations and testing goals.
 
+### Circuit & car
+
+Use **Circuit & car → Circuit** to preview each layout, then select **Load circuit**. Try another chassis and paint scheme under **Car & livery**. In **Riviera Cup**, sprint through all three venues for points. The game saves the standings after each round.
+
+| Venue | Distance | Turns | First drive |
+| --- | --- | --- | --- |
+| Port Azur | 2.81 km | 12 | Balanced AX-27 in Night rain |
+| Col du Vent | 4.60 km | 13 | Higher-downforce RX-8 Manta in Sunny day |
+| Sirocco Park | 5.96 km | 15 | Low-drag VX-12 Kestrel in Sunny day |
+
+![Cockpit view during a dry race at Col du Vent](media/col-du-vent.jpg)
+
 ### Race weekend
 
-Practice at Port Azur, take a flying qualifying lap against six reference times, then race for three or nine laps. Choose a dry compound, use **Shift** or **RB** to deploy energy, and press **X** or **D-pad right** to ask for a stop. **Pause → Pit strategy** changes the next set of tyres. Pits are automated after the entry point. The results include time penalties.
+Practice at any circuit, take a flying qualifying lap against six reference times, then race for three or nine laps. Choose a dry compound, use **Shift** or **RB** to deploy energy, and press **X** or **D-pad right** to ask for a stop. **Pause → Pit strategy** changes the next set of tyres. Pits are automated after the entry point. The results include time penalties.
 
 ### Try the new driving model
 
@@ -29,7 +43,7 @@ Practice at Port Azur, take a flying qualifying lap against six reference times,
 
 ### Source history
 
-The earlier game snapshots are tagged [v0.1.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.1.0), [v0.2.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.2.0) [v0.3.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.3.0) and [v0.4.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.4.0).
+The earlier game snapshots are tagged [v0.1.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.1.0), [v0.2.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.2.0), [v0.3.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.3.0), [v0.4.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.4.0) and [v0.5.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.5.0).
 
 ### Source build
 
@@ -43,7 +57,7 @@ npm run build
 
 Open dist/index.html in a WebGL 2 browser to play locally. On systems with Chromium installed, set CHROME to the browser executable path and run npm run test:play for an optional headless software-rendering test. This can take several minutes. The default browser executable is /usr/bin/chromium. Run npm run test:render for deterministic race, camera and quality checks and JPEG output under /tmp/.
 
-`npm test` covers driving physics, race timing, recording, suspension, head movement, visor simulation, gamepad feedback, profile scaling and benchmark measurements. Set WIDTH=1600 for larger render captures. These tests do not measure RTX 5060 performance.
+`npm test` covers driving physics, race timing, recording, suspension, head movement, visor simulation, gamepad feedback, profile scaling and benchmark measurements. Set WIDTH=1600 for larger render captures. Run `node tests/paddock.mjs` after building to check the selector, live car changes, session flow, pit stops and venue switching in Chromium. These tests do not measure RTX 5060 performance.
 
 ### Windows packaging
 
@@ -52,7 +66,7 @@ Place the official Electron 45.7.0 x64 runtime archive in runtime/ beside SHASUM
 ```sh
 curl -fL https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-win32-x64.zip -o runtime/electron-v45.7.0-win32-x64.zip
 npm run package
-unzip -tq Apex-Riviera-0.5.0-Windows-x64.zip
+unzip -tq Apex-Riviera-0.6.0-Windows-x64.zip
 ```
 
 The portable build uses an unmodified runtime executable with a new filename. The game itself is unsigned. The Linux desktop and benchmark smoke tests in tests/ are optional. They expect the matching Electron Linux x64 archive extracted under runtime/linux/ and the unpacked app directory from npm run package.
@@ -66,6 +80,8 @@ On release tags, GitHub Actions packages the game, checks the archive, then laun
 
 ### Where to make changes
 
+- src/circuits.js defines the route polygons and road elevations. src/landscapes.js builds alpine and desert settings. src/paddock.js surveys the routes for the selector.
+- src/constructor.js holds the chassis, body and livery options.
 - src/physics.js, src/tyres.js, src/compound.js and src/transmission.js implement the driving model, traffic and contact logic. src/suspension.js handles ride and helmet movement. src/feedback.js provides gamepad vibration and tyre telemetry.
 - src/session.js, src/stewards.js and src/weekend.js handle sessions, pit service, track limits and race classification. src/racecraft.js handles driving styles, overtaking, DRS and energy use.
 - src/graphics.js handles rendering, lighting and cameras. src/profile.js sets pixel budgets and graphics presets.

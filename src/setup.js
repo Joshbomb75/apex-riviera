@@ -1,3 +1,5 @@
+import {getChassis} from './constructor.js';
+import {circuits} from './circuits.js';
 // These values are also the neutral reference in the dynamics model.
 export const baseline={frontWing:5,rearWing:5,bias:61,springs:5,pressure:23};
 const values=(start,stop)=>Array.from({length:stop-start+1},(_,i)=>i+start);
@@ -15,7 +17,7 @@ export function setupSheet(s){
     const ticks=values.map((v,j)=>'<i class="'+(j===neutral?'neutral ':'')+(j===i?'chosen':'')+'"></i>').join('');
     return '<div class="setting"><span>'+name+'</span><b>'+s[k]+unit+'</b><div>'+ticks+'</div></div>';
   });
-  return '<aside id="sheet"><small>AX-27　 /　 SETUP SHEET</small><strong>Port Azur</strong>'+
+  return '<aside id="sheet"><small>'+getChassis(s.chassis).code+'　 /　 SETUP SHEET</small><strong>'+(circuits.find(c=>c.id===s.venue)||circuits[0]).name+'</strong>'+
     '<span>'+(s.wet?'Night rain　 •　 Wet tyres':'Sunny day　 •　 Slicks')+'</span>'+
     lines.join('')+'<footer><i></i> Standard　　<i></i> Selected</footer></aside>';
 }

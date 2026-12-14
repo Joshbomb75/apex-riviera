@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 0.5.0 | Offline
+Windows x64 | 0.6.0 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -18,6 +18,31 @@ Adjust your seating position under Settings > Camera & seat. Move left
 or right on each row for a live preview. The seat adjustments always
 preview the cockpit. Select Cockpit on the Camera row to drive from it.
 
+CIRCUIT & CAR
+Open Circuit & car. Use left and right on Circuit to preview the actual
+layout. The red mark shows the line and the coloured sections show the
+dry DRS zones. Select Load circuit to change venue. The previous venue
+is released from graphics memory before the next one loads.
+
+Port Azur         2.81 km   12 turns   Harbour, tight streets and hills
+Col du Vent       4.60 km   13 turns   Alpine switchbacks and steep descents
+Sirocco Park      5.96 km   15 turns   Desert, long straights and sweepers
+
+Car & livery changes your single-seater immediately. AX-27 is balanced.
+The VX-12 Kestrel trades downforce for straight-line speed. The RX-8
+Manta has more downforce and more drag. All eight paint schemes are
+available on all three cars. Settings > Car setup fine-tunes each drive.
+Best laps and qualifying grids are saved by circuit and weather. All
+three chassis share these records.
+
+RIVIERA CUP
+This three-round series runs a three-lap sprint at each venue, starting
+at Port Azur. Each round uses the car and weather you currently selected.
+The grid starts you seventh. You score 25, 18, 15, 12, 10, 8 or 6 points.
+Ties use wins, then second places and so on, then the latest result.
+Standings save after each completed round. Leaving an unfinished race
+keeps previous results. Choose New cup to reset the standings.
+
 FIRST RACE
 Grand Prix starts with a short flyover. Press Enter or A to skip it.
 Start seventh and race six rivals for three laps. Hold W or RT while
@@ -31,7 +56,7 @@ main menu, select Conditions to switch between Night rain and Sunny day.
 Wet tyres have less grip and need more room to brake. Best lap times
 are saved separately for each condition on this PC when storage allows.
 The game imports earlier preferences where available. Your previous records
-stay separate. Use a different folder for 0.5 so you can keep both.
+stay separate. Use a different folder for 0.6 so you can keep both.
 
 DRIVE
                        Keyboard                    Controller

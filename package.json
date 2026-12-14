@@ -1,12 +1,12 @@
 {
   "name": "apex-riviera",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "type": "module",
   "private": true,
   "scripts": {
     "build": "node build.mjs",
     "package": "node build.mjs --win",
-    "test": "node --test --test-isolation=none tests/physics.mjs tests/session.mjs tests/film.mjs tests/telemetry.mjs tests/ride.mjs tests/audio.mjs tests/dynamics.mjs tests/surface.mjs tests/alpha.mjs tests/optics.mjs tests/racecraft.mjs tests/stewards.mjs tests/weekend.mjs tests/chassis.mjs tests/circuits.mjs",
+    "test": "node --test --test-isolation=none tests/physics.mjs tests/session.mjs tests/film.mjs tests/telemetry.mjs tests/ride.mjs tests/audio.mjs tests/dynamics.mjs tests/surface.mjs tests/alpha.mjs tests/optics.mjs tests/racecraft.mjs tests/stewards.mjs tests/weekend.mjs tests/chassis.mjs tests/circuits.mjs tests/paddock-unit.mjs",
     "test:render": "node tests/render.mjs",
     "test:play": "node tests/play.mjs"
   },

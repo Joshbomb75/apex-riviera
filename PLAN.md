@@ -1,6 +1,10 @@
 # APEX Riviera 0.4
 
-The design goal is a legible, immersive driver's view at speed. Port Azur is an original circuit with fictional teams, cars and branding. Its night racing and moving cameras were inspired by the [Astra announcement](https://openai.com/index/introducing-gpt-6-3-astra/).
+The design goal is a legible, immersive driver's view at speed. Port Azur, Col du Vent and Sirocco Park are original circuits with fictional teams, cars and branding. Its night racing and moving cameras were inspired by the [Astra announcement](https://openai.com/index/introducing-gpt-6-3-astra/).
+
+## Circuit and car testing
+
+The circuit selector reads the same centreline and DRS detection zones as the race. Change from Port Azur to Col du Vent, try the descent on cold tyres and then on warm tyres, and test high-speed braking in Sirocco Park. Switch from the low-drag Kestrel to the higher-downforce Manta and compare the same two corners. The AX-27 is the original neutral setup. All cars share the same power unit and seven-driver grid. The Cup is a short three-round competition with saved points.
 
 ## Race testing
 

@@ -1,3 +1,4 @@
+import {circuits} from './circuits.js';
 import {activeProfile,graphicsBudget} from './profile.js';
 import {recommend} from './benchmark.js';
 export function performanceReport(stats,settings,canvas,view){
@@ -18,7 +19,8 @@ export function performanceReport(stats,settings,canvas,view){
     '<path d="'+path+'" stroke="#32f7ce" stroke-linejoin="round" stroke-width="2.25" fill="none"/>'+
     '<g fill="#99b6c7" font-size="10"><text x="9" y="102">0 s</text><text x="191" y="102">10 s</text><text x="370" y="102">20 s</text></g></svg>';
   const surface=settings.wet?'Night rain':'Sunny day';
-  const meta=[activeProfile(settings).name,Math.round(100*settings.scale)+'%',width+' × '+height,surface,view].join('　/　');
+  const name=circuits.find(c=>c.id===settings.venue)?.name;
+  const meta=[activeProfile(settings).name,Math.round(100*settings.scale)+'%',width+' × '+height,surface,view,name].filter(Boolean).join('　/　');
   const aa=settings.taa&&settings.quality>=2?'Temporal AA':'';
   const labels=[aa,settings.wet?Math.round(budget.reflection*100)+'% reflection':'',budget.shadow?budget.shadow+' shadow map':'',settings.view===0?budget.mirror+' Hz mirrors':''].filter(Boolean);
   const GPU=stats.gpu95!=null?'GPU p95　'+ms(stats.gpu95)+' / '+ms(1000/goal):'';

@@ -202,7 +202,7 @@ export function createGraphics(canvas,settings){
   const scene=new T.Scene();
   const camera=new T.PerspectiveCamera(63,1,.064,MAX_DIST);
   const {light:sun,lightCar,switchSky,wind}=atmosphere(scene,renderer);
-  const track=createTrack(scene);
+  const track=createTrack(scene,settings.venue);
   const waves=buildScenery(scene,track);
   // Static world geometry is baked in world space. Avoid recursively
   // rebuilding its matrices for every reflection, shadow and mirror pass.
@@ -233,15 +233,15 @@ export function createGraphics(canvas,settings){
   const optics=createOptics(renderer);
   const rain=createRain(scene);
   const celebration=createCelebration(scene);
-  const models=colors.map((color,i)=>createCar(color,i===0,i));
+  const models=colors.map((color,i)=>createCar(color,i===0,i,settings.chassis,settings.livery));
   scene.add(...models);
-  const car=models[0], wheel=createWheel();
+  let car=models[0], wheel=createWheel(settings.livery);
   car.add(wheel);
-  const rear=rearView(car);
+  let rear=rearView(car);
   const axis=new T.Matrix4(), pos=new V(), look=new V(), target=new V();
   let wasMenu=false,mirrorTime=0,headRoll=0,longG=0,latG=0,camAngle=0,signal=0;
   // A helmet is only visible when looking at the car from outside.
-  const helmet=createHelmet();
+  let helmet=createHelmet(settings.livery);
   car.add(helmet);
   const driver=new HelmetMotion();
   let wet=null,avoidance=0,profile,lastRace=null;
@@ -273,7 +273,7 @@ export function createGraphics(canvas,settings){
     }
     renderer.shadowMap.needsUpdate=true;
     reflect.resize(wet?profile.reflection:0,canvas.width,canvas.height);
-    optics?.resize(quality,canvas.width,canvas.height,settings.profile5060);
+    optics?.resize(quality,canvas.width,canvas.height,settings.profile5060||settings.preset===6);
     const mirrorWidth=profile.mirrorWidth;
     rear.rt.setSize(mirrorWidth,mirrorWidth/5);
     mirrorTime=0;
@@ -323,6 +323,10 @@ export function createGraphics(canvas,settings){
     camera.up.copy(Y).applyQuaternion(car.quaternion);
     const helmetCam=cockpit&&settings.helmet;
     canvas.classList.toggle('helmet',!!helmetCam);
+    // Keep the lens on the player's side of the pit divider. Blend
+    // across the two openings as the car crosses from one lane to the other.
+    const pit=p.pitting?T.MathUtils.smoothstep(p.x,7,11.5):0;
+    const safeOffset=(x,r)=>clamp(x,T.MathUtils.lerp(-r,10.04,pit),T.MathUtils.lerp(r,16.3,pit));
     if(menu){
       const a=t*.19;
       world(camera.position,5.03+.53*Math.sin(a),1.17+.29*Math.sin(.8*a),-6.27+.3*Math.cos(a));
@@ -330,6 +334,15 @@ export function createGraphics(canvas,settings){
       camera.lookAt(look);
       fov(Math.max(37,2*Math.atan(.60/camera.aspect)*180/Math.PI));
       headRoll=longG=latG=camAngle=signal=0;
+    } else if((view===4||movingCam)&&p.pitPhase==='service'){
+      // Overhead garage camera follows the jack and the near tyre crew.
+      const elapsed=2.6-p.serviceLeft;
+      world(camera.position,-4.15,3.42,-3.3+elapsed*.64);
+      world(look,0,.44,.26);
+      camera.up.copy(Y);
+      camera.lookAt(look);
+      fov(61);
+      avoidance=0;
     } else if(view===4){
       // Cameras are anchored above the outside wall of each short section.
       // Use a shorter lens as the car crosses beneath the camera.
@@ -349,7 +362,7 @@ export function createGraphics(canvas,settings){
         world(camera.position,x,y,z);
         const ref=track.sample(p.s-z);
         const offset=ref.right.dot(pos.subVectors(camera.position,ref.pos));
-        camera.position.addScaledVector(ref.right,clamp(offset,-8.19,8.19)-offset);
+        camera.position.addScaledVector(ref.right,safeOffset(offset,8.19)-offset);
         const rise=ref.up.dot(pos.subVectors(camera.position,ref.pos));
         const local=pos.subVectors(camera.position,car.position).applyQuaternion(car.quaternion.clone().invert());
         const overCar=clamp(2.32-Math.abs(local.x),0,1)*clamp(3.36-Math.abs(local.z),0,1);
@@ -413,7 +426,7 @@ export function createGraphics(canvas,settings){
         world(camera.position,clamp(-load*.19,-.72,.72),low?1.42+.055*fore+2*bob:2.12+.08*fore+2*bob,gap);
         const ref=track.sample(p.s-gap);
         const offset=ref.right.dot(pos.subVectors(camera.position,ref.pos));
-        camera.position.addScaledVector(ref.right,clamp(offset,-8.25,8.25)-offset);
+        camera.position.addScaledVector(ref.right,safeOffset(offset,8.25)-offset);
         world(look,0,low?.77:.79,low?-.55:-3.7);
         camera.lookAt(look);
         camera.rotateZ(-.006*load);
@@ -439,7 +452,7 @@ export function createGraphics(canvas,settings){
     if(wet){
       lightCar(p,track);
       rain.visible=false;
-      if(settings.profile5060)limitDistance(camera.position,240);
+      if(settings.profile5060||settings.preset===5||settings.preset===6)limitDistance(camera.position,240);
       if(profile.reflection>0)reflect.render(camera,p.s,quality);
       restoreDistance();
       rain.update(frame);
@@ -461,12 +474,46 @@ export function createGraphics(canvas,settings){
       rear.camera.up.copy(camera.up);
       rear.camera.lookAt(world(look,0,.86,5));
       renderer.setRenderTarget(rear.rt);
-      if(settings.profile5060)limitDistance(rear.camera.position,175);
+      if(settings.profile5060||settings.preset===5||settings.preset===6)limitDistance(rear.camera.position,175);
       renderer.render(scene,rear.camera);
       restoreDistance();
       renderer.setRenderTarget(null);
       car.visible=true;
     }
   }
-  return {renderer,track,draw,updateSettings,scene,camera};
+  function changeCar(){
+    const old=car;
+    scene.remove(old);
+    rear.rt.dispose();
+    car=models[0]=createCar(colors[0],true,0,settings.chassis,settings.livery);
+    wheel=createWheel(settings.livery);
+    helmet=createHelmet(settings.livery);
+    car.add(wheel,helmet);
+    rear=rearView(car);
+    scene.add(car);
+    car.userData.setWet(settings.wet);
+    // Keep shared tyres, materials and texture atlases alive across changes.
+    const collect=root=>{
+      const set=new Set();
+      root.traverse(obj=>{
+        if(obj.geometry)set.add(obj.geometry);
+        if(obj.isInstancedMesh)set.add(obj);
+        if(obj.material)for(const material of [obj.material].flat()){
+          set.add(material);
+          for(const map of Object.values(material))if(map?.isTexture&&!map.isRenderTargetTexture)set.add(map);
+        }
+      });
+      return set;
+    };
+    const inUse=collect(scene);
+    for(const item of collect(old))if(!inUse.has(item))item.dispose();
+    wasMenu=false;
+    updateSettings();
+  }
+  function dispose(){
+    removeEventListener('resize',updateSettings);
+    renderer.dispose();
+    renderer.forceContextLoss();
+  }
+  return {renderer,track,draw,updateSettings,scene,camera,changeCar,dispose};
 }

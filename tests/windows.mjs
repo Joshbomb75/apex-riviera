@@ -54,6 +54,21 @@ try {
   await click('Pit strategy');
   assert.match(await page.locator('#choices').textContent(),/Cancel stop/);
   console.log('9-lap weekend grid and pit request passed on Windows.');
+  await click('Back');
+  await click('Main menu');
+  await click('Circuit & car');
+  await click('Circuit');
+  await click('Car & livery');
+  await click('Chassis');
+  await click('Livery');
+  assert.match(await page.locator('#paint').textContent(),/Kestrel/);
+  await click('Done');
+  await click('Load circuit');
+  await page.waitForSelector('#panel.home');
+  assert.match(await page.locator('#event').textContent(),/Col du Vent/);
+  await click('Time trial');
+  await page.waitForSelector('#hud');
+  console.log('Windows changed circuit, livery and chassis, then began an alpine time trial.');
   assert.deepEqual(errors,[]);
   console.log('Time trial, tyre telemetry and pause passed on Windows.');
 } finally {

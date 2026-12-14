@@ -144,14 +144,15 @@ function terrain(w){
     scene.add(mesh)
   }
   w.update.push((t,wet)=>material.color.setScalar(wet?.32:1))
+  return gravel
 }
 
 // Triangulated rock faces with persistent gullies between contour rings.
 // The snowline follows aspect and local slope. Sandstone uses bedding planes.
-function ridges(w){
-  const {alpine,ground,free,batch,lit,night,scene,Batch}=w
+function ridges(w,gravel){
+  const {alpine,ground,free,batch,lit,night}=w
   const rand=random(2784361)
-  const mat=lit({flatShading:true})
+  const mat=lit({map:gravel,flatShading:true})
   // On the far skyline, compensate for the cloud deck haze without changing
   // the weather fog used by cars and the road. Low faces sink into mist first.
   mat.onBeforeCompile=shader=>{
@@ -159,14 +160,20 @@ function ridges(w){
     shader.vertexShader='varying float altitude;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       altitude=position.y;
+      vMapUv=vec2(position.x*.005+position.z*.006, .008*altitude+.0014*position.z);
     `)
     shader.fragmentShader='uniform float dusk;varying float altitude;\n'+shader.fragmentShader
+      .replace('#include <map_fragment>',`
+        vec3 fault=texture2D(map,vMapUv).rgb;
+        vec3 grain=texture2D(map,vMapUv*vec2(2.79,5.)).rgb;
+        diffuseColor.rgb*=.36+.64*fault+.31*grain;
+      `)
       .replace('#include <fog_fragment>',`
         #ifdef USE_FOG
-          float amount=1.-exp(-vFogDepth*vFogDepth*0.00000019);
+          float amount=1.-exp(-vFogDepth*vFogDepth*0.00000044);
           float high=smoothstep(70.,475.,altitude);
-          vec3 sky=mix(vec3(.71,.8,.94),vec3(.033,.057,.101),dusk);
-          float veil=amount*(1.-high*.42);
+          vec3 sky=mix(mix(vec3(.91,.8,.69),vec3(.67,.76,.9),high),vec3(.013,.027,.057),dusk);
+          float veil=amount*(1.-high*.49);
           gl_FragColor.rgb=mix(gl_FragColor.rgb,sky,veil);
         #endif
       `)
@@ -188,8 +195,11 @@ function ridges(w){
         const cut=.56+.47*jagged[i]+.085*sin(t*7+i*2)+.084*rand()
         const r=layer*cut*width
         const localY=alpine?(.44-jagged[i])*.147*sin(t*PI)+(.5-rand())*.056:sin(a*2+.8)*.014
-        ring.push(j===levels?V(x+width*skew,origin+h,z):
-          V(x+width*skew*t+r*sin(a+angle),origin+(t+localY)*h,z+r*cos(a+angle)*.85))
+        const p=j===levels?V(x+width*skew,origin+h,z):
+          V(x+width*skew*t+r*sin(a+angle),origin+(t+localY)*h,z+r*cos(a+angle)*.85)
+        // Wide mountain feet must reach the valley even on the downhill side.
+        if(!j)p.y=min(p.y,ground(p.x,p.z)-.23*width)
+        ring.push(p)
       }
       if(j)for(let i=0;i<n;i++){
         const k=(i+1)%n
@@ -275,11 +285,11 @@ export function buildLandscape(scene,track,kit){
   }
   const update=[]
   const w={...kit,alpine,scene,track,rand,clock,night,lit,block,batch,luminous,glow,clearance,ground,reserve,free,update}
-  terrain(w)
+  const gravel=terrain(w)
   paddock(w)
   if(alpine)cableway(w)
   else desertGate(w)
-  ridges(w)
+  ridges(w,gravel)
   if(alpine)chalets(w)
   else skyline(w)
   vegetation(w)
