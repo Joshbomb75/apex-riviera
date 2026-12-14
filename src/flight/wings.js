@@ -399,12 +399,13 @@ export function createWings(car,{color='#ff6108',number='27',model='AX-27',scale
     motion[22]=sweep;
     motion[23]=outerSweep;
   }
-  function pose(progress,bank=0,t=0){
+  function pose(progress,bank=0,t=0,state){
     const p=clamp(progress,0,1);
     group.visible=p>0;
     const slide=smoothstep(p,0,.237),lift=smoothstep(p,.102,.386);
     const unfold=smoothstep(p,.238,.704),rake=smoothstep(p,.728,.974);
-    const flex=.011*Math.sin(5*t)+.006*Math.sin(8.1*t);
+    const flex=.041*clamp(state?.flex??0,-.6,3.1);
+    const camber=state?.air?clamp(.92*state.alpha+.18*state.brake,-.04,.32):0;
     const strain=Math.abs(clamp(bank,-1.5,1.5));
     for(const {carrier,knuckle,elbow,stations,flaps,beacon,side} of wings){
       carrier.position.set(lerp(-.085,.785,slide),.323+.347*lift,.367-.119*slide);
@@ -423,8 +424,8 @@ export function createWings(car,{color='#ff6108',number='27',model='AX-27',scale
       elbow.position.set(end,.015,end*outerSweep);
       elbow.rotation.z=1.182*smoothstep(p,.849,1);
       stations[6].position.y=-.015;
-      const correction=clamp(bank,-1.2,1.2)*side*.275;
-      const deflection=.29*smoothstep(p,.67,.852)-rake*(.255-correction);
+      const correction=side*(.14*clamp(bank,-1.2,1.2)+.31*(state?.aileron??0));
+      const deflection=.29*smoothstep(p,.67,.852)-rake*(.255-correction-camber);
       for(const {flap,axis} of flaps)flap.quaternion.setFromAxisAngle(axis,deflection);
       // A paired white-hot strobe over the steady red and green lamps.
       const phase=t-Math.floor(t/1.65)*1.65;

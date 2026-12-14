@@ -79,11 +79,11 @@ try{
     if(!wet)assert.equal(await page.evaluate(()=>window.clearance()),null);
     for(const [name,s,view,replay=false] of course==='fjord'?[
       ['grid',0,0],['extend',371,1],['launch',506,1],['gate',608,1],
-      ['flyby',740,3,true],['ice',842,1],['cockpit',880,0],['landing',1392,1],['retract',1580,1,true],
+      ['flyby',740,3,true],['ice',842,1],['cockpit',880,0],['approach',1258,1],['cloud',1292,1],['break',1342,1],['landing',1392,1],['strike',1526,1,true],['retract',1580,1,true],
       ['hairpin',2066,1],['bridge',2960,1],['return',3230,0],['finish',4540,1]
     ]:[
       ['grid',0,0],['extend',251,1],['launch',379,1],['gate',474,1],['air',595,2],
-      ['flyby',681,3,true],['cockpit',758,0],['landing',960,1],['retract',1110,1,true],
+      ['flyby',681,3,true],['cockpit',758,0],['approach',814,1],['cloud',850,1],['break',904,1],['landing',960,1],['strike',1048,1,true],['retract',1110,1,true],
       ['hairpin',1566,1],['bridge',2190,1],['return',2550,0],['finish',3540,1]
     ]){
       const shot=(wet?'rain':'sun')+'-'+name;
@@ -94,7 +94,7 @@ try{
       assert.ok(stats.finite&&stats.calls&&stats.triangles&&image.length>5000);
       assert.equal(stats.kitCount,5);
       assert.ok(stats.aligned);
-      if(name==='extend'||name==='retract')assert.ok(stats.deploy>0&&stats.deploy<1&&!stats.air);
+      if(name==='extend'||name==='retract'||name==='strike')assert.ok(stats.deploy>0&&stats.deploy<1&&!stats.air);
       else if(course==='fjord'?s>=480&&s<1440:s>=360&&s<980)assert.ok(stats.air&&stats.deploy===1);
       else assert.ok(!stats.air&&stats.deploy===0);
       writeFileSync(out+'/'+shot+'.jpg',Buffer.from(image,'base64'));

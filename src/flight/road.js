@@ -139,6 +139,27 @@ function bridge({box,beam}){
       box(x,32,z,3.6,74,6.2,oxide);
       box(x,44,z,3.7,48,2.9,0xe4562c);
       box(x,69,z,4.2,3.2,7,steel);
+      // Portal flanges, inspection decks and foundation collars.
+      for(const face of [-1,1]){
+        const zz=z+face*3.08;
+        box(x,33,zz,1.51,71,.18,0x883320);
+        for(const edge of [-1,1])box(x+edge*1.68,33,zz,.36,71,.27,0xef5d34);
+        for(let h=2;h<67;h+=4)box(x,h,zz,3.59,.19,.4,0xbf482e);
+      }
+      for(const h of [14.9,43.9,61.9]){
+        box(x,h,z,4.8,.28,7.42,steel);
+        box(x,h+1,z,4.8,.11,7.42,oxide);
+      }
+      for(const h of [-7,-34,-79])box(x,h,z,12,3.5,14.8,0x653a2d);
+      if(side>0){
+        // Finger joints straddle the tower saddles. The restraint
+        // bars are flush with the wearing surface.
+        for(const end of [-1,1]){
+          const joint=z+end*5;
+          box(centre,-.015,joint,19.88,.051,.42,steel);
+          for(let n=-19;n<=19;n++)box(centre+n*.49,.01,joint,.26,.012,.36,0x798993);
+        }
+      }
       box(x,71,z,1.4,.54,1.4,amber,true);
       box(x-side*1.85,35,z,.22,61,.58,amber,true);
       if(side>0){
@@ -161,7 +182,14 @@ function bridge({box,beam}){
       const y=cable(z);
       beam(V(x,y,z),V(x,cable(z+5),z+5),.44,.44,oxide);
       if(y>0&&z%10===0){
-        beam(V(x,-1,z),V(x,y,z),.131,.131,steel);
+        for(const strand of [-1,1]){
+          const pin=x+strand*.19;
+          beam(V(pin,-1,z),V(pin,y,z),.086,.086,steel);
+          box(pin,1.04,z,.18,1.96,.18,0x884131);
+        }
+        box(x,y,z,.88,.89,.61,steel);
+        box(x,1.96,z,1.07,.31,.51,0xc5a06d);
+        box(x,-.11,z,1.42,.75,.81,oxide);
         box(x,y+.29,z,.34,.23,.34,white,true);
       }
       const d=z%10?5:-5;

@@ -14,7 +14,7 @@ const flags = ['stall','aided']
 // tick interval the nearest sample can claim deck contact two ticks early.
 function format(orbit,dive=false) {
   const motion = orbit ? [...common,'canopy','jets','thrust','reverse','jetX','jetY',
-    'drift','targetSpeed','vx','vz'] : [...common,'wind','wake']
+    'drift','targetSpeed','vx','vz'] : [...common,'wind','wake','load','flex','flexRate','aileron','contactTime','sink']
   const transitions = orbit ? ['air','gates','lap','capture'] : ['air','gates','lap']
   if (dive) {
     motion.push('depth','wetTyres','covers','fins','current','targetDepth')
@@ -113,6 +113,12 @@ export class FlightReplay {
       const c = {}
       for (let j=0;j<motion.length;j++) {
         const key = motion[j], x = data[from+j], y = data[to+j]
+        // The sink speed and contact timestamp latch together on the
+        // same tick as the air-to-deck transition, even between samples.
+        if (key==='sink'||key==='contactTime') {
+          c[key]=jump>this.times[a] ? (f ? y : x) : time<data[to+air+1] ? x : y
+          continue
+        }
         let delta = y-x
         if (key==='heading'||key==='drift') delta -= circle*Math.round(delta/circle)
         if (key==='spin') {

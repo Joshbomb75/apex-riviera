@@ -14,6 +14,8 @@ import {createFjord} from './fjord.js';
 import {createWings} from './wings.js';
 import {createCanyon} from './canyon.js';
 import {buildCircuit} from './road.js';
+import {cloudBank} from './clouds.js';
+import {contactEffects} from './contact.js';
 
 const {sin,cos,abs,max}=Math;
 const {clamp,smoothstep,lerp}=T.MathUtils;
@@ -48,7 +50,7 @@ function makeCar(scene,id,settings,{sample,rampAngle}){
       -c.ride+(j<2?-1.63:1.855)*(c.pitch-grade)+(j%2?-.815:.815)*c.bank,-.062,.062);
     model.userData.update(c.steer,c.spin,t,rolling,travel,settings.quality?settings.blur:0);
     for(const o of contacts)o.visible=!c.air;
-    if(c.deploy||open)pose(c.deploy,c.bank,t);
+    if(c.deploy||open)pose(c.deploy,c.bank,t,c);
     open=c.deploy>0;
     helmet.visible=!cockpit;
     helmet.userData.update(c,dt);
@@ -146,14 +148,14 @@ function wingVapour(scene,wet){
       const c=cars[k],{model,lights}=tips[k];
       if(!model.visible||!c.air||c.deploy<.92)continue;
       const load=smoothstep(c.speed,42,75)*smoothstep(c.y,.5,6)*
-        (wet?.27:.13)*(.44+.65*smoothstep(abs(c.bank),0,1));
+        (wet?.52:.39)*(.15+.88*smoothstep(c.load,.75,1.9)+.38*abs(c.bank));
       const horizontal=c.speed*cos(c.climb);
       flow.set(-horizontal*sin(c.heading),-c.vertical,horizontal*cos(c.heading));
       axis.set(0,1,0).applyQuaternion(model.quaternion);
       for(const bulb of lights){
         bulb.localToWorld(point.set(.4,0,.34));
         for(let j=0;j<count;j++){
-          const u=j/(count-1),age=u*.25,w=.024+.13*u;
+          const u=j/(count-1),age=u*(.24+.21*load),w=.029+.21*u;
           const x=point.x+flow.x*age+.5*c.latG*9.81*age*age+u*.14*sin(27*age-t*13);
           const y=point.y+flow.y*age-u*u*.6+u*.12*cos(18*age-t*15);
           const z=point.z+flow.z*age;
@@ -215,6 +217,8 @@ export function createFlightGraphics(canvas,settings){
   light.shadow.camera.updateProjectionMatrix();
   const terrain=fjord?createFjord(scene,route,settings):createCanyon(scene,{course:true,wet});
   const track=buildCircuit(scene,settings,terrain.shade);
+  const clouds=cloudBank(scene,route,settings,direction);
+  const touchdown=contactEffects(scene,route,settings);
   const optics=quality?createOptics(renderer):null;
   const rain=wet?createRain(scene):null;
   const reflection=wet&&budget.reflection?createReflection(renderer,scene,track):null;
@@ -264,6 +268,8 @@ export function createFlightGraphics(canvas,settings){
     if(car.userData.haloPost)car.userData.haloPost.opacity=cockpit?[.17,1,0][settings.halo]:1;
     if(cockpit)wheel.userData.update(p.steer,Math.round(p.speed*3.6),p.gear,p.rpm,race.lap,p,t,wet,route.gates.length);
     setCamera(camera,car,p,view,t,settings,route);
+    clouds(t,car);
+    touchdown(race,camera);
     if(budget.shadow){
       const grid=budget.shadow/(2*radius),q=light.shadow.camera.quaternion;
       shadow.set(0,0,view===3?0:-radius*.39).applyQuaternion(car.quaternion).add(car.position);

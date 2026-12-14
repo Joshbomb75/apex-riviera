@@ -12,6 +12,21 @@ export function airflow(c,race) {
   const wind=force*(.74*sin(phase)+.44*cos(.039*s+time*.63))
   let up=force*(.23*cos(phase*.85)+.15*sin(.039*s-time*1.3))
   let wake=0,roll=0
+  // A narrow column rises over the sun-facing rock. The tilted core
+  // drifts with the crosswind. Air descends around its perimeter.
+  const cold=route.id==='fjord'
+  const dx=c.x-(cold?-8:9)-.09*c.y-4*sin(time*.43)
+  const dz=s-(cold?312:177)
+  const d2=(dx/19)**2+(dz/62)**2
+  const strength=wet?.46:cold?1.1:2.7
+  const thermal=strength*(1-d2)*exp(-.74*d2)*envelope
+  // Short eddies on the lee side of the second outcrop buffet the
+  // wings independently. Sampling at the same point is deterministic.
+  const edge=(s-(cold?603:357))/55
+  const shear=exp(-edge*edge)*force
+  const eddy=.27*sin(.22*s+3*time+.05*c.y)+.17*cos(.44*s-.25*c.x-time)
+  up+=thermal+shear*eddy
+  roll=-.013*dx*thermal+.073*shear*sin(.31*s+.2*c.x+2*time)
   // A pair of trailing vortices. Project the follower into the leader's
   // banked wing frame. The core sinks, with opposite upwash outside.
   for(const front of race.cars){
@@ -30,7 +45,7 @@ export function airflow(c,race) {
     up+=strength*3.3*(right/(1+right*right)-left/(1+left*left))
     roll+=strength*(1/(1+right*right)-1/(1+left*left))
   }
-  c.wind=wind
+  c.wind=wind+.39*shear*eddy
   c.wake=wake
   return {up:clamp(up,-4,4),roll:clamp(roll,-1,1)}
 }
@@ -104,4 +119,12 @@ export function airContact(a,b,ds){
   impulse(a,va,n,push,force,correction)
   impulse(b,vb,{x:-n.x,y:-n.y,z:-n.z},push,force,correction)
   return true
+}
+
+// A finite-width deck only shelters a wing directly above it. Scale
+// induced drag with height above the strip in units of wing span.
+export function groundEffect(c,route) {
+  const edge=route.distance(c.s)-route.landing
+  const covered=clamp(edge/7)*clamp((route.width*.5-abs(c.x))/4.6)
+  return covered/(1+(max(0,c.y+.8)/1.76)**2)
 }

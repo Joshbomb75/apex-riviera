@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {ridgeMist} from './clouds.js'
 
 const {PI,abs,cos,sin,min,max,hypot,pow,sqrt,floor}=Math
 const TAU=2*PI
@@ -85,16 +86,17 @@ const shadowGLSL=`
   }
 `
 
-function sandstone(noise,projection){
+function sandstone(noise,projection,clock){
   const mat=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true,flatShading:true})
   mat.onBeforeCompile=shader=>{
     shader.uniforms.stoneNoise={value:noise}
+    shader.uniforms.clock=clock
     shader.uniforms.mesas={value:projection}
     shader.vertexShader='varying vec3 rock;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       rock=position;
     `)
-    shader.fragmentShader=shadowGLSL+'varying vec3 rock;uniform sampler2D stoneNoise;\n'+shader.fragmentShader
+    shader.fragmentShader=shadowGLSL+'varying vec3 rock;uniform sampler2D stoneNoise;uniform float clock;\n'+shader.fragmentShader
       .replace('#include <color_fragment>',`
         #include <color_fragment>
         vec3 n=abs(normalize(cross(dFdx(rock),dFdy(rock))));
@@ -117,13 +119,29 @@ function sandstone(noise,projection){
         float grain=dot(grit-.5,vec4(.31,.32,.31,.4));
         float seam=1.-smoothstep(.0,.055,abs(cliff.g+.17*grit.x-.53));
         float shade=.83+grain+.28*cliff.b+.15*(sediment.w-.5)-.24*seam;
+        // Narrow, iron-stained joints interrupt the continuous beds.
+        // Anisotropic grain follows the direction of water runoff.
+        vec4 rill=texture2D(stoneNoise,face*vec2(.039,.006)+.003*cliff.xy);
+        float streak=smoothstep(.53,.83,rill.r*.71+rill.g*.29+.11*grit.y);
+        float wall=1.-smoothstep(.16,.84,n.y);
+        float cleft=abs(fract(h*.137+.08*sediment.g)-.5);
+        float lip=1.-smoothstep(.0,.038+fwidth(h)*.08,cleft);
+        bed*=mix(vec3(1.),vec3(.48,.33,.37),streak*wall);
+        bed*=1.-.33*lip*wall*(1.-smoothstep(.25,1.6,fwidth(h)));
+        bed+=vec3(.15,.11,.06)*wall*smoothstep(.55,.91,rill.g);
         vec3 cap=mix(vec3(.58,.254,.108),vec3(.94,.605,.31),grit.x*.3+.7*cliff.x);
         diffuseColor.rgb*=mix(bed,cap,smoothstep(.36,.9,n.y))*max(.29,shade);
       `)
       .replace('#include <lights_fragment_end>',`
         #include <lights_fragment_end>
         float occlusion=sunOcclusion(rock);
-        reflectedLight.directDiffuse*=1.-.96*occlusion;
+        vec2 projected=rock.xz+rock.y*vec2(1.148,1.593);
+        vec4 vapour=texture2D(stoneNoise,(projected-vec2(4.2,1.1)*clock)*.00039);
+        float penumbra=smoothstep(.48,.88,vapour.r*.71+vapour.g*.29);
+        reflectedLight.directDiffuse*=(1.-.96*occlusion)*(1.-.61*penumbra);
+        vec3 dust=vec3(.13,.067,.038)*smoothstep(12.,103.,-rock.y)
+          *smoothstep(25.,275.,distance(cameraPosition,rock));
+        reflectedLight.indirectDiffuse+=dust*diffuseColor.rgb;
         reflectedLight.indirectDiffuse*=mix(vec3(1.),vec3(.81,.9,1.08),occlusion);
       `)
   }
@@ -367,7 +385,13 @@ function current(noise,clock,projection,wet){
         water*=.58+.45*a.r+.25*b.r;
         vec4 froth=texture2D(waterNoise,river.xz*.026-time*.023*flow+ripple*.07);
         float wakes=smoothstep(.68,.91,.72*froth.r+.28*froth.g);
-        water+=vec3(.14,.27,.24)*wakes*(.1+shallow);
+        vec2 across=vec2(-flow.y,flow.x);
+        vec2 belt=vec2(dot(river.xz,across)*.056,dot(river.xz,flow)*.012);
+        vec4 rips=texture2D(waterNoise,belt+vec2(.005*a.r,-.061*time));
+        float chop=smoothstep(.59,.89,.6*rips.r+.21*rips.g+.19*froth.b);
+        water+=vec3(.25,.46,.41)*(wakes+chop)*(.16+shallow);
+        float pool=min(distance(river.xz,vec2(38.,-208.)),distance(river.xz,vec2(-49.,-393.)));
+        water+=vec3(.53,.95,1.)*(1.-smoothstep(5.,29.,pool+6.*rips.g))*froth.b;
         water+=vec3(.41,.51,.41)*smoothstep(.92,1.07,h)*froth.b;
         float fresnel=.046+.48*pow(1.-max(view.y,0.),3.);
         vec3 reflected=mix(vec3(.21,.116,.074),vec3(.74,.76,.73),smoothstep(.0,.73,ray.y));
@@ -500,7 +524,7 @@ function details(stone,plants,rand,channel,surface,course){
       if(i%2)lump(stone,x,y,z,.25+.47*rand(),color(0xe3bc8f))
     }
   }
-  if(course)for(let i=0;i<1350;i++){
+  if(course)for(let i=0;i<2650;i++){
     // Scrub and broken sandstone along both causeways and both hairpins.
     const x=rand()*376-80,z=rand()*1880-1240
     if((z> -642&&z<24)||margin(x,z)<14||margin(x,z)>70)continue
@@ -509,7 +533,7 @@ function details(stone,plants,rand,channel,surface,course){
     if(rand()<.76)agave(x+r,y,z-.63*r,.6+rand()*1.45)
     if(rand()<.123)cactus(x-.72*r,y,z+r,1.9+rand()*3.5)
   }
-  for(let i=0;i<2560;i++){
+  for(let i=0;i<(course?4510:2560);i++){
     const x=rand()*470-235,z=-562+rand()*504
     const {relative,y}=channel(x,z)
     if(relative<.85||relative>1.69)continue
@@ -521,24 +545,153 @@ function details(stone,plants,rand,channel,surface,course){
   }
 }
 
+// Two tributaries in hanging valleys. The falling sheets start out flat,
+// curl over an undercut lip and accelerate into the channel at -105 m.
+function cascades(scene,stone,noise,clock,wet){
+  const water=new Surface(),spray=new Surface()
+  for(const [side,x,z,height,width,reach] of [[1,75,-208,36,23,37],[-1,-90,-393,53,29,41]]){
+    const rand=random(z+948)
+    // A cap rock overhangs each recessed wall. Split vertical buttresses
+    // around the outlet keep the source embedded from every camera angle.
+    for(let i=-4;i<=4;i++){
+      const at=z+i*width*.38
+      const tall=height+(abs(i)<2?-2:4+rand()*51)
+      const left=side*(abs(i)<2?1:-10+rand()*15)
+      const h=tall+112
+      const tooth=Array.from({length:24},rand)
+      const cap=[]
+      stone.grid(24,24,(j,k)=>{
+        const u=k/24,a=j%24*TAU/24
+        const swell=.91+.14*tooth[j%24]+.081*cos(k*1.53)+.23*(1-u)
+        const tip=k>=23&&abs(i)<2?.35:0
+        const point=v(x+left+side*(27+(22*swell+tip*22)*cos(a)),
+          -112+u*h+.72*sin(3*a+u*16),at+12*swell*sin(a))
+        if(k===24)cap.push(point)
+        return [point,color(0xf5d4ac,.52+.16*tooth[j%24]+.15*u+.083*cos(5*k))]
+      })
+      for(let j=0;j<24;j++)stone.tri(cap[j],cap[j+1],v(x+left+side*27,tall,at),color(0xd7b687))
+    }
+    water.grid(42,28,(i,j)=>{
+      const u=i/42-.5,t=(j-5)/23
+      const a=max(0,t)
+      const ledge=x-side*(t*reach*(t<0?2.6:1)+1.36*sin(17*u)+.85*a*sin(52*u))
+      return [v(ledge,height-(105+height)*a*a+.17*sin(27*u),z+u*width*(1+.29*a)+.35*sin(29*u+3*a)),
+        new T.Color(u+.5,a,t)]
+    })
+    // Mist plume at the plunge pool. It is separate from the stream so
+    // its outer silhouette dissipates as it rises.
+    for(let i=0;i<6;i++){
+      const a=i*2.4,cx=x-side*reach+8*cos(a),cz=z+8*sin(a)
+      spray.grid(1,1,(j,k)=>[v(cx+(j-.5)*57*cos(a),-110+42*k,cz+(j-.5)*57*sin(a)),
+        new T.Color(j,k,i*.17)])
+    }
+  }
+  const material=new T.ShaderMaterial({
+    uniforms:{noise:{value:noise},clock,night:{value:wet}},vertexColors:true,
+    transparent:true,forceSinglePass:true,depthWrite:false,side:T.DoubleSide,
+    vertexShader:`
+      varying vec3 stream;
+      void main(){
+        stream=color;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`
+      varying vec3 stream;
+      uniform float clock;
+      uniform bool night;
+      uniform sampler2D noise;
+      void main(){
+        #ifdef MIST
+          vec2 d=stream.xy-vec2(.5,.15);
+          vec4 grit=texture2D(noise,stream.xy*.21+vec2(stream.z+.016*clock,-.092*clock));
+          float haze=smoothstep(.0,.76,.6*grit.r+.39*grit.g-2.3*d.x*d.x-d.y*d.y);
+          vec3 col=vec3(.75,.92,1.);
+          float opacity=haze*.64;
+        #else
+          float t=stream.z-.24*clock;
+          vec4 wave=texture2D(noise,vec2(.28*stream.x,t*.11));
+          vec4 curtain=texture2D(noise,vec2(.89*stream.x+.003*wave.y,t*.21));
+          float w=.56*wave.r+.44*curtain.g;
+          vec4 channels=texture2D(noise,vec2(1.73*stream.x+.01*curtain.r,t*.038));
+          float gaps=smoothstep(.38,.87,.64*channels.r+.36*wave.g);
+          float edge=smoothstep(0.,.092,min(stream.x,1.-stream.x)+.06*(w-.65));
+          float bubbles=smoothstep(.29,.89,w+.14*stream.y+.087*channels.g);
+          vec3 col=mix(vec3(.05,.29,.32),vec3(1.1,1.31,1.35),bubbles)*(.58+.32*curtain.b+.29*wave.g);
+          col*=mix(vec3(.51,.72,.8),vec3(1.),smoothstep(-.02,.44,stream.z));
+          float opacity=edge*(.46+.54*bubbles)*(1.-.73*gaps);
+        #endif
+        gl_FragColor=vec4(night?col*vec3(.12,.2,.38):col,opacity);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
+  })
+  water.mesh(scene,'Hanging falls',material)
+  const mist=material.clone()
+  mist.uniforms=material.uniforms
+  mist.defines={MIST:1}
+  spray.mesh(scene,'Plunge pool spray',mist).renderOrder=1
+}
+
+// One rig shared by a kettle of soaring eagles. Distinct primary feathers,
+// fanned tail and two-segment wingbeats read in silhouette against the mist.
+function eagles(scene){
+  const plumage=new Surface(),wing=new Surface()
+  const umber=color(0x341f14),bronze=color(0x6e492d),ivory=color(0xffecca)
+  plumage.grid(10,9,(i,j)=>{
+    const a=TAU*i/10,r=.113*sin(PI*j/9)
+    return [v(r*cos(a),r*sin(a),j*.081-.47),j<3?ivory:umber]
+  })
+  plumage.tri(v(0,0,-.55),v(0,.044,-.38),v(0,-.027,-.38),color(0xffcc36))
+  plumage.tri(v(0,0,.06),v(.19,-.04,.48),v(-.19,-.04,.48),ivory)
+  wing.grid(10,2,(i,j)=>{
+    const u=i/10
+    return [v(.98*u,.03+.078*sin(PI*u),-.17+.19*j+.068*cos(6*u)+.04*u),j===2?umber:bronze]
+  })
+  for(let i=0;i<7;i++){
+    const a=i/6,z=-.139+.32*a
+    wing.tri(v(.83,.04,z-.04),v(.85,.04,z+.072),v(1.1+.21*sin(PI*a),.035,z+.18*a),umber)
+  }
+  const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,flatShading:true})
+  const first=new T.Group()
+  plumage.mesh(first,'Golden eagle',mat)
+  const wings=wing.mesh(first,'Primaries',mat)
+  const other=wings.clone()
+  other.scale.x=-1
+  first.add(other)
+  const birds=Array.from({length:6},()=>first.clone())
+  scene.add(...birds)
+  return t=>birds.forEach((bird,i)=>{
+    const a=t*(.227+i*.017)+i*2.4
+    const radius=14+i*2
+    bird.position.set((i%2===0?-1:1)*(45+radius*cos(a)),18+3.3*i+5*cos(.73*a),-126-i*54+radius*sin(a))
+    bird.rotation.set(.04*cos(a),i%2?a+PI:PI-a,.31*cos(a),'YXZ')
+    const beat=.16+.068*cos(t*2.04+i)+.48*max(0,sin(t*1.56+i))**4*sin(t*15+i)
+    bird.children[1].rotation.z=beat
+    bird.children[2].rotation.z=-beat
+  })
+}
+
 export function createCanyon(scene,{course=false,wet=false}={}){
   const seed=random(572843)
   const stone=new Surface(),water=new Surface(),plants=new Surface()
   const noise=noiseTexture(),clock={value:0}
+  if(course)ridgeMist(scene,noise,clock,wet,false)
   const surface=shelves(stone,course)
   buttes(stone,seed,course)
   bridges(stone,course)
   const channel=gorge(stone,water)
   details(stone,plants,seed,channel,surface,course)
+  if(course)cascades(scene,stone,noise,clock,wet)
+  const soar=course?eagles(scene):null
   const projection=bakeSun(stone)
-  const cliffs=sandstone(noise,projection)
+  const cliffs=sandstone(noise,projection,clock)
   if(wet)cliffs.color.set(0x738ebb)
   stone.mesh(scene,'Wind-carved sandstone',cliffs)
   plants.mesh(scene,'High desert and riverbank',new T.MeshLambertMaterial({
     side:T.DoubleSide,flatShading:true,vertexColors:true
   }))
   water.mesh(scene,'Green river',current(noise,clock,projection,wet))
-  const update=seconds=>{clock.value=seconds}
+  const update=seconds=>{clock.value=seconds;soar?.(seconds)}
   // The roadway is static, so shade its vertex colours once from the same
   // light-space map as the rock formations. Preserve moving car shadows.
   update.shade=(x,y,z)=>{

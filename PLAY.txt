@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 2.3.0 | Offline
+Windows x64 | 2.4.0 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -24,6 +24,12 @@ alignment. Ease off the brake if you lock a tyre. On a slide unwind the
 steering as the car straightens. R restores control when the road clears.
 Use a tyre stop to clear flat spots or repair alignment. A stop does not
 replace the brakes. Give overheated discs time to cool.
+
+INTO THE CLOUDS
+Choose Canyon Flight > Circuit to select Canyon or Frostfjord. In
+Assisted hold W or RT, release the steering and watch the wing tips.
+Expect rising air and rolling gusts in Direct. Keep level after the
+last gate. The mist clears before the strip. Flare just above the deck.
 
 GOLDEN HOUR
 Cycle Conditions to Golden hour to race from afternoon into sunset.

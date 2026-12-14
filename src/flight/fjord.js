@@ -1,6 +1,7 @@
 // Frostfjord. Two basalt headlands, a deep-water sound and a calving glacier.
 // Shore coordinates are measured from the two runway thresholds, in metres.
 import * as T from 'three';
+import {ridgeMist} from './clouds.js';
 import {noiseTexture} from './canyon.js';
 
 const {PI,sin,cos,abs,max,min,hypot,floor}=Math;
@@ -33,7 +34,9 @@ function topography(route){
     const ridge=1-abs(noise((x+z*.37)/304,z/240));
     const fold=1-abs(noise(x/136,(z-x*.27)/126));
     const grain=13*noise(x/55,z/72)+6*noise(x/24,z/26)+2.4*noise(x/8,z/11);
-    const profile=(.12+.86*ridge*ridge+.57*fold)*min(550,distance*.65);
+    const couloir=1-abs(noise((x+z*.53)/59,z/103));
+    const spine=.12+1.06*ridge**3+.6*fold**2+.21*couloir**3;
+    const profile=spine*min(632,distance*.82);
     const y=profile*(.83+.28*noise(x/227,z/320))+grain;
     const slope=max(0,y)*smooth(distance,24,128);
     const bed=lerp(-.66,slope,smooth(distance,13,19));
@@ -42,15 +45,15 @@ function topography(route){
   return shore;
 }
 
-function coast(scene,shore,span,noiseMap){
+function coast(scene,shore,span,noiseMap,clock){
   const material=new T.MeshLambertMaterial();
   // Sample the high face and shelf independently to avoid vertical smears.
   // The snow line climbs steep faces more slowly than windward terraces.
   material.onBeforeCompile=shader=>{
-    shader.uniforms.geology={value:noiseMap};
+    shader.uniforms.geology={value:noiseMap};shader.uniforms.clock=clock;
     shader.vertexShader='varying vec3 shelf;\n'+shader.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\n shelf=position;');
-    shader.fragmentShader='varying vec3 shelf;uniform sampler2D geology;\n'+shader.fragmentShader
+    shader.fragmentShader='varying vec3 shelf;uniform sampler2D geology;uniform float clock;\n'+shader.fragmentShader
       .replace('#include <color_fragment>',`
         vec3 n=normalize(cross(dFdx(shelf),dFdy(shelf)));
         vec3 p=shelf;
@@ -61,12 +64,21 @@ function coast(scene,shore,span,noiseMap){
         vec4 gravel=texture2D(geology,(face*.85+p.xz*.39)*.071);
         float textureGain=.51+.3*stone.g+.18*stone.r+.19*stone.b+.2*gravel.g+.24*gravel.a;
         float dust=stone.r*.22+stone.b*.36+gravel.g*.15+gravel.b*.09-.39;
-        float crest=smoothstep(60.,410.,p.y);
+        vec4 furrow=texture2D(geology,vec2(p.x+.48*p.z-.4*p.y,p.y)*vec2(.013,.003));
+        float crest=smoothstep(24.,340.,p.y);
+        dust+=.17*(furrow.g-.41);
         float cold=smoothstep(.71,.82,n.y+dust+crest*.55);
         cold*=smoothstep(-29.,-3.,p.y+stone.g*12.);
         vec3 rock=mix(vec3(.034,.055,.084),vec3(.216,.218,.242),seams.g*seams.g);
         vec3 snow=mix(vec3(.42,.63,.78),vec3(.92,.972,1.),smoothstep(.34,.84,crust.r+stone.b*.28));
         vec3 tint=mix(rock,snow,cold)*textureGain;
+        // Blue-shadowed gullies under wind-scoured ridgelines, with
+        // narrow flutes of white rime following the steepest faces.
+        float rime=smoothstep(.72,.94,furrow.r+furrow.g*.11)*crest;
+        tint=mix(tint,snow,rime*.79);
+        vec4 mist=texture2D(geology,(p.xz+p.y*vec2(-1.49,1.87)-3.*clock)*.00037);
+        tint*=mix(vec3(1.),vec3(.46,.57,.78),smoothstep(.49,.92,mist.r*.71+mist.g*.29));
+        tint+=vec3(1.,.91,.78)*cold*.42*pow(max(0.,dot(n,normalize(vec3(.58,.39,-.73)))),5.);
         float wet=smoothstep(-46.,-37.,p.y+stone.b*1.8);
         diffuseColor.rgb=tint*mix(vec3(.22,.39,.44),vec3(1.),wet);
         `);
@@ -123,10 +135,20 @@ function coast(scene,shore,span,noiseMap){
 
 // Build individual asymmetric stacks in a single draw. The top cap slopes
 // with the wind, while submerged vertices taper out into the water.
-function stacks(scene,map,span){
-  const points=[],colors=[],indices=[],rng=random(5929);
+function stacks(scene,map,span,shore,clock){
+  const points=[],colors=[],blocks=[],indices=[],rng=random(5929);
   const size=768,foam=new Uint8Array(size*size);
-  function rock(x,z,rx,rz,top,ice=false){
+  // Include the actual cut coastline in the breaker lookup. High cliffs
+  // occupy the landward side while the wet rock fringe receives foam.
+  for(let j=0;j<size;j++){
+    const z=j*2-1240;
+    if(z<-160&&z>160-span)continue;
+    for(let i=0;i<size;i++){
+      const y=shore(i*2-600,z);
+      foam[i+j*size]=255*smooth(y,sea-19,sea+2);
+    }
+  }
+  function rock(x,z,rx,rz,top,ice=false,plate=false){
     const segments=ice?(rx<30?9:13):23;
     const shift=rng()*.78;
     // A planar atlas stores breaker intensity around all the obstacles
@@ -139,15 +161,17 @@ function stacks(scene,map,span){
         foam[i+j*size]=max(foam[i+j*size],255*q);
       }
     const base=points.length/3;
-    const tilt=.68*rng()-.34;
+    const tilt=(.68*rng()-.34)*(plate?.18:1);
     const scale=Array.from({length:segments},()=>.66+rng()*.59);
     const layers=ice?[-.17,.14,.67,.95,1]:[-.08,.04,.14,.24,.36,.47,.52,.64,.71,.77,.82,.85,.87,.95,1];
-    const bowl=ice?[1.15,1,.91,.68,.04]:[1.38,1.12,1.05,1.08,1,.91,.97,.94,.81,.79,.88,.83,.78,.64,.06];
+    const bowl=plate?[1.02,1,1,.99,.03]:ice?[1.15,1,.91,.68,.04]:[1.38,1.12,1.05,1.08,1,.91,.97,.94,.81,.79,.88,.83,.78,.64,.06];
     for(let j=0;j<layers.length;j++){
       const h=layers[j], blend=ice?h:j>=layers.length-2?1:0;
       for(let i=0;i<segments;i++){
         const a=2*PI*i/segments,d=scale[i]*(.92+rng()*.17)*bowl[j];
         const k=base+i+j*segments,p=k+1-(i===segments-1?segments:0);
+        // Every moving plate shares one heave phase and roll axis.
+        blocks.push(x,z,ice&&rx<30?1:0,ice?1:0);
         points.push(x+rx*(d*cos(a)+tilt*h),sea+(top-sea)*(h+.042*rng()+.12*d*sin(a+shift)),z+rz*d*sin(a));
         const cold=new T.Color(ice?0x2398be:0x334554);
         cold.lerp(new T.Color(0xdcf5ff),blend).multiplyScalar(.65+.59*rng()).toArray(colors,k*3);
@@ -169,17 +193,35 @@ function stacks(scene,map,span){
     const m=2+11*rng()**4;
     rock(-473+781*rng(),-span*rng(),m,m*(.57+rng()),sea+m*(.13+.64*rng()),true);
   }
+  // Seracs break away from the main glacier. The long, wind-aligned
+  // rafts between them are much flatter than the calved blue bergs.
+  for(let i=0;i<58;i++){
+    const z=-span*rng(),x=226+88*sin(z*.009)+rng()*58;
+    rock(x,z,13+rng()*25,26+rng()*35,42+103*rng(),true);
+  }
+  for(const [x,z] of [[-38,-252],[91,-449],[-69,-517],[46,-814]]){
+    for(let i=0;i<109;i++){
+      const u=rng()-.5,v=rng()-.5,r=2.1+4.5*rng()**2;
+      rock(x+u*86+v*57,z+v*163,r,r*(.65+.7*rng()),sea+.63+rng()**2*1.22,true,true);
+    }
+  }
   const geometry=new T.BufferGeometry();
   geometry.setAttribute('position',new T.Float32BufferAttribute(points,3));
   geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  geometry.setAttribute('block',new T.Float32BufferAttribute(blocks,4));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   const material=new T.MeshLambertMaterial({vertexColors:true,flatShading:true,side:T.DoubleSide});
   material.onBeforeCompile=shader=>{
-    shader.uniforms.ice={value:map};
-    shader.vertexShader='varying vec3 cliff;\n'+shader.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\ncliff=position;');
-    shader.fragmentShader='varying vec3 cliff;uniform sampler2D ice;\n'+shader.fragmentShader
+    shader.uniforms.ice={value:map};shader.uniforms.clock=clock;
+    shader.vertexShader='attribute vec4 block;varying vec3 cliff;varying float frozen;uniform float clock;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      frozen=block.w;
+      cliff=position;
+      float phase=.15*block.x+.27*block.y-1.26*clock;
+      transformed.y+=block.z*(.32*sin(phase)+.018*cos(phase)*(position.x-block.x));
+      transformed.x+=block.z*.42*cos(phase*.65);`);
+    shader.fragmentShader='varying vec3 cliff;uniform sampler2D ice;varying float frozen;\n'+shader.fragmentShader
       .replace('#include <color_fragment>',`
         #include <color_fragment>
         vec2 face=vec2(cliff.x+cliff.z,cliff.y-.112*cliff.x);
@@ -190,6 +232,30 @@ function stacks(scene,map,span){
         diffuseColor.rgb*=.29+.98*floes.r+.36*floes.g+.48*grain.b+.22*grain.a;
         diffuseColor.rgb*=mix(stratum,1.16,smoothstep(.04,.32,diffuseColor.b));
         diffuseColor.rgb*=1.-.34*vein;
+        if(frozen>.5){
+          // A view-dependent refracted layer beneath the outer faults
+          // creates parallax through the ice without a screen capture.
+          vec3 n=normalize(cross(dFdx(cliff),dFdy(cliff)));
+          vec3 eye=normalize(cameraPosition-cliff);
+          vec3 ray=refract(-eye,n,1./1.31);
+          vec2 uv=vec2(cliff.x+cliff.z,cliff.y-.22*cliff.z);
+          vec4 deep=texture2D(ice,(uv+vec2(ray.x+ray.z,ray.y)*5.)*vec2(.018,.0051));
+          float fracture=abs(floes.r-.43+.06*(grain.r-.5));
+          float split=1.-smoothstep(.004,.038+fwidth(fracture)*.36,fracture);
+          float core=1.-smoothstep(.01,.064,abs(deep.g-.5+.12*deep.b));
+          float frost=smoothstep(.54,.96,n.y+floes.b*.27);
+          float edge=pow(1.-clamp(dot(n,eye),0.,1.),3.);
+          vec3 abyss=mix(vec3(.004,.117,.29),vec3(.055,.69,.96),deep.r);
+          vec3 interior=mix(abyss,vec3(.74,.97,1.),.34*core+.2*deep.b);
+          vec3 surface=mix(interior,diffuseColor.rgb,.24+.55*frost);
+          surface*=1.-.64*split;
+          diffuseColor.rgb=surface+vec3(.36,.55,.67)*(edge+.54*core+.13*grain.a);
+          // Teal light escapes shadowed facets, especially at the keel.
+          totalEmissiveRadiance+=vec3(.0,.056,.079)*deep.r*(1.-frost);
+        }else{
+          float snow=smoothstep(.62,.86,normalize(cross(dFdx(cliff),dFdy(cliff))).y+floes.g*.14);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.63,.81,.93),snow*.83);
+        }
       `);
   };
   const mesh=new T.Mesh(geometry,material);
@@ -205,8 +271,13 @@ function sound(scene,span,map,clock,wet,atlas){
   const material=new T.MeshBasicMaterial({color:0xffffff});
   material.onBeforeCompile=shader=>{
     shader.uniforms.foam={value:atlas};shader.uniforms.water={value:map};shader.uniforms.t=clock;shader.uniforms.night={value:wet};
-    shader.vertexShader='varying vec3 wave;\n'+shader.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\nwave=(modelMatrix*vec4(position,1.)).xyz;');
+    shader.vertexShader='varying vec3 wave;uniform float t;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      wave=(modelMatrix*vec4(position,1.)).xyz;
+      // Cross-seas: two long swells with different group velocities.
+      transformed.z=.34*sin(.076*wave.x+.106*wave.z-1.12*t)
+                   +.19*cos(.119*wave.x-.092*wave.z-1.32*t);
+      wave.y+=transformed.z;`);
     shader.fragmentShader='varying vec3 wave;uniform sampler2D water;uniform sampler2D foam;uniform float t;uniform bool night;\n'+shader.fragmentShader
     .replace('#include <color_fragment>',`
       vec2 uv=wave.xz*vec2(.005,.011);
@@ -214,22 +285,25 @@ function sound(scene,span,map,clock,wet,atlas){
       vec4 shortWave=texture2D(water,uv.yx*1.69+vec2(.007,-.002)*t);
       vec3 eye=normalize(cameraPosition-wave);
       vec2 r=longWave.gr*.21+shortWave.bg*.27+longWave.ba*.2-.34;
-      vec3 n=normalize(vec3(r.x,1.,r.y));
+      vec3 n=normalize(vec3(r.x,1.,r.y)+.69*normalize(cross(dFdx(wave),dFdy(wave)))-vec3(0.,.69,0.));
       vec3 ray=reflect(-eye,n);
       float fresnel=pow(1.-clamp(dot(n,eye),0.,1.),4.);
       float shoal=texture2D(foam,(wave.xz+vec2(600.,1240.)+r*6.)/1536.).r;
       float foamBand=smoothstep(.19,.83,shoal+.39*(longWave.a-.5));
+      vec4 chop=texture2D(water,uv*4.12+r*.061-t*.018);
+      float rip=smoothstep(.76,.95,.67*longWave.r+.26*chop.g+.13*shortWave.b);
       float ripple=sin(29.*shoal+t*2.9+longWave.b*2.);
       float breaker=foamBand*smoothstep(.04,.43,shortWave.a-.25+.15*ripple);
       float spec=pow(max(0.,dot(ray,normalize(vec3(.58,.39,-.73)))),170.);
       vec3 base=mix(vec3(.004,.045,.094),vec3(.008,.256,.323),.17+.6*longWave.r*shortWave.r);
       vec3 sky=mix(vec3(.021,.084,.16),vec3(.47,.79,1.),smoothstep(-.22,.99,ray.y));
       diffuseColor.rgb=night?base*.31+vec3(.02,.16,.18)*fresnel:mix(base,sky,fresnel)+vec3(6.,5.,3.)*spec;
-      vec3 whitecap=vec3(.61,.91,.99)*breaker+vec3(.015,.142,.144)*foamBand;
+      float ring=foamBand*(.37+.43*ripple)*smoothstep(.21,.72,chop.r+chop.g*.29);
+      vec3 whitecap=vec3(.61,.91,.99)*(breaker+ring+rip)+vec3(.015,.142,.144)*foamBand;
       diffuseColor.rgb+=night?.18*whitecap:whitecap;
     `);
   };
-  const water=new T.Mesh(new T.PlaneGeometry(6000,span+630),material);
+  const water=new T.Mesh(new T.PlaneGeometry(6000,span+630,320,144),material);
   water.rotation.x=-PI/2;
   water.position.set(0,sea,-span*.5);
   scene.add(water);
@@ -254,11 +328,19 @@ function aurora(scene,map,clock){
         vec3 d=normalize(eye);
         float a=atan(d.x,d.z)*.15915494;
         vec4 phase=texture2D(noiseMap,vec2(a,.4+clock*.002));
-        float floorHeight=.14+.21*phase.r+.06*phase.g;
+        float fold=.06*sin(31.416*a+clock*.37)+.058*cos(56.55*a+phase.r*3.-clock*.23);
+        float floorHeight=.046+.22*phase.r+.048*phase.g+fold;
         float h=d.y-floorHeight;
         float k=smoothstep(-.04,.047,h)*(1.-smoothstep(.02,.31,h));
         vec3 color=mix(vec3(.023,.88,.56),vec3(.41,.13,.69),smoothstep(.04,.25,h));
-        gl_FragColor=vec4(color,k*(.17+.26*phase.b+.24*phase.a));
+        vec4 rays=texture2D(noiseMap,vec2(5.*a+.047*d.y+.03*phase.g,.24+clock*.005));
+        float streamer=.21+.38*phase.b+.37*rays.g+.23*rays.a;
+        float h2=h-.095-.16*cos(a*12.566+clock*.32);
+        float veil=smoothstep(-.015,.043,h2)*(1.-smoothstep(.04,.32,h2));
+        color*=k*streamer;
+        color+=mix(vec3(.12,.53,.71),vec3(.46,.071,.49),smoothstep(.05,.26,h2))*veil*rays.r;
+        color+=vec3(.019,.68,.33)*exp(-450.*h*h)*rays.b;
+        gl_FragColor=vec4(color,.82*smoothstep(0.,.095,d.y));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
@@ -356,13 +438,54 @@ function outposts(scene,route,shore,wet){
   }
 }
 
-export function createFjord(scene,route,{wet}){
+// A camera-relative periodic cell. World anchoring permits realistic
+// parallax under braking, banking and crosswind without particle history.
+function spindrift(scene,clock,quality,wet,preset){
+  const rng=random(14273),count=preset===8?7200:[840,1800,3200,5200][quality];
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(Float32Array.from({length:count*3},rng),3));
+  const m=new T.ShaderMaterial({
+    transparent:true,depthWrite:false,uniforms:{clock,night:{value:wet}},
+    vertexShader:`
+      uniform float clock;
+      varying float opacity;
+      void main(){
+        vec3 size=vec3(74.,26.,74.);
+        vec3 drift=vec3(6.2+3.1*position.y,-1.6-position.z,.77)*clock;
+        drift.y+=2.1*sin(7.*position.x+.57*clock);
+        vec3 p=mod(position*size+drift-cameraPosition+.5*size,size)-.5*size;
+        vec4 eye=viewMatrix*vec4(p+cameraPosition,1.);
+        gl_Position=projectionMatrix*eye;
+        gl_PointSize=clamp((29.+32.*position.y)/max(1.,-eye.z),1.,6.);
+        vec3 edge=2.*abs(p/size);
+        opacity=.68*(1.-smoothstep(.71,1.,max(edge.x,max(edge.y,edge.z))))*smoothstep(1.,6.,-eye.z);
+      }`,
+    fragmentShader:`
+      uniform bool night;
+      varying float opacity;
+      void main(){
+        float a=1.-smoothstep(.04,.5,length(gl_PointCoord-.5));
+        gl_FragColor=vec4(night?vec3(.31,.59,.93):vec3(1.43,1.57,1.68),a*opacity);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
+  });
+  const snow=new T.Points(g,m);
+  snow.frustumCulled=false;
+  snow.name='Spindrift';
+  snow.renderOrder=10;
+  scene.add(snow);
+}
+
+export function createFjord(scene,route,{wet,quality=2,preset}){
   const map=noiseTexture(),span=route.landing-route.launch,clock={value:0};
+  ridgeMist(scene,map,clock,wet,true);
   const shore=topography(route);
-  coast(scene,shore,span,map);
-  const atlas=stacks(scene,map,span);
+  coast(scene,shore,span,map,clock);
+  const atlas=stacks(scene,map,span,shore,clock);
   sound(scene,span,map,clock,wet,atlas);
   if(wet)aurora(scene,map,clock);
+  spindrift(scene,clock,quality,wet,preset);
   outposts(scene,route,shore,wet);
   const update=t=>{clock.value=t};
   update.shade=(x,y,z)=>wet?1:.97-.32*smooth(shore(x+82,z-101),38,63);

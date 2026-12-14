@@ -6,7 +6,7 @@ import {transmission, resetTransmission} from '../transmission.js'
 import {resetTyres, wheelbase} from '../tyres.js'
 import {prepareRide, suspension} from '../suspension.js'
 import {flightCourse} from './course.js'
-import {airflow,airContact} from './flow.js'
+import {airflow,airContact,groundEffect} from './flow.js'
 
 const {abs, atan, atan2, cos, exp, max, min, PI, sin, sqrt} = Math
 const clamp = (x, lo=0, hi=1) => min(hi, max(lo, x))
@@ -27,6 +27,7 @@ function car(id) {
     heading:0, pitch:0, bank:0, steer:0, spin:0, brake:0, throttle:0,
     gear:1, rpm:.26, ride:0, shock:0, slip:0, latG:0, longG:0, impact:0,
     air:false, deploy:0, gates:0, stall:false, vertical:0, alpha:0,
+    load:0,flex:0,flexRate:0,aileron:0,contactTime:-10,sink:0,
     climb:0, ghost:0, wake:0, wind:0, resets:0, finishTime:null, lap:1, aided:false
   }
 }
@@ -70,18 +71,24 @@ function fly(c, dt, steer, pitch, race) {
   // velocity. Banking tilts lift, trading vertical support for turn rate.
   const normal = clamp(g*cos(c.climb)+ay, .4, 25)
   const bank = clamp(atan2(-ax,max(normal,.55*g)), -1.18,1.18)
+  c.aileron = smooth(c.aileron,clamp(2.5*(bank-c.bank),-1,1),16,dt)
   c.bank = smooth(c.bank,bank,7.8,dt) + flow.roll*1.35*dt
   // qS/m, for a nine square metre lifting surface on an 800 kg car.
   const q = .5*1.205*9/800*v*v
-  const demand = normal/max(.01, q*cos(c.bank))
+  const cushion=groundEffect(c,race.route)
+  // Anticipate the flare in guided mode. In direct control the pilot
+  // feels the full increase in lift and must ease the nose down.
+  const flare=(c.aided||c.id) ? .109*cushion : 0
+  const demand = normal/((1+flare)*max(.01,q*cos(c.bank)))
   const trim = clamp((demand-.2)/4.7, -.042, .36)
   // An excessive angle of attack separates flow. Unload the wing by
   // lowering the nose or regain speed on throttle to reattach it.
   c.alpha = smooth(c.alpha, trim, 13, dt)
   const separation = clamp((c.alpha-.225)/.105)
   const cl = (.2+4.7*c.alpha)*(1-.7*separation)
-  const lift = q*cl*(1-.095*c.wake)
-  const drag = q*(.105+.13*cl*cl+.47*c.brake+.26*separation)
+  const lift = q*cl*(1-.095*c.wake)*(1+.12*cushion)
+  c.load=clamp((lift+.8*flow.up)/g,-.4,3.7)
+  const drag = q*(.105+.13*cl*cl*(1-.48*cushion)+.47*c.brake+.26*separation)
   const thrust = 430*c.throttle / max(36,v)
   const acceleration = thrust-drag-g*sin(c.climb)
   const lateral = -lift*sin(c.bank)+.43*c.wind
@@ -284,6 +291,9 @@ export class CanyonRace {
     c.air = c.stall = false
     c.wind=c.wake=0
     c.y = 0
+    const aft=clamp(c.pitch*7,-.3,.3)
+    c.contactTime=this.time
+    c.sink=max(0,-c.vertical)
     c.impact = clamp(-c.vertical/9)
     c.speed *= cos(c.climb)*(1-.065*c.impact*c.impact)
     c.pitch = c.bank = c.alpha = c.climb = 0
@@ -297,7 +307,9 @@ export class CanyonRace {
     prepareRide(d)
     // Wheel contact absorbs most of the sink speed. The remaining impulse
     // excites the four dampers, producing a compression and rebound.
-    d.dampers.fill(.38*c.vertical,4)
+    // The pitched-up chassis takes most of the initial strike aft.
+    d.dampers.fill(.46*c.vertical*(1-aft),4,6)
+    d.dampers.fill(.46*c.vertical*(1+aft),6)
     c.vertical = 0
     this.notify(c,'Touchdown')
   }
@@ -397,6 +409,14 @@ export class CanyonRace {
       this.starts[c.id] = c.air ? null : c.s
       if (c.air) this.airborne(c,dt,input)
       else this.drive(c,dt,input)
+      if(!c.air){
+        c.load=0
+        c.aileron=smooth(c.aileron,0,13,dt)
+      }
+      // First bending mode of the spar. Keep the ring-down after
+      // touchdown so both the live car and replay settle on the deck.
+      c.flexRate+=dt*(441*(c.load-c.flex)-13*c.flexRate)
+      c.flex+=dt*c.flexRate
     }
     this.contacts()
     for (const c of this.cars) {
