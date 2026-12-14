@@ -71,7 +71,7 @@ const paths={
   film:'M2 4H22V20H2ZM10 8L16 12L10 16Z',
   save:'M12 2V16M6 10L12 16L18 10M3 15V21H21V15',
   gauge:'M3 18A10 10 0 1 1 21 18H3 M12 15L17 9 M6 12L7 13 M11 7V9',
-  dive:'M3 9q2 2 4 0t4 0t4 0t4 0t3 0 M3 16q3-5 10-3h4l4 3-4 3H8z M10 13v-3 M12 4v3 M9 4h3',
+  dive:'M2 5Q4 3 7 5T12 5T17 5T22 5 M10 13V9H14 M2 12L6 14Q8 12 14 12Q20 12 22 16Q20 20 14 20Q8 20 6 18L2 20Z',
   orbit:'M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0 M5 12Q-2 18 3 19Q9 20 19 12Q27 4 16 7 M16 3h4 M18 1v4',
   wing:'M11 4L12 2L13 4L14 9L22 14V16L14 14L13 19L16 21V22L12 21L8 22V21L11 19L10 14L2 16V14L10 9Z',
   race:'M4 22V3 Q8 0 13 3T22 3V14Q17 17 13 14T4 14 M4 8Q8 5 13 8T22 8 M10 2V13 M16 4V15',
@@ -639,7 +639,7 @@ function settingsMenu(index=0){
     ['Restore defaults',()=>resetPrompt(false),'retry'],
     ['Back',back,'back']
   ];
-  panel('settings','Settings','Garage   /   3.3',items,'','Left / right to adjust   •   Autosaved',index);
+  panel('settings','Settings','Garage   /   3.4',items,'','Left / right to adjust   •   Autosaved',index);
 }
 function option(name,prop,values,labels,after,unit=''){
   const current=values.indexOf(settings[prop]);

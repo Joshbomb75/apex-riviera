@@ -130,7 +130,7 @@ export function bowSpray(scene,clock,quality){
                         -1.66+age*(4.+speed*.28)+r);
             vec4 v=modelViewMatrix*vec4(p,1.);
             gl_Position=projectionMatrix*v;
-            gl_PointSize=clamp((19.+218.*pow(r,4.))/max(.5,-v.z),1.5,56.);
+            gl_PointSize=clamp((18.+141.*pow(r,4.))/max(.5,-v.z),1.2,32.);
             fade=(1.-age)*(.5+.31*position.z)*(1.-smoothstep(.71,2.83,abs(height)))*
                  scale*smoothstep(.73,2.2,-v.z)*(1.-smoothstep(44.,109.,-v.z));
             seed=r;
@@ -138,8 +138,13 @@ export function bowSpray(scene,clock,quality){
         fragmentShader:`
           varying float fade,seed;
           void main(){
-            float d=length(gl_PointCoord-.5)*2.;
-            gl_FragColor=vec4(vec3(.71,1.02,1.14),fade*(1.-smoothstep(.04,.95,d))*(1.-.58*seed));
+            vec2 drop=gl_PointCoord*2.-1.;
+            drop.x=drop.x*(1.17+seed*.81)+.46*drop.y;
+            float d=length(drop);
+            float edge=smoothstep(.27,.73,d);
+            float sparkle=pow(max(0.,1.-length(drop+vec2(.22,.41))),3.);
+            float density=(.61+.32*edge)*(1.-smoothstep(.41,.99,d));
+            gl_FragColor=vec4(vec3(.42,.84,1.1)+sparkle*1.92,fade*density*(1.-.52*seed));
             #include <tonemapping_fragment>
             #include <colorspace_fragment>
           }`

@@ -1,3 +1,4 @@
+import {auroraLobe} from './polar-light.js';
 import {columns,seabed} from './basalt.js';
 import {waterline} from './waterline.js';
 import * as T from 'three';
@@ -30,7 +31,7 @@ function shelfMaterial(grain,clock,night,focus,surface='blue ice'){
       shader.vertexShader='varying vec3 bedNormal;\n'+shader.vertexShader;
       shader.fragmentShader='varying vec3 bedNormal;\n'+shader.fragmentShader;
     }
-    shader.fragmentShader='varying vec3 point;uniform float clock;uniform bool night;uniform sampler2D grain,focus;\n'+shader.fragmentShader
+    shader.fragmentShader=auroraLobe+'varying vec3 point;uniform float clock;uniform bool night;uniform sampler2D grain,focus;\n'+shader.fragmentShader
       .replace('#include <color_fragment>',`
         vec3 n=${bed?'normalize(bedNormal)':'normalize(cross(dFdx(point),dFdy(point)))'};
         vec3 ray=normalize(cameraPosition-point);
@@ -91,19 +92,38 @@ function shelfMaterial(grain,clock,night,focus,surface='blue ice'){
           float rim=fractures.r*(.28+.49*k.g);
           float vein=fractures.b*(.42+.39*fine.b);
           float bubbles=smoothstep(.68,.88,.45*k.r+.37*fine.a+.31*fine.g);
-          float scattering=.43*rim+.19*edge+.082*lamina+.18*vein+.15*seams.g+.19*bubbles;
+          // Fine, wind-scoured strata sweep through the cut ice rather
+          // than repeating across the flat faces of each large block.
+          float layer=point.y*.38+point.z*.065+point.x*.057+v.r*.89+k.r*.14;
+          float fissure=abs(fract(layer)-.5);
+          float striation=exp(-fissure*31.)*(1.-smoothstep(.09,.37,fwidth(layer)));
+          float scattering=.48*rim+.21*edge+.082*lamina+.17*vein+.16*seams.g+.19*bubbles;
+          scattering+=striation*(.14+.17*v.g);
           float thin=light*.48+v.r*.31+v.g*.17+.24*scattering;
           vec3 under=mix(vec3(.005,.039,.104),vec3(.13,.72,.84),thin*thin);
           under+=vec3(.27,.81,.87)*scattering+vec3(.18,.47,.61)*max(0.,-n.y)*band;
           under*=vec3(.076,.137,.29)+sunbeam;
           under*=1.-.26*seams.b*(1.-lamina);
-          under+=dapple+.19*seams.r*vec3(.27,.98,1.)*(.21+.79*light);
+          under+=dapple*.72+.22*seams.r*vec3(.27,.98,1.)*(.21+.79*light);
+          // A water-filled crevice cuts a dark lip into the bright walls.
+          float cavity=smoothstep(.36,.81,fractures.b*.46+seams.g*.36+k.g*.39);
+          under*=mix(vec3(.53,.76,.88),vec3(1.),v.g)*(1.-.43*cavity);
+          under+=vec3(.007,.18,.14)*caustic.g*exp(-depth*.031)*band;
           vec3 core=mix(vec3(.008,.167,.34),vec3(.19,.74,.84),thin);
           float base=smoothstep(.18,.91,.38*light+n.y+.016*point.y+.17*v.g);
           vec3 land=mix(core,vec3(.91,.97,1.)*(.55+.63*light),base);
           land+=vec3(.46,.79,.87)*scattering+vec3(.2,.44,.49)*edge;
-          land*=1.-.21*seams.b*(1.-base);
-          vec3 color=mix(under*(night?.54:1.),land*(night?.11:1.),smoothstep(-.89,.56,point.y));
+          land*=1.-.36*seams.b*(1.-base)-.38*cavity;
+          float saltLine=1.-smoothstep(.51,3.4,abs(point.y)+.63*v.g);
+          land*=mix(vec3(.63,.84,.97),vec3(1.),base);
+          land+=saltLine*vec3(.04,.47,.38)*(.42+.68*caustic.g);
+          if(night){
+            vec3 r=reflect(-ray,normalize(n+.13*(k.gbr-.5)));
+            land*=vec3(.028,.109,.173);
+            land+=polarSky(r,grain,clock)*(.07+.59*edge+.13*base);
+            land+=vec3(.008,.061,.054)*saltLine;
+          }
+          vec3 color=mix(under*(night?.54:1.),land,smoothstep(-.89,.56,point.y));
           diffuseColor.rgb=color*(.52+.39*v.b+.23*fine.g+.18*fine.a+.12*k.g);
         `}
       `)
@@ -154,16 +174,21 @@ export function shelf(scene,grain,clock,night,focus,detail,underwater=scene){
     const start=points.length/3;
     const n=w>15?13:8;
     const phase=rand();
+    const crest=high>10&&low<0;
     const bulge=Array.from({length:n},()=>.73+.23*rand());
     const lean=rand()*.18-.09;
     for(let k=0;k<6;k++){
       const rel=[0,.096,.39,.73,.965,1][k];
-      const width=[.36,.75,.94,1,.86,.52][k];
+      const width=crest?[.36,.75,.94,1,.78,.33][k]:[.36,.75,.94,1,.86,.52][k];
       for(let i=0;i<n;i++){
         const u=(i+.22*rand())*PI*2/n+phase;
         const d=width*bulge[i]+rand()*.03;
         const y=low+(high-low)*(k===0?.041*rand():k===5?.987+.013*rand():rel+.063*(rand()-.5));
-        points.push(x+w*d*sin(u)+drift*(1-rel),y,z+h*(d*cos(u)+lean*rel));
+        // A hanging, fractured cornice on the exposed shelf. Keep the
+        // keels and the roof of each submarine channel untouched.
+        const cap=crest?high*rel*rel*(.12*cos(u+phase)+.067*sin(3*u)+.051*sin(7*u)):0;
+        const cut=crest?rel*rel*.15*cos(2*u+phase):0;
+        points.push(x+w*(d+cut)*sin(u)+drift*(1-rel),y+cap,z+h*(d*cos(u)+lean*rel));
         const a=start+k*n+i,b=start+k*n+(i+1)%n;
         if(k)indices.push(a,b,a-n,a-n,b,b-n);
       }
@@ -208,6 +233,19 @@ export function shelf(scene,grain,clock,night,focus,detail,underwater=scene){
       const w=1+4*rand(),h=rand()*9;
       block(side*(22+w+rand()*10),-s,w,w*1.7,1+h,-5-h,side*rand()*4);
     }
+  }
+  // Serrated faces left by calving. Sloping blades beyond the ramp
+  // shoulders break up the silhouettes without entering the race channel.
+  for(const side of [-1,1])for(let i=0;i<22+detail*8;i++){
+    const s=403+(i%2?0:946)+rand()*185
+    const w=1.3+rand()*3.7,h=4+16*rand()
+    block(side*(24+w+rand()*14),-s,w,w*(.68+.73*rand()),h,-h*.66,side*rand()*6)
+  }
+  // Fragments shed from the edges produce a scalloped profile beneath
+  // the shallower channel without touching either limit of the deep route.
+  for(let i=0;i<detail*51;i++){
+    const s=864+206*rand(),w=1+rand()*4
+    block((i%2?1:-1)*(9+w+8*rand()),-s,w,2*w,-26.1,-29.1-rand()*4)
   }
   const positions=new T.Float32BufferAttribute(points,3);
   const point=V();
@@ -265,7 +303,7 @@ export function shafts(scene,grain,clock,quality,night){
         // The moving surface breaks each shaft into softer lobes.
         // Close to the bed blue light survives the long optical path.
         vec4 ripple=texture2D(grain,vec2(.175*v.x+offset,v.y*.141+.008*clock));
-        float spread=v.x+.029*(ripple.r-.5)+.026*v.y*(ripple.g-.5);
+        float spread=v.x+.046*(ripple.r-.5)+.053*v.y*(ripple.g-.5);
         float f=max(0.,sin(3.141593*spread));
         vec4 ray=texture2D(grain,vec2(spread*.32+offset+.006*clock,offset+.002*clock));
         float slit=texture2D(grain,vec2(spread*.79-offset-.005*clock,offset+.003*clock)).g;
@@ -275,7 +313,8 @@ export function shafts(scene,grain,clock,quality,night){
         amt*=.47+.38*smoothstep(.17,.89,slit)+.19*ripple.g;
         amt*=smoothstep(-1.36,.37,-cameraPosition.y);
         amt*=smoothstep(1.,29.,dist)*(1.-smoothstep(49.,155.,dist));
-        vec3 beam=mix(vec3(.65,1.2,1.),vec3(.13,.43,1.),smoothstep(0.,.79,v.y));
+        vec3 beam=mix(vec3(.62,1.36,1.),vec3(.11,.43,1.),smoothstep(0.,.79,v.y));
+        if(night)beam*=mix(vec3(.21,1.4,.88),vec3(.71,.41,1.2),ray.r*ray.r);
         beam*=mix(vec3(1.),vec3(.38,.75,1.),smoothstep(.21,.72,v.y));
         gl_FragColor=vec4(beam,amt*(night?.37:.59));
         #include <tonemapping_fragment>

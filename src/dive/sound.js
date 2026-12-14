@@ -1,3 +1,4 @@
+import {polarLamps} from './polar-light.js';
 import {polarWeather} from './polar.js';
 import {causticTexture,projector} from './refraction.js';
 import {bloom} from './bloom.js';
@@ -17,13 +18,13 @@ export function createSound(scene,night,quality,sky,detail=quality,reflection=0)
   scene.background=scene.fog.color;
   const road=new T.Group();
   scene.add(road);
-  station(road,grain,night);
+  station(road,grain,night,clock);
   const surface=new T.Group(),ocean=new T.Group();scene.add(surface,ocean);
   coast(surface,grain,clock,night,quality);
   polarWeather(surface,clock,grain,night,detail);
   const focus=causticTexture(),flecks=detail>=2?projector(scene,focus,night):null;
   const shoreMap=shelf(scene,grain,clock,night,focus,detail,ocean);
-  const waves=sea(scene,grain,clock,night,detail,reflection,shoreMap);
+  const waves=sea(scene,grain,clock,night,detail,reflection,shoreMap,focus);
   guidance(ocean);shafts(ocean,grain,clock,detail,night);
   bloom(ocean,clock,detail);
   const drift=current(ocean,clock,detail,grain);
@@ -34,9 +35,10 @@ export function createSound(scene,night,quality,sky,detail=quality,reflection=0)
   const sun=new T.Color(night?0xb1ceff:0xffead7),dapple=new T.Color(0x60eaff);
   const air=new T.Color(night?0xb4caed:0xb5dbff),water=new T.Color(0x66cbff);
   const land=new T.Color(night?0x466093:0xa2c0d3),bed=new T.Color(0x17528e);
-  const update=(t,camera,models)=>{
+  const update=(t,camera,models,cars)=>{
     const p=camera.position;
     drift(t,models);
+    waves.wakes(models,cars);
     ocean.visible=p.y<1.36;
     // Even at the clearest depth, rays to the slipways are completely
     // attenuated in the middle of the strait.
@@ -52,10 +54,10 @@ export function createSound(scene,night,quality,sky,detail=quality,reflection=0)
     scene.fog.density=lerp(night?.00078:.00065,.0112+depth*.0012,immersion);
     hemi.color.copy(air).lerp(water,immersion);
     hemi.groundColor.copy(land).lerp(bed,immersion);
-    hemi.intensity=lerp(night?.88:1.58,2.5,immersion);
+    hemi.intensity=lerp(night?.61:1.58,2.5,immersion);
     sky.light.color.copy(sun).lerp(dapple,immersion);
-    sky.light.intensity=lerp(night?.85:3.53,2.35-.8*depth,immersion);
-    scene.environmentIntensity=lerp(night?.68:.58,night?.77:.32,immersion);
+    sky.light.intensity=lerp(night?.57:3.53,2.35-.8*depth,immersion);
+    scene.environmentIntensity=lerp(night?.38:.58,night?.77:.32,immersion);
     const car=models[0];
     flecks?.(t,car,immersion,depth);
     lamps.forEach((l,i)=>{
@@ -63,6 +65,7 @@ export function createSound(scene,night,quality,sky,detail=quality,reflection=0)
       l.color.setHex(i?0x67dfff:0xffb990);
       l.intensity=lerp(night?29:0,58,immersion);
     });
+    if(night)polarLamps(hemi,sky.light,lamps,car,t,immersion);
   };
   update.grain=grain;
   update.reflect=waves.reflect;

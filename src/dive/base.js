@@ -44,7 +44,7 @@ export function structure(scene,submerged=false){
     }
     groups.clear();
   }
-  return {add,beam,render,box,cyl,ball};
+  return {add,beam,render,box,cyl,ball,metal,glow};
 }
 
 export function panel(scene,point,yaw,w,h,title,ink='#66faff',paper='#061a31'){

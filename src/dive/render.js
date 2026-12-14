@@ -201,7 +201,7 @@ export function createDiveGraphics(canvas,settings){
       light.position.copy(shadow).addScaledVector(direction,169);
     }
     sky.wind.value=t;
-    sound(t,camera,models);
+    sound(t,camera,models,race.cars);
     spray(models,race.cars);
     sound.reflect(renderer,camera);
     // Feed only water emerging from the canopy to the existing visor

@@ -172,3 +172,55 @@ test('Humpbacks follow their heading, clear the racing corridor and rewind on a 
   }
   assert.deepEqual(sample(7.43),ref)
 })
+
+import {Vector4,PointLight,HemisphereLight,DirectionalLight} from 'three'
+import {hullWakes} from '../src/dive/ocean.js'
+import {stationLight,polarLamps} from '../src/dive/polar-light.js'
+
+test('Surface wakes follow visible hulls at both slipways and clear on a replay seek',()=>{
+  const trails=Array.from({length:5},()=>new Vector4())
+  const models=trails.map((_,i)=>({visible:true,position:new Vector3(i*2,0,-waterIn-i)}))
+  const cars=models.map(()=>({speed:46,heading:.16}))
+  assert.ok(hullWakes(trails,models,cars))
+  const enter=trails.map(v=>v.toArray())
+  assert.deepEqual(enter[2],[4,-waterIn-2,1,Math.sin(.16)])
+  models[0].visible=false
+  models[1].position.y=-5
+  models[2].position.y=10
+  cars[3].speed=0
+  cars[4].speed=18
+  assert.ok(hullWakes(trails,models,cars))
+  assert.ok(trails.slice(0,4).every(v=>v.z===0))
+  assert.ok(trails[4].z>0&&trails[4].z<1)
+  models[4].position.z=-waterOut
+  models[4].position.y=-2
+  assert.ok(hullWakes(trails,models,cars))
+  assert.equal(trails[4].y,-waterOut)
+  assert.equal(hullWakes(trails,[],[]),false)
+  assert.ok(trails.every(v=>v.lengthSq()===0))
+  models.forEach((model,i)=>{
+    model.visible=true
+    model.position.set(i*2,0,-waterIn-i)
+    cars[i].speed=46
+  })
+  hullWakes(trails,models,cars)
+  assert.deepEqual(trails.map(v=>v.toArray()),enter)
+})
+
+test('Station warmth rolls off along the straight and fully hands over to dive lighting',()=>{
+  const warm=stationLight(0,-99)
+  assert.ok(warm>.45&&warm>stationLight(0,-57))
+  assert.ok(stationLight(0,-57)>stationLight(0,0))
+  assert.ok(stationLight(-9,-99)>stationLight(9,-99))
+  const hemi=new HemisphereLight(),sun=new DirectionalLight()
+  const lamps=[new PointLight(),new PointLight()]
+  const car={position:new Vector3(0,10,-99)}
+  polarLamps(hemi,sun,lamps,car,7,0)
+  assert.ok(lamps[0].color.r>lamps[1].color.r)
+  assert.ok(lamps[0].color.b<lamps[1].color.b)
+  const before=[hemi.color.clone(),sun.color.clone()]
+  polarLamps(hemi,sun,lamps,car,7,1)
+  assert.deepEqual([hemi.color,sun.color],before)
+  assert.deepEqual(lamps.map(l=>l.color.getHex()),[0xffb990,0x67dfff])
+  assert.ok(lamps.every(l=>l.intensity===58))
+})

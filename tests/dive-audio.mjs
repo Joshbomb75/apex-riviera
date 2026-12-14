@@ -13,6 +13,7 @@ assert.ok(!silent.mix)
 
 const bundle=await build({stdin:{resolveDir:process.cwd(),contents:`
   export {DiveAudio} from './src/dive/audio.js'
+  export {FlightReplay} from './src/flight/replay.js'
   export {DiveRace} from './src/dive/race.js'`},
   write:false,bundle:true,format:'iife',globalName:'Sound'})
 const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',args:['--no-sandbox']})
@@ -26,13 +27,14 @@ try{
     ctx.resume=()=>{}
     window.AudioContext=function(){return ctx}
     const race=new Sound.DiveRace({solo:false}),audio=new Sound.DiveAudio()
-    const phases=[]
+    const phases=[],clip=window.clip=new Sound.FlightReplay()
     let error='',outside=0,peak=0
     audio.start()
     function drive(frame){
       const p=race.player
       const coast=p.air&&p.s>850&&p.s<945
       for(let i=0;i<120/fps;i++)race.tick(1/120,{throttle:coast?0:1,pitch:p.air&&p.s<665?-1:0})
+      if(!race.countdown)clip.record(race)
       const muted=frame>(seconds-1)*fps
       audio.update(1/fps,race,0,muted?0:.8)
       if(p.air&&p.s>580)outside=Math.max(outside,audio.cabin.outside.gain.value)
@@ -79,4 +81,56 @@ try{
   assert.ok(outside<.00001&&rms.muted<.00001)
   assert.ok(rms.approach>.02&&rms.return>.02&&rms.waterline>.01)
   assert.ok(rms.coasting>.005&&rms.coasting<rms.jets)
+  // Feed fresh interpolated frames, without a road solver. Cross both
+  // slipways at 2x, seek into the channel, pause, then seek straight onto
+  // the road. A discontinuous camera cut must never invent a splash.
+  const replay=await page.evaluate(async()=>{
+    const seconds=21,hz=24000,fps=30
+    const ctx=new OfflineAudioContext(2,hz*seconds,hz)
+    const resume=ctx.resume.bind(ctx)
+    ctx.resume=()=>{}
+    window.AudioContext=function(){return ctx}
+    const audio=new Sound.DiveAudio(),crossings=[]
+    audio.start()
+    let error='',flex=0,current=0,seal=Infinity,half=0,quarter=0
+    const pulse=audio.pulse.bind(audio),wash=audio.wash.bind(audio)
+    audio.pulse=(buffer,...args)=>{
+      if(buffer===audio.cabin.flex)flex++
+      pulse(buffer,...args)
+    }
+    audio.wash=(entering,p)=>{crossings.push(entering);wash(entering,p)}
+    function sample(i){
+      const t=i/fps
+      const speed=t<17?2:t<18?.5:t<19?0:t<20?.25:1
+      const time=t<17?4+t*2:t<18?21+(t-17)*.5:t<20?21+(t-19)*.25:4+t-20
+      const frame=window.clip.at(time)
+      audio.update(1/fps,frame,0,.8,speed)
+      if(frame.player.current>.95)current=Math.max(current,audio.cabin.shear.gain.gain.value)
+      seal=Math.min(seal,audio.cabin.seal.frequency.value)
+      if(i===18*fps-1)half=audio.cabin.motor.source.playbackRate.value
+      if(i===20*fps-1)quarter=audio.cabin.motor.source.playbackRate.value
+    }
+    sample(0)
+    for(let i=1;i<seconds*fps;i++)ctx.suspend(i/fps).then(()=>{
+      try{sample(i)}catch(e){error=e.stack}
+      return resume()
+    })
+    const buffer=await ctx.startRendering()
+    if(error)throw Error(error)
+    const left=buffer.getChannelData(0),right=buffer.getChannelData(1)
+    const rms=(a,b)=>{
+      let power=0
+      for(let i=a*hz;i<b*hz;i++)power+=left[i]**2+right[i]**2
+      return Math.sqrt(power/(2*hz*(b-a)))
+    }
+    audio.dispose()
+    return {crossings,flex,current,seal,half,quarter,road:rms(0,1),water:rms(5,11),
+      paused:rms(18.5,19),slow:rms(19,20),return:rms(20,21)}
+  })
+  console.log({replay})
+  assert.deepEqual(replay.crossings,[true,false])
+  assert.ok(replay.flex>=3&&replay.flex<=6&&replay.current>.1&&replay.seal<320)
+  assert.ok(replay.road>.01&&replay.water>.01&&replay.slow>.01&&replay.return>.01)
+  assert.ok(replay.half>1.8*replay.quarter&&replay.quarter>.1)
+  assert.ok(replay.paused<.00001)
 }finally{await browser.close()}
