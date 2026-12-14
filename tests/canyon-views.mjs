@@ -87,6 +87,7 @@ try{
       ['hairpin',1566,1],['bridge',2190,1],['return',2550,0],['finish',3540,1]
     ]){
       const shot=(wet?'rain':'sun')+'-'+name;
+      if(process.env.MATCH&&!new RegExp(process.env.MATCH).test(shot))continue;
       const {image,...stats}=await page.evaluate(o=>window.take(o),{s,view,replay});
       assert.deepEqual(errors,[]);
       assert.equal(stats.error,0);

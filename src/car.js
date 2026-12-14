@@ -117,14 +117,14 @@ function carbonFiber(){
       const across=(h?v:u)%1;
       const fiber=Math.cos(6*TAU*across+Math.sin(TAU*along)*.37);
       const curve=Math.pow(Math.sin(Math.PI*along)*Math.sin(Math.PI*across),.36);
-      const l=8+(h?24:11)*curve+3*fiber;
+      const l=7+(h?33:15)*curve+4*fiber;
       tile.data.set([l,l+3,l+8,255],4*i);
-      height[i]=curve+.029*fiber;
-      roughness[i]=.98-curve*(h?.37:.18);
+      height[i]=curve+.052*fiber;
+      roughness[i]=.97-curve*(h?.43:.15);
     }
     c.putImageData(tile,0,0);
   });
-  return {map,...relief(n,n,height,roughness,.6),roughness:.44,metalness:.33};
+  return {map,...relief(n,n,height,roughness,.71),roughness:.44,metalness:.42};
 }
 
 function compound(map,wet){
@@ -263,7 +263,7 @@ function materials() {
   const standard = opts => new THREE.MeshStandardMaterial({ vertexColors:true, ...opts });
   const mats={
     paint:standard({roughness:.22,metalness:.27}),
-    metal:standard({roughness:.33,metalness:.68}),
+    metal:standard({roughness:.28,metalness:.76}),
     matte:standard({roughness:.68,metalness:.12}),
     twill:standard(weave),
     rubber:standard({...dryTread,roughness:.96}),
@@ -653,8 +653,8 @@ export function createCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
   // Keep the additional dielectric clear layer on the hero paint only.
   if(isPlayer){
     m.paint=new THREE.MeshPhysicalMaterial({
-      vertexColors:true,roughness:.24,metalness:scheme.name==='Titanium'?.53:.21,
-      clearcoat:.54,clearcoatRoughness:.16
+      vertexColors:true,roughness:.22,metalness:scheme.name==='Titanium'?.61:.28,
+      clearcoat:.74,clearcoatRoughness:.118
     });
   }
   const flare=new THREE.MeshBasicMaterial({
@@ -670,9 +670,9 @@ export function createCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
     if(isPlayer){
       shells.forEach(setWet=>setWet(wet));
       mirrors.forEach(glass=>glass.userData.setWet(wet));
-      m.paint.clearcoat=wet?.81:.69;
-      m.paint.clearcoatRoughness=wet?.095:.134;
-      m.paint.roughness=wet?.204:.24;
+      m.paint.clearcoat=wet?.84:.74;
+      m.paint.clearcoatRoughness=wet?.095:.118;
+      m.paint.roughness=wet?.196:.22;
       m.paint.envMapIntensity=wet?1.14:1;
     }
     flare.opacity=wet?.9:.23;

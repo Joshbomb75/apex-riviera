@@ -986,12 +986,24 @@ export function buildScenery(scene,track) {
     for(let i=0;i<91;i++)for(let side of [-1,1]){
       const x=i*5.3,y=side*between(77,122)*pow(sin((i+2)*PI/94),.49)
       c.fillStyle=pick(['#829636','#86a348','#a0af50','#5d7635','#71923e','#637b39'])
-      c.beginPath();c.moveTo(x,128);c.quadraticCurveTo(x+13,128+y*.67,min(511,x+between(30,65)),128+y)
-      c.lineTo(x+8,128);c.fill()
+      const tip=min(511,x+between(30,65))
+      if((13*i+side)%19===0)continue
+      c.beginPath();c.moveTo(x,128);c.quadraticCurveTo(x+13,128+y*.67,tip,128+y)
+      c.quadraticCurveTo(x+15,128+y*.52,x+5.7,128);c.fill()
+      c.lineWidth=.83;c.strokeStyle='#eff3a46c'
+      c.beginPath();c.moveTo(x+1,128);c.quadraticCurveTo(x+14,128+y*.64,tip,128+y);c.stroke()
     }
   }),alphaTest:.38})
   fronds.onBeforeCompile=shader=>{
     shader.uniforms.clock=clock
+    shader.uniforms.sun=scene.userData.solar.sun
+    shader.uniforms.night=nocturnal
+    shader.fragmentShader='uniform vec3 sun; uniform float night;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',`
+      #include <emissivemap_fragment>
+      vec3 toEye=inverseTransformDirection(normalize(vViewPosition),viewMatrix);
+      float backLight=pow(max(0.,-dot(toEye,sun)),5.);
+      totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.3,1.,.45)*(.065+backLight*.78)*(1.-night);
+    `)
     shader.vertexShader='uniform float clock;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       float gust=sin(position.x*.16+position.z*.23+clock*1.49);
@@ -1005,7 +1017,14 @@ export function buildScenery(scene,track) {
     if(distance(x,z)<11.5)return
     const b=batch(x,z),f=batch(x,z,fronds)
     const dx=between(-.68,.68),dz=between(-.55,.55)
-    b.pole(V(x,y-1,z),V(x+dx,y+h,z+dz),.34,0x907258,8,.19)
+    // Rings left by the old fronds, with more exposed fibre near the crown.
+    const trunk=t=>V(x+dx*t,y+h*t,z+dz*t)
+    const count=Math.round(h*1.9)
+    for(let i=-2;i<count;i++){
+      const t=i/count,radius=.34-.15*t
+      const stripe=.81+.22*sin(i*7.4+z)
+      b.pole(trunk(t),trunk(t+1/count),radius,tint(0x937351,stripe),7,radius-.033)
+    }
     if(x<21){
       for(let k=0;k<7;k++){
         const t=(2.35+k*.31)/h
@@ -1017,15 +1036,17 @@ export function buildScenery(scene,track) {
     }
     b.pole(V(x+dx,y+h-1.1,z+dz),V(x+dx,y+h+.16,z+dz),.36,0x5a5425,7,.26)
     for(let j=0;j<16;j++){
-      const angle=j*2.4,l=between(2.95,4.28),lift=(j/16)*5+.85
+      const u=j/15,angle=j*2.4+sin(z*42),l=between(2.95,4.28)*(.42+.64*sin(PI*u))
+      const lift=6.7*u-.82,spread=.61+.18*sin(angle*3)
       function point(t,side){
-        const r=l*t+.08,w=side*.86
-        return V(x+dx+cos(angle)*r+sin(angle)*w,y+h+lift*t-3.62*t*t+side*cos(angle)*.31,z+dz+sin(angle)*r-cos(angle)*w)
+        const r=l*t+.08,w=side*spread
+        const drop=t*(lift-(3.04-.83*u)*t)-abs(w)*.48*sin(t*PI)+w*cos(angle)*t*.53
+        return V(x+dx+cos(angle)*r+sin(angle)*w,y+h+drop,z+dz+sin(angle)*r-cos(angle)*w)
       }
-      const col=tint(j<4?0xc59c5f:0xe5e9d2,between(.81,1.24))
-      for(let i=0;i<4;i++){
-        let a=i/4,d=(i+1)/4
-        f.quad(point(a,-1),point(d,-1),point(d,1),point(a,1),col,a,0,d,1)
+      const col=tint(j<3?0xcb9653:j<9?0xbddba7:0xf6fac5,between(.81,1.24))
+      for(let i=0;i<6;i++){
+        let a=i/6,d=(i+1)/6
+        for(const side of [-1,1])f.quad(point(a,0),point(d,0),point(d,side),point(a,side),col,a,.5,d,.5+.5*side)
       }
     }
   }

@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {createTemporal,motionShader} from './temporal.js';
+import {createTransport,gatherTransport} from './transport.js';
 import {createVisor} from './visor.js';
 
 // Work in linear light until the last pass. Downsample highlights into a
@@ -50,13 +51,17 @@ export function createOptics(renderer){
       vec2 d=vec2(.0013,.00231);
       vec3 c=texture2D(sceneImage,v+d).rgb+texture2D(sceneImage,v-d).rgb
             +texture2D(sceneImage,v+vec2(d.x,-d.y)).rgb+texture2D(sceneImage,v+vec2(-d.x,d.y)).rgb;
-      gl_FragColor=vec4(min(vec3(6.),c*.25),1.);
+      if(any(isnan(c))||any(isinf(c)))c=vec3(1.);
+      gl_FragColor=vec4(clamp(c*.25,vec3(0.),vec3(6.)),1.);
     }`);
   // Meter a strip of road around the vanishing point from the radiance
   // pyramid. A 1 × 1 ping-pong avoids a costly synchronous GPU readback.
   const pupils=[0,1].map(()=>new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:T.HalfFloatType}));
-  const adapt=pass({field:{value:field.texture},previous:{value:null},elapsed:{value:0},reset:{value:true}},`
-    uniform sampler2D field,previous;
+  const sunUV={value:new T.Vector2(-1,-1)},sunEye=new T.Vector3();
+  const adapt=pass({field:{value:field.texture},previous:{value:null},elapsed:{value:0},reset:{value:true},
+    depth:{value:hdr.depthTexture},sunUV,disc:{value:new T.Vector2()}},`
+    uniform sampler2D field,previous,depth;
+    uniform vec2 sunUV,disc;
     uniform float elapsed;
     uniform bool reset;
     void main(){
@@ -65,15 +70,30 @@ export function createOptics(renderer){
                +textureLod(field,vec2(.35,.53),4.).rgb*.25
                +textureLod(field,vec2(.65,.53),4.).rgb*.25;
       float target=clamp(.58+.23/sqrt(.041+dot(area,weights)),.84,1.36);
-      float old=texture2D(previous,vec2(.5)).r;
-      float rate=target>old?2.4:5.2;
-      float gain=reset?target:mix(old,target,1.-exp(-rate*elapsed));
-      gl_FragColor=vec4(gain,0.,0.,1.);
+      vec2 old=texture2D(previous,vec2(.5)).rg;
+      float rate=target>old.r?2.4:5.2;
+      float gain=reset?target:mix(old.r,target,1.-exp(-rate*elapsed));
+      // Sample the solar disk itself, ignoring bright car paint, buildings
+      // and the halo silhouette. Smooth flicker through trees and fencing.
+      float edge=max(abs(sunUV.x-.5),abs(sunUV.y-.5));
+      float visible=0.;
+      if(edge<.5){
+        for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
+          vec2 uv=sunUV+disc*vec2(i,j);
+          visible+=step(.999999,texture2D(depth,uv).r)/9.;
+        }
+        visible*=smoothstep(1.4,4.8,dot(textureLod(field,sunUV,0.).rgb,weights));
+        visible*=1.-smoothstep(.448,.50,edge);
+        if(!reset)visible=mix(old.g,visible,1.-exp(-elapsed*28.));
+      }
+      gl_FragColor=vec4(gain,visible,0.,1.);
     }`);
   let pupil=0,adapting=false,collected=false;
   const temporal=createTemporal(hdr,pass);
+  const transport=createTransport(hdr,pass,temporal.motion);
   const mat=pass({
     ...temporal.motion,
+    sunUV,transport:{value:null},enhanced:{value:false},
     src:{value:hdr.texture},depth:{value:hdr.depthTexture},
     closeBloom:{value:glow[0].texture},midBloom:{value:glow[1].texture},
     wideBloom:{value:glow[2].texture},haze:{value:glow[3].texture},
@@ -86,11 +106,26 @@ export function createOptics(renderer){
     uniform bool evening;
     uniform sampler2D src,depth,closeBloom,midBloom,wideBloom,haze;
     ${motionShader}
+    ${gatherTransport}
     uniform float shutter,aspect,rain,heat,time;
+    uniform vec2 sunUV;
     uniform bool wet,high;
     uniform int maxTaps;
 
     const vec3 luma=vec3(.2126,.7152,.0722);
+    vec3 flare(){
+      vec2 lens=vec2(aspect,1.);
+      vec2 p=(v-.5)*lens, s=(sunUV-.5)*lens;
+      vec2 d=p-s;
+      float r=dot(d,d);
+      vec3 glare=vec3(1.,.72,.39)*(.0012/(.009+r));
+      glare+=vec3(.095,.067,.039)*exp(-abs(d.y)*310.-abs(d.x)*8.);
+      float ghost=length(p+.64*s);
+      float secondary=length(p-.32*s);
+      glare+=vec3(.008,.024,.022)*(1.-smoothstep(.041,.056,ghost));
+      glare+=vec3(.015,.007,.003)*(1.-smoothstep(.016,.032,secondary));
+      return glare*smoothstep(.01,.16,length(s));
+    }
     vec3 streak(float h){
       vec2 dx=vec2(h/aspect,0.);
       return texture2D(midBloom,v+dx).rgb+texture2D(midBloom,v-dx).rgb;
@@ -134,6 +169,7 @@ export function createOptics(renderer){
         }
       }
       vec3 broad=texture2D(haze,v).rgb;
+      if(enhanced)col=max(vec3(0.),col+indirectAt(v,dist));
       vec3 spill=texture2D(closeBloom,v).rgb*.095+texture2D(midBloom,v).rgb*.08+
         texture2D(wideBloom,v).rgb*.078+broad*.084;
       if(wet){
@@ -151,7 +187,7 @@ export function createOptics(renderer){
         col*=mix(vec3(1.),vec3(1.1,.946,.968),warm);
         col=mix(vec3(dot(col,luma)),col,1.022);
       }else{
-        if(high&&dist<39.){
+        if(high&&!enhanced&&dist<39.){
           float r=clamp(dist*.10,.044,.78);
           vec2 d=vec2(1./aspect,1.)*min(.012,.14*r/dist);
           float shade=crease(vec2(d.x,0.),dist,r)+crease(vec2(0.,d.y),dist,r)
@@ -185,11 +221,13 @@ export function createOptics(renderer){
           float spread=smoothstep(.85,3.6,lit);
           col+=spread*room*vec3(.045,.034,.019);
         }
-        if(evening){
+        if(high){
           // Keep instrument luminance stable and protect the sun disc from
           // overexposure when leaving a long section in shadow.
           float room=smoothstep(1.35,5.,dist)*(1.-smoothstep(450.,1600.,dist));
-          col*=mix(1.,texture2D(meter,vec2(.5)).r,room);
+          vec2 exposure=texture2D(meter,vec2(.5)).rg;
+          col*=mix(1.,exposure.r,room*(evening?1.:.42));
+          if(exposure.g>.001)col+=exposure.g*flare();
         }
         col+=spill*.28;
         float sun=smoothstep(.10,.9,dot(col,luma));
@@ -233,6 +271,10 @@ export function createOptics(renderer){
     renderer.setRenderTarget(hdr);
     renderer.render(scene,camera);
     const picture=temporal.finish(camera,renderer,quad,view);
+    const enhanced=settings.preset===8&&settings.quality===3;
+    const damp=frame.race.surface?.damp??(settings.wet?1:0);
+    mat.uniforms.enhanced.value=enhanced;
+    mat.uniforms.transport.value=transport(renderer,quad,view,picture,damp,enhanced,scene,camera);
     if(day){
       collect.uniforms.sceneImage.value=picture.texture;
       quad.material=collect;
@@ -240,8 +282,21 @@ export function createOptics(renderer){
       renderer.render(quad,view);
     }
     const evening=day&&frame.golden===true;
-    if(evening){
+    if(day){
       const u=adapt.uniforms;
+      const solar=scene.userData.solar?.sun?.value;
+      const air=scene.userData.atmosphere;
+      sunUV.value.set(-1,-1);
+      if(solar&&!air?.sky.night.value&&camera.position.y>(air?.seaLevel??-Infinity)){
+        sunEye.copy(solar).transformDirection(camera.matrixWorldInverse);
+        if(sunEye.z<-.05){
+          const scale=.0045/-sunEye.z;
+          const projection=camera.projectionMatrix.elements;
+          u.disc.value.set(scale*projection[0],scale*projection[5]);
+          sunEye.applyMatrix4(camera.projectionMatrix);
+          sunUV.value.set(sunEye.x*.5+.5,sunEye.y*.5+.5);
+        }
+      }
       u.previous.value=pupils[pupil].texture;
       u.elapsed.value=dt;
       u.reset.value=cut||!adapting;
@@ -250,8 +305,9 @@ export function createOptics(renderer){
       renderer.setRenderTarget(pupils[pupil]);
       renderer.render(quad,view);
     }
-    adapting=mat.uniforms.evening.value=evening;
-    mat.uniforms.meter.value=evening?pupils[pupil].texture:null;
+    adapting=day;
+    mat.uniforms.evening.value=evening;
+    mat.uniforms.meter.value=day?pupils[pupil].texture:null;
     collected=day;
     mat.uniforms.dayField.value=day?field.texture:null;
     quad.material=blur;

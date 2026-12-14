@@ -1,7 +1,9 @@
+import {sunCascades} from '../cascades.js';
 import * as T from 'three';
 import {createCar,createHelmet} from '../car.js';
 import {createGhost} from '../lab/ghost.js';
 import {getLivery} from '../constructor.js';
+import {configureAir} from '../daylight.js';
 import {atmosphere,rearView} from '../graphics.js';
 import {graphicsBudget,pixelRatio} from '../profile.js';
 import {createOptics} from '../optics.js';
@@ -117,10 +119,12 @@ export function createDiveGraphics(canvas,settings){
   renderer.toneMappingExposure=1.08;
   renderer.info.autoReset=false;
   const sky=atmosphere(scene,renderer,'summit'),{light}=sky;
+  configureAir(scene,settings,0);
   sky.direction.set(-.55,.34,-.71).normalize();
   sky.switchSky(night);
   const direction=night?V(-.3,1,-.45).normalize():sky.direction;
   const sound=createSound(scene,night,quality,sky);
+  const cascades=sunCascades(scene,light);
   renderer.shadowMap.enabled=budget.shadow>0;
   renderer.shadowMap.type=T.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate=false;
@@ -199,6 +203,7 @@ export function createDiveGraphics(canvas,settings){
     presentation.surface.weather=s>0&&s<260&&camera.position.y>-.3;
     presentation.surface.rain=1-smoothstep(camera.position.y,.1,3.45);
     Object.assign(frame,{race:presentation,dt,t,cockpit});
+    cascades.update(budget);
     renderer.shadowMap.needsUpdate=true;
     if(optics)optics.render(scene,camera,dt,settings,'dive-'+view+'-'+(race.cutTime??p.resets),0,frame);
     else renderer.render(scene,camera);
@@ -223,6 +228,7 @@ export function createDiveGraphics(canvas,settings){
   function dispose(){
     removeEventListener('resize',resize);
     rear.rt.dispose();
+    cascades.dispose();
     light.shadow.dispose();
     scene.environment?.dispose();
     renderer.dispose();

@@ -392,16 +392,33 @@ function pauseMenu(){
   ],stats);
 }
 // Group conditions by circuit to avoid building each venue twice.
-function startTour(){
+function startTour(seven=false){
   const {venue,wet,view,golden}=settings;
-  const schedule=venues.flatMap(venue=>[false,true].map(wet=>({venue,wet})));
-  tour={original:{venue,wet,view,golden},schedule,results:[]};
+  const schedule=seven?[
+    ...venues.map(venue=>({venue,wet:venue==='summit'})),
+    {event:airEvent,course:'canyon',name:'Canyon Flight',label:'Day flight',wet:false},
+    {event:airEvent,course:'fjord',name:'Frostfjord',label:'Night flight',wet:true},
+    {event:orbitEvent,course:'orbit',name:'Earthrise',label:'Zero-g',wet:false},
+    {event:diveEvent,course:'dive',name:'Borealis Sound',label:'Polar dive',wet:false}
+  ]:venues.flatMap(venue=>[false,true].map(wet=>({venue,wet})));
+  tour={original:{venue,wet,view,golden},seven,schedule,results:[]};
   settings.golden=false;
   settings.view=0;
   nextTest();
 }
 function nextTest(){
-  const {venue,wet}=tour.schedule[tour.results.length];
+  const {schedule,results}=tour;
+  if(results.length===schedule.length){endTour(true);return}
+  const {event,course,name,label,venue,wet}=schedule[results.length];
+  if(event){
+    flight=event;
+    flight.surveyLap({course,wet},results.length+1,rows=>{
+      if(!rows){endTour(false);return}
+      results.push({name,label,stats:rows.at(-1),sectors:rows.slice(0,-1)});
+      nextTest();
+    });
+    return;
+  }
   settings.wet=wet;
   visit(venue,()=>{
     g.updateSettings();
@@ -411,22 +428,24 @@ function nextTest(){
   });
 }
 function endTour(completed){
-  const {original,results}=tour;
+  const {original,results,seven}=tour;
   benchmark?.dispose();
   benchmark=null;
-  settings.wet=original.wet;
-  settings.golden=original.golden;
-  settings.view=original.view;
-  visit(original.venue,()=>{
+  const restore=()=>{
     tour=null;
     g.updateSettings();
+    audio.trackLength=g.track.length;
+    audio.setWet(settings.wet);
     best=records[surface()];
     home();
     if(completed){
-      lastReport={...tourReport(results,settings,g.renderer.domElement),tour:true,goal:settings.goal};
+      lastReport={...tourReport(results,settings,g.renderer.domElement),tour:true,seven,goal:settings.goal};
       previousReport(0);
     }
-  });
+  };
+  Object.assign(settings,original);
+  if(g)visit(original.venue,restore);
+  else flightOptions.swap('Returning to the paddock',restore,null,true);
 }
 function testPerformance(){
   start(false,true);
@@ -441,8 +460,7 @@ function report(){
     benchmark.dispose();
     benchmark=null;
     tour.results.push({...tour.schedule[tour.results.length],stats});
-    if(tour.results.length===tour.schedule.length)endTour(true);
-    else nextTest();
+    nextTest();
     return;
   }
   const {statsHtml,advice}=performanceReport(stats,settings,g.renderer.domElement,cameras[settings.view]);
@@ -453,11 +471,12 @@ function report(){
 }
 let lastReport;
 function previousReport(index=1){
-  const {statsHtml,advice,tour:multi}=lastReport;
+  const {statsHtml,advice,tour:multi,seven}=lastReport;
   prev='report';
-  panel('finish',multi?'Circuit comparison':'Performance',(multi?'6 × 20 second samples':'20 second sample')+'   /   '+lastReport.goal+' FPS target',[
-    ['Run again',multi?startTour:testPerformance,'retry'],['Graphics',()=>setup('display'),'display'],
-    ...(multi?[]:[['All circuits',startTour,'race',undefined,'Test six cockpit runs, day and night. Allow about 3 minutes. Esc cancels.']]),linkHome
+  panel('finish',multi?'Circuit comparison':'Performance',(seven?'3 road samples + 4 full laps':multi?'6 × 20 second samples':'20 second sample')+'   /   '+lastReport.goal+' FPS target',[
+    ['Run again',multi?()=>startTour(seven):testPerformance,'retry'],['Graphics',()=>setup('display'),'display'],
+    ...(!multi||seven?[['All circuits',()=>startTour(),'race',undefined,'Six road samples in daylight and rain. Esc cancels.']]:[]),
+    ...(!seven?[['All seven',()=>startTour(true),'wing',undefined,'Three road samples and four full laps with traffic. Allow about 7 minutes. Esc cancels.']]:[]),linkHome
   ],statsHtml,advice,index);
   el('panel').classList.add('benchmark',multi?'comparison':'single');
 }
@@ -534,7 +553,7 @@ function settingsMenu(index=0){
     ['Restore defaults',()=>{keyboard.clear();Object.assign(settings,defaults,{wet:settings.wet,golden:settings.golden,venue:settings.venue,chassis:settings.chassis,livery:settings.livery});wheel.connect();save();g.updateSettings();settingsMenu(8)},'retry'],
     ['Back',back,'back']
   ];
-  panel('settings','Settings','Garage   /   2.1',items,'','Left / right to adjust   •   Autosaved',index);
+  panel('settings','Settings','Garage   /   2.2',items,'','Left / right to adjust   •   Autosaved',index);
 }
 function option(name,prop,values,labels,after,unit=''){
   const current=values.indexOf(settings[prop]);
@@ -612,7 +631,7 @@ function setup(id,index=0){
       g.updateSettings();save();setup(id,0);
     },null,activeProfile(settings).name]);
     const p=activeProfile(settings);
-    items[0][4]=p.target?p.name+'   /   Up to '+p.cap*9/16+'p   /   '+(p.target===45?'45–60':p.target)+' FPS target. Requires a compatible display.':'Changing the preset resets effects and the test target.';
+    items[0][4]=p.cascade?'Ultra+   /   1440p at 60 FPS target. Two shadow maps, ambient occlusion and screen-space reflections.':p.target?p.name+'   /   Up to '+p.cap*9/16+'p   /   '+(p.target===45?'45–60':p.target)+' FPS target. Requires a compatible display.':'Changing the preset resets effects and the test target.';
     change('Render scale','scale',[.7,.8,.9,1],['70%','80%','90%','100%']);
     if(settings.quality){
       if(settings.quality>=2)change('Temporal anti-aliasing','taa');
@@ -756,6 +775,7 @@ function resized(){
   dirty=true;
   if(mode==='display')setup('display',selected);
   // Avoid combining frame times at different render sizes in one report.
+  if(tour&&flight.active){flight.exit();return}
   if(benchmark){
     benchmark.dispose();
     if(tour){tour.results=[];nextTest()}else testPerformance();
@@ -934,7 +954,7 @@ function loop(now){
     if(benchmark){
       const done=benchmark.update(delta);
       el('toast').hidden=false;
-      el('toast').textContent=(tour?(tour.results.length+1)+' / 6   '+g.track.name+'   '+conditions():'Auto test')+'   /   '+Math.max(0,Math.ceil(22-benchmark.elapsed))+' s';
+      el('toast').textContent=(tour?(tour.results.length+1)+' / '+tour.schedule.length+'   '+g.track.name+'   '+conditions():'Auto test')+'   /   '+Math.max(0,Math.ceil(22-benchmark.elapsed))+' s';
       if(done){report();requestAnimationFrame(loop);return}
     }else if(session.finishTime!==null){
       scoreSeason(session);

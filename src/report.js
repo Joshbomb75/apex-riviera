@@ -23,7 +23,7 @@ export function performanceReport(stats,settings,canvas,view){
   const name=settings.eventName||circuits.find(c=>c.id===settings.venue)?.name;
   const meta=[activeProfile(settings).name,Math.round(100*settings.scale)+'%',width+' × '+height,surface,view,name].filter(Boolean).join('　/　');
   const aa=settings.taa&&settings.quality>=2?'Temporal AA':'';
-  const labels=[aa,settings.wet?Math.round(budget.reflection*100)+'% reflection':'',budget.shadow?budget.shadow+' shadow map':'',settings.view===0?budget.mirror+' Hz mirrors':''].filter(Boolean);
+  const labels=[aa,settings.wet?Math.round(budget.reflection*100)+'% reflection':'',budget.cascade?budget.shadow+' + '+budget.cascade+' shadows':budget.shadow?budget.shadow+' shadow map':'',settings.view===0?budget.mirror+' Hz mirrors':''].filter(Boolean);
   const GPU=stats.gpu95!=null?'GPU p95　'+ms(stats.gpu95)+' / '+ms(1000/goal):'';
   const statsHtml='<div class="testmeta">'+meta+'</div>'+
     '<div class="scores">'+item('Average',fps(mean))+item('1% low',fps(low))+item('Within '+goal+' FPS budget',(stats.onTarget??hit60).toFixed(1)+'%')+'</div>'+
@@ -38,9 +38,11 @@ export function tourReport(rows,settings,canvas){
   const goal=settings.goal;
   const worst=rows.reduce((a,b)=>a.stats.p99>b.stats.p99?a:b);
   const peak=rows.reduce((a,b)=>a.stats.gpu95>b.stats.gpu95?a:b);
-  const tr=({venue,wet,stats:s})=>{
-    const name=circuits.find(c=>c.id===venue).name;
-    const data=[name,wet?'Night rain':'Sunny day',s.mean.toFixed(1),s.low.toFixed(1),
+  const title=r=>r.name||circuits.find(c=>c.id===r.venue).name;
+  const condition=r=>r.label||(r.wet?'Night rain':'Sunny day');
+  const tr=r=>{
+    const s=r.stats;
+    const data=[title(r),condition(r),s.mean.toFixed(1),s.low.toFixed(1),
       s.gpu95==null?'—':s.gpu95.toFixed(1)+' ms',s.p99.toFixed(1)+' ms',s.hitches];
     return '<tr class="'+(s.onTarget>=95?'pass':'check')+'">'+data.map(d=>'<td>'+d+'</td>').join('')+'</tr>';
   };
@@ -48,7 +50,9 @@ export function tourReport(rows,settings,canvas){
   const statsHtml='<div class="testmeta">'+meta+'</div><table><thead><tr>'+
     ['Circuit','Conditions','Avg FPS','1% low','GPU p95','Frame p99','>33 ms'].map(s=>'<th>'+s+'</th>').join('')+
     '</tr></thead><tbody>'+rows.map(tr).join('')+'</tbody></table>';
-  const advice=rows.some(r=>r.stats.gpu95==null)?'A dash means the driver did not provide GPU timings. Amber marks runs below 95% within budget.':
-    'Peak GPU p95 '+peak.stats.gpu95.toFixed(1)+' ms at '+circuits.find(c=>c.id===peak.venue).name+' in '+(peak.wet?'rain':'daylight')+'. '+recommend(worst.stats,settings,canvas.width,canvas.height);
+  const sections=rows.flatMap(r=>(r.sectors||[]).map(s=>({...s,circuit:r.name})));
+  const slowest=sections.sort((a,b)=>b.p99-a.p99)[0];
+  const advice=slowest?'Highest section p99 at '+slowest.circuit+' / '+slowest.name+' ('+slowest.p99.toFixed(1)+' ms). Amber marks runs below 95% within budget.':rows.some(r=>r.stats.gpu95==null)?'A dash means the driver did not provide GPU timings. Amber marks runs below 95% within budget.':
+    'Peak GPU p95 '+peak.stats.gpu95.toFixed(1)+' ms at '+title(peak)+' in '+condition(peak).toLowerCase()+'. '+recommend(worst.stats,settings,canvas.width,canvas.height);
   return {statsHtml,advice};
 }

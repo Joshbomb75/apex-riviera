@@ -1,3 +1,5 @@
+import {cloudVolume,cloudShader,configureAir} from './daylight.js';
+import {sunCascades} from './cascades.js';
 import {solarDirection,sunsetPhase} from './golden.js';
 import {graphicsBudget,pixelRatio} from './profile.js';
 import {HelmetMotion} from './suspension.js';
@@ -36,7 +38,7 @@ export function atmosphere(scene,renderer,venue){
   const sky=new T.Mesh(new T.SphereGeometry(1,36,24), new T.ShaderMaterial({
     side:T.BackSide,depthWrite:false,
     defines:{ALPINE:venue==='summit'?1:0,DESERT:venue==='dune'?1:0},
-    uniforms:{front:{value:0},wind:{value:0},...solar,night:{value:false},bake:{value:false}},
+    uniforms:{cumulus:{value:cloudVolume()},cloudSteps:{value:5},front:{value:0},wind:{value:0},...solar,night:{value:false},bake:{value:false}},
     vertexShader:`
       varying vec3 dir;
       void main(){
@@ -48,6 +50,7 @@ export function atmosphere(scene,renderer,venue){
       uniform vec3 sun;
       uniform float wind,front,gold,drift;
       uniform bool night,bake;
+      ${cloudShader}
       float hash(vec2 p){
         vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
         q+=dot(q,q.yzx+33.33);
@@ -113,7 +116,7 @@ export function atmosphere(scene,renderer,venue){
           #endif
           float silver=(1.-smoothstep(.535,.69,density))*(.31+1.3*pow(mu,6.));
           vec3 cloudLight=mix(vec3(1.36,1.44,1.53),vec3(.39,.5,.68),smoothstep(.59,.82,density));
-          c=mix(c,cloudLight+silver*sunlight,max(cloud,top));
+          c=mix(c,cloudLight+silver*sunlight,max(cloud,top)*(cloudSteps>0?.47:1.));
           c*=1.-.13*smoothstep(.22,.88,y)*(1.-top);
         }
         if(gold>0.){
@@ -138,6 +141,7 @@ export function atmosphere(scene,renderer,venue){
           c=mix(c,dusk,gold);
           sunlight=mix(sunlight,vec3(1.,.38,.082),gold)*mix(1.,.60,deck);
         }
+        if(!night)c=cumulusLayer(c,d,mu);
         c+=sunlight*(.12*pow(mu,4.)+.047/(.007+dist*dist)+8.*exp(-dist*38.)+42.*(1.-smoothstep(.012,.016,dist)));
         if(front>0.){
           float band=smoothstep(.23,.8,n+.28*(wisps-.5));
@@ -201,6 +205,7 @@ export function atmosphere(scene,renderer,venue){
   light.shadow.bias=-.000095;
   light.shadow.radius=2;
   scene.add(light,light.target);
+  scene.userData.atmosphere={light,sky:skyU,venue};
   // One filtered golden probe, rotated with the sun. The car's close
   // reflections still sample the changing skyline from the live image.
   const bakedSun=new V(),turn=new T.Quaternion();
@@ -365,6 +370,7 @@ export function createGraphics(canvas,settings){
   // A helmet is only visible when looking at the car from outside.
   let helmet=createHelmet(settings.livery);
   car.add(helmet);
+  const cascades=sunCascades(scene,sun);
   const driver=new HelmetMotion();
   let wet=null,golden=false,avoidance=0,profile,lastRace=null;
   renderer.info.autoReset=false;
@@ -381,6 +387,7 @@ export function createGraphics(canvas,settings){
     const {quality}=settings;
     profile=graphicsBudget(settings);
     track.setQuality?.(quality);
+    configureAir(scene,settings);
     renderer.setPixelRatio(pixelRatio(settings,innerWidth,innerHeight,window.devicePixelRatio));
     renderer.setSize(innerWidth,innerHeight,false);
     camera.aspect=innerWidth/innerHeight;
@@ -573,6 +580,7 @@ export function createGraphics(canvas,settings){
     pos.copy(target).applyQuaternion(lightRotation.clone().invert()).multiplyScalar(grid).round().divideScalar(grid).applyQuaternion(lightRotation);
     sun.target.position.copy(pos);
     sun.position.copy(pos).addScaledVector(wet?NIGHT:direction,170);
+    cascades.update(profile);
     if(!wasMenu||!menu||golden) renderer.shadowMap.needsUpdate=true;
     wasMenu=menu;
     camera.updateMatrixWorld();
@@ -645,6 +653,7 @@ export function createGraphics(canvas,settings){
   }
   function dispose(){
     removeEventListener('resize',updateSettings);
+    cascades.dispose();
     renderer.dispose();
     renderer.forceContextLoss();
   }

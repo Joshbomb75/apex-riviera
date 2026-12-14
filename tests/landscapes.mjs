@@ -81,7 +81,7 @@ try{
       ['low',{view:3,s:alpine?1500:1650,level:0,clock:7.1}]
     ]){
       if(process.env.SHOT_TYPES&&!process.env.SHOT_TYPES.split(',').includes(title))continue;
-      const {image,error,trainX,calls,triangles}=await page.evaluate(o=>window.take(o),options);
+      const {image,error,trainX,calls,triangles}=await page.evaluate(o=>window.take(o),{level:Number(process.env.PROFILE||4),...options});
       console.log(venue,title,calls,'calls',triangles,'triangles',trainX??'');
       assert.deepEqual(errors,[]);
       assert.equal(error,0);

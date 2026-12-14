@@ -69,7 +69,7 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
   const create=dive?createDiveGraphics:orbital?createOrbitGraphics:createFlightGraphics;
   const indicator=document.getElementById('flightSample');
   const thrust={steer:0,pitch:0,throttle:1,brake:0,digital:true};
-  let sample=null;
+  let sample=null,survey=null;
   let race,graphics,clip,replay,acc=0,hidden=false,saved=true,record=false;
   const route=()=>dive?{...strait,name:'Borealis Sound'}:orbital?station:flightCourse(config.course);
   const fjord=()=>config.course==='fjord';
@@ -88,8 +88,20 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
     Object.assign(config,request);
     start(false);
   }
+  function surveyLap(options,number,done){
+    survey={original:{...config},number,done};
+    Object.assign(config,options,{assist:true,solo:false,view:0,laps:1});
+    start('lap');
+  }
+  function completeSurvey(rows){
+    const {original,done}=survey;
+    survey=null;
+    leave();
+    Object.assign(config,original);
+    done(rows);
+  }
   function save(){
-    if(round)return;
+    if(round||survey)return;
     try{localStorage.setItem(slot,JSON.stringify({config,records}));saved=true}catch{saved=false}
   }
   function menu(index=0,error=''){
@@ -175,6 +187,7 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
   function testResult(){
     const test=sample.kind,full=test==='lap';
     const stats=sample.result();
+    if(survey){completeSurvey(stats);return}
     stopTest();
     sound.mute();hud.hide();keys.clear();
     const prefs={...settings,view:config.view,wet:config.wet,eventName:route().name,golden:false,orbital};
@@ -209,6 +222,7 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
   function failed(){returnToMenu('Unable to load this course. Try a lower graphics preset.')}
   function exit(){returnToMenu('')}
   function returnToMenu(message){
+    if(survey){completeSurvey(null);return}
     leave();
     const event=round;
     if(event){Object.assign(config,event.original);round=null}
@@ -295,6 +309,7 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
       if(sample.width!==canvas.width||sample.height!==canvas.height)runTest(sample.kind);
       if(sample.update(delta,race)){testResult();return}
       indicator.textContent=sample.kind==='lap'?sample.status(race):'Test flight   /   '+Math.ceil(22-sample.elapsed)+' s';
+      if(survey)indicator.textContent=survey.number+' / 7   '+route().name+'   /   '+indicator.textContent;
       if(sample.kind==='lap'&&!sample.ready){
         graphics.draw(dt,race,config.view);
         return;
@@ -317,5 +332,5 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
     trace?.show(race);
     if(!sample&&race.finishTime!==null)finish();
   }
-  return {menu,briefing,startRound,home,press,exit,pause,resume,frame,failed,get active(){return !!graphics}};
+  return {menu,briefing,surveyLap,startRound,home,press,exit,pause,resume,frame,failed,get active(){return !!graphics}};
 }

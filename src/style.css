@@ -354,8 +354,11 @@ body.tuning #lens{display:none}
 #systems #projection{margin-top:.5rem;padding-top:.37rem;border-top:1px solid #60969277;font-size:.7rem;color:#b0c3d0;letter-spacing:.04em}
 #liveRank{color:var(--a);font-variant-numeric:tabular-nums}
 
-.benchmark.single nav{grid-template-columns:repeat(4,1fr)}
-.benchmark.single button{font-size:1.19rem}
+.benchmark.single nav,.finish.comparison nav{grid-template-columns:repeat(5,1fr)}
+.finish.comparison nav{grid-template-columns:repeat(4,1fr)}
+.benchmark.single button,.finish.comparison button{font-size:1.1rem}
+.benchmark.single button i{display:none}
+.comparison:has(tbody tr:nth-child(7)) td{padding-block:.6rem}
 .benchmark.comparison #extra{display:block}
 .comparison table{width:100%;border-collapse:collapse;font-size:1.18rem;font-variant-numeric:tabular-nums;background:#132f4180;margin-bottom:1.5rem;text-align:right}
 .comparison th,.comparison td{padding:.8rem .64rem;border-bottom:1px solid #7993a73a}

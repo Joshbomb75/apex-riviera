@@ -238,6 +238,25 @@ function edgeAtlas(detail){
       c.fillStyle=detail()<.5?'#20202448':'#f3efe0aa'
       c.fillRect(x,detail()*h,detail()*3+.8,detail()*7+1)
     }
+    // Sawn grooves across the flat face of the exit kerb. The shallow
+    // trailing lip catches the light while dirt collects at the root.
+    for(let y=16;y<h;y+=32){
+      const channel=c.createLinearGradient(0,y-4,0,y+5)
+      channel.addColorStop(0,'#0a151f00')
+      channel.addColorStop(.43,'#15222d74')
+      channel.addColorStop(.63,'#fff7df75')
+      channel.addColorStop(1,'#fffff000')
+      c.fillStyle=channel
+      c.fillRect(78,y-4,263,9)
+    }
+    // Reflective beads near the painted edges and tyre-polished ridges.
+    const polish=c.createLinearGradient(0,0,396,0)
+    for(const [x,v] of [[0,'#141f3031'],[.18,'#0e172627'],[.25,'#fff3c84a'],
+                        [.32,'#ffffff00'],[.82,'#fff4d318'],[1,'#1b161247']]){
+      polish.addColorStop(x,v)
+    }
+    c.fillStyle=polish
+    c.fillRect(0,0,396,h)
     // Slotted drain, two rows of pressed steel with fastener holes.
     c.fillStyle='#90989c'
     c.fillRect(910,0,114,h)
@@ -338,7 +357,19 @@ function billboardFinish(c,w,detail){
   shade.addColorStop(1,'#182125cc')
   c.fillStyle=shade
   c.fillRect(0,0,w,256)
+  // Shallow corrugations in rigid vinyl sheets, with a darker overlap
+  // and a sunken washer at each of the two retaining bolts.
+  const sheet=c.createLinearGradient(0,0,512,0)
+  for(const [t,v] of [[0,'#07192972'],[.02,'#f7f2d12a'],[.065,'#00000000'],
+                      [.57,'#bdd9ff0b'],[.935,'#18222e0f'],[.99,'#1727374a'],[1,'#fffff558']]){
+    sheet.addColorStop(t,v)
+  }
   for(let x=0;x<w;x+=512){
+    c.save()
+    c.translate(x,0)
+    c.fillStyle=sheet
+    c.fillRect(0,0,512,256)
+    c.restore()
     c.fillStyle='#040c1285';c.fillRect(x,0,2,256)
     for(const y of [15,241]){
       c.fillStyle='#00000080';c.beginPath();c.arc(x+12,y,4,0,PI*2);c.fill()
@@ -750,6 +781,19 @@ function buildCircuit(scene,track) {
             [0xd3d1ce,0xd3d1ce,0xffffff,0xffffff],u,1-(row+.983)/8,u-side*.25,1-(row+.017)/8)
         } else if(i%2===0){
           strip(walls,8.98,.02,8.98,top-.025,0xe62734)
+        }
+        // Lip and reflector at the foot of every fourth fence post. The
+        // end cap is angled towards the approaching car. All three faces
+        // reuse the existing sector mesh, so they cull with its barrier.
+        if(!coast&&i%8===0){
+          const anchor=(x,h,z)=>location(a.frame,x*side,h,z)
+          const outer=anchor(8.914,.112,0),inner=anchor(8.987,.112,-.088)
+          walls.quad(inner,outer,anchor(8.914,.225,0),anchor(8.987,.225,-.088),
+            side===-1?0xffebaa:0xff6233)
+          walls.quad(outer,anchor(8.987,.112,.056),anchor(8.987,.225,.056),
+            anchor(8.914,.225,0),0x293745)
+          walls.quad(anchor(8.987,.225,-.088),anchor(8.914,.225,0),
+            anchor(8.984,.225,.056),anchor(8.987,.225,.056),0xc3ccd5)
         }
         if(!coast) {
           const heightAt=t=>3.26+.64*max(1-smooth((min(t,length-t)-193)/17),smooth((-curvature(t)*side-.001)/.005))

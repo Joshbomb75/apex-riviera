@@ -84,16 +84,18 @@ export function enamel(material){
   // static sky probe with actual roadside colours scrolling over the lacquer.
   const local={roadRadiance:{value:null},localCoat:{value:0}};
   if(material.isMeshPhysicalMaterial)material.userData.local=local;
-  material.customProgramCacheKey=()=> 'ax-resin';
+  material.customProgramCacheKey=()=> 'ax-resin-laminate';
   material.onBeforeCompile=shader=>{
     shader.uniforms.beadLevel=wet;
     Object.assign(shader.uniforms,local);
     shader.uniforms.beadField={value:water()};
-    shader.vertexShader='varying vec3 vDeck;\n'+shader.vertexShader.replace(
+    shader.uniforms.coatFlakes={value:pickup()};
+    shader.vertexShader='varying vec3 vDeck,vPanel;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>',
-      '#include <begin_vertex>\n vDeck=vec3(position.xz,abs(normal.y));');
+      '#include <begin_vertex>\n vDeck=vec3(position.xz,abs(normal.y)); vPanel=position;');
     shader.fragmentShader=`
-      varying vec3 vDeck;
+      varying vec3 vDeck,vPanel;
+      uniform sampler2D coatFlakes;
       uniform sampler2D beadField;
       uniform float beadLevel;
       #ifdef USE_CLEARCOAT
@@ -102,6 +104,26 @@ export function enamel(material){
       #endif
     `+shader.fragmentShader.replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
+      // Do not use a screen-space hash for metal flakes. The flake
+      // pattern must move with the panel and filter out in chase view.
+      vec2 resinUV=vPanel.xz+vPanel.y*vec2(.65,-.82);
+      vec3 flakes=texture2D(coatFlakes,resinUV*5.).rgb;
+      float resin=texture2D(coatFlakes,resinUV*.54).r-.5;
+      float lift=1.-abs(dot(normal,normalize(vViewPosition)));
+      #ifdef USE_CLEARCOAT
+        float mica=flakes.r-.5;
+        roughnessFactor=clamp(roughnessFactor-.16*mica,.13,.42);
+        diffuseColor.rgb*=1.+.37*mica;
+        // A cooler pearlescent flash on the edges of curved panels.
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.78,.89,1.),
+                        lift*lift*(.068+.046*flakes.r));
+      #else
+        // Cross-ply highlights turn with the warp and weft beneath resin.
+        float thread=smoothstep(.004,.018,diffuseColor.r);
+        float warp=normal.x*normal.x;
+        roughnessFactor=clamp(roughnessFactor+.072*(warp-.5)*(thread*2.-1.),.18,.65);
+        diffuseColor.rgb*=.95+.48*thread+.15*resin;
+      #endif
       vec3 bead=texture2D(beadField,vDeck.xy*vec2(5.2,4.2)).rgb;
       vec2 d=(2.*bead.rg-1.)*beadLevel*smoothstep(.16,.81,vDeck.z);
       vec3 gradX=dFdx(-vViewPosition);
@@ -114,7 +136,8 @@ export function enamel(material){
     `).replace('#include <clearcoat_normal_fragment_maps>',`
       #include <clearcoat_normal_fragment_maps>
       #ifdef USE_CLEARCOAT
-        clearcoatNormal=normalize(clearcoatNormal+bend);
+        // Gentle orange peel in the lacquer, independent of the base coat.
+        clearcoatNormal=normalize(clearcoatNormal+bend+vec3(.013*resin,.009*mica,0.));
       #endif
     `).replace('#include <opaque_fragment>',`
       #ifdef USE_CLEARCOAT
@@ -200,7 +223,13 @@ export function tyreSurface(tread,index){
       float grain=(marks.r-.5)*(1.-rubberState.w);
       float speck=mix(marks.b,.133,rubberState.w);
       float buff=marks.g-.51;
-      diffuseColor.rgb*=1.+face*(.29*buff+.17*grain);
+      // A hot slick is polished in its centre and more heavily grained at
+      // the shoulders. Preserve the lateral wear band through rotation.
+      float centre=face*(1.-shoulder);
+      float beadLine=exp(-pow(abs(abs(vMapUv.y-.5)-.336),2.)*2850.);
+      diffuseColor.rgb*=1.+face*(.57*buff+.36*grain+.15)+.29*beadLine;
+      roughnessFactor+=face*(.25*buff+.065*grain)-.14*centre;
+      roughnessFactor+=.07*face*shoulder;
       diffuseColor.rgb*=1.+abrasion*(.11+.74*buff+.48*grain);
       diffuseColor.rgb+=vec3(.055,.046,.037)*pickup*(.51*marks.g+speck);
       roughnessFactor=clamp(roughnessFactor+abrasion*(.16*buff-.085)+.2*speck*pickup,.20,1.);

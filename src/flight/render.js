@@ -1,7 +1,9 @@
+import {sunCascades} from '../cascades.js';
 import * as T from 'three';
 import {createCar,createHelmet} from '../car.js';
 import {createWheel} from '../wheel.js';
 import {getChassis,getLivery} from '../constructor.js';
+import {configureAir} from '../daylight.js';
 import {atmosphere,rearView} from '../graphics.js';
 import {graphicsBudget,pixelRatio} from '../profile.js';
 import {createOptics} from '../optics.js';
@@ -184,6 +186,7 @@ export function createFlightGraphics(canvas,settings){
   renderer.toneMappingExposure=wet?1.12:1.0;
   renderer.info.autoReset=false;
   const sky=atmosphere(scene,renderer,fjord?'summit':'dune');
+  configureAir(scene,settings);
   // This vector is also used by the baked cliff occlusion and river glints.
   if(fjord)sky.direction.set(.58,.39,-.73).normalize();
   else sky.direction.set(-310,270,-430).normalize();
@@ -202,6 +205,7 @@ export function createFlightGraphics(canvas,settings){
   const light=sky.light;
   const direction=wet?V(-.35,1,.24).normalize():sky.direction;
   const lamps=scene.children.filter(o=>o.isPointLight);
+  const cascades=sunCascades(scene,light);
   renderer.shadowMap.enabled=budget.shadow>0;
   renderer.shadowMap.type=T.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate=false;
@@ -281,6 +285,7 @@ export function createFlightGraphics(canvas,settings){
       rain.update({...frame,models:emitters});
       rain.visible=true;
     }
+    cascades.update(budget);
     renderer.shadowMap.needsUpdate=true;
     if(optics)optics.render(scene,camera,dt,settings,route.id+'-'+view,0,frame);
     else renderer.render(scene,camera);
@@ -307,6 +312,7 @@ export function createFlightGraphics(canvas,settings){
   function dispose(){
     removeEventListener('resize',resize);
     rear.rt.dispose();
+    cascades.dispose();
     light.shadow.dispose();
     renderer.dispose();
     renderer.forceContextLoss();

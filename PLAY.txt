@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 2.1.0 | Offline
+Windows x64 | 2.2.0 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -10,6 +10,13 @@ publisher signature. Only run a download from a source you trust.
 Press F11 to switch between full screen and a window. Navigate with
 arrows and Enter, click a menu item, or use a standard Xbox-style
 controller's D-pad and A / B buttons.
+
+ULTRA+
+Choose Settings > Graphics > Preset > Ultra+ for two sun shadow maps,
+screen-space reflections, ambient occlusion and volumetric sunlight.
+For a quick comparison use Performance test. On the results screen,
+select All seven to include four complete laps with transformations.
+Esc cancels the run and restores your starting circuit and camera.
 
 GOLDEN HOUR
 Cycle Conditions to Golden hour to race from afternoon into sunset.

@@ -1,6 +1,18 @@
 # APEX Riviera roadmap
 
-Version 2.1 includes three road venues, Canyon Flight, Frostfjord, Earthrise and Borealis Sound. The checks below connect the features to repeatable driving tests. On the target computer, use the six-run comparison on the road and Test flight inside each flight event. The original GPU data below applies to 1.1.
+## Graphics and simulation
+
+The five milestones below share the same offline game and save files. Check the [release list](https://github.com/Joshbomb75/apex-riviera/releases) to see which builds are available.
+
+| Version | Focus | What to try |
+| --- | --- | --- |
+| 2.2 | Light and materials | Compare sunny Port Azur on Ultra and Ultra+. Look at the edge of the shadow under a rival and the asphalt in a low sun. Run the new seven-course comparison. |
+| 2.3 | Driving dynamics | Brake hard with ABS off, feel a locking wheel and try another lap with warm brakes. Check the tyres and steering after a hit. |
+| 2.4 | Into the Clouds | Deploy over the canyon, fly through mist, then try the glacial route in crosswind. Watch the wings under load and replay the landing. |
+| 2.5 | Beyond Earth | Watch the planet turn beneath the station, coast between orbital gates and use small thrust corrections to line up for capture. |
+| 2.6 | Into the Abyss | Compare the shallow and deep channels under the ice. Follow a rival through the wake and watch the light change on resurfacing. |
+
+The RTX 5060 development targets are 120 FPS at 1080p on Performance, 90 FPS at 1440p on Balanced, 60 FPS at 1440p on High, Ultra and Ultra+, and 45–60 FPS at 1440p on Cinematic. The 1.1 comparison below predates these changes. Collect new timings on the target hardware before judging the headroom.
 
 ## Next five releases
 

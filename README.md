@@ -1,12 +1,18 @@
-# APEX · Riviera Grand Prix 2.1
+# APEX · Riviera Grand Prix 2.2
 
 Race through the streets of Port Azur, climb Col du Vent and slipstream down the long straight at Sirocco Park. Fly over a canyon or a glacier, then take a jet-powered car into orbit. Dive beneath Arctic ice at Borealis Sound. Seven original courses, playable offline.
 
-**[Download APEX Riviera 2.1 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v2.1.0/Apex-Riviera-2.1.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v2.1.0)
+**[Download APEX Riviera 2.2 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v2.2.0/Apex-Riviera-2.2.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v2.2.0)
 
 Extract the **entire ZIP** into a fresh folder, then open **Apex Riviera.exe**. The Windows build is unsigned. GitHub’s source archives omit the executable.
 
-[Explore the 1.7–2.1 roadmap and the Borealis Sound underwater circuit concept](ROADMAP.md#next-five-releases)
+[Graphics and simulation roadmap](ROADMAP.md#graphics-and-simulation) · [Windows releases](https://github.com/Joshbomb75/apex-riviera/releases)
+
+**2.2 · Light and materials** Select **Settings → Graphics → Preset → Ultra+**. Try sunny Port Azur first and watch the low sun filter through the palm crowns at Golden hour. Two overlapping sun shadow maps keep cockpit detail sharp while distant buildings cast longer shadows. Screen-space ambient occlusion and reflections add contact and reflected colour in the cockpit and on the road. Volumetric clouds, a new asphalt grain, tar repairs, tyre rubber and lacquer respond to the light.
+
+Choose **Performance test → All seven** on the first results screen. The game runs three 20-second road samples and four complete five-car laps including launch, landing, docking and the dive. The report identifies the slowest transformation course section by frame p99. **All circuits** keeps the original six road tests for comparison.
+
+Ultra+ targets 60 FPS at 1440p. Performance depends on the driver, hardware and circuit. Ultra and the original RTX 5060 profile are still available. This is WebGL 2 with screen-space effects, so reflections use the existing environment and planar views when a screen ray misses.
 
 **2.1 · Riviera World Tour** Choose **World Tour → Start round** for 21 laps across all seven circuits. Take on the same four rivals from sunny Port Azur to the Arctic finale. Each finish saves the standings and round results separately from the road championship. Choose Assisted or Direct for the special events.
 
@@ -146,7 +152,7 @@ Choose **Championship → Start season → Race weekend**. The default six-round
 - Practice freely, try a single flying qualifying lap or start at the back. A qualifying retry replaces the previous attempt, even if you invalidate the new lap.
 - **Live title** shows your projected championship rank and points from the current running order. Your result saves at the flag, before the finish film.
 - Review the grid, final order, times, pit stops and penalties in **Round results**. **Standings** tracks points, wins, podiums and poles. If you leave a race early you can restart that weekend's race from the saved grid.
-- **Riviera Cup** remains a separate sprint series. Versions 0.8 through 2.1 share road progress. First launch reads your previous preferences, wheel calibration, Cup results, standalone qualifying grids and lap records when available. Keep 0.7 in a separate folder if you want to return to it.
+- **Riviera Cup** remains a separate sprint series. Versions 0.8 through 2.2 share road progress. First launch reads your previous preferences, wheel calibration, Cup results, standalone qualifying grids and lap records when available. Keep 0.7 in a separate folder if you want to return to it.
 
 ![The six-round mixed-weather calendar](media/championship-08.jpg)
 
@@ -212,7 +218,7 @@ Place the official Electron 45.7.0 x64 runtime archive in runtime/ beside SHASUM
 ```sh
 curl -fL https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-win32-x64.zip -o runtime/electron-v45.7.0-win32-x64.zip
 npm run package
-unzip -tq Apex-Riviera-2.1.0-Windows-x64.zip
+unzip -tq Apex-Riviera-2.2.0-Windows-x64.zip
 ```
 
 The portable build uses an unmodified runtime executable with a new filename. The game itself is unsigned. The Linux desktop and benchmark smoke tests in tests/ are optional. They expect the matching Electron Linux x64 archive extracted under runtime/linux/ and the unpacked app directory from npm run package.

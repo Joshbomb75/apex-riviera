@@ -107,6 +107,7 @@ const resolveShader=motionShader+`
   uniform sampler2D src,depth,history;
   uniform vec2 pixel;
   uniform float trust;
+  uniform bool refine;
   vec3 encode(vec3 c){
     return vec3(dot(c,vec3(.25,.5,.25)),(c.r-c.b)*.5,(c.g-(c.r+c.b)*.5)*.5);
   }
@@ -115,6 +116,7 @@ const resolveShader=motionShader+`
   }
   void main(){
     vec3 c=texture2D(src,v).rgb;
+    if(any(isnan(c))||any(isinf(c)))c=vec3(0.);
     float d=eyeDepth(texture2D(depth,v).r);
     gl_FragColor=vec4(c,d);
     if(trust<=0.)return;
@@ -123,6 +125,7 @@ const resolveShader=motionShader+`
     vec2 prev=v+flow.xy;
     if(flow.z<=0.||max(abs(prev.x-.5),abs(prev.y-.5))>=.5)return;
     vec4 previous=texture2D(history,prev);
+    if(any(isnan(previous))||any(isinf(previous)))return;
     float gap=abs(previous.a-flow.z)/(.018+.038*flow.z);
     if(gap>1.)return;
     vec3 centre=encode(c);
@@ -133,11 +136,27 @@ const resolveShader=motionShader+`
     vec3 lo=min(centre,min(min(north,south),min(east,west)));
     vec3 hi=max(centre,max(max(north,south),max(east,west)));
     vec3 mean=(north+south+west+east+centre*2.)/6.;
-    vec3 range=(hi-lo)*.49+.001;
+    if(refine){
+      // A single glint must not expand the history box across an entire
+      // high contrast edge. Clip against local YCoCg variance on Ultra+.
+      vec3 a=encode(texture2D(src,v+pixel).rgb);
+      vec3 b=encode(texture2D(src,v-pixel).rgb);
+      vec3 e=encode(texture2D(src,v+vec2(pixel.x,-pixel.y)).rgb);
+      vec3 f=encode(texture2D(src,v+vec2(-pixel.x,pixel.y)).rgb);
+      vec3 avg=(mean*6.-centre+a+b+e+f)/9.;
+      vec3 second=(centre*centre+north*north+south*south+east*east+west*west+
+                   a*a+b*b+e*e+f*f)/9.;
+      vec3 sigma=sqrt(max(vec3(0.),second-avg*avg));
+      lo=max(lo,avg-1.42*sigma);
+      hi=min(hi,avg+1.42*sigma);
+    }
+    vec3 midpoint=(hi+lo)*.5;
+    vec3 range=(hi-lo)*.5+.001;
     vec3 old=encode(previous.rgb);
-    vec3 delta=old-clamp(mean,lo,hi);
+    vec3 delta=old-midpoint;
     vec3 bound=max(abs(delta)/range,vec3(1.));
-    vec3 clipped=mean+delta/max(bound.x,max(bound.y,bound.z));
+    vec3 clipped=midpoint+delta/max(bound.x,max(bound.y,bound.z));
+    if(any(isnan(clipped))||any(isinf(clipped)))return;
     // Fast motion, glints, particles, LEDs and mirror reflections require a
     // much shorter memory than distant scenery and stationary track edges.
     float reactive=abs(old.x-centre.x)/(.08+old.x+centre.x);
@@ -160,10 +179,11 @@ export function createTemporal(src,pass){
   };
   const resolve=pass({
     ...motion,src:{value:src.texture},depth:{value:src.depthTexture},
-    pixel:{value:new T.Vector2()},trust:{value:0},history:{value:null}
+    pixel:{value:new T.Vector2()},trust:{value:0},history:{value:null},refine:{value:false}
   },resolveShader);
   const buffers=Array.from({length:2},()=>new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false}));
   const previousPose=matrices();
+  const visible=Array(maxCars).fill(false);
   const priorWing=Array.from({length:maxCars},()=>new Float32Array(wingStride));
   const deployed=Array(maxCars).fill(false);
   const prevCamera=new T.Matrix4(),viewProjection=new T.Matrix4(),bodyWorld=new T.Matrix4();
@@ -190,7 +210,7 @@ export function createTemporal(src,pass){
     let n=0;
     for(let i=0;i<Math.min(maxCars,models.length);i++){
       const model=models[i];
-      if(!model.visible){deployed[i]=false;continue}
+      if(!model.visible){deployed[i]=visible[i]=false;continue}
       const wing=model.userData.wingMotion;
       bodyWorld.compose(model.position,model.quaternion,model.scale);
       const eye=motion.carEye.value[n].copy(model.position).applyMatrix4(camera.matrixWorldInverse);
@@ -203,9 +223,11 @@ export function createTemporal(src,pass){
           motion.kit.value.set(deployed[i]&&!cut?priorWing[i]:wing,base+wingStride);
         }
         motion.eyeToBody.value[n].copy(bodyWorld).invert().multiply(camera.matrixWorld);
-        motion.oldProjection.value[n].copy(previousPose[i]);
+        if(visible[i]&&!cut)motion.oldProjection.value[n].copy(previousPose[i]);
+        else motion.oldProjection.value[n].multiplyMatrices(viewProjection,bodyWorld);
         n++;
       }
+      visible[i]=true;
       if(wing)priorWing[i].set(wing);
       deployed[i]=!!wing;
       previousPose[i].multiplyMatrices(viewProjection,bodyWorld);
@@ -219,6 +241,7 @@ export function createTemporal(src,pass){
       for(const buffer of buffers)buffer.setSize(width,height);
       resolve.uniforms.pixel.value.set(1/width,1/height);
       resolve.uniforms.trust.value=Math.min(.84,phase/(phase+1));
+      resolve.uniforms.refine.value=settings.preset===8&&settings.quality===3;
     }
     savedProjection.copy(camera.projectionMatrix);
     const [x,y]=sequence[phase%sequence.length];

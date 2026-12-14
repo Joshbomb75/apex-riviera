@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {columns,stations} from './surface.js'
+import {pavementMap,stoneShader} from './pavement.js'
 
 // Independent, periodic channels for two surface slopes and broad pools.
 // Mipmaps calm the small ripples as the camera looks down the straight.
@@ -52,6 +53,7 @@ function imprintTexture(channels){
 const groundUniforms=`
   uniform sampler2D film,basin,tyrePaths;
   uniform float circuitLength;
+  ${stoneShader}
 `
 
 export function drySurface(asphalt,wetRoad){
@@ -63,13 +65,17 @@ export function drySurface(asphalt,wetRoad){
     Object.assign(shader.uniforms,wetRoad.userData.road)
     shader.vertexShader=`
       varying vec4 roadProjection;
+      attribute vec3 laneRight;
+      varying vec3 roadTangent;
       uniform mat4 roadCamera;
     `+shader.vertexShader.replace('#include <project_vertex>',`
       #include <project_vertex>
       roadProjection=roadCamera*vec4(position,1.);
+      roadTangent=mat3(viewMatrix)*laneRight;
     `)
     shader.fragmentShader=groundUniforms+`
       varying vec4 roadProjection;
+      varying vec3 roadTangent;
       uniform sampler2D roadImage;
       uniform bool hasImage;
       uniform float damp,rainfall;
@@ -85,6 +91,9 @@ export function drySurface(asphalt,wetRoad){
       // travel breaks up tyre bands without blurring across their width.
       vec4 streak=texture2D(film,lane*vec2(.81,.024));
       float textureFade=1.-smoothstep(14.,78.,length(vViewPosition));
+      vec4 mineral=pavementSample(lane,patchWear);
+      float tar=mineral.a;
+      float relief=(1.-.79*tar)*textureFade;
       float deposited=clamp(abrade*(1.47+.82*streak.r),0.,1.)*textureFade;
       // An old resurfaced patch has duller, paler binder while freshly
       // deposited rubber is dark and slightly burnished on the high spots.
@@ -97,13 +106,24 @@ export function drySurface(asphalt,wetRoad){
       float variation=.805+.27*patchWear+.29*toolMarks-.19*groove+.105*ramp;
       float compact=polish*smoothstep(.17,.89,ramp+.25*streak.b);
       diffuseColor.rgb*=variation*(1.-.65*deposited);
+      diffuseColor.rgb*=1.+.87*mineral.b*relief;
+      diffuseColor.rgb*=mix(vec3(1.),vec3(.29,.31,.34),tar);
+      // Warm grit catches sunlight. The blue-black binder appears through
+      // the gaps between chips and around each sealed joint.
+      diffuseColor.rgb+=vec3(.037,.025,.014)*max(0.,mineral.b)*relief;
       diffuseColor.rgb*=mix(vec3(.994,1.,1.012),vec3(1.12,1.084,1.033),exposed);
       roughnessFactor=clamp(.79+.13*exposed+.18*toolMarks-.22*polish-.13*compact,.435,.94);
       // Use the same puddle and displacement field as each contact patch.
       float depth=damp*(.58+.22*damp+.20*patchWear)*(1.-imprint.r*(.69-.22*patchWear));
       float water=smoothstep(.025,1.,depth*(.86+.29*roadStone.b));
       diffuseColor.rgb*=mix(vec3(1.),vec3(.32,.37,.43),water);
+      roughnessFactor=mix(roughnessFactor,.33+.1*roadStone.g,tar);
+      roughnessFactor=clamp(roughnessFactor-.45*mineral.b*relief,.27,.95);
       roughnessFactor=mix(roughnessFactor,.21+.06*streak.g,water);
+    `).replace('#include <normal_fragment_maps>',`
+      #include <normal_fragment_maps>
+      vec3 facet=roadTangent*mineral.x+cross(normal,roadTangent)*mineral.y;
+      normal=normalize(normal+facet*relief*(.41-.31*water)*(1.-.46*polish));
     `).replace('#include <opaque_fragment>',`
       // At grazing angles, polished binder picks up more of the actual sky
       // probe. Keep direct highlights in the shadowed microfacet lighting.
@@ -133,6 +153,7 @@ export function rainSurface(track,asphalt) {
     detail:{value:2},
     rainTime:{value:0},
     film:{value:waterFilm()},
+    pavement:{value:pavementMap()},
     basin:{value:imprintTexture(1)},
     tyrePaths:{value:imprintTexture(2)},
     circuitLength:{value:track.length},
@@ -220,6 +241,7 @@ export function rainSurface(track,asphalt) {
       float depth=(.58+.22*damp+.20*depression)*(1.-cuts.r*(.69-.22*depression));
       float dist=length(vEye);
       float pathFade=1.-smoothstep(14.,78.,dist);
+      vec4 mineral=pavementSample(vec2(lane.x,vMapUv.y*18.),depression);
       float moisture=mix(.84,depth,pathFade);
       float deposits=cuts.g*pathFade;
       vec4 water=texture2D(film,lane*vec2(.19,.28));
@@ -241,6 +263,10 @@ export function rainSurface(track,asphalt) {
       }
       float sheen=.113+.59*pow(1.-facing,3.8);
       float grain=1.+(water.a-.5)*.23+(fleck.a-.5)*.24;
+      float submerge=1.-puddle*.86;
+      grain+=mineral.b*.54*submerge*pathFade;
+      ripple+=mineral.xy*.9*submerge*pathFade;
+      outgoingLight*=1.-.62*mineral.a*submerge;
       // Smooth pools keep compact reflected lights. A freshly swept wheel
       // path breaks up the reflection and exposes a darker stripe of binder.
       float coat=smoothstep(.32,.86,moisture);
@@ -376,6 +402,7 @@ export function wetEnamel(mat,wetRoad){
       uniform sampler2D roadImage;
       uniform sampler2D film;
       uniform bool wetLighting;
+      uniform sampler2D pavement;
       #ifdef USE_MAP
         varying vec3 apron;
         uniform float spacing,originS;
@@ -383,6 +410,21 @@ export function wetEnamel(mat,wetRoad){
     `+shader.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
       float loose=0.;
+      vec4 paintStone=texture2D(pavement,localFilm*.9);
+      vec4 scuffs=texture2D(film,localFilm*.61);
+      float scar=texture2D(pavement,localFilm*.18).a;
+      float enamelWear=smoothstep(.58,.76,scuffs.b+(.45-paintStone.b)*.57);
+      float flaking=.54*scar;
+      #ifdef USE_MAP
+        float rim=min(abs(vMapUv.x-.79),abs(vMapUv.x-.874));
+        float lip=1.-smoothstep(.0,.016,rim);
+        flaking+=enamelWear*(.16+.84*lip);
+      #else
+        // The white grid is stippled by tyre pickup and dragged paint.
+        flaking+=enamelWear*.63;
+      #endif
+      diffuseColor.rgb=mix(diffuseColor.rgb*(.84+.38*paintStone.b),
+                           vec3(.073,.08,.087),min(1.,flaking));
       #ifdef USE_MAP
         // Mask painted ribs separately from the sandy apron. The irregular
         // boundary is fixed in world space across every two-metre tile.

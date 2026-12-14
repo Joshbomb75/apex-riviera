@@ -1,3 +1,4 @@
+import {sunCascades} from '../cascades.js';
 import * as T from 'three';
 import {createCar,createHelmet} from '../car.js';
 import {createWheel} from '../wheel.js';
@@ -124,6 +125,7 @@ export function createOrbitGraphics(canvas,settings){
   light.castShadow=true;
   light.shadow.normalBias=.018;
   light.shadow.bias=-.00014;
+  const cascades=sunCascades(scene,light);
   renderer.shadowMap.enabled=budget.shadow>0;
   renderer.shadowMap.type=T.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate=false;
@@ -184,6 +186,7 @@ export function createOrbitGraphics(canvas,settings){
       light.position.copy(shadow).addScaledVector(direction,169);
     }
     Object.assign(frame,{race,dt,t,cockpit});
+    cascades.update(budget);
     renderer.shadowMap.needsUpdate=true;
     if(optics)optics.render(scene,camera,dt,settings,'orbit-'+view+'-'+(race.cutTime??p.resets),0,frame);
     else renderer.render(scene,camera);
@@ -208,6 +211,7 @@ export function createOrbitGraphics(canvas,settings){
   function dispose(){
     removeEventListener('resize',resize);
     rear.rt.dispose();
+    cascades.dispose();
     light.shadow.dispose();
     sky.dispose();
     renderer.dispose();

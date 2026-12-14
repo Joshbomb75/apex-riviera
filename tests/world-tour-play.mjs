@@ -30,12 +30,12 @@ const bundle=await build({
       export function createGraphics(canvas,settings){
         const track=createTrack(null,settings.venue);
         track.setLights=()=>{};
-        return {renderer:{domElement:canvas},track,draw(){},updateSettings(){},dispose(){}};
+        return {renderer:{domElement:canvas,getContext:()=>null},track,draw(){},updateSettings(){},dispose(){}};
       }`}))
     builder.onLoad({filter:/[\\/](flight|orbit|dive)[\\/]render\.js$/},()=>({contents:`
       export {createFlightGraphics as createOrbitGraphics,createFlightGraphics as createDiveGraphics};
       export function createFlightGraphics(canvas,settings){
-        return {renderer:{domElement:canvas},draw(dt,race){
+        return {renderer:{domElement:canvas,getContext:()=>null},draw(dt,race){
           window.special={course:race.course,field:race.cars.length,assist:race.assist,wet:race.wet};
         },dispose(){window.special=null}};
       }`}))
@@ -103,6 +103,32 @@ try{
   }
   await page.goto('http://localhost/world-tour')
   await mode('home')
+  // Exercise scene disposal, return to a different road, and cancellation
+  // during a full-lap GPU test. Keep the same standalone preferences.
+  await go('Performance test','drive')
+  await advance(185)
+  await mode('finish')
+  await layout()
+  await click('All seven')
+  for(const id of ['drive','drive','drive','sky','sky','sky','sky']){
+    await mode(id)
+    await advance(id==='drive'?185:1600)
+  }
+  await mode('finish')
+  const rows=await page.locator('.comparison tbody tr').allTextContents()
+  assert.equal(rows.length,7)
+  assert.match(rows[6],/Borealis Sound/)
+  assert.match(await page.locator('#note').textContent(),/Highest section/)
+  await layout()
+  await checkOriginal()
+  await click('Run again')
+  for(let i=0;i<3;i++){await mode('drive');await advance(185)}
+  await mode('sky')
+  await advance(95)
+  await page.keyboard.press('Escape')
+  await mode('home')
+  await checkOriginal()
+  console.log('Seven benchmarks, four full transformation laps, report layout, special cancellation and save restoration.')
   await go('World Tour','worldTour')
   await layout()
   for(const [index,event] of schedule.entries()){

@@ -8,7 +8,8 @@ export const profiles=[
   {name:'Ultra',quality:3,cap:4096,shadow:4096,radius:56,mirror:60,mirrorWidth:1280,reflection:.75},
   {name:'Performance',quality:1,cap:1920,shadow:1024,radius:39,mirror:30,mirrorWidth:576,reflection:.29,target:120},
   {name:'Balanced',quality:2,cap:2560,shadow:2048,radius:42,mirror:30,mirrorWidth:800,reflection:.415,target:90},
-  {name:'Cinematic',quality:3,cap:2560,shadow:4096,radius:55,mirror:60,mirrorWidth:1280,reflection:.86,target:45}
+  {name:'Cinematic',quality:3,cap:2560,shadow:4096,radius:55,mirror:60,mirrorWidth:1280,reflection:.86,target:45},
+  {name:'Ultra+',quality:3,cap:3840,shadow:4096,cascade:2560,radius:32,mirror:60,mirrorWidth:1536,reflection:1,target:60}
 ];
 export function activeProfile(s){
   if(s.preset>=5 && profiles[s.preset]?.quality===s.quality)return profiles[s.preset];
@@ -24,7 +25,7 @@ export function graphicsBudget(s){
   const shadows=profiles[s.shadows]||p;
   const mirrors=profiles[s.mirrors]||p;
   const reflection=profiles[s.reflections]||p;
-  return {...p,shadow:shadows.shadow,radius:shadows.radius,mirror:mirrors.mirror,
+  return {...p,shadow:shadows.shadow,cascade:shadows.cascade,radius:shadows.radius,mirror:mirrors.mirror,
     mirrorWidth:mirrors.mirrorWidth,reflection:reflection.reflection};
 }
 export function pixelRatio(s,width,height,dpr){
