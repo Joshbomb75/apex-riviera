@@ -1,12 +1,12 @@
-# APEX · Riviera Grand Prix 0.7
+# APEX · Riviera Grand Prix 0.8
 
-Drive a single-seater through the streets of Port Azur, climb Col du Vent and race the long desert straight at Sirocco Park. Start a three-lap sprint, chase a solo record, set your grid position over a race weekend or enter the Riviera Cup. The game runs offline.
+Race the streets of Port Azur, climb into the mountains at Col du Vent and slipstream down the long straight at Sirocco Park. The new Championship spans full weekends, with saved grids, live title positions and a race archive. The game runs offline.
 
-**[Download APEX Riviera 0.7 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v0.7.0/Apex-Riviera-0.7.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v0.7.0)
+**[Download APEX Riviera 0.8 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v0.8.0/Apex-Riviera-0.8.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v0.8.0)
 
-Use the [previous 0.6 release](https://github.com/Joshbomb75/apex-riviera/releases/tag/v0.6.0) for comparison. Keep the two builds in separate folders.
+Use the [previous 0.7 release](https://github.com/Joshbomb75/apex-riviera/releases/tag/v0.7.0) for comparison. Keep the two builds in separate folders.
 
-![Racing under the floodlights at Sirocco Park](media/sirocco-park.jpg)
+![The Col du Vent express crossing the track during a race](media/col-du-vent-08.jpg)
 
 ### Play on Windows
 
@@ -17,6 +17,17 @@ Use the [previous 0.6 release](https://github.com/Joshbomb75/apex-riviera/releas
 The app is unsigned. Windows may display a publisher warning. No separate installation or developer tools are needed.
 
 Use **W A S D** or a standard gamepad to drive. Press **C** to change cameras, **T** for tyre data and **Esc** to pause. See [PLAY.txt](PLAY.txt) for all controls and [PLAN.md](PLAN.md) for simulation details, limitations and testing goals.
+
+### Championship
+
+Choose **Championship → Start season → Race weekend**. The default six-round calendar visits every circuit in daylight and again in night rain. Choose a three-round calendar for a shorter season. Each race runs for three or nine laps.
+
+- Practice freely, try a single flying qualifying lap or start at the back. A qualifying retry replaces the previous attempt, even if you invalidate the new lap.
+- **Live title** shows your projected championship rank and points from the current running order. Your result saves at the flag, before the finish film.
+- Review the grid, final order, times, pit stops and penalties in **Round results**. **Standings** tracks points, wins, podiums and poles. If you leave a race early you can restart that weekend's race from the saved grid.
+- **Riviera Cup** remains a separate sprint series. The first 0.8 launch reads your previous preferences, wheel calibration, Cup results, standalone qualifying grids and lap records when available. Keep 0.7 in a separate folder if you want to return to it.
+
+![The six-round mixed-weather calendar](media/championship-08.jpg)
 
 ### Steering wheels
 
@@ -38,7 +49,9 @@ Use **Circuit & car → Circuit** to preview each layout, then select **Load cir
 | Col du Vent | 4.60 km | 13 | Higher-downforce RX-8 Manta in Sunny day |
 | Sirocco Park | 5.96 km | 15 | Low-drag VX-12 Kestrel in Sunny day |
 
-![Cockpit view during a dry race at Col du Vent](media/col-du-vent.jpg)
+At Col du Vent, look for the red train crossing the viaduct below the gondolas and the glacial peaks. At Sirocco Park, drive through the illuminated arches toward the new terraced resort. See the [circuit graphics roadmap](ROADMAP.md#circuit-graphics) for the next set of refinements.
+
+![Driving toward the Sirocco resort in the rain](media/sirocco-park-08.jpg)
 
 ### Race weekend
 
@@ -53,7 +66,7 @@ Practice at any circuit, take a flying qualifying lap against six reference time
 
 ### Source history
 
-The earlier game snapshots are tagged [v0.1.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.1.0), [v0.2.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.2.0), [v0.3.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.3.0), [v0.4.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.4.0), [v0.5.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.5.0) and [v0.6.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.6.0).
+The earlier game snapshots are tagged [v0.1.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.1.0), [v0.2.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.2.0), [v0.3.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.3.0), [v0.4.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.4.0), [v0.5.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.5.0), [v0.6.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.6.0) and [v0.7.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.7.0).
 
 ### Source build
 
@@ -67,7 +80,7 @@ npm run build
 
 Open dist/index.html in a WebGL 2 browser to play locally. On systems with Chromium installed, set CHROME to the browser executable path and run npm run test:play for an optional headless software-rendering test. This can take several minutes. The default browser executable is /usr/bin/chromium. Run npm run test:render for deterministic race, camera and quality checks and JPEG output under /tmp/.
 
-`npm test` covers driving physics, race timing, recording, suspension, head movement, visor simulation, gamepad feedback, profile scaling and benchmark measurements. Set WIDTH=1600 for larger render captures. Run `node tests/paddock.mjs` after building to check the selector, live car changes, session flow, pit stops and venue switching in Chromium. Run `npm run test:wheel` after building for simulated device, menu and disconnect tests. These tests do not measure RTX 5060 performance.
+`npm test` covers driving physics, race timing, recording, suspension, head movement, visor simulation, gamepad feedback, profile scaling and benchmark measurements. Set WIDTH=1600 for larger render captures. Run `node tests/paddock.mjs` after building to check the selector, live car changes, session flow, pit stops and venue switching in Chromium. Run `npm run test:wheel` after building for simulated device, menu and disconnect tests. Run `npm run test:season` to drive the real season menus and sessions in Chromium with rendering stubbed out. Run `npm run test:landscapes` for twelve WebGL captures under dist/views including both weather settings, motion and low quality. These tests do not measure RTX 5060 performance.
 
 ### Windows packaging
 
@@ -76,7 +89,7 @@ Place the official Electron 45.7.0 x64 runtime archive in runtime/ beside SHASUM
 ```sh
 curl -fL https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-win32-x64.zip -o runtime/electron-v45.7.0-win32-x64.zip
 npm run package
-unzip -tq Apex-Riviera-0.7.0-Windows-x64.zip
+unzip -tq Apex-Riviera-0.8.0-Windows-x64.zip
 ```
 
 The portable build uses an unmodified runtime executable with a new filename. The game itself is unsigned. The Linux desktop and benchmark smoke tests in tests/ are optional. They expect the matching Electron Linux x64 archive extracted under runtime/linux/ and the unpacked app directory from npm run package.
@@ -91,6 +104,8 @@ On release tags, GitHub Actions packages the game, checks the archive, then laun
 ### Where to make changes
 
 - src/circuits.js defines the route polygons and road elevations. src/landscapes.js builds alpine and desert settings. src/paddock.js surveys the routes for the selector.
+- src/highlands.js and src/vegetation.js handle terrain materials, cast shadows and planting. src/alpine.js and src/sirocco.js add venue landmarks.
+- src/championship.js handles the calendar, scoring and save validation. src/seasonMenu.js displays the calendar, standings and round archive.
 - src/constructor.js holds the chassis, body and livery options.
 - src/physics.js, src/tyres.js, src/compound.js and src/transmission.js implement the driving model, traffic and contact logic. src/suspension.js handles ride and helmet movement. src/feedback.js provides gamepad vibration and tyre telemetry.
 - src/session.js, src/stewards.js and src/weekend.js handle sessions, pit service, track limits and race classification. src/racecraft.js handles driving styles, overtaking, DRS and energy use.

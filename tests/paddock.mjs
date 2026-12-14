@@ -95,7 +95,7 @@ try{
   await choose('Race Port Azur');
   await ready('#hud');
   assert.match(await page.locator('#event').textContent(),/Port Azur/);
-  const save=await page.evaluate(()=>JSON.parse(localStorage.getItem('riviera-07')));
+  const save=await page.evaluate(()=>JSON.parse(localStorage.getItem('riviera-08')));
   assert.equal(save.settings.livery,3);
   assert.equal(save.settings.chassis,1);
   assert.equal(save.settings.venue,'azur');

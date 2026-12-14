@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 0.7.0 | Offline
+Windows x64 | 0.8.0 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -64,6 +64,31 @@ available on all three cars. Settings > Car setup fine-tunes each drive.
 Best laps and qualifying grids are saved by circuit and weather. All
 three chassis share these records.
 
+CHAMPIONSHIP
+Open Championship. Choose three or six rounds, three or nine laps per
+race, and a weather schedule. Mixed visits each circuit twice over six
+rounds, once by day and once in night rain. Choose Start season, then
+Race weekend. The scheduled track and weather load when you begin a
+session. You can change your chassis or livery in Circuit & car.
+
+Practice is unlimited. Your fastest clean lap saves at the line. Pause
+and select Race weekend to move on. Qualifying gives you a flying lap
+against six reference times. You can retry. Every attempt replaces the
+previous one, including an invalid lap. Skip qualifying or set an invalid
+time and you start seventh. Standalone Race weekend grids stay separate.
+
+Start race uses the saved grid. Pick starting tyres in dry weather.
+Live title shows your projected championship rank and the points from
+the current race order. Final classification includes time penalties.
+Rivals still running when you finish are ordered by progress. The game
+awards 25, 18, 15, 12, 10, 8 and 6 points from first to seventh. Ties use
+wins, then second places and so on, then the most recent race result.
+
+Completed results save at the flag. Leaving a race early keeps the grid,
+but you restart that race from the beginning. In Championship, review
+Standings or cycle through Round results with left and right. New season
+asks before replacing the active championship. Riviera Cup is separate.
+
 RIVIERA CUP
 This three-round series runs a three-lap sprint at each venue, starting
 at Port Azur. Each round uses the car and weather you currently selected.
@@ -85,7 +110,7 @@ main menu, select Conditions to switch between Night rain and Sunny day.
 Wet tyres have less grip and need more room to brake. Best lap times
 are saved separately for each condition on this PC when storage allows.
 On first launch the game reads settings, records, qualifying grids and Cup
-standings from 0.6 when available. Your 0.6 save stays separate. Keep the
+standings from 0.7 or 0.6 if available. The older save stays separate. Keep the
 two versions in different folders.
 
 DRIVE

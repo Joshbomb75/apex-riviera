@@ -260,3 +260,56 @@ body.tuning #lens{display:none}
 #rawAxes div{background:none;border-bottom:.16rem solid #294253;height:1.06rem}
 #rawAxes i{bottom:-.27rem;transform:translateX(-50%);width:.22rem;height:.43rem;background:#ffa373}
 #sheet.wheelReadout footer{margin-top:1.25rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Championship race control */
+#panel:is(.championship,.round,.archive,.standings,.replaceSeason) .sheet{width:min(32vw,27rem)}
+#panel:is(.championship,.round,.archive,.standings,.replaceSeason) #note{min-height:3.1em;text-transform:none;font-size:.97rem;letter-spacing:.01em;line-height:1.38;color:#c4d8e4}
+#panel:is(.championship,.round,.archive,.standings,.replaceSeason) h1{font-size:2.85rem;margin-bottom:1.5rem}
+#panel:is(.championship,.round,.archive,.standings,.replaceSeason) button{height:2.75rem}
+#panel:is(.championship,.round,.archive,.standings,.replaceSeason) button.option{height:2.55rem}
+#panel:is(.championship,.round,.archive,.standings,.replaceSeason) nav{gap:.32rem}
+#panel:is(.championship,.round,.archive,.standings,.replaceSeason) button:not(.option){font-size:1.24rem}
+#panel.home button,#panel.home button.option{height:2.39rem}
+.home #brand{margin-bottom:1.35rem}
+#saveWarning{position:fixed;bottom:1%;left:0;right:0;margin:auto;width:max-content;padding:.4rem .8rem;background:#622815;color:#ffe8bd;font-size:.85rem}
+.seasonBoard{position:absolute;top:48%;right:6%;transform:translateY(-50%);background:linear-gradient(116deg,#102737f5,#071420f5 72%);border-top:.22rem solid var(--a);width:min(47vw,42rem);padding:1.6rem 1.8rem 1.35rem;box-shadow:0 2rem 4rem #0004;font-variant-numeric:tabular-nums}
+.seasonBoard header,.seasonBoard footer,.seasonWinner{display:flex;align-items:center;justify-content:space-between}
+.seasonBoard header{padding-bottom:1.3rem;color:var(--a)}
+.seasonBoard header small+small{color:#bed2e0}
+.seasonBoard footer{font-size:.85rem;color:#b6cbd8;padding-top:1.15rem}
+.seasonBoard footer b{color:white}
+.seasonBoard .gold{color:#ffcf66}
+.seasonBoard .silver{color:#e3ebff}
+.seasonBoard .bronze{color:#eba478}
+.calendarEntry,.driverLine,.resultLine{display:grid;align-items:center;padding:0 .9rem;gap:.64rem;border-bottom:1px solid #7799b42e}
+.calendarEntry{grid-template-columns:1.6rem 5rem 1fr 8rem 3rem;height:4.3rem;border-left:.19rem solid transparent}
+.calendarEntry>svg{--ink:var(--tone);height:2.6rem;width:100%}
+.calendarEntry.current,.seasonBoard .player{background:linear-gradient(100deg,#30f7cc21,#31f7cd09);border-left-color:var(--a)}
+.calendarEntry>small{color:var(--tone);font-size:.85rem}
+.calendarEntry b{font:italic 700 1.22rem var(--cond);text-transform:uppercase;letter-spacing:.02em}
+.calendarEntry span{display:flex;align-items:center;gap:.6rem;color:#bccedb;font-size:.93rem}
+.calendarEntry span svg{width:1.17rem;height:1.17rem;fill:none;stroke:var(--tone);stroke-width:1.65;stroke-linejoin:round;stroke-linecap:round}
+.calendarEntry strong{font:italic 700 1.14rem var(--cond);text-transform:uppercase;text-align:right;color:#93afbd}
+.calendarEntry.current strong,.seasonBoard .player,.seasonBoard .player .driverPoints{color:var(--a)}
+.driverLine,.resultLine{grid-template-columns:2.2rem 1fr repeat(3,3.7rem) 3.05rem 2.55rem;min-height:3.05rem;text-align:right;font-size:1rem;border-left:.18rem solid transparent}
+.resultLine{grid-template-columns:2.2rem 1fr 4rem 7rem 3rem}
+.seasonBoard .labels{min-height:2.42rem;font-size:.72rem;color:#a9c2d1;text-transform:uppercase;letter-spacing:.085em;font-weight:700}
+:is(.driverLine,.resultLine)>:is(:first-child,:nth-child(2)){text-align:left}
+:is(.driverLine,.resultLine) strong{font:italic 700 1.24rem var(--cond)}
+.seasonStats{display:flex;justify-content:space-between;background:linear-gradient(90deg,#1b3649cf,#14273578);border-top:.1rem solid #506574;padding:1rem 1.2rem;margin-bottom:.6rem}
+.seasonStats small,.seasonWinner small{display:block;color:#afc6d6;font-size:.71rem;letter-spacing:.075em}
+.seasonStats strong,.seasonWinner b{display:block;margin-top:.24rem;font:italic 700 1.84rem/1 var(--cond)}
+.seasonStats div:first-child strong{color:var(--a)}
+.seasonWinner{padding:.9rem 1rem;background:linear-gradient(110deg,#77522860,#32241144);color:#ffce72;border-top:.13rem solid #c3a25f;margin-bottom:1.1rem;gap:1rem}
+.seasonWinner strong{margin-left:auto;font-size:1.08rem}
+.seasonWinner b{font-size:1.47rem}
+.seasonWinner small{color:#e7d1b5}
+.trophy{width:2.8rem;height:2.8rem}
+@media(max-aspect-ratio:3/2){
+  .seasonBoard{right:4%;width:49vw}
+  .calendarEntry{grid-template-columns:1.65rem 4.2rem 1fr 7rem 2.7rem;gap:.4rem}
+  .driverLine{grid-template-columns:2.1rem 1fr repeat(3,3.35rem) 3rem 2.45rem;gap:.4rem}
+}
+
+#systems #projection{margin-top:.5rem;padding-top:.37rem;border-top:1px solid #60969277;font-size:.7rem;color:#b0c3d0;letter-spacing:.04em}
+#liveRank{color:var(--a);font-variant-numeric:tabular-nums}

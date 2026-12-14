@@ -1,8 +1,8 @@
 name: Windows game
 on:
   push:
-    branches: [release-0.7]
-    tags: ['v0.7.0']
+    branches: [release-0.8]
+    tags: ['v0.8.0']
 permissions:
   contents: read
 
@@ -27,8 +27,7 @@ jobs:
           npm test
           npm run build
           CHROME=$(which google-chrome) npm run test:wheel
-          npm run preview:flight
-          cp dist/Canyon-Flight.html Canyon-Flight.html
+          CHROME=$(which google-chrome) npm run test:season
           runtime=electron-v45.7.0-win32-x64.zip
           curl -fsSL --retry 3 "https://github.com/electron/electron/releases/download/v45.7.0/$runtime" -o "runtime/$runtime"
           version=$(node -p "require('./package.json').version")
@@ -46,7 +45,6 @@ jobs:
           path: |
             Apex-Riviera-*-Windows-x64.zip
             Apex-Riviera-*-Windows-x64.zip.sha256
-            Canyon-Flight.html
           compression-level: 0
           retention-days: 3
           if-no-files-found: error
@@ -95,6 +93,5 @@ jobs:
           version=${GITHUB_REF_NAME#v}
           FILE="Apex-Riviera-$version-Windows-x64.zip"
           sha256sum -c "$FILE.sha256"
-          test -s media/Canyon-Flight.mp4
           gh release create "$GITHUB_REF_NAME" --verify-tag \
-            --title "APEX Riviera $version for Windows" --notes-file "releases/$version.md" "$FILE" "$FILE.sha256" Canyon-Flight.html media/Canyon-Flight.mp4
+            --title "APEX Riviera $version for Windows" --notes-file "releases/$version.md" "$FILE" "$FILE.sha256"

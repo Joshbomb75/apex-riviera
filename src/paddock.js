@@ -26,13 +26,14 @@ export function preview(id){
   const ys=samples.map(p=>p.y),top=Math.max(...ys),low=Math.min(...ys);
   const profile=ys.map((y,i)=>(380*i/n).toFixed(1)+','+(47-41*(y-low)/(top-low)).toFixed(1)).join(' ');
   const number=venues.indexOf(id);
-  const text='<aside id="survey" style="--ink:'+circuit.accent+'"><header><small>0'+(number+1)+'　 /　 '+(number===0?'Harbour':number===1?'Alpine':'Desert')+'</small><span>DRS zones</span></header>'+
-    '<strong>'+name+'</strong><svg viewBox="0 0 380 216" role="img" aria-label="'+name+' circuit map"><g fill="none" stroke-linejoin="round" stroke-linecap="round">'+
+  const outline='<svg viewBox="0 0 380 216" role="img" aria-label="'+name+' circuit map"><g fill="none" stroke-linejoin="round" stroke-linecap="round">'+
     '<path d="M'+samples.map(point).join(' ')+' Z" stroke="#ecf4ff" stroke-width="5"/><g stroke="var(--ink)" stroke-width="6">'+zones+'</g></g>'+
-    '<rect x="'+(Number(grid[0])-6)+'" y="'+(Number(grid[1])-3)+'" width="12" height="6" fill="#fc6347" stroke="#050a14" stroke-width="1.5"/></svg>'+
+    '<rect x="'+(Number(grid[0])-6)+'" y="'+(Number(grid[1])-3)+'" width="12" height="6" fill="#fc6347" stroke="#050a14" stroke-width="1.5"/></svg>';
+  const text='<aside id="survey" style="--ink:'+circuit.accent+'"><header><small>0'+(number+1)+'　 /　 '+(number===0?'Harbour':number===1?'Alpine':'Desert')+'</small><span>DRS zones</span></header>'+
+    '<strong>'+name+'</strong>'+outline+
     '<svg viewBox="0 0 380 49" aria-label="Elevation profile"><polygon points="0,49 '+profile+' 380,49" fill="var(--ink)" opacity=".17"/><polyline points="'+profile+'" stroke="var(--ink)" stroke-width="1.35" fill="none"/></svg>'+
     '<footer><span>'+(length/1000).toFixed(2)+' km</span><span>'+turns.length+' turns</span><span>'+Math.round(top-low)+' m relief</span></footer></aside>';
-  const survey={text,description:descriptions[number]};
+  const survey={text,outline,description:descriptions[number]};
   surveys.set(id,survey);
   return survey;
 }

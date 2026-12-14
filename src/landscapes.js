@@ -1,3 +1,7 @@
+import {plantLandscape} from './vegetation.js'
+import {highlands,landscapeHaze} from './highlands.js'
+import {alpineDetail} from './alpine.js'
+import {siroccoDetail} from './sirocco.js'
 import * as T from 'three'
 
 const {PI,sin,cos,abs,max,min,hypot,floor,pow,sqrt}=Math
@@ -73,7 +77,7 @@ function topography(track,alpine,clearance){
 // Geometry is indexed once across sector boundaries. Each view culls its
 // own tiles without duplicating positions, UVs or normals along their edges.
 function terrain(w){
-  const {ground,alpine,scene,Batch,canvasMap,lit,night}=w
+  const {ground,alpine,scene,Batch,canvasMap,lit}=w
   const randomGrain=random(348761)
   const gravel=canvasMap(512,512,c=>{
     const pixels=c.createImageData(512,512)
@@ -89,8 +93,17 @@ function terrain(w){
   })
   const material=lit({map:gravel})
   material.onBeforeCompile=shader=>{
-    shader.uniforms.dusk=night
-    shader.fragmentShader='uniform float dusk;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    landscapeHaze(shader,w)
+    // The vegetation pass paints its contact shadows after the terrain is built.
+    if(w.vegetationAO){
+      shader.uniforms.plantShade={value:w.vegetationAO}
+      shader.fragmentShader='uniform sampler2D plantShade;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+        #include <color_fragment>
+        vec2 treeUV=(vMapUv*23.+vec2(448.,1224.))/vec2(2048.,2448.);
+        diffuseColor.rgb*=mix(.26,1.,texture2D(plantShade,clamp(treeUV,0.,1.)).r);
+      `)
+    }
+    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       vec3 detail=texture2D(map,mat2(.16,.21,-.21,.16)*vMapUv).rgb;
       diffuseColor.rgb*=.58+.55*detail;
@@ -130,6 +143,24 @@ function terrain(w){
   for(const [key,values,size] of [['position',b.p,3],['color',b.c,3],['uv',b.uv,2]])
     data.setAttribute(key,new T.Float32BufferAttribute(values,size))
   data.setIndex(b.i); data.computeVertexNormals()
+  // Use the same split diagonal as the drawn grid so that close foliage is
+  // bedded in the slope even on the coarser triangles outside the circuit.
+  function cell(points,x){
+    let lo=0,hi=points.length-1
+    while(hi-lo>1){
+      const mid=(hi+lo)>>1
+      if(points[mid]>x)hi=mid
+      else lo=mid
+    }
+    return lo
+  }
+  const heights=data.attributes.position
+  w.surface=(x,z)=>{
+    const i=cell(xs,x),j=cell(zs,z),k=i+n*j
+    const u=sat((x-xs[i])/(xs[i+1]-xs[i])),v=sat((z-zs[j])/(zs[j+1]-zs[j]))
+    return heights.getY(k)*(1-max(u,v))+heights.getY(k+n+1)*min(u,v)
+      +heights.getY(k+(u>v?1:n))*abs(u-v)
+  }
   const v=V()
   for(const index of region.values()){
     const g=new T.BufferGeometry(),bounds=new T.Box3()
@@ -144,111 +175,6 @@ function terrain(w){
     scene.add(mesh)
   }
   w.update.push((t,wet)=>material.color.setScalar(wet?.32:1))
-  return gravel
-}
-
-// Triangulated rock faces with persistent gullies between contour rings.
-// The snowline follows aspect and local slope. Sandstone uses bedding planes.
-function ridges(w,gravel){
-  const {alpine,ground,free,batch,lit,night}=w
-  const rand=random(2784361)
-  const mat=lit({map:gravel,flatShading:true})
-  // On the far skyline, compensate for the cloud deck haze without changing
-  // the weather fog used by cars and the road. Low faces sink into mist first.
-  mat.onBeforeCompile=shader=>{
-    shader.uniforms.dusk=night
-    shader.vertexShader='varying float altitude;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
-      #include <begin_vertex>
-      altitude=position.y;
-      vMapUv=vec2(position.x*.005+position.z*.006, .008*altitude+.0014*position.z);
-    `)
-    shader.fragmentShader='uniform float dusk;varying float altitude;\n'+shader.fragmentShader
-      .replace('#include <map_fragment>',`
-        vec3 fault=texture2D(map,vMapUv).rgb;
-        vec3 grain=texture2D(map,vMapUv*vec2(2.79,5.)).rgb;
-        diffuseColor.rgb*=.36+.64*fault+.31*grain;
-      `)
-      .replace('#include <fog_fragment>',`
-        #ifdef USE_FOG
-          float amount=1.-exp(-vFogDepth*vFogDepth*0.00000044);
-          float high=smoothstep(70.,475.,altitude);
-          vec3 sky=mix(mix(vec3(.91,.8,.69),vec3(.67,.76,.9),high),vec3(.013,.027,.057),dusk);
-          float veil=amount*(1.-high*.49);
-          gl_FragColor.rgb=mix(gl_FragColor.rgb,sky,veil);
-        #endif
-      `)
-  }
-  function peak(x,z,width,h,n,levels,spire=false){
-    const origin=ground(x,z)-min(45,.24*width)
-    const b=batch(x,z,mat,535,false)
-    const skew=rand()*.38-.19,angle=rand()*tau
-    const jagged=Array.from({length:n},()=>rand())
-    let prev
-    for(let j=0;j<=levels;j++){
-      const t=j/levels
-      const layer=alpine?pow(1-t,.92):
-        spire?[1,.87,.75,.52,.48,.52,.44,.41,.43,.33,.32,.35,.309,.26,0][j]:
-        [1,.82,.64,.58,.56,.51,.52,.5,.41,0][j]
-      const ring=[]
-      for(let i=0;i<n;i++){
-        const a=i*tau/n
-        const cut=.56+.47*jagged[i]+.085*sin(t*7+i*2)+.084*rand()
-        const r=layer*cut*width
-        const localY=alpine?(.44-jagged[i])*.147*sin(t*PI)+(.5-rand())*.056:sin(a*2+.8)*.014
-        const p=j===levels?V(x+width*skew,origin+h,z):
-          V(x+width*skew*t+r*sin(a+angle),origin+(t+localY)*h,z+r*cos(a+angle)*.85)
-        // Wide mountain feet must reach the valley even on the downhill side.
-        if(!j)p.y=min(p.y,ground(p.x,p.z)-.23*width)
-        ring.push(p)
-      }
-      if(j)for(let i=0;i<n;i++){
-        const k=(i+1)%n
-        const a=prev[i],c=prev[k],d=ring[k],e=ring[i]
-        const shade=.75+.24*jagged[i]+.16*rand()
-        let col
-        if(alpine){
-          const slope=hypot(a.x-e.x,a.z-e.z)/max(1,e.y-a.y)
-          const glacial=smooth((a.y-283)/129+.24*noise(a.x/76,a.z/83)+.5*(slope-.65))
-          col=tint(0x425466).lerp(tint(0x9c9d9b),sat(.33+.13*rand()+.2*sin(a.y*.1)))
-            .lerp(tint(0xffffff),glacial).multiplyScalar(glacial>.3?1.31:1)
-        }else{
-          col=tint([0xd98547,0xcd7942,0xc57138,0x91462a,0xe3985b,0xb95a32,0xce7541][j%7])
-        }
-        col.multiplyScalar(shade)
-        b.tri(a,c,e,col)
-        if(j<levels)b.tri(c,d,e,col)
-      }
-      prev=ring
-    }
-  }
-  // Two offset rings keep the sharp far silhouettes visible between the
-  // shoulders nearest the track, even from a low seat in the valley.
-  for(let i=0;i<53;i++){
-    const a=i*tau/53,far=i%2===0
-    const x=545+sin(a)*(far?1710:1410)
-    const z=-65+cos(a)*(far?1890:1560)
-    const width=alpine?385+416*rand():287+244*rand()
-    const h=alpine?(far?520:290)+rand()*337:120+221*rand()
-    peak(x,z,width,h,alpine?28:16,alpine?13:9)
-  }
-  if(alpine){
-    // The jagged shoulder above the grid is visible throughout the approach.
-    peak(36,-1160,428,704,36,16)
-    peak(-254,-873,259,395,28,13)
-    peak(-367,215,263,294,24,13)
-  }else{
-    for(let i=0;i<165;i++){
-      const x=rand()*1940-410,z=rand()*2050-1140,r=15+41*rand()
-      if(!free(x,z,r+12))continue
-      if(abs(x)<112&&z>-700&&z<194)continue
-      peak(x,z,r,r*(1+2.12*rand()),13,14,true)
-      w.reserve(x,z,r*.88)
-    }
-  }
-  w.update.push((t,wet)=>{
-    mat.color.setScalar(wet?(alpine?.41:.43):1)
-    mat.emissive.setHex(wet?(alpine?0x090f16:0x190f0b):0)
-  })
 }
 
 export function buildLandscape(scene,track,kit){
@@ -284,19 +210,23 @@ export function buildLandscape(scene,track,kit){
     return true
   }
   const update=[]
-  const w={...kit,alpine,scene,track,rand,clock,night,lit,block,batch,luminous,glow,clearance,ground,reserve,free,update}
-  const gravel=terrain(w)
+  const quality={value:2}
+  const w={...kit,alpine,scene,track,rand,clock,night,lit,block,batch,luminous,glow,clearance,ground,reserve,free,update,quality}
+  terrain(w)
   paddock(w)
   if(alpine)cableway(w)
   else desertGate(w)
-  ridges(w,gravel)
+  highlands(w,noise,random)
   if(alpine)chalets(w)
   else skyline(w)
-  vegetation(w)
+  if(alpine)alpineDetail(w)
+  else siroccoDetail(w)
+  plantLandscape(w,random,noise)
   for(const {batch:b,mat,shadow} of groups.values())b.mesh(scene,mat,shadow)
   const lamps=luminous.mesh(scene,new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true}),false)
   const bloom=lightHalos(scene,halos,colors,radii,phases,clock)
-  function advance(t,wet=false){
+  function advance(t,wet=false,level=2){
+    quality.value=level
     clock.value=t
     night.value=wet?1:0
     block.color.setScalar(wet?.47:1)
@@ -514,7 +444,25 @@ function cableway(w){
     const height=p.y-g
     reserve(x,z,station?23:8)
     if(station){
-      b.box(x,g+.36*height,z,27,.78*height,18,0x7b8889)
+      // Embedded masonry footing and glazed galleries below the lift.
+      // The slope can drop away from the centre by several metres.
+      const top=p.y-6.25,foot=g-12,floors=max(1,floor((top-g+2)/4.6))
+      b.box(x,(foot+top)/2,z,27,top-foot,18,0x686761)
+      for(let j=0;j<floors;j++){
+        const deck=top-j*4.6
+        b.box(x,deck-.16,z,28.4,.42,19.7,slate)
+        b.box(x,deck-.51,z,27.6,.43,19.2,0x965529)
+        b.box(x,deck-2.26,z,27.28,2.98,18.32,0x273948)
+        for(const side of [-1,1]){
+          for(let u=-4;u<=4;u++){
+            b.box(x+u*3.12,deck-2.42,z+9.28*side,.38,4.28,.38,timber)
+            if(u<4&&(j+u)%3!==0)led.box(x+u*3.12+1.55,deck-2.22,z+9.18*side,2.7,2.5,.032,warm)
+          }
+          for(let u=-2;u<=2;u++)b.box(x+13.79*side,deck-2.4,z+u*3.31,.5,4.32,.41,timber)
+        }
+      }
+      for(const side of [-1,1])for(const end of [-1,1])
+        b.box(x+13*side,(foot+top)/2,z+8.69*end,1.63,top-foot,1.65,0x9b9788)
       b.box(x,p.y-2.55,z,28,7.69,20,0xb72c23)
       b.box(x,p.y+.89,z,31,.85,22,slate)
       b.box(x,p.y-1.55,z,28.33,3.22,20.27,0x31415b)
@@ -885,149 +833,5 @@ function skyline(w){
   w.update.push((t,wet)=>{
     glass.color.setScalar(wet?.19:1)
     glass.emissive.setScalar(wet?1.26:0)
-  })
-}
-
-// Crossed, alpha-tested tree crowns remain readable in reflections without
-// sorting translucent billboards. Foreground date palms use individual fronds.
-function vegetation(w){
-  const {alpine,rand,clock,track,lit,canvasMap,batch,ground,free,clearance,reserve,glow,luminous:led}=w
-  const fill=random(785630)
-  const trees=canvasMap(1024,1024,c=>{
-    const line=(x,y,X,Y,width,col)=>{
-      c.strokeStyle=col;c.lineWidth=width;c.beginPath();c.moveTo(x,y);c.lineTo(X,Y);c.stroke()
-    }
-    for(let j=0;j<4;j++){
-      c.save()
-      c.translate(128+j*256,0)
-      c.beginPath();c.rect(-126,0,252,1024);c.clip()
-      if(alpine){
-        line(0,1024,0,92,11,'#493221')
-        for(let row=0;row<136;row++){
-          const t=1-row/136
-          const y=32+t*(796+j*28)
-          const x=4*sin(t*6+j*.7)
-          const length=10+pow(t,.87)*(104-j*6)
-          for(const side of [-1,1]){
-            const dx=length*side*(.31+.69*fill()),dy=18+fill()*42
-            line(x,y,x+dx,y+dy,3.2,'#3a462e')
-            const m=1.2-t*.6+.28*fill()
-            const col='rgb('+floor(m*(52+j*6))+','+floor(m*(89+j*5))+','+floor(m*(68-j*4))+')'
-            for(let k=0;k<22;k++){
-              const r=k/22,x1=x+r*dx,y1=y+r*dy
-              line(x1,y1,x1+side*(3+fill()*13),y1+fill()*38-20,2.4+7*fill(),col)
-              if(k%4===0)line(x1,y1-3,x1+side*(2+fill()*8),y1-12-11*fill(),3.46,'#8aa77990')
-            }
-          }
-        }
-      }else{
-        const h=320+155*j
-        c.translate(0,1022)
-        line(0,0,0,-h,12,'#6d4930')
-        for(let n=0;n<75;n++){
-          const x=fill()*168-84,y=-h*(.5+fill()*.49)+x*x*.014
-          line(0,-h*.31,x,y,4,'#835836')
-          for(let i=0;i<26;i++){
-            const dx=fill()*61-29,dy=fill()*101-50
-            const amp=1.15-.0074*dy-.00023*y
-            const col='rgb('+floor(amp*(89+j*7))+','+floor(amp*87)+','+floor(amp*45)+')'
-            line(x+dx,y+dy,x+dx*1.05,y+dy-12,9+fill()*10,col)
-          }
-        }
-      }
-      c.restore()
-    }
-  })
-  const leaves=lit({map:trees,alphaTest:.36,emissiveMap:trees})
-  function tree(x,z,h,species){
-    const near=clearance(x,z)<70
-    const b=batch(x,z,leaves,413,near)
-    const y=ground(x,z)-(near?.83:2.45),theta=rand()*PI
-    const u=(species+.004)*.25
-    const tinting=tint(alpine?[0xd6d7d0,0xd8e3ed,0xd9d4aa,0xffffff][species]:0xebecbf,.78+.54*rand())
-    for(let j=0;j<2;j++){
-      const dx=cos(theta+j*PI*.5)*h*(alpine?.21:.48)
-      const dz=sin(theta+j*PI*.5)*h*(alpine?.21:.48)
-      b.quad(V(x-dx,y,z-dz),V(x+dx,y,z+dz),V(x+dx,y+h,z+dz),V(x-dx,y+h,z-dz),tinting,u,0,u+.248,1)
-    }
-  }
-  const patches=alpine?4900:1350
-  for(let n=0;n<patches;n++){
-    const x=rand()*1760-294,z=rand()*2130-1129
-    const wood=noise(x*.009,z*.008)
-    if(wood<-.46||!free(x,z,3))continue
-    const h=alpine?9+rand()*16:4.7+rand()*4
-    tree(x,z,h,floor(rand()*4))
-    if(wood<.18)continue
-    const px=x+rand()*10,pz=z+rand()*9
-    if(free(px,pz,4))tree(px,pz,h*.8,floor(rand()*4))
-  }
-  const palms=alpine?null:lit({alphaTest:.32,map:canvasMap(512,256,c=>{
-    for(let j=0;j<82;j++){
-      const x=j*5.66,h=pow(sin(PI*(j+1)/84),.69)
-      for(const side of [-1,1]){
-        c.fillStyle=['#8a952f','#657b2b','#718343','#92a339'][floor(fill()*4)]
-        c.beginPath();c.moveTo(x,128)
-        c.quadraticCurveTo(x+14,127+side*h*68,x+31+fill()*44,127+side*h*(81+43*fill()))
-        c.lineTo(x+9,128);c.fill()
-      }
-    }
-    c.fillStyle='#bfad58';c.fillRect(0,126,482,6)
-  })})
-  if(palms){
-    palms.emissiveMap=palms.map
-    palms.onBeforeCompile=shader=>{
-      shader.uniforms.clock=clock
-      shader.vertexShader='uniform float clock;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
-        #include <begin_vertex>
-        float sway=sin(.9*clock+.19*position.x+.31*position.z);
-        transformed.xz+=vec2(.18,-.13)*uv.x*uv.x*sway;
-      `)
-    }
-  }
-  function palm(x,z,h){
-    const y=ground(x,z)
-    const b=batch(x,z),fronds=batch(x,z,palms,361)
-    const p=V(x+rand()*1.54-.77,y+h,z+.65*rand())
-    b.pole(V(x,y-1.8,z),p,.36,0x95603b,6,.19)
-    b.pole(p.clone().sub(V(0,.73,0)),p.clone().add(V(0,.42,0)),.36,0x676024,6,.27)
-    for(let j=0;j<15;j++){
-      const angle=j*2.39996+x*.11
-      const span=3.26+rand()*1.31,lift=1.06+j*.312
-      function at(a,side){
-        const r=a*span,w=.76*side
-        return V(p.x+r*cos(angle)+w*sin(angle),p.y+lift*a-3.24*a*a+.24*side*cos(angle),p.z+r*sin(angle)-w*cos(angle))
-      }
-      const col=tint(j<4?0xd4a655:0xf6f4c2,.67+rand()*.62)
-      for(let k=0;k<3;k++){
-        const a=k/3,c=(k+1)/3
-        fronds.quad(at(a,-1),at(c,-1),at(c,1),at(a,1),col,a,0,c,1)
-      }
-    }
-    if(abs(x)<30){
-      for(let i=0;i<4;i++){
-        const u=V(x,y-1.8,z).lerp(p,(i*.42+4)/(h+1.8))
-        led.pole(u,u.clone().add(V(0,.092,0)),.37,warm,5)
-      }
-      glow(V(x,y+3.13,z),warm,4.71)
-    }
-  }
-  for(let s=177;s<track.length-180;s+=alpine?6.7:14.5){
-    const {pos,right}=track.sample(s)
-    for(const sign of [-1,1]){
-      const p=pos.clone().addScaledVector(right,sign*(16.3+rand()*6.7))
-      if(!free(p.x,p.z,2.6))continue
-      if(alpine)tree(p.x,p.z,9+rand()*16,floor(rand()*4))
-      else if(abs(p.x)<32||rand()<.25)palm(p.x,p.z,8+rand()*6)
-      else tree(p.x,p.z,1.67+rand()*3.42,floor(rand()*4))
-    }
-  }
-  w.update.push((t,wet)=>{
-    leaves.color.setScalar(wet?.43:1)
-    leaves.emissive.setScalar(wet?.22:0)
-    if(palms){
-      palms.color.setScalar(wet?.61:1)
-      palms.emissive.setScalar(wet?.27:0)
-    }
   })
 }

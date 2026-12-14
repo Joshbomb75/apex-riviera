@@ -1,3 +1,4 @@
+import {standings,racePoints} from './weekend.js';
 import {duration} from './session.js';
 const el=id=>document.getElementById(id);
 function print(id,msg){
@@ -36,6 +37,26 @@ export function createHud(track){
       map.lineWidth=i?3:5;map.strokeStyle='#091820';map.stroke();
     }
   }
+  let projectedSession,lastOrder;
+  function championship(s){
+    const active=!!s.priorOrders;
+    el('projection').hidden=!active;
+    if(!active)return;
+    if(s.countdown>0){
+      print('liveLabel','Round '+(s.round+1)+' / '+s.rounds);
+      print('liveRank','Grid P'+(s.grid.indexOf(0)+1));
+      projectedSession=null;
+      return;
+    }
+    print('liveLabel','Live title');
+    const order=s.order.map(c=>c.id);
+    if(projectedSession===s&&lastOrder.every((id,i)=>id===order[i]))return;
+    lastOrder=order;
+    projectedSession=s;
+    const rounds=[...s.priorOrders,order];
+    const rank=standings(rounds,rounds.length).findIndex(r=>r.id===0)+1;
+    print('liveRank','P'+rank+'  /  +'+racePoints[order.indexOf(0)]+' pts');
+  }
   return (s,settings,pad,best)=>{
     const {player:p,race,solo}=s;
     el('position').firstElementChild.hidden=solo;
@@ -51,6 +72,7 @@ export function createHud(track){
     const notice=p.invalidLap&&s.solo?'Lap invalid':p.penalty?'Penalty   +'+p.penalty+' s':p.warnings?'Limits   '+p.warnings:'';
     el('officials').hidden=!notice;
     print('officials',notice);
+    championship(s);
     print('rank',s.position); print('lap',s.lap);
     print('time',duration(s.elapsed));print('best',duration(best));
     el('dash').hidden=settings.view===0;

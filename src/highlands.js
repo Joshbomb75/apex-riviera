@@ -1,0 +1,349 @@
+import * as T from 'three'
+
+const {sin,cos,abs,max,min,floor,pow,PI}=Math
+const tau=PI*2
+const smooth=x=>(x=min(1,max(x,0)),x*x*(3-2*x))
+const v=(x,y,z)=>new T.Vector3(x,y,z)
+
+// Independent, tileable noise octaves in linear space. The same small atlas
+// covers broad moraine cuts and centimetre-scale detail on nearby sandstone.
+function erosionMap(rand){
+  const n=512,rgba=new Uint8Array(n*n*4)
+  for(const [channel,k] of [9,28,87,313].entries()){
+    const field=Float32Array.from({length:k*k},()=>rand()*255)
+    for(let y=0;y<n;y++){
+      const b=y*k/n,j=floor(b),t=smooth(b-j),q=j*k,r=(j+1)%k*k
+      for(let x=0;x<n;x++){
+        const a=x*k/n,i=floor(a),u=smooth(a-i),l=(i+1)%k
+        rgba[(x+n*y)*4+channel]=(1-t)*((1-u)*field[q+i]+u*field[q+l])
+          +t*((1-u)*field[r+i]+u*field[r+l])
+      }
+    }
+  }
+  const map=new T.DataTexture(rgba,n,n)
+  map.wrapS=map.wrapT=T.RepeatWrapping
+  map.magFilter=T.LinearFilter
+  map.minFilter=T.LinearMipmapLinearFilter
+  map.generateMipmaps=true
+  map.needsUpdate=true
+  return map
+}
+
+// The valley and the base of a cliff should receive identical haze. Air is
+// clearer above the inversion, with a cooler cast towards the high peaks.
+export function landscapeHaze(shader,w){
+  shader.uniforms.dusk=w.night
+  shader.uniforms.farShadows={value:w.sunMap}
+  shader.uniforms.sunSlope={value:w.sunSlope}
+  shader.uniforms.hillDetail=w.quality
+  shader.vertexShader='varying vec3 hillside;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    #include <begin_vertex>
+    hillside=position;
+  `)
+  shader.fragmentShader=`
+    varying vec3 hillside;
+    uniform float dusk,hillDetail;
+    uniform sampler2D farShadows;
+    uniform vec2 sunSlope;
+    float shadowSample(vec2 uv){
+      float blocker=texture2D(farShadows,uv).r*1275.-92.;
+      return smoothstep(3.,27.,blocker-hillside.y);
+    }
+  `+shader.fragmentShader
+    .replace('#include <lights_fragment_end>',`
+      #include <lights_fragment_end>
+      // Static terrain outside the short, moving shadow frustum.
+      if(dusk<.5){
+        vec2 lightUV=.5+(hillside.xz+hillside.y*sunSlope-vec2(556.,-42.))/5120.;
+        // Filter occlusion after the height comparison. Blurring blocker
+        // heights first creates sharp ledges wherever a high ridge meets sky.
+        float shade=shadowSample(lightUV);
+        if(hillDetail>.5){
+          vec2 delta=vec2(.74,.29)/1536.;
+          vec2 across=vec2(-delta.y,delta.x);
+          shade*=2.;
+          shade+=shadowSample(lightUV+delta)+shadowSample(lightUV-delta);
+          shade+=shadowSample(lightUV+across)+shadowSample(lightUV-across);
+          if(hillDetail>1.5){
+            shade+=shadowSample(lightUV+delta+across)+shadowSample(lightUV-delta-across);
+            shade+=shadowSample(lightUV+delta-across)+shadowSample(lightUV-delta+across);
+            shade*=.1;
+          }else shade/=6.;
+        }
+        float weight=1.-smoothstep(.42,.5,max(abs(lightUV.x-.5),abs(lightUV.y-.5)));
+        float cover=shade*weight;
+        reflectedLight.directDiffuse*=1.-.77*cover;
+        reflectedLight.indirectDiffuse*=mix(vec3(1.),vec3(.78,.83,.93),cover);
+      }
+    `)
+    .replace('#include <fog_fragment>',`
+      #ifdef USE_FOG
+        float highAir=smoothstep(45.,520.,hillside.y);
+        float lowAir=mix(.00084,.0011,dusk);
+        #ifdef FOG_EXP2
+          lowAir=min(.0011,fogDensity);
+        #endif
+        float density=mix(lowAir,.00044,highAir);
+        float aerial=1.-exp(-vFogDepth*vFogDepth*density*density);
+        vec3 scattering=mix(fogColor,vec3(.54,.708,.91),highAir*(1.-dusk));
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,scattering,aerial);
+      #endif
+    `)
+}
+
+const erosion=`
+  uniform sampler2D grain;
+  uniform float terrainQuality;
+  vec4 sampleStone(vec3 p,vec3 weights){
+    return weights.x*texture2D(grain,p.zy)+weights.z*texture2D(grain,p.xy)
+      +weights.y*texture2D(grain,p.xz);
+  }
+`
+const granite=`
+  vec3 p=hillside;
+  vec3 slope=inverseTransformDirection(normal,viewMatrix);
+  vec3 weights=slope*slope;
+  vec4 cliff=sampleStone(p*vec3(.0053,.00275,.0053),weights);
+  vec2 face=vec2(.71*p.x+.82*p.z,p.y);
+  vec4 cracks=texture2D(grain,face*vec2(.0091,.0021)+.049*cliff.xy);
+  vec4 bed=texture2D(grain,vec2(.0021*face.x,.0067*face.y+.0013*face.x)+cliff.yz*.056);
+  float roughness=dot(cliff-.5,vec4(.21,.26,.21,.18))+dot(bed-.5,vec4(.13,.18,.23,.21));
+  float fissure=1.-smoothstep(.015,.128,abs(cracks.y+.38*cliff.r-.69));
+  float detritus=dot(cracks,vec4(.31,.36,.21,.12));
+  if(terrainQuality>1.5){
+    vec4 grit=sampleStone(p*.021,weights);
+    roughness+=dot(grit-.5,vec4(.17,.16,.16,.13));
+    detritus+=dot(grit-.5,vec4(.14,.18,.22,.17));
+  }
+  // Uphill snow pockets follow the local gradient. Melt exposes sun-facing
+  // rock and wind-scoured ridges. Fingers of ice reach lower into gullies.
+  float aspect=dot(slope,vec3(-.55,0.,-.83));
+  float altitude=p.y+73.*sin(.008*p.x+.007*p.z)+41.*sin(.024*p.z-.013*p.x);
+  float sheltered=.55*slope.y-.065*aspect+.19*(1.-vColor.r);
+  float frost=(altitude-411.)*.00129+sheltered+1.22*roughness+.29*(detritus-.5)-.23*fissure;
+  float snow=smoothstep(.21,.329,frost)*smoothstep(172.,327.,altitude);
+  vec3 ice=mix(vec3(.49,.67,.87),vec3(1.24,1.36,1.53),smoothstep(.23,.65,frost));
+  vec3 granite=mix(vec3(.067,.091,.126),vec3(.32,.31,.278),detritus);
+  float lichen=(1.-smoothstep(145.,311.,altitude))*smoothstep(.18,.74,slope.y+.52*roughness);
+  granite=mix(granite,vec3(.071,.126,.052),lichen);
+  granite*=max(.19,.98+1.85*roughness-.3*fissure);
+  diffuseColor.rgb*=mix(granite,ice*(1.+.41*roughness),snow);
+  normal=normalize(normal+mat3(viewMatrix)*vec3(roughness,detritus-.5,cliff.a-.5)*(.67-.42*snow));
+`
+const sandstone=`
+  vec3 p=hillside;
+  vec3 slope=inverseTransformDirection(normal,viewMatrix);
+  vec3 weights=slope*slope;
+  vec4 grit=sampleStone(p*.023,weights);
+  vec2 face=vec2(p.x+.86*p.z,p.y);
+  vec4 cliff=texture2D(grain,face*vec2(.014,.0033)+grit.xy*.006);
+  // Tilted bedding planes cut through all adjoining fins, including the
+  // vertical buttresses. Use mineral concentrations rather than ring colour.
+  float h=p.y+.046*p.x+.023*p.z+1.6*sin(.023*face.x)+1.64*cliff.r+.45*grit.r+.16*grit.g;
+  vec4 layers=texture2D(grain,vec2(.0021*face.x,.0041*h));
+  vec4 seam=texture2D(grain,vec2(.26+.0007*face.x,.0028*h));
+  float iron=smoothstep(.26,.72,.55*seam.x+.32*layers.r+.13*layers.g);
+  vec3 rock=mix(vec3(.41,.124,.057),vec3(.97,.48,.215),iron);
+  rock=mix(rock,vec3(.32,.083,.044),.54*smoothstep(.6,.87,seam.g*.59+seam.b*.41));
+  rock+=vec3(.23,.19,.12)*smoothstep(.73,.93,seam.b);
+  float surface=dot(grit-.5,vec4(.25,.28,.23,.18))+.14*(layers.b-.5);
+  float fault=1.-smoothstep(.012,.086,abs(cliff.y+.29*grit.x-.66));
+  if(terrainQuality>1.5)surface+=dot(sampleStone(p*.083,weights)-.5,vec4(.17,.18,.17,.12));
+  float wear=smoothstep(.46,.91,slope.y+.27*surface);
+  vec3 dust=mix(vec3(.59,.243,.112),vec3(.98,.608,.297),.37*grit.x+.63*cliff.x);
+  diffuseColor.rgb*=mix(rock,dust,wear)*max(.29,.87+1.23*surface+.26*cliff.b-.21*fault);
+  normal=normalize(normal+mat3(viewMatrix)*vec3(surface,cliff.y-.5,grit.z-.5)*.31);
+`
+
+// A single shared grid winds all the way around the valley. Each chunk uses
+// its own indices for frustum culling but reads the same smoothed normals at
+// both edges. The first row extends beneath the meadow, even on steep slopes.
+function alps(w,mat,noise){
+  const sectors=16,cols=sectors*39,rows=55
+  const count=cols*(rows+1)
+  const vertices=new Float32Array(count*3),shades=new Float32Array(count*3)
+  const indices=new Uint16Array(cols*rows*6)
+  function relief(x,z,r){
+    const x0=x+.19*z+45*noise(x*.0054,z*.0041)
+    const z0=z-.37*x+36*noise(x*.0047,z*.0058)
+    const cut=abs(noise(.00293*x0,.00214*z0))
+    const gully=abs(noise(.00843*x0,.00617*z0))
+    const vein=abs(noise(.01751*x0,.01635*z0))
+    const fracture=96-122*cut-87*gully-47*vein+17*noise(.033*x0,.032*z0)
+    const fold=r*1040+114*noise(x/519,z/493)+62*noise(z0/236,x0/317)
+    const saddle=233*noise(x/543,z/413)+74*noise(z0/143,x0/227)
+    const scarps=204+111*noise(z0/281,x0/273)-abs(fold-1130)*.74
+    const divide=563+saddle-abs(fold-1570)*1.22
+    const far=808+183*noise(x0/410,z0/527)-abs(fold-2185)*1.36
+    const summit=732-1.04*abs(x-112)-1.38*abs(fold-1570)-.36*abs(z+1458)
+    const elevation=max(scarps,divide,far,summit)+fracture
+    return [elevation,.75+.28*(1.-cut)-.18*gully-.13*vein]
+  }
+  for(let i=0;i<cols;i++){
+    const a=tau*i/cols,c=cos(a),s=sin(a)
+    const k=1/pow(c**4+s**4,.25)
+    for(let j=0;j<=rows;j++){
+      const r=.89+j*.0268
+      const x=553+s*k*r*863,z=-8+c*k*r*938
+      const [y,shade]=relief(x,z,r)
+      const h=j<8?w.surface(x,z):0
+      const height=j===0?h-94:j<8?h-26+(y-h+26)*smooth(j/8):y
+      const m=j*cols+i
+      vertices[3*m]=x;vertices[3*m+1]=height;vertices[3*m+2]=z
+      shades[3*m]=shades[3*m+1]=shades[3*m+2]=shade
+      if(!j)continue
+      const n=j*cols+(i+1)%cols
+      indices.set([m-cols,m,n,m-cols,n,n-cols],6*(i*rows+j-1))
+    }
+  }
+  const surface=new T.BufferGeometry()
+  surface.setAttribute('position',new T.BufferAttribute(vertices,3))
+  surface.setAttribute('color',new T.BufferAttribute(shades,3))
+  surface.setIndex(new T.BufferAttribute(indices,1))
+  surface.computeVertexNormals()
+  w.shade(vertices,indices)
+  const length=indices.length/sectors,p=v(0,0,0)
+  for(let i=0;i<sectors;i++){
+    const g=new T.BufferGeometry(),box=new T.Box3()
+    g.attributes=surface.attributes
+    const sub=indices.subarray(length*i,length*(i+1))
+    g.setIndex(new T.BufferAttribute(sub,1))
+    for(const index of sub)box.expandByPoint(p.fromArray(vertices,3*index))
+    g.boundingBox=box
+    g.boundingSphere=box.getBoundingSphere(new T.Sphere())
+    const mesh=new T.Mesh(g,mat)
+    mesh.name='Glacial divide'
+    w.scene.add(mesh)
+  }
+}
+
+function badlands(w,mat,rand){
+  const chunks=new Set()
+  const profile=[[0,1],[.19,.86],[.28,.69],[.32,.65],[.36,.56],[.47,.54],[.51,.58],[.54,.48],
+    [.61,.44],[.75,.43],[.79,.45],[.81,.39],[.92,.38],[.953,.4],[.98,.385],[1,.31]]
+  const medium=[0,1,2,4,5,6,7,9,11,12,14,15].map(i=>profile[i])
+  const low=[0,2,4,7,9,11,13,15].map(i=>profile[i])
+  function mesa(x,z,wid,depth,h,lod=0){
+    const b=w.batch(x,z,mat,580,false)
+    chunks.add(b)
+    const levels=[profile,medium,low][lod],n=[23,17,13][lod]
+    const base=w.surface(x,z)-min(38,wid*.22)
+    const lean=(rand()-.5)*.17,tilt=(rand()-.5)*.081
+    const crown=lod===2?1.04+rand()*.84:.73+rand()*.6
+    const angle=rand()*tau,tone=.75+.24*rand(),notch=(rand()-.5)*.096
+    const groove=Array.from({length:n},()=>rand())
+    const square=a=>Math.sign(a)*pow(abs(a),.69)
+    const shape=groove.map((_,i)=>[square(sin(angle+tau*i/n)),square(cos(angle+tau*i/n))])
+    const start=b.p.length/3
+    for(let j=0;j<levels.length;j++){
+      const [t,scale]=levels[j]
+      for(let i=0;i<n;i++){
+        const [a,d]=shape[i],u=groove[i]
+        const weather=.73+.28*u+.039*cos(i*3+t*12)+.029*sin(4*i+33*t)
+        const r=scale*weather*(1+t*(crown-1))
+        const py=t+smooth(t*2)*(tilt*d+.028*(u-.5)+notch*a)
+        const px=x+wid*(r*a+t*lean),pz=z+depth*r*d
+        const y=j?base+h*py:min(base,w.surface(px,pz)-15-wid*.19)
+        const undercut=j>0&&levels[j-1][1]<scale?.16:0
+        const shade=tone*(.7+.3*u-undercut)*(.63+.37*smooth(t*2.5))
+        b.point(v(px,y,pz),new T.Color(shade,shade*.93,shade*.86),0,0)
+        if(!j)continue
+        const k=start+j*n+i,l=start+j*n+(i+1)%n
+        b.i.push(k-n,l-n,k,k,l-n,l)
+      }
+    }
+    const cap=b.p.length/3
+    b.point(v(x+wid*lean,base+h*1.022,z),0xffedcb,0,0)
+    for(let i=0;i<n;i++)b.i.push(cap-n+i,cap-n+(i+1)%n,cap)
+  }
+  // Distant mesas surround the course in two staggered shelves.
+  for(let i=0;i<41;i++){
+    const a=tau*i/41,r=i%2===0?1850:1540
+    const x=545+sin(a)*r,z=-65+cos(a)*r*1.14
+    const width=256+rand()*218
+    mesa(x,z,width,width*(.62+.33*rand()),126+rand()*187,2)
+  }
+  // The nearer outcrops form groups of fins at the same mineral seam.
+  function outcrop(x,z,r,h){
+    if(!w.free(x,z,r+13))return
+    w.reserve(x,z,r*.94)
+    mesa(x,z,r,r*.79,h,0)
+    const a=rand()*tau
+    for(const sign of [-1,1]){
+      if(sign<0&&rand()<.38)continue
+      const u=x+sign*r*.48*cos(a),v=z+sign*r*.49*sin(a)
+      mesa(u,v,r*.41,r*.52,h*(.45+rand()*.51),1)
+    }
+  }
+  outcrop(-137,-82,54,79)
+  outcrop(134,-214,65,72)
+  outcrop(-157,-419,69,112)
+  outcrop(221,-309,58,88)
+  for(let i=0;i<137;i++){
+    const x=rand()*1940-410,z=rand()*2050-1140,r=25+46*rand()
+    if(abs(x)<110&&z>-720&&z<195)continue
+    outcrop(x,z,r,r*(.87+1.18*rand()))
+  }
+  for(const b of chunks)w.shade(b.p,b.i)
+}
+
+// Rasterise highest blocker elevation along the afternoon sun at load time.
+// This keeps distant ridges out of every dynamic shadow-map pass. Five metres
+// per level is adequate for valley-scale shadows and fits in one red channel.
+function bakeTerrain(w){
+  const n=1536,pixels=new Uint8Array(n*n)
+  const map=new T.DataTexture(pixels,n,n,T.RedFormat)
+  // The bearing is shared by the two venues. The higher Col du Vent sun
+  // shortens the shadows and the lower Sirocco sun lengthens them.
+  const slope=new T.Vector2(.52,.78).divideScalar(w.alpine?.56:.29)
+  w.sunSlope=slope
+  map.magFilter=map.minFilter=T.LinearFilter
+  map.needsUpdate=true
+  w.sunMap=map
+  w.shade=(positions,indices)=>{
+    const coords=new Float32Array(positions.length)
+    for(let k=0;k<positions.length;k+=3){
+      const h=positions[k+1]
+      coords[k]=n*(.5+(positions[k]+h*slope.x-556)/5120)
+      coords[k+1]=n*(.5+(positions[k+2]+h*slope.y+42)/5120)
+      coords[k+2]=(h+92)*.2
+    }
+    for(let i=0;i<indices.length;i+=3){
+      const a=3*indices[i],b=3*indices[i+1],c=3*indices[i+2]
+      const ax=coords[a],ay=coords[a+1],az=coords[a+2]
+      const bx=coords[b],by=coords[b+1],bz=coords[b+2],cx=coords[c],cy=coords[c+1],cz=coords[c+2]
+      const area=(bx-ax)*(cy-ay)-(by-ay)*(cx-ax)
+      if(abs(area)<.04)continue
+      const x0=max(0,floor(min(ax,bx,cx))),x1=min(n-1,floor(max(ax,bx,cx)))
+      const y0=max(0,floor(min(ay,by,cy))),y1=min(n-1,floor(max(ay,by,cy)))
+      const ux=(cy-ay)/area,uy=(ax-cx)/area,vx=(ay-by)/area,vy=(bx-ax)/area
+      for(let y=y0;y<=y1;y++){
+        let u=(x0+.5-ax)*ux+(y+.5-ay)*uy,v=(x0+.5-ax)*vx+(y+.5-ay)*vy
+        for(let x=x0;x<=x1;x++,u+=ux,v+=vx){
+          if(u<0||v<0||u+v>1)continue
+          const k=x+y*n
+          pixels[k]=max(pixels[k],min(255,az+u*(bz-az)+v*(cz-az)))
+        }
+      }
+    }
+  }
+}
+
+export function highlands(w,noise,random){
+  bakeTerrain(w)
+  const mat=w.lit(),grain=erosionMap(random(43518))
+  mat.customProgramCacheKey=()=>w.alpine?'glacialRange':'desertRange'
+  mat.onBeforeCompile=shader=>{
+    landscapeHaze(shader,w)
+    shader.uniforms.grain={value:grain}
+    shader.uniforms.terrainQuality=w.quality||{value:2}
+    shader.fragmentShader=erosion+shader.fragmentShader.replace('#include <normal_fragment_maps>',
+      '#include <normal_fragment_maps>\n'+(w.alpine?granite:sandstone))
+  }
+  if(w.alpine)alps(w,mat,noise)
+  else badlands(w,mat,random(2784361))
+  w.update.push((t,wet)=>{
+    mat.color.setScalar(wet?(w.alpine?.32:.47):1)
+    mat.emissive.setHex(wet?(w.alpine?0x050b12:0x100c0a):0)
+  })
+}

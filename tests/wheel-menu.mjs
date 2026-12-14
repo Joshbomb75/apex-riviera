@@ -48,7 +48,7 @@ try{
   }
   await page.waitForSelector('#panel.wheel');
   await page.waitForFunction(()=>document.querySelector('#wheelStatus')?.textContent==='Calibrated');
-  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('riviera-07')));
+  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('riviera-08')));
   assert.equal(saved.records['azur-dry'],84.123);
   assert.equal(saved.settings.wheelProfile.downshift,1);
   await click('Force feedback');

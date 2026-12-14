@@ -1,6 +1,6 @@
 # APEX Riviera roadmap
 
-The next goal is a championship that carries a season from one race weekend to the next. The road racing milestones come first. Canyon Flight follows the 1.0 release as an optional event.
+The 0.8 championship carries progress across full race weekends. Next comes a dedicated graphics update for the road circuits, with priority on Col du Vent and Sirocco Park. Canyon Flight follows the 1.0 release as an optional event.
 
 | Version | Focus | Scope |
 | --- | --- | --- |
@@ -8,11 +8,27 @@ The next goal is a championship that carries a season from one race weekend to t
 | 0.5 | Race weekends | AI, qualifying, pit strategy, DRS, hybrid power and penalties |
 | 0.6 | Circuits and cars | Three venues, chassis and liveries, plus the short Riviera Cup |
 | 0.7 | Wheel support | Wheel and pedal calibration, paddle bindings and opt-in Windows force feedback |
-| 0.8 | Expanded championship | A season built from full weekends, saved standings and round-by-round results |
+| 0.8 | Championship and scenery | Full weekends, live title positions, saved results and the first scenery upgrades for both new venues |
+| 0.9 | Circuit graphics | Further detail and lighting work on the Alpine and desert circuits, plus performance testing across all three venues |
 | 1.0 | Road racing release | Handling, opponent behaviour, performance, usability and reliability across the full game |
 | 1.1 | Canyon Flight | A new circuit combining racing on the ground and piloted flight over a canyon |
 
-Future version numbers describe the intended order. The 1.1 number is provisional.
+Future version numbers describe the intended order. The 0.9 and 1.1 numbers are provisional.
+
+## Circuit graphics
+
+**In 0.8** the Alpine valley has glacial ridges, forest stands, a working railway viaduct, retaining walls and rockfall nets. The desert has weathered sandstone, date palms, a terraced resort and shaded hospitality areas. Each venue has its own daylight, haze and indirect lighting. Both still use the original racing lines and braking distances.
+
+**For 0.9** the priority is what a driver sees while approaching, turning and accelerating out of a corner. Check the same locations from the cockpit, the mirrors and the replay cameras.
+
+| Area | Planned work | Check in the car |
+| --- | --- | --- |
+| Col du Vent | Refine near rock faces, snow transitions, distant tree coverage and local cloud shadows | Keep the crest, hairpin exits and downhill braking boards legible against the peaks |
+| Sirocco Park | Refine dune ripples, sandy runoff, glass reflections, horizon haze and localized heat shimmer on dry straights | Check that shimmering never obscures apexes or cars and disappears in the rain |
+| Both venues | Improve close-up barrier and kerb wear, crowd movement, surface transitions, wet signs and track lighting | Compare the first and last laps from the same seat and check stability at speed |
+| All three venues | Tune detail levels, shadows, mirrors and reflection cost with matched test runs | Compare GPU p95, 1% lows and hitches at 1440p in both weather settings |
+
+A 20-second Ultra run in 0.6 at Port Azur in night rain reported 59.9 FPS average, 58.8 FPS 1% low and 8.1 ms GPU p95. Repeat this on all circuits before raising preset costs. The 60 FPS cap limits what can be inferred from that run.
 
 ## Canyon Flight
 
@@ -22,7 +38,7 @@ Future version numbers describe the intended order. The 1.1 number is provisiona
 
 From the approach straight the driver can see two gates hanging over the canyon. Wing sections slide out of both sidepods and pivot into place before the ramp. The car leaves the cliff, banks across the river, flies through the gates, and touches down on the opposite plateau. The wings fold away as the suspension settles. In the preview, scrub from 1.25 to 3.95 seconds to see how the hinge and telescoping sections move.
 
-The film and the standalone viewer use a scripted path and the game's AX-27 model. The 0.7 racing game has three road circuits. The following work belongs to the future playable event.
+The film and the standalone viewer use a scripted path and the game's AX-27 model. The 0.8 racing game has three road circuits. The following work belongs to the future playable event.
 
 - Keep speed and momentum continuous through launch. Give the driver a clear cue before deployment. Allow room for the full wingspan and handle two cars reaching the ramp together.
 - Map steering to bank and provide pitch control and optional flight assistance. Model lift, drag, stall recovery and changes to the sound of the car. Enable keyboard, gamepad and wheel users to complete a lap.

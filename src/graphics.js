@@ -12,19 +12,28 @@ import { createTrack } from './track.js';
 import { buildScenery } from './scenery.js';
 
 const V=T.Vector3, Y=new V(0,1,0);
-const SUN = new V(-.52,.36,-.78).normalize();
+// Keep the sun bearing consistent with the baked terrain shadows. The
+// environment probe, visible sky and shadow camera share the same elevation.
+const sunlight = {
+  azur:   {height:.36,sky:0xd9ebff,ground:0xb3948c,direct:0xffe1ba,fog:0xffebd6,density:.00115,power:3.1},
+  summit: {height:.56,sky:0xc6dfff,ground:0x959883,direct:0xfff0d7,fog:0xd1e2f3,density:.00084,power:3.2},
+  dune:   {height:.29,sky:0xc8dcff,ground:0xe6a66e,direct:0xffd496,fog:0xffddb7,density:.00098,power:3.74}
+};
 const NIGHT = new V(-.35,1,.24).normalize();
 const colors=[0xff5d0a,0x0fe2c7,0xffb815,0x2a75f0,0xfafcfc,0xb254ff,0xfe2862];
 const clamp=T.MathUtils.clamp;
 const damp=T.MathUtils.damp;
 const MAX_DIST=4500;
 
-function atmosphere(scene,renderer){
+function atmosphere(scene,renderer,venue){
+  const climate=sunlight[venue]||sunlight.azur;
+  const direction=new V(-.52,climate.height,-.78).normalize();
   scene.fog=new T.FogExp2(0xffebd6,.00115);
   // Infinite, hazy afternoon sky with a fine layer of cirrus and a lower cloud bank.
   const sky=new T.Mesh(new T.SphereGeometry(1,36,24), new T.ShaderMaterial({
     side:T.BackSide,depthWrite:false,
-    uniforms:{wind:{value:0},sun:{value:SUN},night:{value:false},bake:{value:false}},
+    defines:{ALPINE:venue==='summit'?1:0,DESERT:venue==='dune'?1:0},
+    uniforms:{wind:{value:0},sun:{value:direction},night:{value:false},bake:{value:false}},
     vertexShader:`
       varying vec3 dir;
       void main(){
@@ -64,12 +73,32 @@ function atmosphere(scene,renderer){
         vec3 sunlight=vec3(1.,.69,.35);
         vec3 zenith=vec3(.055,.245,.55);
         vec3 horizon=mix(vec3(.86,.96,1.08),vec3(1.5,.91,.53),pow(mu,3.));
+        #if ALPINE
+          sunlight=vec3(1.,.88,.71);
+          zenith=vec3(.026,.125,.39);
+          horizon=mix(vec3(.69,.84,1.1),vec3(1.14,1.14,1.12),pow(mu,3.));
+        #elif DESERT
+          sunlight=vec3(1.,.57,.25);
+          zenith=vec3(.055,.205,.46);
+          horizon=mix(vec3(1.17,.77,.5),vec3(1.88,.95,.44),pow(mu,3.));
+        #endif
         vec3 c=mix(zenith,horizon,exp(-5.8*y));
         vec2 p=d.xz/(y+.032)+vec2(.0037,.0011)*wind;
         float wisps=fbm(p*vec2(1.9,7.)+17.1);
         c+=smoothstep(.54,.95,wisps)*vec3(.46,.42,.38)*smoothstep(.14,.6,y);
         float n=fbm(p*1.5);
         float cloud=smoothstep(.515,.73,n)*smoothstep(.015,.15,y)*(1.-smoothstep(.32,.72,y));
+        #if ALPINE
+          // Wind-stretched banks breaking above the snow line.
+          float body=n+.28*(wisps-.5);
+          float cap=smoothstep(.32,.45,y)*(1.-smoothstep(.48,.78,y));
+          c=mix(c,vec3(1.48,1.55,1.63)-vec3(.84,.85,.8)*smoothstep(.54,.83,body),
+            cap*smoothstep(.49,.69,body));
+        #elif DESERT
+          cloud*=.18;
+          float dust=exp(-10.*y)*(.6+.44*mu);
+          c+=vec3(.36,.15,.06)*dust*(.75+.5*wisps);
+        #endif
         c=mix(c,mix(vec3(1.45,1.34,1.18),vec3(.53,.59,.73),smoothstep(.59,.89,n)),cloud);
         c+=sunlight*(.12*pow(mu,4.)+.047/(.007+dist*dist)+8.*exp(-dist*38.)+42.*(1.-smoothstep(.012,.016,dist)));
         c=mix(vec3(.14,.16,.19),c,smoothstep(-.16,.02,d.y));
@@ -86,6 +115,11 @@ function atmosphere(scene,renderer){
           c+=vec3(.046,.027,.014)*haze*back*smoothstep(.08,.78,n);
           c+=vec3(.005,.008,.017)*max(0.,rim)*(.4+wisps)*smoothstep(.02,.28,y);
           c*=.83+.29*smoothstep(.27,.80,n);
+          #if ALPINE
+            c=mix(c,c*vec3(.5,.83,1.24),.72);
+          #elif DESERT
+            c+=vec3(.12,.032,.016)*haze*back;
+          #endif
           if(bake){
             // HDR strips land on curved paint, mirroring the lighting rigs.
             float side=abs(d.x);
@@ -134,13 +168,13 @@ function atmosphere(scene,renderer){
     scene.environment=maps.get(wet).texture;
     scene.environmentIntensity=wet?.96:.59;
     scene.environmentRotation.set(0,0,0,'YXZ');
-    scene.fog.color.set(wet?0x172744:0xffebd6);
-    scene.fog.density=wet?.0023:.00115;
-    hemi.color.set(wet?0xc1d6f1:0xd9ebff);
-    hemi.groundColor.set(wet?0x66748c:0xb3948c);
+    scene.fog.color.set(wet?0x172744:climate.fog);
+    scene.fog.density=wet?.0023:climate.density;
+    hemi.color.set(wet?0xc1d6f1:climate.sky);
+    hemi.groundColor.set(wet?0x66748c:climate.ground);
     hemi.intensity=wet?1.28:1.65;
-    light.color.set(wet?0xd8e7ff:0xffe1ba);
-    light.intensity=wet?1.78:3.1;
+    light.color.set(wet?0xd8e7ff:climate.direct);
+    light.intensity=wet?1.78:climate.power;
     for(const lamp of lamps){
       lamp.color.set(0xf4f8ff);
       lamp.distance=23;
@@ -168,7 +202,7 @@ function atmosphere(scene,renderer){
       lamp.intensity=weight*118;
     }
   }
-  return {light,lightCar,switchSky,wind:skyU.wind};
+  return {light,lightCar,switchSky,wind:skyU.wind,direction};
 }
 
 function rearView(car){
@@ -201,7 +235,7 @@ export function createGraphics(canvas,settings){
   renderer.shadowMap.autoUpdate=false;
   const scene=new T.Scene();
   const camera=new T.PerspectiveCamera(63,1,.064,MAX_DIST);
-  const {light:sun,lightCar,switchSky,wind}=atmosphere(scene,renderer);
+  const {light:sun,lightCar,switchSky,wind,direction}=atmosphere(scene,renderer,settings.venue);
   const track=createTrack(scene,settings.venue);
   const waves=buildScenery(scene,track);
   // Static world geometry is baked in world space. Avoid recursively
@@ -287,7 +321,7 @@ export function createGraphics(canvas,settings){
     track.updateSurface?.(race.surface);
     // Wet air scatters the lighting increasingly as rain intensifies.
     if(wet)scene.fog.density=.00176+.00070*(race.surface?.rain??1);
-    waves(t,wet);
+    waves(t,wet,settings.quality);
     celebration(film);
     const movingCam=film?.view===-1;
     const view=film?.view??settings.view;
@@ -444,7 +478,7 @@ export function createGraphics(canvas,settings){
     const lightRotation=sun.shadow.camera.quaternion;
     pos.copy(target).applyQuaternion(lightRotation.clone().invert()).multiplyScalar(grid).round().divideScalar(grid).applyQuaternion(lightRotation);
     sun.target.position.copy(pos);
-    sun.position.copy(pos).addScaledVector(wet?NIGHT:SUN,170);
+    sun.position.copy(pos).addScaledVector(wet?NIGHT:direction,170);
     if(!wasMenu||!menu) renderer.shadowMap.needsUpdate=true;
     wasMenu=menu;
     camera.updateMatrixWorld();
