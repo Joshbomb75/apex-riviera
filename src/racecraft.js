@@ -46,7 +46,7 @@ export function zonesFor(track){
 export function detect(race,c,dt){
   c.eligible=false
   c.drs=false
-  if(race.wet||c.pitting||c.speed<1||cos(c.heading)<.5)return
+  if(race.wet||race.surface?.weather?.drsOff||c.pitting||c.speed<1||cos(c.heading)<.5)return
   const length=race.track.length
   for(let i=0;i<race.zones.length;i++){
     const z=race.zones[i]
@@ -157,7 +157,7 @@ export function followingSpeed(race,c,q,d,dx){
   const room=d*arc-6.45-(race.wet?.42:0)
   const pace=max(0,ahead-.13*braking)
   // Leave a small reserve against changes in relative speed in the wet.
-  const decel=race.tyres.peakBraking(c.speed)*.62
+  const decel=race.tyres.peakBraking(c.speed)*.62*(race.surface?.weather?min(1,...c.grip):1)
   const approach=room>0?min(room*1.32,Math.sqrt(2*decel*room)):3*room
   return max(0,pace+approach)
 }
@@ -168,7 +168,8 @@ export function planOpponent(race,c,dt){
   const driver=drivers[c.id%drivers.length]
   const side=c.id%2?-1:1
   const line=2.7*tanh(110*k(s+9))-1.9*tanh(110*k(s+49))
-  const edge=race.track.width*.5-(race.wet?2.15:1.95)
+  const slippery=race.wet||race.surface?.weather?.drsOff
+  const edge=race.track.width*.5-(slippery?2.15:1.95)
   // The preferred line leaves room for another wheel width of tarmac.
   // In a fight use it, instead of squeezing the inside car against a rival.
   const verge=race.track.width*.5-.92
@@ -245,12 +246,12 @@ export function planOpponent(race,c,dt){
   }
   lane=clamp(lane,-edge,edge)
   lane=lo>hi?clamp((lo+hi)*.5,-verge,verge):clamp(lane,lo,hi)
-  const shift=(race.wet?4:6)*dt*(.91+.15*driver.attack)
+  const shift=(slippery?4:6)*dt*(.91+.15*driver.attack)
   c.lane+=clamp(lane-c.lane,-shift,shift)
   // Protect a claimed lane immediately. The car still has to turn on its
   // tyres and is subject to the same steering rate and force limits.
   if(lo<=hi)c.lane=clamp(c.lane,lo,hi)
-  const look=max(10,(race.wet?.42:.38)*v)
+  const look=max(10,(slippery?.42:.38)*v)
   const turn=k(s+v*.105)
   const correction=2*(c.lane-x)/(look*look)-2.2*c.heading/look
   const command=turn/(1-x*turn)+correction

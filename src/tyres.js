@@ -37,6 +37,8 @@ function lateralFraction(angle, wet) {
 
 export function tyreForces(c, model, wet, dt, waterMap) {
   const v = c.speed, v2 = v*v
+  const weather=waterMap?.weather
+  if(weather)wet=c.compound==='Wet'
   // Aerodynamic forces act through separate centres of pressure. Following
   // a rival disturbs the front wing more than the floor and rear wing.
   const alignment = cos(c.beta)
@@ -82,15 +84,15 @@ export function tyreForces(c, model, wet, dt, waterMap) {
     const side = (i%2-.5)*width
     const patch = c.x+xs[i]*line-zs[i]*towards
     const distance = c.s-zs[i]*line-xs[i]*towards
-    if (wet) c.water[i] = clamp(waterMap?.waterAt(distance,patch) ?? 1)
+    if (wet||weather) c.water[i] = clamp(waterMap?.waterAt(distance,patch) ?? 1)
     const kerb = clamp(1-abs(abs(patch)-7.6)/.65)
     const rough = clamp(abs(patch)-7.9)
-    const surface = 1-.31*rough-(wet ? .24 : .075)*kerb
+    const surface = 1-.31*rough-(weather ? .075+.165*c.water[i] : wet ? .24 : .075)*kerb
     const normal = c.loads[i]/mass
     // A pair with unequal loads has slightly less combined grip than a
     // balanced pair. The axle reference includes the aero load.
     const reference = .5*total*(steerAxle ? front : 1-front)
-    const grip = normal*surface*compoundGrip(c,i,wet)*clamp(1-.10*(normal/reference-1), .78, 1.11)
+    const grip = normal*surface*compoundGrip(c,i,wet,weather)*clamp(1-.10*(normal/reference-1), .78, 1.11)
     // Slightly wider rear tyres. The rain compound has a higher drive
     // coefficient along the tread than across it.
     const peakY = grip*muY*(steerAxle ? 1 : 1.045)
@@ -152,7 +154,7 @@ export function tyreForces(c, model, wet, dt, waterMap) {
     lateral += across
     torque += z*across-side*along
     const treadSpeed = rolling*(1-c.skid[i])+c.spinSlip[i]*max(5, v*.36)
-    heat(c,i,dt,fx,fy,rolling,sliding,treadSpeed)
+    heat(c,i,dt,fx,fy,rolling,sliding,treadSpeed,weather)
     c[omega[i]] = treadSpeed/radius
     c[spin[i]] = (c[spin[i]]+dt*c[omega[i]])%revolution
     scrub = max(scrub, clamp((abs(alpha)-.059)*10))

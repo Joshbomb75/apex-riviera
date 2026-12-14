@@ -78,7 +78,15 @@ export function createHud(track){
     el('position').firstElementChild.hidden=solo;
     el('laps').hidden=solo;
     print('laps','/ '+s.totalLaps);
-    print('flap',p.drs?'DRS open':p.eligible?'DRS ready':'DRS');
+    const w=s.weather;
+    el('weather').hidden=!w;
+    if(w){
+      print('skyPhase',w.phase);
+      print('asphalt',w.trackTemp+' °C');
+      print('forecast',w.forecast);
+      print('boxAdvice',w.advice);
+    }
+    print('flap',w?.drsOff?'DRS off':p.drs?'DRS open':p.eligible?'DRS ready':'DRS');
     el('flap').className=p.drs?'open':p.eligible?'ready':'';
     bar('charge',p.energy??1);
     el('charge').className=p.deploying?'active':'';

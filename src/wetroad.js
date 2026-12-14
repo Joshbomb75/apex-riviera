@@ -60,13 +60,25 @@ export function drySurface(asphalt,wetRoad){
     roughness:.82,bumpMap:asphalt,bumpScale:.008
   })
   mat.onBeforeCompile=shader=>{
-    const {film,basin,tyrePaths,circuitLength}=wetRoad.userData.road
-    Object.assign(shader.uniforms,{film,basin,tyrePaths,circuitLength})
-    shader.fragmentShader=groundUniforms+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
+    Object.assign(shader.uniforms,wetRoad.userData.road)
+    shader.vertexShader=`
+      varying vec4 roadProjection;
+      uniform mat4 roadCamera;
+    `+shader.vertexShader.replace('#include <project_vertex>',`
+      #include <project_vertex>
+      roadProjection=roadCamera*vec4(position,1.);
+    `)
+    shader.fragmentShader=groundUniforms+`
+      varying vec4 roadProjection;
+      uniform sampler2D roadImage;
+      uniform bool hasImage;
+      uniform float damp,rainfall;
+    `+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
       vec2 lane=vMapUv*18.-vec2(9.,0.);
       vec2 atlasUV=vec2(vMapUv.x,lane.y/circuitLength);
-      float abrade=texture2D(tyrePaths,atlasUV).g;
+      vec2 imprint=texture2D(tyrePaths,atlasUV).rg;
+      float abrade=imprint.g;
       float patchWear=texture2D(basin,atlasUV).r;
       vec4 roadStone=texture2D(film,lane*vec2(.62,.31));
       // The same mip-filtered stone field sampled down the direction of
@@ -87,11 +99,25 @@ export function drySurface(asphalt,wetRoad){
       diffuseColor.rgb*=variation*(1.-.65*deposited);
       diffuseColor.rgb*=mix(vec3(.994,1.,1.012),vec3(1.12,1.084,1.033),exposed);
       roughnessFactor=clamp(.79+.13*exposed+.18*toolMarks-.22*polish-.13*compact,.435,.94);
+      // Use the same puddle and displacement field as each contact patch.
+      float depth=damp*(.58+.22*damp+.20*patchWear)*(1.-imprint.r*(.69-.22*patchWear));
+      float water=smoothstep(.025,1.,depth*(.86+.29*roadStone.b));
+      diffuseColor.rgb*=mix(vec3(1.),vec3(.32,.37,.43),water);
+      roughnessFactor=mix(roughnessFactor,.21+.06*streak.g,water);
     `).replace('#include <opaque_fragment>',`
       // At grazing angles, polished binder picks up more of the actual sky
       // probe. Keep direct highlights in the shadowed microfacet lighting.
       float grazing=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
       outgoingLight+=reflectedLight.indirectSpecular*(grazing*grazing*(.08+.35*polish+.32*compact));
+      if(hasImage&&roadProjection.w>0.&&depth>.01){
+        vec2 uv=roadProjection.xy/roadProjection.w;
+        float border=min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y));
+        float edgeFade=smoothstep(.0,.04,border)*(1.-smoothstep(23.,75.,length(vViewPosition)));
+        vec2 chop=(roadStone.rg-.5)*vec2(.015,.067)*(1.3-.6*water+.32*rainfall);
+        vec3 mirror=mix(texture2D(roadImage,uv+chop).rgb,texture2D(roadImage,uv-chop*.48).rgb,.39);
+        float fresnel=.08+.61*pow(grazing,4.);
+        outgoingLight=mix(outgoingLight,min(mirror,vec3(4.)),water*edgeFade*fresnel);
+      }
       #include <opaque_fragment>
     `)
   }

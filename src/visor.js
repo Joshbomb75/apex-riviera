@@ -49,12 +49,12 @@ export class WaterFilm{
       trail.r=Math.cbrt(trail.r**3-b.r**3);
     }
   }
-  step(dt,t,p,aspect,quality,rain=1){
+  step(dt,t,p,aspect,quality,rain=1,damp=1){
     if(this.last===null || t<this.last || t-this.last>.55 || this.aspect!==min(aspect,5.5)){
       this.reset(aspect,t,rain);
     }else if(t===this.last||dt===0)return;
     this.last=t;
-    const wind=clamp(p.speed/73)**2, wake=clamp(p.draft||0);
+    const wind=clamp(p.speed/73)**2, wake=clamp(p.draft||0)*damp;
     const limit=[0,130,212,capacity][quality];
     const target=limit*(.73*rain+.23*wake);
     dt=min(.10,dt);
@@ -138,7 +138,8 @@ export class VisorState{
   update(frame,settings){
     const {race,dt,t,camera,quality}=frame;
     const player=race.cars[0];
-    const rain=settings.wet?(race.surface?.rain??1):0;
+    const shower=settings.wet||!!race.surface?.weather;
+    const rain=shower?(race.surface?.rain??1):0;
     const clock=race.time??t;
     const tear=settings.tear??0;
     const elapsed=clock-this.time;
@@ -158,7 +159,7 @@ export class VisorState{
       }
     }
     this.time=clock;
-    if(settings.wet&&frame.cockpit)this.water.step(dt,t,player,camera.aspect,quality,rain);
+    if(shower&&frame.cockpit)this.water.step(dt,t,player,camera.aspect,quality,rain,race.surface?.damp??1);
   }
 }
 
@@ -334,7 +335,7 @@ export function createVisor(renderer,source,glow){
     centre.needsUpdate=flow.needsUpdate=true;
     const autoClear=renderer.autoClear;
     renderer.autoClear=false;
-    if(settings.wet&&state.count)renderer.render(mesh,view);
+    if((settings.wet||race.surface?.weather)&&state.count)renderer.render(mesh,view);
     dirt(renderer,view,visor,a,texture,settings.dirt!==false);
     renderer.autoClear=autoClear;
   };

@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 1.2.0 | Offline
+Windows x64 | 1.3.0 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -10,6 +10,14 @@ publisher signature. Only run a download from a source you trust.
 Press F11 to switch between full screen and a window. Navigate with
 arrows and Enter, click a menu item, or use a standard Xbox-style
 controller's D-pad and A / B buttons.
+
+CHANGING SKIES
+Race weekend > Race weather > Changing. Practice and qualifying stay dry.
+For a longer shower try nine laps. The weather panel shows the forecast,
+track temperature and engineer's call. X or D-pad right requests a stop.
+Pause > Pit strategy lets you override the next set before pit entry.
+Wets clear water. Slicks regain their advantage as the racing line dries.
+DRS becomes unavailable in heavy rain or when the road holds too much water.
 
 CANYON FLIGHT
 Choose Canyon Flight > Start event. The default is a one-lap race with

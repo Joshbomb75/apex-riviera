@@ -9,6 +9,7 @@ const out=process.env.SHOTS||'dist/views';
 mkdirSync(out,{recursive:true});
 const {outputFiles}=await build({stdin:{resolveDir:process.cwd(),contents:`
   import {createGraphics} from './src/graphics.js';
+  import {WeekendSession} from './src/weekend.js';
   import {Session} from './src/session.js';
   import {applyProfile,profiles} from './src/profile.js';
   const canvas=document.querySelector('canvas');
@@ -17,13 +18,18 @@ const {outputFiles}=await build({stdin:{resolveDir:process.cwd(),contents:`
   const g=createGraphics(canvas,settings);
   const session=new Session(g.track,false,false);
   const gl=g.renderer.getContext();
-  window.take=({s,view,wet=false,level=4,clock=4.5,showGrid=true})=>{
+  window.take=({s,view,wet=false,level=4,clock=4.5,showGrid=true,front=-1})=>{
     if(settings.wet!==wet || settings.preset!==level){
       settings.wet=wet;
       applyProfile(settings,profiles[level]);
       g.updateSettings();
     }
-    const race=wet?new Session(g.track,false,true).race:session.race;
+    const live=front>=0?new WeekendSession(g.track,false,'race',undefined,9,{dynamic:true}):null;
+    const race=live?.race??(wet?new Session(g.track,false,true).race:session.race);
+    if(live){
+      race.time=live.weather.duration*front;
+      race.surface.step([],race.time);
+    }
     const flyover=view===-1;
     settings.view=flyover?0:view;
     for(const c of race.cars){
@@ -61,6 +67,9 @@ try{
       ['cockpit',{view:0,s:alpine?175:202}],
       ['chase',{view:1,s:alpine?194:339,clock:5.3}],
       ['flyover',{view:-1,s:0,clock:6.2}],
+      ['shower',{view:0,s:alpine?175:202,front:.42,clock:9.6}],
+      ['drying',{view:0,s:alpine?175:202,front:.675,clock:12.3}],
+      ['clearing',{view:0,s:alpine?175:202,front:.89,clock:14.4}],
       ['rain',{view:0,s:alpine?175:202,wet:true}],
       ['night',{view:1,s:alpine?194:339,wet:true,clock:5.3}],
       ['low',{view:3,s:alpine?1500:1650,level:0,clock:7.1}]

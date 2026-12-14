@@ -15,8 +15,7 @@ const ease = (from, to, dt, rate) => from + (to - from) * (1 - exp(-dt * rate))
 // The same force limits drive the tyres, speed-sensitive steering and the
 // braking preview used by the opponents and driver aids. Water reduces the
 // available friction on both the static load and the aerodynamic load.
-function tyreModel(wet) {
-  const friction = wet ? .74 : 1
+function tyreModel(wet, friction = wet ? .74 : 1) {
   const staticGrip = 18.8 * friction
   const aeroGrip = .0055 * friction
   const lateralGrip = v => staticGrip + aeroGrip * v * v
@@ -122,6 +121,21 @@ export class Race {
     this.wall = track.width * .5 + 1
   }
 
+  enableWeather() {
+    // Interpolate precomputed braking envelopes for each driver's actual
+    // grip. Slowing every corner by sqrt(grip) understates the braking
+    // distance when downforce is lost on a fast, waterlogged bend.
+    const dry = this.speedLimit
+    const levels = [ .4, .5, .6, .7, .8, .9 ].map(mu=>brakingProfile(this.track, tyreModel(false, mu)))
+    levels.push(dry)
+    this.speedLimit = (s, grip = 1) => {
+      if (grip >= 1) return dry(s)
+      const u = clamp((grip-.4)*10,0,6)
+      const i = min(5,Math.floor(u))
+      return levels[i](s)*(i+1-u) + levels[i+1](s)*(u-i)
+    }
+  }
+
   // Compare even lapped cars using the shorter path around the circuit.
   gap(car, other) {
     const d = other.s - car.s
@@ -199,10 +213,12 @@ export class Race {
     // Back off progressively on worn or overheated rubber. This changes
     // the driver's target speed only. The available grip comes from tyres.
     const grip = min(...car.grip)
-    const pace = car.pace * sqrt(clamp(grip + .042, .46, 1))
-    const target = this.speedLimit(car.s) * pace
+    const changing = this.surface?.weather
+    const mu = changing ? clamp(grip+.015,.4,1) : 1
+    const pace = changing ? car.pace : car.pace * sqrt(clamp(grip + .042, .46, 1))
+    const target = this.speedLimit(car.s,mu) * pace
     car.targetSpeed = target
-    const waterDrag = this.wet ? (.00013 * v * v + .08) * .5 * (car.water[0]+car.water[1]) : 0
+    const waterDrag = this.wet || changing ? (.00013 * v * v + .08) * .5 * (car.water[0]+car.water[1]) : 0
     const wingDrag = 1 + .013 * (car.frontWing - 5) + .027 * (car.rearWing - 5)
     let drag = .00104 * v * v * (wingDrag * chassis.drag - .115 * car.draft) + .32 * (23 / car.pressure) + waterDrag
     const power = min(12.2 + .0032 * v * v, 900 / max(v, 1))
@@ -215,18 +231,24 @@ export class Race {
         const risk = clamp((2.35 - margin + .62*outward) / 2.5)
         if (risk > 0) trafficSpeed = min(trafficSpeed, target * (1 - .24*risk))
       }
-      const preview = this.speedLimit(car.s + 3) * pace
+      const preview = this.speedLimit(car.s + 3,mu) * pace
       const slope = (preview * preview - target * target) / 6
       const accel = min((target - v) * 6 + slope, (trafficSpeed - v) * 4)
       throttle = min(throttle, clamp((accel + drag) / power))
       brake = max(brake, clamp((-accel - drag) / peakBraking(v)))
     }
     if (bot && this.time < car.reaction) throttle = 0
+    // Match assisted digital steering travel to actual lateral authority.
+    // Smooth the available lock so a single puddle cannot jerk the wheel.
+    let limit = steeringLock(v)
+    if (changing && !bot && input.assist && input.digital) {
+      car.lockGrip = ease(car.lockGrip ?? 1, mu, dt, 6)
+      limit *= car.lockGrip
+    }
     if (!bot) {
       // A calibrated wheel already has long physical travel. Preserve its linear response.
       if (!input.digital && !input.wheel) steer = steer * (.6 + .4 * abs(steer))
       if (input.assist) {
-        const limit = steeringLock(v)
         const damping = -car.heading / max(7, v * .31)
         const aid = clamp((k * .37 + damping) / limit, -.48, .48)
         // A held key through a loaded bend should feel like holding a
@@ -275,7 +297,7 @@ export class Race {
     } else {
       car.lock = ease(car.lock, steer, dt, bot ? 22 : input.wheel ? 54 : 13)
     }
-    car.steer = atan(wheelbase * steeringLock(v) * car.lock)
+    car.steer = atan(wheelbase * limit * car.lock)
     // Allow extra opposite lock to catch a slide even when the ordinary
     // speed-sensitive steering range is narrow.
     if (car.beta * car.lock < 0 && !car.stability) {

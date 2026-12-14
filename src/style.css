@@ -311,6 +311,10 @@ body.tuning #lens{display:none}
   .driverLine{grid-template-columns:2.1rem 1fr repeat(3,3.35rem) 3rem 2.45rem;gap:.4rem}
 }
 
+#systems #weather{display:block;margin-top:.56rem;padding-top:.45rem;border-top:1px solid #83b5ca5c;line-height:1.55;letter-spacing:.03em;text-transform:none}
+#forecast,#boxAdvice{display:block}
+#boxAdvice{color:var(--a)}
+#asphalt,#forecast{color:#ccdfed}
 #systems #projection{margin-top:.5rem;padding-top:.37rem;border-top:1px solid #60969277;font-size:.7rem;color:#b0c3d0;letter-spacing:.04em}
 #liveRank{color:var(--a);font-variant-numeric:tabular-nums}
 

@@ -28,6 +28,7 @@ jobs:
           CHROME=$(which google-chrome) npm run test:wheel
           CHROME=$(which google-chrome) npm run test:season
           CHROME=$(which google-chrome) node tests/tour.mjs
+          CHROME=$(which google-chrome) node tests/strategy-play.mjs
           CHROME=$(which google-chrome) npm run test:flight
           runtime=electron-v45.7.0-win32-x64.zip
           curl -fsSL --retry 3 "https://github.com/electron/electron/releases/download/v45.7.0/$runtime" -o "runtime/$runtime"

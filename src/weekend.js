@@ -1,4 +1,6 @@
 import {Session} from './session.js'
+import {createWeather} from './weather.js'
+import {updatePitAdvice} from './stewards.js'
 import {circuits} from './circuits.js'
 
 export const racePoints = Object.freeze([25, 18, 15, 12, 10, 8, 6])
@@ -65,7 +67,7 @@ function flyingStart(session) {
 }
 
 export class WeekendSession extends Session {
-  constructor(track, wet, stage, grid, totalLaps = 3) {
+  constructor(track, wet, stage, grid, totalLaps = 3, {dynamic=false}={}) {
     if (!['practice', 'qualifying', 'race'].includes(stage)) throw new Error('Unknown weekend session')
     super(track, stage !== 'race', wet, stage === 'race' && totalLaps === 9 ? 9 : 3)
     this.stage = stage
@@ -73,6 +75,13 @@ export class WeekendSession extends Session {
     this.grid = stage === 'race' && validGrid(grid) ? grid.slice() : field.grid
     this.qualifyingTimes = field.times
     if (stage === 'race') placeGrid(this.race.cars, this.grid)
+    if (dynamic && stage === 'race' && !wet) {
+      const lapTime = Math.min(...references[track.id].dry) / 1000
+      this.weather = createWeather(track.id,lapTime,this.totalLaps)
+      this.race.surface.enableWeather(this.weather)
+      this.race.enableWeather()
+      updatePitAdvice(this)
+    }
     if (stage === 'qualifying') {
       // Let the hybrid strategy spend its reserve before the flying lap
       // ends, including in the isolated AI reference runs.
@@ -95,7 +104,9 @@ export class WeekendSession extends Session {
 
   tick(input, audio) {
     if (this.finishTime !== null) return
+    const tick = this.weather?.tick
     super.tick(input, audio)
+    if (this.weather && this.weather.tick !== tick) updatePitAdvice(this)
     if (this.stage !== 'qualifying' || !this.laps.length) return
     // Session interpolates the lap crossing and resets start to its exact
     // timestamp. Freeze on that tick, preserving the full measured lap.

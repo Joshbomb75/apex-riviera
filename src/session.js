@@ -1,6 +1,6 @@
 import {Surface} from './surface.js';
 import { Race } from './physics.js';
-import {compounds,prepareOfficials,requestPit,pits,trackLimits,settlePenalties,crossedAt} from './stewards.js';
+import {compounds,allCompounds,updatePitAdvice,prepareOfficials,requestPit,pits,trackLimits,settlePenalties,crossedAt} from './stewards.js';
 
 export const drivers=['You','F. Marchi','A. Torres','K. Mori','M. Aubry','L. Becker','S. Blake'];
 const startLine=85;
@@ -36,18 +36,27 @@ export class Session {
     prepareOfficials(this);
   }
   setCompound(name){
-    if(this.race.time>0||this.race.wet||!compounds.includes(name))return false;
+    if(this.race.time>0||this.race.wet||!(this.weather?allCompounds:compounds).includes(name))return false;
     this.player.compound=this.nextCompound=name;
+    if(this.weather)this.player.temps.fill(name==='Wet'?60:78);
+    updatePitAdvice(this);
     return true;
   }
   cycleCompound(direction=1){
     if(!this.race.wet&&!this.player.pitting){
-      const i=compounds.indexOf(this.nextCompound);
-      this.nextCompound=compounds[(i+Math.sign(direction)+compounds.length)%compounds.length];
+      const available=this.weather?allCompounds:compounds;
+      const i=available.indexOf(this.nextCompound);
+      this.nextCompound=available[(i+Math.sign(direction)+available.length)%available.length];
+      if(this.weather)this.manualPit=true;
+      updatePitAdvice(this);
     }
     return this.nextCompound;
   }
-  requestPit(){return requestPit(this)}
+  requestPit(){
+    const requested=requestPit(this);
+    updatePitAdvice(this);
+    return requested;
+  }
   invalidateLap(){this.player.invalidLap=true}
   recover(){
     const p=this.player;

@@ -16,6 +16,10 @@ In 1.1 the velocity pass stopped at the body even when the wings reached 4.6 m o
 | **1.5** | Canyon traffic and a second air course | Fly in gusts, encounter another car’s wake and race a second route with a different approach and landing. | Test wing clearance, close formation passes and airborne contact in Canyon Flight before adding the route. Prove a complete direct-control lap on keyboard, gamepad and a physical wheel. |
 | **1.6** | [Earthrise](#16-earthrise) | Race along an orbital station, seal the cockpit, then use jets to fly a zero-g sector against the curve of Earth. | Carry speed through launch and docking. Verify the transformation, line of sight and control in both directions of the transition. |
 
+### 1.3 strategy check
+
+Use `WEATHER_FULL=1 node --test tests/weather.mjs` for two nine-lap strategies on the same weather clock. In one assisted simulation at Port Azur, a switch to Wet at lap three and Soft at lap six yielded 576.00 seconds against 594.48 seconds staying on Medium. The three-lap sprint favoured staying out. Traffic, wear and your own pace affect the result.
+
 ### 1.2 daylight plan
 
 [Download the 0.8 and 1.1 daylight comparison](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/Riviera-11-Daylight.zip). Extract and open the HTML file. Drag the divider to compare the same Ultra, 1280 × 720 frame, with the same rivals, sun, car and camera. This is a visual reference. It cannot measure frame pacing.

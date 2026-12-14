@@ -1,3 +1,4 @@
+import {weatherAt,rainfall} from './weather.js'
 // Grid axes are the lateral offset and the distance along the closed circuit.
 // RG8 is mirrored to the GPU without an extra copy. Each of 2048 stations
 // stores the water swept away (R) and the rubber laid down (G) across 18 m.
@@ -65,7 +66,14 @@ export class Surface {
     this.version=0
   }
 
+  enableWeather(weather){
+    this.weather=weather
+    this.wet=true
+    this.swept??=new Uint32Array(size)
+  }
+
   rainAt(seconds){
+    if(this.weather)return rainfall(this.weather,seconds)
     // A shower lightens midway through a GP then builds up near the finish.
     return this.wet ? .625+.375*Math.cos(seconds*2*Math.PI/195) : 0
   }
@@ -79,7 +87,7 @@ export class Surface {
     const basin=sample(this.basin,1,a,b,c,d,u-i,v-j)
     const clear=sample(this.pixels,2,a,b,c,d,u-i,v-j)
     // Also used by rainSurface(). Deep puddles retain water for longer.
-    return (.58+.22*this.damp+.20*basin)*(1-clear*(.69-.22*basin))
+    return (this.weather?.damp??1)*(.58+.22*this.damp+.20*basin)*(1-clear*(.69-.22*basin))
   }
 
   // The previous replay slot can be reused without sharing the live pixels.
@@ -92,6 +100,7 @@ export class Surface {
     copy.time=this.time
     copy.damp=this.damp
     copy.rain=this.rain
+    copy.weather=this.weather?{...this.weather}:undefined
     copy.version=this.version
     copy.pixels??=new Uint8Array(2*size)
     copy.pixels.set(this.pixels)
@@ -123,9 +132,11 @@ export class Surface {
   step(cars,dt){
     if(!(dt>0))return
     this.time+=dt
-    const rain=this.rain=this.rainAt(this.time)
+    if(this.weather)weatherAt(this.weather,this.time)
+    const rain=this.rain=this.weather?.rain??this.rainAt(this.time)
     if(this.wet){
-      this.damp+=(rain-this.damp)*(1-Math.exp(-dt/22))
+      if(this.weather)this.damp=this.weather.damp
+      else this.damp+=(rain-this.damp)*(1-Math.exp(-dt/22))
       // Only refill displaced texels. A deluge erases the wet tyre trails
       // quickly, while the permanent rubber survives the whole session.
       this.refill+=dt*(.85+8.3*rain*rain)
@@ -147,14 +158,14 @@ export class Surface {
       if(!(speed>.1))continue
       const cs=Math.cos(car.yaw||0),sn=Math.sin(car.yaw||0)
       const distance=min(1,speed*dt*this.ds)
-      const clear=this.wet?(.106+.114*clamp(speed/42)):0
+      const clear=this.wet&&(!this.weather||this.damp>.01)?(.106+.114*clamp(speed/42)):0
       const scrub=clamp((car.slip||0)*.46+abs(car.beta||0)*1.5)
       for(let i=0;i<4;i++){
         const u=(car.x+side[i]*cs-aft[i]*sn+9)*dx-.5
         const v=(car.s-aft[i]*cs-side[i]*sn)*this.ds-.5
         const j=floor(v),f=v-j
         const lock=car.skid?.[i] || 0,spin=car.spinSlip?.[i] || 0
-        const rubber=(.014+.74*max(lock,spin,scrub*scrub))*(this.wet?.45:1)
+        const rubber=(.014+.74*max(lock,spin,scrub*scrub))*(this.weather?1-.55*this.damp:this.wet?.45:1)
         this.print(u,(j&(stations-1))*columns,(1-f)*distance,clear,rubber)
         this.print(u,((j+1)&(stations-1))*columns,f*distance,clear,rubber)
       }

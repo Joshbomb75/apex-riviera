@@ -346,6 +346,10 @@ export class RaceAudio {
     const profile = acoustics(player, this.trackLength)
     const surface = session?.race.surface
     const rain = surface?.rain ?? 1
+    if (surface?.weather) {
+      const wet = rain > .002 || surface.damp > .02
+      if (wet !== this.wet) this.setWet(wet)
+    }
     const film = this.wet ? surface?.waterAt(player.s, player.x) ?? 1 : 0
     const grip = gripSounds(player)
     const left = this.walls[0], right = this.walls[1]

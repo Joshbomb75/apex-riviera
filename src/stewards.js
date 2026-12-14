@@ -1,3 +1,4 @@
+import {forecastStop,updateStrategy} from './weather.js'
 // Pit coordinates are shared by all circuits. s=0 is the last grid row,
 // s=85 is the timing line. The lane opens on the right from -104 to -52
 // metres and rejoins between +70 and +126 metres.
@@ -7,11 +8,16 @@ import {resetTyres,wheelbase,wrap} from './tyres.js'
 import {xs,zs} from './suspension.js'
 
 export const compounds=['Soft','Medium','Hard']
+export const allCompounds=[...compounds,'Wet']
 const {sin,cos,sqrt,min,max,abs,floor,atan,exp}=Math
 const gate=-165, box=20, release=128, limit=60/3.6
 const clamp=(v,a=0,b=1)=>max(a,min(b,v))
 const smooth=x=>(x=clamp(x),x*x*(3-2*x))
 const spins=['FL','FR','RL','RR']
+
+export function updatePitAdvice(session){
+  if(session.weather)updateStrategy(session,gate)
+}
 
 export function prepareOfficials(session){
   const race=session.race
@@ -52,6 +58,14 @@ export function requestPit(s){
 // circuits differ greatly in length. A damaged tread can bring the stop
 // forward. The final short stint can favour fresh soft tyres.
 function strategy(c,race,lap){
+  if(race.surface?.weather){
+    const next=forecastStop(c,race,lap)
+    if(next){
+      c.replacement=next
+      c.pitRequested=true
+    }
+    return
+  }
   const worn=max(...c.wear)
   const remaining=(race.totalLaps-lap)*race.track.length
   if(race.totalLaps<=3&&worn<.64)return
@@ -100,6 +114,17 @@ function enter(s,c,lap){
   if(entryConflict(c,s.race)){
     c.pitRequested=!c.id&&lap+1<s.totalLaps
     c.pitLap=lap+1
+    // A deferred switch may be pointless by the next lap. Re-check the
+    // forecast before carrying the request, respecting a manual choice.
+    if(c.pitRequested&&s.weather&&!s.manualPit){
+      const next=forecastStop(c,s.race,lap+1,s.weather.lapTime)
+      if(next)s.nextCompound=next
+      else{
+        c.pitRequested=false
+        s.notify('Unsafe entry   /   Stop cancelled',3)
+        return false
+      }
+    }
     if(!c.id)s.notify('Unsafe entry   /   '+(c.pitRequested?'Box next lap':'Pit window closed'),3)
     return false
   }
@@ -194,7 +219,11 @@ function pitStep(s,c,dt){
     if(c.serviceLeft<1e-7){
       c.serviceLeft=0
       c.compound=c.replacement
-      prepareCompound(c,race.wet)
+      prepareCompound(c,c.compound==='Wet')
+      if(race.surface?.weather){
+        c.water.fill(race.surface.waterAt(c.s,c.x))
+        if(!c.id)s.manualPit=false
+      }
       c.pitServiced=true
       c.stops++
       c.stintStart=c.s
@@ -303,7 +332,7 @@ export function settlePenalties(s,dt){
   const reach=(deadline-live.time)*120
   if(!live.cars.some(c=>!s.results.has(c)&&s.finish-c.s<=reach))return
   const race=Object.assign(Object.create(Object.getPrototypeOf(live)),live,{cars:structuredClone(live.cars)})
-  if(live.wet){
+  if(live.wet||live.surface?.weather){
     race.surface=Object.assign(Object.create(Object.getPrototypeOf(live.surface)),structuredClone(live.surface))
   }
   const officials={race,track:race.track,results:new Map(),solo:false}
@@ -322,7 +351,7 @@ export function settlePenalties(s,dt){
     for(const c of pending.keys())old[c.id]=c.s
     for(const c of race.cars)if(c.pitting&&c.pitPhase)pitStep(officials,c,dt)
     race.step(dt,{})
-    if(race.wet)race.surface.step(race.cars,dt)
+    if(race.wet||race.surface?.weather)race.surface.step(race.cars,dt)
     trackLimits(officials,dt)
     for(const [c,original] of pending){
       const at=crossedAt(race.time,dt,old[c.id],c.s,s.finish)
