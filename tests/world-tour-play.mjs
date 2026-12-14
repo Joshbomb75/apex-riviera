@@ -1,0 +1,186 @@
+// Exercise world tour scoring, the two event controllers, replays and saves
+// in Chromium. The test supplies throttle and a road pilot, stubs only the
+// renderers, and advances the real simulation in 125 ms display frames.
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {build} from 'esbuild'
+import {chromium} from 'playwright-core'
+import {schedule,standings,tourKey} from '../src/tour/series.js'
+import {createSeason} from '../src/championship.js'
+
+const read=path=>readFileSync(path,'utf8')
+const main=read('src/main.js').replaceAll('requestAnimationFrame(loop)','window.frame=loop')
+  .replace('benchmark?benchmark.control(session):input','pilot.control(session)')
+const clock=`
+const pilot=new Benchmark();
+window.mode=()=>mode;
+window.advance=(frames)=>{
+  for(let n=0;n<frames;n++){
+    if(mode!=='drive'&&mode!=='sky')break;
+    window.frame(last+125);
+  }
+  return {mode,track:g?.track.id,field:session?.race.cars.length,wet:settings.wet,golden:settings.golden,
+    special:window.special,stage:session?.stage};
+};`
+const bundle=await build({
+  stdin:{contents:main+clock,resolveDir:process.cwd()+'/src'},bundle:true,write:false,
+  plugins:[{name:'mock-renderers',setup(builder){
+    builder.onLoad({filter:/[\\/]src[\\/]graphics\.js$/},()=>({contents:`
+      import {createTrack} from './track.js';
+      export function createGraphics(canvas,settings){
+        const track=createTrack(null,settings.venue);
+        track.setLights=()=>{};
+        return {renderer:{domElement:canvas},track,draw(){},updateSettings(){},dispose(){}};
+      }`}))
+    builder.onLoad({filter:/[\\/](flight|orbit|dive)[\\/]render\.js$/},()=>({contents:`
+      export {createFlightGraphics as createOrbitGraphics,createFlightGraphics as createDiveGraphics};
+      export function createFlightGraphics(canvas,settings){
+        return {renderer:{domElement:canvas},draw(dt,race){
+          window.special={course:race.course,field:race.cars.length,assist:race.assist,wet:race.wet};
+        },dispose(){window.special=null}};
+      }`}))
+  }}]
+})
+// Run npm run build first to check the packaged fonts and style cascade.
+const style=read('dist/index.html').match(/<style>.*?<\/style>/s)[0]
+const html=read('src/index.html').replace(/<meta http-equiv=.*?>/,'')
+  .replace('<!--style-->',()=>style)
+  .replace('<!--bundle-->',()=>'<script>'+bundle.outputFiles[0].text+'</script>')
+const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',args:['--no-sandbox']})
+try{
+  const page=await browser.newPage({viewport:{width:1280,height:720}})
+  const errors=[]
+  page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)})
+  page.setDefaultTimeout(30000)
+  const original={
+    'riviera-08':{settings:{venue:'dune',wet:true,films:false,volume:0,radio:false},records:{'azur-dry':42.456},
+      cup:[[2,0,1,3,4,5,6]],season:createSeason()},
+    'riviera-flight-11':{config:{solo:true,assist:false,course:'fjord'},records:{'fjord-0011':63}},
+    'riviera-earthrise-16':{config:{solo:true,assist:false},records:{'0011':62}},
+    'riviera-borealis-19':{config:{solo:true,assist:false},records:{'0011':70}}
+  }
+  await page.route('**/*',route=>route.fulfill({contentType:'text/html',body:html}))
+  await page.addInitScript(seed=>{
+    for(const [key,value] of Object.entries(seed))if(!localStorage.getItem(key))
+      localStorage.setItem(key,JSON.stringify(value))
+  },original)
+  const get=key=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key)
+  const mode=name=>page.waitForFunction(n=>window.mode?.()===n,name)
+  const advance=n=>page.evaluate(frames=>window.advance(frames),n)
+  const click=label=>page.evaluate(label=>{
+    const buttons=[...document.querySelectorAll('#choices button')]
+    const button=buttons.find(b=>b.textContent.startsWith(label))
+    if(!button)throw Error('No '+label+' among '+buttons.map(b=>b.textContent))
+    button.click()
+  },label)
+  const go=async(label,id)=>{await click(label);await mode(id)}
+  const checkOriginal=async()=>{
+    for(const [k,v] of Object.entries(original)){
+      const saved=await get(k)
+      for(const [name,value] of Object.entries(v)){
+        if(name==='settings')for(const setting of Object.keys(value))
+          assert.equal(saved.settings[setting],value[setting],setting)
+        else assert.deepEqual(saved[name],value)
+      }
+    }
+  }
+  const layout=async()=>{
+    for(const [width,height] of [[800,500],[1280,720],[3440,1440]]){
+      await page.setViewportSize({width,height})
+      const problems=await page.evaluate(()=>{
+        const board=document.querySelector('.seasonBoard')?.getBoundingClientRect()
+        const actions=document.getElementById('choices').getBoundingClientRect()
+        const bad=[...document.querySelectorAll('.seasonBoard, #heading, #choices, #note')].filter(el=>{
+          const b=el.getBoundingClientRect()
+          return b.top<0||b.bottom>document.getElementById('footer').getBoundingClientRect().top||b.right>innerWidth
+        }).map(el=>el.id||el.className)
+        if(board&&actions.right>board.left)bad.push('overlap')
+        return bad
+      })
+      assert.deepEqual(problems,[],width+'px')
+    }
+    await page.setViewportSize({width:1280,height:720})
+  }
+  await page.goto('http://localhost/world-tour')
+  await mode('home')
+  await go('World Tour','worldTour')
+  await layout()
+  for(const [index,event] of schedule.entries()){
+    const road=event.type==='road',live=road?'drive':'sky',pause=road?'pause':'skyPause'
+    const final=road?'finish':'skyResults'
+    if(index===3){
+      await click('Guidance')
+      assert.equal((await get(tourKey)).assist,false)
+      await click('Guidance')
+      assert.equal((await get(tourKey)).assist,true)
+    }
+    if(index===0||index===3){
+      await go('Start round',live)
+      await advance(36)
+      await page.keyboard.press('Escape')
+      await go('Restart',live)
+      await advance(2)
+      await page.keyboard.press('Escape')
+      await mode(pause)
+      await go('World Tour','worldTour')
+      assert.equal((await get(tourKey))?.results.length||0,index)
+    }
+    await go('Start round',live)
+    const state=await advance(1)
+    if(road){
+      assert.equal(state.track,event.course)
+      assert.equal(state.stage,'world')
+      assert.equal(state.field,5)
+      assert.equal(state.wet,event.wet)
+      assert.equal(state.golden,!!event.golden)
+      assert.equal(await page.locator('#field').textContent(),'/ 5')
+    }else{
+      assert.deepEqual(state.special,{course:event.course,field:5,assist:true,wet:event.wet})
+      await page.keyboard.press('c')
+      await page.keyboard.down('w')
+    }
+    if(index===6){
+      await advance(8*22)
+      assert.match(await page.locator('#diveDelta').textContent(),/split/i)
+    }
+    assert.equal((await advance(8*540)).mode,final)
+    await page.keyboard.up('w')
+    const saved=await get(tourKey)
+    assert.equal(saved.results.length,index+1)
+    assert.equal(saved.results.at(-1).course,event.course)
+    assert.match(await page.locator('#note').textContent(),/pts/)
+    if(index===6){
+      await layout()
+      assert.match(await page.locator('#extra').textContent(),/Sector vs/)
+    }
+    await go(road?'Instant replay':'Watch replay',road?'film':'skyReplay')
+    await page.keyboard.press('Escape')
+    await mode(final)
+    assert.deepEqual(await get(tourKey),saved)
+    await go('World Tour','worldTour')
+    await checkOriginal()
+    await page.reload()
+    await mode('home')
+    await go('World Tour','worldTour')
+    assert.deepEqual(await get(tourKey),saved)
+    await go('Standings','worldTable')
+    const table=await page.locator('.driverLine[data-id]').evaluateAll(nodes=>nodes.map(n=>[
+      +n.dataset.id,+n.querySelector('.driverPoints').textContent]))
+    assert.deepEqual(table,standings(saved).map(d=>[d.id,d.points]))
+    await go('Round results','worldArchive')
+    assert.equal(await page.locator('#heading').textContent(),event.name)
+    await go('Back','worldTour')
+    console.log(event.name,saved.results.at(-1).times[0].toFixed(3),'s, round reloaded')
+  }
+  await layout()
+  await go('New tour','worldReset')
+  await go('Keep tour','worldTour')
+  assert.equal((await get(tourKey)).results.length,7)
+  await go('New tour','worldReset')
+  await go('Replace tour','worldTour')
+  assert.equal((await get(tourKey)).results.length,0)
+  await go('Main menu','home')
+  await checkOriginal()
+  assert.deepEqual(errors,[])
+  console.log('All seven rounds, replay, reloads, standings, restart, reset and independent saves passed.')
+}finally{await browser.close()}

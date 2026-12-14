@@ -1,6 +1,7 @@
 
-#panel.home button,#panel.home button.option{height:2.04rem}
-#panel.home #brand{margin-bottom:1.15rem}
+#panel.home button,#panel.home button.option{height:1.94rem}
+#panel.home #brand{margin-bottom:1rem}
+#panel.home #note{min-height:2.5em;line-height:1.25}
 #panel:is(.hangar,.flightHelp){
   background:linear-gradient(90deg,#06101cfc 0%,#081729ef 24%,#07132220 57%,transparent 83%),
     linear-gradient(0deg,#05111fdd,transparent 24%),

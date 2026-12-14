@@ -31,6 +31,7 @@ jobs:
           CHROME=$(which google-chrome) node tests/strategy-play.mjs
           CHROME=$(which google-chrome) node tests/lab-play.mjs
           CHROME=$(which google-chrome) npm run test:flight
+          CHROME=$(which google-chrome) npm run test:world
           CHROME=$(which google-chrome) node tests/orbit-audio.mjs
           CHROME=$(which google-chrome) node tests/dive-audio.mjs
           runtime=electron-v45.7.0-win32-x64.zip

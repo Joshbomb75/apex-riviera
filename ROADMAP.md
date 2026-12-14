@@ -1,10 +1,10 @@
 # APEX Riviera roadmap
 
-The 1.6 game includes three road venues, Canyon Flight, Frostfjord and Earthrise. The checks below connect the features to repeatable driving tests. On the target computer, use the six-run comparison on the road and Test flight inside each flight event. The original GPU data below applies to 1.1.
+Version 2.1 includes three road venues, Canyon Flight, Frostfjord, Earthrise and Borealis Sound. The checks below connect the features to repeatable driving tests. On the target computer, use the six-run comparison on the road and Test flight inside each flight event. The original GPU data below applies to 1.1.
 
 ## Next five releases
 
-These are proposals following [1.6 Earthrise](PLAYTEST.md). **Borealis Sound** is the working name for the seventh circuit. A solo dive in 1.9 gives us time to tune the controls and sightlines before five cars share the water in 2.0.
+The five milestones below are included in 2.1. See the [driving checks and release downloads](PLAYTEST.md) for results. The diagram shows the original concept for the seventh circuit. In the game, amber beacons mark the deep route.
 
 ### 1.7 · Golden hour
 

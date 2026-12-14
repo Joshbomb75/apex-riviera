@@ -1,0 +1,121 @@
+import {drivers,duration} from '../session.js'
+import {startTour,restoreTour,tourKey,points,schedule,laps,next,standings,roadRound,score} from './series.js'
+
+const symbols={road:'race',air:'wing',orbit:'orbit',dive:'dive'}
+const tint={road:'#40f0ce',air:'#92caff',orbit:'#d8b4ff',dive:'#ffbb65'}
+const pad=n=>String(n).padStart(2,'0')
+const guidance=assist=>assist?'Assisted':'Direct'
+const header=(title,value)=>'<header><small>'+title+'</small><small>'+value+'</small></header>'
+const board=(body,description,value)=>'<aside class="seasonBoard">'+body+'<footer>'+description+'<b>'+value+'</b></footer></aside>'
+const stats=items=>'<section class="seasonStats">'+items.map(([k,v])=>'<div><small>'+k+'</small><strong>'+v+'</strong></div>').join('')+'</section>'
+const totals=results=>header('Drivers',results.length+' of 7 rounds')
+const cells=items=>items.map(v=>'<span>'+v+'</span>').join('')
+
+function calendar(results,icon){
+  const rows=schedule.map(({name,type,sky},i)=>{
+    const active=i===results.length
+    const finish=results[i]?.order.indexOf(0)
+    const place=active?'Next':finish==null?'—':'P'+(finish+1)
+    return '<div class="calendarEntry'+(active?' current':'')+'" style="--tone:'+tint[type]+'">'+
+      '<small>'+pad(i+1)+'</small>'+icon(symbols[type])+'<b>'+name+'</b><span>'+sky+'</span><strong>'+place+'</strong></div>'
+  }).join('')
+  return board(header('Tour calendar','5 drivers   /   3 laps each')+rows,'Race points',points.join('　'))
+}
+
+function driversTable(results,table){
+  const title='<div class="driverLine labels">'+cells(['Pos','Driver','Wins','Top 3','Gap','Pts'])+'</div>'
+  const rows=table.map(({id,points,wins,places},i)=>
+    '<div class="driverLine'+(id?'':' player')+'" data-id="'+id+'"><strong>'+pad(i+1)+'</strong><b>'+drivers[id]+'</b>'+
+    cells([wins,places.filter(p=>p<=3).length,i?'−'+(table[0].points-points):'—'])+
+    '<strong class="driverPoints">'+points+'</strong></div>').join('')
+  return board(totals(results)+title+rows,'Race points',points.join('　'))
+}
+
+export function worldTour({panel,row,icon,home,launchRoad,launchSpecial}){
+  let state=startTour(),notice=''
+  const unavailable='Storage unavailable. Tour progress lasts until you close the game.'
+  try{
+    const data=localStorage.getItem(tourKey)
+    if(data){
+      const saved=restoreTour(JSON.parse(data))
+      if(saved)state=saved
+      else notice='The previous tour save is invalid. Finish a round to start a new record.'
+    }
+  }catch{notice=unavailable}
+  function save(){
+    try{localStorage.setItem(tourKey,JSON.stringify(state));notice=''}
+    catch{notice=unavailable}
+  }
+  const leave=()=>home(10)
+  const back=['Back',()=>hub(),'back']
+  const description=()=>state.results.length+' / 7 rounds   /   '+(next(state)?.name||'Tour complete')
+  function hub(index=0,message=''){
+    const event=next(state),table=standings(state),results=state.results,n=results.length
+    const rank=1+table.findIndex(d=>d.id===0),me=table[rank-1]
+    const actions=[]
+    if(event){
+      const tip=event.type==='road'?'Start from P5. Your usual driving aids apply. Finish the race to bank points.':
+        event.type==='dive'?'The shallow line is shorter. Dive before the split to follow the current and compare your times.':
+        event.type==='orbit'?'Seal the canopy, steer with thrust and slow down for magnetic capture.':
+        'Reach 188 km/h before takeoff. Pass through each gate and set up for landing.'
+      actions.push(['Start round',launch,'go',undefined,message||notice||tip])
+      if(event.type!=='road'){
+        actions.push(['Guidance',()=>{state.assist=!state.assist;save();hub(1)},null,guidance(state.assist),
+          'Assisted guides the car under power. Direct gives you full control. This choice only applies to the tour.'])
+      }
+    }
+    if(n){
+      actions.push(['Standings',tableMenu,'trophy',undefined,(!event&&(message||notice))||'Review every driver’s points, wins and podiums.'],
+        ['Round results',()=>archive(n-1),'time',undefined,'Compare the finishing order and points at each event.'],
+        ['New tour',confirm,'retry',undefined,'Start over at Port Azur. Your road championship and best times stay saved.'])
+    }
+    actions.push(['Main menu',leave,'back',undefined,'Return to the main menu. The next round waits for you.'])
+    const sub=event?'Round '+pad(n+1)+' of 07   /   '+event.name:'Riviera World Tour   /   Final results'
+    const hero=event?'':'<div class="seasonWinner">'+icon('trophy')+'<div><small>World champion</small><b>'+drivers[table[0].id]+'</b></div><strong>'+table[0].points+' pts</strong></div>'
+    panel('worldTour',event?'World Tour':rank===1?'Champion':'Tour complete',sub,actions,
+      calendar(results,icon)+hero+stats([['Rank',n?'P'+rank:'—'],['Points',me.points],['Podiums',me.places.filter(p=>p<=3).length]]),'',index)
+  }
+  function tableMenu(){
+    const table=standings(state),rank=table.findIndex(d=>d.id===0),me=table[rank]
+    panel('worldTable','Standings','Riviera World Tour',[
+      ['Round results',()=>archive(state.results.length-1),'time'],back
+    ],driversTable(state.results,table)+
+      row('Best finish','P'+Math.min(...me.places),true)+row('Points left',(schedule.length-state.results.length)*points[0]),
+      'Ties go to the driver with more wins, then more second places and so on. The latest finish breaks a remaining tie.')
+  }
+  function archive(i){
+    const n=state.results.length,r=state.results[i],event=schedule[i],place=r.order.indexOf(0)
+    const body=header('Round '+pad(i+1),event.sky)+
+      '<div class="resultLine labels">'+cells(['Pos','Driver','Time','Pts'])+'</div>'+
+      r.order.map((id,index)=>'<div class="resultLine'+(id?'':' player')+'">'+
+        '<strong>'+pad(index+1)+'</strong><b>'+drivers[id]+'</b><span>'+(r.times[id]?duration(r.times[id]):'On track')+
+        '</span><strong>'+points[index]+'</strong></div>').join('')
+    panel('worldArchive',event.name,'Riviera World Tour   /   Results',[
+      ['Round',dir=>archive((i+dir+n)%n),null,pad(i+1)+' / '+pad(n)],['Standings',tableMenu,'trophy'],back
+    ],board(body,r.assist==null?'Road race':guidance(r.assist),'3 laps')+
+      stats([['Finish','P'+(place+1)],['Time',duration(r.times[0])],['Points','+'+points[place]]]),
+      'Use left and right to review races. Times include penalties. Drivers still on track at your finish are ranked by progress.')
+  }
+  function confirm(){
+    panel('worldReset','Start over?','Riviera World Tour',[
+      ['Keep tour',()=>hub(),'back'],['Replace tour',()=>{state=startTour();save();hub()},'retry']
+    ],'','Replace this tour and its results? Your championship, cup and ghosts are separate.')
+  }
+  function record(n,race){
+    if(!score(state,n,race))return 'Round not recorded. Return to the tour to retry.'
+    save()
+    return '+'+points[race.position-1]+' pts   /   '+(notice||'Round '+(n+1)+' of 7 saved')
+  }
+  function launch(){
+    const event=next(state),n=state.results.length
+    if(event.type==='road'){launchRoad(event);return}
+    const {course,wet}=event
+    launchSpecial(event.type,{course,wet,laps,assist:state.assist,solo:false},
+      race=>record(n,race),message=>hub(0,message))
+  }
+  function roadResult(s){
+    if(!s.tourReceipt)s.tourReceipt=record(s.worldRound,s)
+  }
+  return {hub,description,roadRace:track=>roadRound(state,track),roadResult,
+    back:mode=>mode==='worldTour'?leave():hub()}
+}

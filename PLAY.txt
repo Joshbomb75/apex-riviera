@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 2.0.0 | Offline
+Windows x64 | 2.1.0 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -48,6 +48,18 @@ In Borealis Sound choose 5 cars or Solo, 1 or 3 laps and Polar day or
 Aurora. Watch for rivals taking the deeper lane, especially at the
 merge before resurfacing. Follow the lights back up the slipway.
 Test full lap always runs a five-car race and leaves your records alone.
+
+RIVIERA WORLD TOUR
+World Tour > Start round. Seven rounds, three laps each, five drivers.
+Start fifth. Finish to bank 25, 18, 15, 12 or 10 points. Each finish
+saves automatically. Leave an unfinished round to try it again later.
+Standings and Round results let you review the season. Your road
+championship and Riviera Cup are separate. Select Assisted or Direct
+for the special events beginning with Canyon Flight in round four.
+
+A clean dive creates a ghost from the slipway to the merge. Compare the
+split and merge times to judge your route. H hides both HUD and ghost.
+The tour and each standalone configuration have separate references.
 
 EARTHRISE
 Select Earthrise > Start event. The default is Assisted and Cockpit.

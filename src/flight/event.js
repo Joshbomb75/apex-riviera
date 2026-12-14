@@ -17,6 +17,7 @@ import {FlightReplay} from './replay.js';
 import {createFlightGraphics} from './render.js';
 import {instruments} from './instruments.js';
 import {FlightAudio} from './audio.js';
+import {DiveGhost} from '../tour/trace.js';
 import {step,duration} from '../session.js';
 
 const station={name:'Earthrise',launch,landing,length:orbitalLength,gates:orbitalGates};
@@ -80,7 +81,15 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
     'Follow the depth cues. Use '+key('KeyE')+' to rise, '+key('KeyQ')+' to dive. Brake early after the ramp.'):config.assist?'Hold '+key('KeyW')+' or RT. Keep steering and pitch neutral for a guided first lap.':
     orbital?'Fire the jets to steer. Use the velocity marker and brake to 187 km/h for capture.':
     'Direct control. Climb after launch, clear all gates, then descend and flare over the runway.';
+  let round=null,trace=null;
+  function startRound(request,award,done){
+    // Temporary tour settings must never replace the standalone event.
+    round={original:{...config},award,done};
+    Object.assign(config,request);
+    start(false);
+  }
   function save(){
+    if(round)return;
     try{localStorage.setItem(slot,JSON.stringify({config,records}));saved=true}catch{saved=false}
   }
   function menu(index=0,error=''){
@@ -178,6 +187,7 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
   }
   function restart(){
     race=new Race(config);
+    trace=dive?new DiveGhost(race,!!round):null;
     clip=new FlightReplay();
     clip.record(race);
     record=false;hidden=!settings.hud;
@@ -193,15 +203,16 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
     hud.hide();
     sound.dispose();
     graphics?.dispose();
-    graphics=clip=race=replay=null;
+    if(trace)document.getElementById('diveDelta')?.remove();
+    graphics=clip=race=replay=trace=null;
   }
-  function failed(){
+  function failed(){returnToMenu('Unable to load this course. Try a lower graphics preset.')}
+  function exit(){returnToMenu('')}
+  function returnToMenu(message){
     leave();
-    swap('Returning to the paddock',()=>menu(0,'Unable to load this course. Try a lower graphics preset.'),null,true);
-  }
-  function exit(){
-    leave();
-    swap('Returning to the paddock',()=>menu(),null,true);
+    const event=round;
+    if(event){Object.assign(config,event.original);round=null}
+    swap('Returning to the paddock',()=>event?event.done(message):menu(0,message),null,true);
   }
   function pause(){
     if(sample){exit();return}
@@ -211,10 +222,16 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
     panel('skyPause','Paused',route().name+'   /   '+conditions(),[
       ['Resume',resume,'go'],['Restart',restart,'retry'],
       ...(clip.end-clip.start>.25?[['Instant replay',watch,'film']]:[]),
-      ['Leave event',exit,'back']
+      [round?'World Tour':'Leave event',exit,'back']
     ],row('Lap',race.lap+' / '+race.totalLaps)+row('Time',duration(race.time)),hint());
   }
   function finish(){
+    trace?.save();
+    if(round){
+      round.receipt=round.award(race);
+      results();
+      return;
+    }
     const id=category();
     if(!race.player.resets&&(!records[id]||race.finishTime<records[id])){
       records[id]=race.finishTime;record=true;
@@ -227,10 +244,13 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
     const headline=config.solo?'Event complete':'P'+race.position+'  /  '+race.cars.length;
     const status=!saved?'Storage unavailable. This time is kept in memory.':race.player.resets?'Recovered '+race.player.resets+' times. Complete a clean event to set a record.':
       record?'New personal best for this field, distance, weather and guidance level.':'All gates cleared on every lap.';
-    panel('skyResults',headline,route().name+'   /   '+conditions(),[
-      ['Watch replay',watch,'film'],['Race again',restart,'retry'],['Leave event',exit,'back']
-    ],row('Event time',duration(race.finishTime))+row('Best event',personal())+
-      race.laps.map((t,i)=>row('Lap '+(i+1),duration(t))).join(''),status);
+    const replayButton=['Watch replay',watch,'film'];
+    const buttons=round?[['World Tour',exit,'trophy'],replayButton]:
+      [replayButton,['Race again',restart,'retry'],['Leave event',exit,'back']];
+    panel('skyResults',headline,route().name+'   /   '+conditions(),buttons,
+      row('Event time',duration(race.finishTime))+(round?'':row('Best event',personal()))+
+      race.laps.map((t,i)=>row('Lap '+(i+1),duration(t))).join('')+(trace?.report(row)??''),
+      round?.receipt??status);
   }
   function watch(){
     replay={clip,time:clip.start,view:1,speed:1,paused:false,hidden:false,frame:{}};
@@ -284,15 +304,18 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
     acc+=dt;
     while(acc+1e-10>=step&&race.finishTime===null){
       race.tick(step,input);
+      trace?.tick(race);
       clip?.record(race);
       acc-=step;
     }
+    trace?.pose(race,!hidden);
     sound.update(dt,race,config.view,settings.volume/100);
     sample?.beginFrame(race);
     graphics.draw(dt,race,config.view);
     sample?.endFrame();
     hud.drive(race,config.view,hidden,padUsed,key,graphics.camera);
+    trace?.show(race);
     if(!sample&&race.finishTime!==null)finish();
   }
-  return {menu,briefing,home,press,exit,pause,resume,frame,failed,get active(){return !!graphics}};
+  return {menu,briefing,startRound,home,press,exit,pause,resume,frame,failed,get active(){return !!graphics}};
 }

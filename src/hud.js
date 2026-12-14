@@ -77,6 +77,7 @@ export function createHud(track){
     const {player:p,race,solo}=s;
     el('position').firstElementChild.hidden=solo;
     el('laps').hidden=solo;
+    print('field','/ '+race.cars.length);
     print('laps','/ '+s.totalLaps);
     const w=s.weather;
     el('weather').hidden=!w;

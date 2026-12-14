@@ -1,12 +1,22 @@
-# APEX · Riviera Grand Prix 2.0
+# APEX · Riviera Grand Prix 2.1
 
 Race through the streets of Port Azur, climb Col du Vent and slipstream down the long straight at Sirocco Park. Fly over a canyon or a glacier, then take a jet-powered car into orbit. Dive beneath Arctic ice at Borealis Sound. Seven original courses, playable offline.
 
-**[Download APEX Riviera 2.0 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v2.0.0/Apex-Riviera-2.0.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v2.0.0)
+**[Download APEX Riviera 2.1 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v2.1.0/Apex-Riviera-2.1.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v2.1.0)
 
 Extract the **entire ZIP** into a fresh folder, then open **Apex Riviera.exe**. The Windows build is unsigned. GitHub’s source archives omit the executable.
 
-[Explore the proposed 1.7–2.1 roadmap and the Borealis Sound underwater circuit concept](ROADMAP.md#next-five-releases)
+[Explore the 1.7–2.1 roadmap and the Borealis Sound underwater circuit concept](ROADMAP.md#next-five-releases)
+
+**2.1 · Riviera World Tour** Choose **World Tour → Start round** for 21 laps across all seven circuits. Take on the same four rivals from sunny Port Azur to the Arctic finale. Each finish saves the standings and round results separately from the road championship. Choose Assisted or Direct for the special events.
+
+A clean underwater run now leaves a ghost from the slipway to the merge. Compare your times at the split and merge to see whether the deep current paid off. Press **H** to hide the HUD and ghost together. Tour and standalone records stay separate.
+
+To try the Arctic circuit right away, choose **Borealis Sound → Start event**. Hold **W** or **RT** in Assisted. After the waterjets deploy, tap **Q** underwater before the first gate to take the deeper route.
+
+[Watch the car transform](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/v1.9.0/media/Borealis-Transformation.mp4) · [Final round](media/tour-21.jpg) · [Tour results](media/champion-21.jpg) · [Playtest notes](PLAYTEST.md)
+
+![Riviera World Tour calendar at the start of a season](media/calendar-21.jpg)
 
 **2.0 · Arctic Grand Prix** Choose **Borealis Sound → Field → 5 cars** for the Arctic Grand Prix. Set **Distance** to three laps and **Conditions** to Aurora to race at night. Rivals react to traffic at the underwater fork. Watch for a car coming up from below as you merge.
 
@@ -20,7 +30,7 @@ The narrow **Ice Slot** protects a lead. Tap **Q** underwater before gate one in
 
 [Rejoining the pack](media/merge-20.jpg) · [Resurfacing at the station](media/surface-20.jpg)
 
-**1.9 · First Dive** Choose **Borealis Sound → Field → Solo**, then **Start event**. Hold **W** or **RT** for an assisted solo lap. Press **C** to see the car transform. The canopy seals, wheel fairings fold over the tyres, waterjets extend and the fins open as you enter the water.
+**1.9 · First Dive** Select **Solo** in the Borealis Sound menu to practise. Hold **W** or **RT** for an assisted solo lap. Press **C** to see the car transform. The canopy seals, wheel fairings fold over the tyres, waterjets extend and the fins open as you enter the water.
 
 Stay shallow for the mint **Ice Slot**. Tap **Q** underwater before the first gate for the deeper amber **Current Channel**. In Direct, dive at the first gate and use **E** to climb. Watch the depth and vertical speed on the wheel. **Test full lap** measures water entry, submerged driving, resurfacing and the coast road.
 
@@ -44,7 +54,7 @@ In **Canyon Flight** or **Earthrise**, choose **Test full lap** to measure a com
 
 [Port Azur chase view](media/sunset-17.jpg) · [Col du Vent](media/alpine-17.jpg) · [Sirocco Park](media/dunes-17.jpg)
 
-**1.6 · Earthrise** Choose **Earthrise → Start event**. Leave **Assisted** on, hold **W** or **RT**, and keep steering and pitch neutral for a guided lap. Watch the canopy close, fly through three gates and match the rotating deck for magnetic capture. Press **C** to see the jets in chase view. In **Direct**, steer under power, coast between burns and brake for a 187 km/h approach. The new **Test flight** option measures a five-car launch in any of the three flight events without touching records.
+**1.6 · Earthrise** Choose **Earthrise → Start event**. Leave **Assisted** on, hold **W** or **RT**, and keep steering and pitch neutral for a guided lap. Watch the canopy close, fly through three gates and match the rotating deck for magnetic capture. Press **C** to see the jets in chase view. In **Direct**, steer under power, coast between burns and brake for a 187 km/h approach. The **Test flight** option measures a five-car launch in any of the three flight events without touching records.
 
 [Watch the launch and orbital turn with game audio](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/v1.6.0/media/Earthrise-16.mp4) · [View the cockpit](media/cockpit-16.jpg) · [Magnetic capture](media/capture-16.jpg) · [Playtest results](PLAYTEST.md)
 
@@ -134,7 +144,7 @@ Choose **Championship → Start season → Race weekend**. The default six-round
 - Practice freely, try a single flying qualifying lap or start at the back. A qualifying retry replaces the previous attempt, even if you invalidate the new lap.
 - **Live title** shows your projected championship rank and points from the current running order. Your result saves at the flag, before the finish film.
 - Review the grid, final order, times, pit stops and penalties in **Round results**. **Standings** tracks points, wins, podiums and poles. If you leave a race early you can restart that weekend's race from the saved grid.
-- **Riviera Cup** remains a separate sprint series. Versions 0.8 through 2.0 share road progress. First launch reads your previous preferences, wheel calibration, Cup results, standalone qualifying grids and lap records when available. Keep 0.7 in a separate folder if you want to return to it.
+- **Riviera Cup** remains a separate sprint series. Versions 0.8 through 2.1 share road progress. First launch reads your previous preferences, wheel calibration, Cup results, standalone qualifying grids and lap records when available. Keep 0.7 in a separate folder if you want to return to it.
 
 ![The six-round mixed-weather calendar](media/championship-08.jpg)
 
@@ -200,7 +210,7 @@ Place the official Electron 45.7.0 x64 runtime archive in runtime/ beside SHASUM
 ```sh
 curl -fL https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-win32-x64.zip -o runtime/electron-v45.7.0-win32-x64.zip
 npm run package
-unzip -tq Apex-Riviera-2.0.0-Windows-x64.zip
+unzip -tq Apex-Riviera-2.1.0-Windows-x64.zip
 ```
 
 The portable build uses an unmodified runtime executable with a new filename. The game itself is unsigned. The Linux desktop and benchmark smoke tests in tests/ are optional. They expect the matching Electron Linux x64 archive extracted under runtime/linux/ and the unpacked app directory from npm run package.

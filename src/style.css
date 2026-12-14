@@ -272,6 +272,31 @@ body.tuning #lens{display:none}
 #rawAxes i{bottom:-.27rem;transform:translateX(-50%);width:.22rem;height:.43rem;background:#ffa373}
 #sheet.wheelReadout footer{margin-top:1.25rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
+/* Riviera World Tour */
+#panel:is(.worldTour,.worldTable,.worldReset,.worldArchive) .sheet{width:min(32vw,26rem)}
+#panel:is(.worldTour,.worldTable,.worldReset,.worldArchive) h1{font-size:2.96rem}
+#panel:is(.worldTour,.worldTable,.worldReset,.worldArchive) #note{min-height:4em;text-transform:none;letter-spacing:.012em;font-size:1rem;line-height:1.35}
+#panel:is(.worldTour,.worldTable,.worldReset,.worldArchive) button{height:2.68rem;font-size:1.22rem}
+#panel:is(.worldTour,.worldArchive) button.option{font:500 1rem var(--reg)}
+.worldTour .seasonBoard{padding-top:1.34rem}
+.worldTour .calendarEntry{height:3.63rem;grid-template-columns:1.65rem 2.6rem 1fr 7rem 2.8rem}
+.worldTour .calendarEntry>svg,.worldTour .seasonWinner>svg{width:1.8rem;height:1.8rem;fill:none;stroke:var(--tone,currentColor);stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}
+.worldTour .calendarEntry.current{border-left-color:var(--tone);background:linear-gradient(99deg,color-mix(in srgb,var(--tone) 21%,transparent),transparent)}
+.worldTour .calendarEntry.current strong{color:var(--tone)}
+.worldTable .driverLine{grid-template-columns:2.1rem 1fr repeat(2,3.7rem) 3.1rem 2.6rem}
+.worldArchive .resultLine{grid-template-columns:2.2rem 1fr 7rem 3rem}
+#diveHUD #diveClock,#diveDelta{width:13.6rem}
+#diveDelta{position:absolute;right:var(--edge);top:calc(4vh + 5.28rem);background:#061b30dc;text-align:right;padding:.5rem .96rem;border-bottom:.14rem solid currentColor;color:var(--a)}
+#diveHUD #diveDelta small{letter-spacing:.09em}
+#diveDelta.behind{color:#ffb572}
+#diveHUD #diveDelta b{color:inherit;font-size:1.36rem;letter-spacing:.015em}
+#panel.skyResults .sheet{width:min(27rem,47vw)}
+#panel.skyResults .row{line-height:1.82}
+@media(max-height:510px){
+  #panel:is(.worldTour,.worldTable,.worldArchive) .sheet{transform:none}
+  .worldTour .calendarEntry{height:3.2rem}
+}
+
 /* Championship race control */
 #panel:is(.championship,.round,.archive,.standings,.replaceSeason) .sheet{width:min(32vw,27rem)}
 #panel:is(.championship,.round,.archive,.standings,.replaceSeason) #note{min-height:3.1em;text-transform:none;font-size:.97rem;letter-spacing:.01em;line-height:1.38;color:#c4d8e4}

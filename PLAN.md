@@ -1,8 +1,16 @@
-# APEX Riviera 1.6
+# APEX Riviera 2.1
 
 The design goal is a legible, immersive driver's view at speed. Port Azur, Col du Vent and Sirocco Park are original circuits with fictional teams, cars and branding. Its night racing and moving cameras were inspired by the [Astra announcement](https://openai.com/index/introducing-gpt-6-3-astra/).
 
 See the [roadmap](ROADMAP.md) for circuit graphics and flight development.
+
+## Borealis Sound and World Tour
+
+The same 120 Hz clock drives tyre contact on the submerged slipways and waterjet thrust, drag, buoyancy and steering between them. The course uses a shared longitudinal coordinate for both lines. Reference depths set the guide and gate centres. Direct controls use velocity and fin input. Only final ramp capture helps align the car. Underwater handling is a game model tuned for the route.
+
+The World Tour is a separate seven-round championship. Each event uses the same five driver IDs and awards 25, 18, 15, 12 and 10 points. The player must cross the line to save a round. At that instant drivers still on course are ranked by progress. The dive comparison stores its own timed segment, keyed by mode, conditions, guidance, field and distance.
+
+See [playtest notes](PLAYTEST.md) for the automated inputs, graphics checks and Windows links.
 
 ## Earthrise
 
@@ -52,10 +60,10 @@ Use Practice to learn the circuit. In Qualifying, compare a valid lap against th
 
 **Cockpit.** A helmet perspective follows the driver's head and includes a lens rim. Shift paddles and fingers move with gear changes. The four wheel readouts show temperature and remaining tyre life. T opens an overlay with percent wear, which increases as the remaining-life bars shorten. H hides the HUD. Press V to pull a visor tear-off on Medium or higher. Check that the shift lights and gauges stay visible at your preferred seat position.
 
-**Audio.** Synthetic engine harmonics, intake, turbo, gearbox, road, air, rain and tyre slip mix with nearby cars, Doppler effects and reflections. The ten English engineer lines were rendered offline with CMU Flite and stored as narrowband audio. Try listening for the pitch change during an upshift and the tyres starting to slide before you see the car push wide.
+**Audio.** Synthetic engine harmonics, intake, turbo, gearbox, road, air, rain and tyre slip mix with nearby cars, Doppler effects and reflections. The English engineer lines were rendered offline with CMU Flite and stored as narrowband audio. Try listening for the pitch change during an upshift and the tyres starting to slide before you see the car push wide.
 
 **Performance.** On one user's machine the stable 0.3 RTX 5060 preset in a 2560 × 1440 wet cockpit run averaged 59.9 FPS, with a 58.9 FPS 1% low and 6.8 ms mean GPU time. The 0.4 preset raises reflection scale from 41.5% to 55%, shadow resolution from 2048 to 3072 and the mirror target from 24 to 40 Hz. Repeat the same two-second warmup and 20-second sample. Compare average and 1% low FPS, hitches and available GPU timings. P95 GPU time is the 95th percentile of the GPU samples, taken on every fourth render when the driver exposes a timer. Changing the scoring target does not change VSync. The reported 0.6 Ultra sample at 2560 × 1440, 100% scale in Port Azur, Night rain, Cockpit recorded 59.9 FPS average and 58.8 FPS 1% low. Of 1,199 frames, zero exceeded 33.3 ms. Mean GPU time was 6.7 ms and p95 was 8.1 ms against 16.7 ms for 60 FPS. Preserve the Ultra preset as a baseline. The result suggests GPU headroom in this scenario. The refresh cap and short sample leave uncapped throughput and performance on other tracks open for testing.
 
 ## Limits
 
-The physics model uses circuit coordinates and simplified contact and aero estimates. The handling and steering forces have no calibration against a real car's telemetry. There is no damage model. Track water is a normalized film estimate. Road replays retain 30 seconds with vehicles sampled at 30 Hz and track condition at 1 Hz. Visor water is recreated on seek. Temporal reconstruction uses approximate vehicle bounds and may leave trails. Reflections approximate local road grade. The unsigned Windows build uses Electron and WebGL 2.
+The physics model uses circuit coordinates and simplified contact and aero estimates. The handling and steering forces have no calibration against a real car's telemetry. Optional road damage models front-wing impacts and replacement. The rest of the car remains mechanically intact. Track water is a normalized film estimate. Road replays retain 30 seconds with vehicles sampled at 30 Hz and track condition at 1 Hz. Visor water is recreated on seek. Temporal reconstruction uses approximate vehicle bounds and may leave trails. Reflections approximate local road grade. The unsigned Windows build uses Electron and WebGL 2.

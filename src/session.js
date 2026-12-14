@@ -12,9 +12,9 @@ export const duration = sec => {
 };
 
 export class Session {
-  constructor(track,solo=false,wet=false,totalLaps=3) {
+  constructor(track,solo=false,wet=false,totalLaps=3,rivals=6) {
     this.solo=solo;
-    this.race=new Race(track,solo?0:6,wet);
+    this.race=new Race(track,solo?0:rivals,wet);
     this.race.surface=new Surface(track,wet);
     this.previousS=new Float64Array(this.race.cars.length);
     this.player=this.race.cars[0];

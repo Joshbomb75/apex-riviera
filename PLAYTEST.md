@@ -1,3 +1,53 @@
+# APEX Riviera 2.1 playtest
+
+**[Download 2.1 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v2.1.0/Apex-Riviera-2.1.0-Windows-x64.zip)** · [Vehicle transformation with sound](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/v1.9.0/media/Borealis-Transformation.mp4) · [Driving guide](PLAY.txt)
+
+To compare the underwater routes, choose **Borealis Sound → Distance → 3 laps** and stay in Assisted. Hold the throttle for the shallow first lap. On lap two, tap **Q** between water entry and the first gate. Watch the ghost at the split and check the gap again at the merge. The last lap gives you a chance to try your preferred line in traffic.
+
+| Current Channel | Resurfacing |
+| --- | --- |
+| ![Instrument display at 50 m in the Current Channel](media/current-20.jpg) | ![The braking zone on the exit ramp](media/surface-20.jpg) |
+
+## What we tested
+
+| Version | Test | Result |
+| --- | --- | --- |
+| 1.7 | Advance the sun across all three road courses. Run guided laps of Canyon Flight, wet Frostfjord and Earthrise. | Separate Golden Hour times and ghosts. All three guided tests completed with no recovery, including the landing and docking sections. |
+| 1.8 | Inject the same front-wing damage into nine-lap runs at Port Azur. Repeat the steering inputs and weather clock. | With a lap-one hit, immediate repair took 599.07 s over the race, waiting for tyres took 603.60 s and keeping the wing took 624.64 s. On lap seven staying out won by 9.07 s. |
+| 1.9 | Follow the dive cues with delayed keyboard, gamepad and calibrated paddle inputs in simulation. Scrub the replay through both waterline crossings. | All six Direct runs completed without recovery. Replay preserved the selected line, pressure canopy, jet power and submerged contact. |
+| 2.0 | Race three laps in a five-car field on each line. Test the split behind a defender and in clear water. | All five cars completed the dives without recovery. The Ice Slot had a slight advantage in clear water. The Current Channel was faster behind a slower rival. |
+| 2.1 | Run all seven events through the menu and reload the game after each finish. | The same five drivers completed the 21-lap calendar. The standings persisted. The original championship, standalone preferences and event records stayed separate. |
+
+The simulation tests advance a fixed 120 Hz physics clock. The menu tests use Chromium with substitute renderers to cover complete races, saves and input. Separate WebGL checks use the real scenery, vehicles and cameras on a software renderer. None of these measure performance on a physical RTX 5060 or steering wheel.
+
+### Motion clarity
+
+In a development capture of First Dive at 1024 × 576, Ultra and 65% shutter, a moving view retained 91% of still-image contrast on the extending mechanism and 96% underwater. The check samples visible opaque surfaces against the same pose, excluding transparent glass, bubbles and water. The background must still show motion. Run `node tests/dive-clarity.mjs` to repeat it.
+
+### Repeating the checks
+
+From a source checkout with dependencies installed, run `npm test`, then `npm run build`. Set the CHROME environment variable to a Chromium executable for the browser tests.
+
+- `DAMAGE_FULL=1 node --test --test-isolation=none tests/damage.mjs` repeats the six strategy runs.
+- `npm run test:flight` checks special-event menus, controls, records, replays and both benchmark modes.
+- `npm run test:world` drives all seven rounds with automated inputs and checks save isolation.
+- `node tests/dive-views.mjs` renders the actual circuit. Set NIGHT=1 and DEEP=1 for the deep line at night.
+- `node tests/dive-audio.mjs` renders the underwater mix offline.
+
+For hardware timing use **Borealis Sound → Conditions → Aurora → Test full lap**. Match the preset, camera, render scale and resolution across runs. Look at GPU p95, 1% lows and frames over 33.3 ms for each section. The older [six-run numbers](ROADMAP.md#six-run-baseline) cover the original road venues in 1.1.
+
+## Windows releases
+
+| Release | Windows x64 | Notes and checksum |
+| --- | --- | --- |
+| 1.7.0 | [Download ZIP](https://github.com/Joshbomb75/apex-riviera/releases/download/v1.7.0/Apex-Riviera-1.7.0-Windows-x64.zip) | [Golden Hour](https://github.com/Joshbomb75/apex-riviera/releases/tag/v1.7.0) |
+| 1.8.0 | [Download ZIP](https://github.com/Joshbomb75/apex-riviera/releases/download/v1.8.0/Apex-Riviera-1.8.0-Windows-x64.zip) | [Damage and pit decisions](https://github.com/Joshbomb75/apex-riviera/releases/tag/v1.8.0) |
+| 1.9.0 | [Download ZIP](https://github.com/Joshbomb75/apex-riviera/releases/download/v1.9.0/Apex-Riviera-1.9.0-Windows-x64.zip) | [First Dive](https://github.com/Joshbomb75/apex-riviera/releases/tag/v1.9.0) |
+| 2.0.0 | [Download ZIP](https://github.com/Joshbomb75/apex-riviera/releases/download/v2.0.0/Apex-Riviera-2.0.0-Windows-x64.zip) | [Arctic Grand Prix](https://github.com/Joshbomb75/apex-riviera/releases/tag/v2.0.0) |
+| 2.1.0 | [Download ZIP](https://github.com/Joshbomb75/apex-riviera/releases/download/v2.1.0/Apex-Riviera-2.1.0-Windows-x64.zip) | [Riviera World Tour](https://github.com/Joshbomb75/apex-riviera/releases/tag/v2.1.0) |
+
+---
+
 # APEX Riviera 1.6 playtest
 
 [Watch Earthrise with sound](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/Earthrise-16.mp4) · [Watch the wing comparison](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/Wing-motion-16.mp4)

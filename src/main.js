@@ -1,6 +1,7 @@
 import {roadLabel,roadKey,cycleConditions} from './golden.js';
 import {lapLab} from './lab/lab.js';
 import {flightEvent,flightInput} from './flight/event.js';
+import {worldTour} from './tour/menu.js';
 import {seasonMenus} from './seasonMenu.js';
 import {loadSave} from './saves.js';
 import {Keyboard,bindings} from './keyboard.js';
@@ -43,12 +44,13 @@ const conditions=()=>roadLabel(settings);
 let venueIndex=0;
 const surface=()=>settings.venue+'-'+roadKey(settings);
 let best=records[surface()]??null,benchmark=null,tour=null;
-const stageName=()=>({qualifying:'Qualifying',practice:'Practice',cup:'Riviera Cup'})[session.stage]||(session.solo?'Time trial':'Grand Prix');
-let saveFailed=false;
+const stageName=()=>({qualifying:'Qualifying',practice:'Practice',cup:'Riviera Cup',world:'World Tour'})[session.stage]||(session.solo?'Time trial':'Grand Prix');
+let saveFailed=false,worldConditions=null;
 function save(){
   if(tour)return; // Temporary test conditions never change the player's save.
-  if(best!=null)records[surface()]=best;
-  try{localStorage.setItem(prefs,JSON.stringify({settings,records,qualifications,cup:history,season}));saveFailed=false}
+  if(best!=null&&!worldConditions)records[surface()]=best;
+  const current=worldConditions?{...settings,...worldConditions}:settings;
+  try{localStorage.setItem(prefs,JSON.stringify({settings:current,records,qualifications,cup:history,season}));saveFailed=false}
   catch{saveFailed=true}
   el('saveWarning').hidden=!saveFailed;
 }
@@ -151,7 +153,7 @@ function home(which=0){
   g.track.setLights(0);
   benchmark?.dispose();benchmark=null;
   prev='home';
-  const buttons=[['Grand Prix',()=>start(false),'race'],['Time trial',()=>start(true),'time'],['Conditions',weather,settings.wet?'rain':'sun',conditions()],['Race weekend',()=>weekend(),'race'],['Circuit & car',()=>paddock(),'tune'],['Riviera Cup',()=>cup(),'go'],['Championship',()=>championship.hub(),'trophy'],['Canyon Flight',()=>openFlight(airEvent),'wing'],['Earthrise',()=>openFlight(orbitEvent),'orbit'],['Borealis Sound',()=>openFlight(diveEvent),'dive'],linkSettings,linkHelp,['Performance test',testPerformance,'gauge']];
+  const buttons=[['Grand Prix',()=>start(false),'race'],['Time trial',()=>start(true),'time'],['Conditions',weather,settings.wet?'rain':'sun',conditions()],['Race weekend',()=>weekend(),'race'],['Circuit & car',()=>paddock(),'tune'],['Riviera Cup',()=>cup(),'go'],['Championship',()=>championship.hub(),'trophy'],['Canyon Flight',()=>openFlight(airEvent),'wing'],['Earthrise',()=>openFlight(orbitEvent),'orbit'],['Borealis Sound',()=>openFlight(diveEvent),'dive'],['World Tour',()=>world.hub(),'trophy'],linkSettings,linkHelp,['Performance test',testPerformance,'gauge']];
   if(app)buttons.push(['Quit',()=>window.close(),'exit']);
   const t=g.track;
   el('event').innerHTML='<div class="tricolor '+t.id+'"></div><div>'+t.name+'<small>'+(t.length/1000).toFixed(2)+' km　 /　 '+t.turns.length+' turns</small></div>';
@@ -172,6 +174,7 @@ function updateDescription(){
     'Canyon or Frostfjord   /   Deploy wings and race between gates',
     'Orbital station   /   Seal the cockpit, fire the jets and dock above Earth',
     'Arctic Grand Prix   /   Dive beneath the ice and race through the current',
+    world.description(),
     'Car setup, driving aids, camera, sound and graphics',
     'Keyboard and gamepad bindings','22 seconds   /   Auto drive   /   Esc to exit','Return to Windows'
   ][selected];
@@ -257,6 +260,35 @@ const championship=seasonMenus({
     });
   }
 });
+// Only road races borrow the current venue. Restore the player's normal
+// weather, qualifying category and circuit on every path out of the tour.
+const world=worldTour({
+  panel,row,icon,home,
+  launchRoad(event){
+    const {venue,wet,golden,dynamic}=settings;
+    worldConditions={venue,wet,golden,dynamic};
+    Object.assign(settings,{wet:event.wet,golden:!!event.golden,dynamic:false});
+    visit(event.course,()=>{
+      g.updateSettings();
+      start(false,false,'world');
+    });
+  },
+  launchSpecial(type,config,award,done){
+    flight={air:airEvent,orbit:orbitEvent,dive:diveEvent}[type];
+    flight.startRound(config,award,done);
+  }
+});
+function returnToWorld(){
+  Object.assign(settings,worldConditions);
+  visit(settings.venue,()=>{
+    worldConditions=null;
+    best=records[surface()];
+    g.updateSettings();
+    home();
+    world.hub();
+  });
+}
+const tourLink=['World Tour',returnToWorld,'trophy'];
 function cup(){
   const rank=standings(history),round=history.length,next=venues[round];
   const rows=rank.map(({id,points},i)=>row((i+1)+'　'+drivers[id],points+' pts',!id)).join('');
@@ -355,8 +387,8 @@ function pauseMenu(){
     ['Resume',()=>drive(),'go'],['Restart',()=>start(s.solo,true,s.stage,s.round),'retry'],
     ...lab.options(s),
     ...(!s.solo&&!s.player.pitting?[['Pit strategy',()=>pitMenu(),'race']]:[]),
-    ...(s.round!=null?[['Race weekend',()=>championship.round(s.stage==='practice'?1:2),'race'],['Championship',()=>championship.hub(),'trophy']]:s.stage==='cup'?[['Riviera Cup',()=>cup(),'go']]:s.stage?[['Race weekend',()=>weekend(s.stage==='practice'?1:2),'time']]:[]),
-    ...(recording.end>.3?[linkReplay]:[]),linkSettings,linkHelp,linkHome
+    ...(s.stage==='world'?[]:s.round!=null?[['Race weekend',()=>championship.round(s.stage==='practice'?1:2),'race'],['Championship',()=>championship.hub(),'trophy']]:s.stage==='cup'?[['Riviera Cup',()=>cup(),'go']]:s.stage?[['Race weekend',()=>weekend(s.stage==='practice'?1:2),'time']]:[]),
+    ...(recording.end>.3?[linkReplay]:[]),linkSettings,linkHelp,s.stage==='world'?tourLink:linkHome
   ],stats);
 }
 // Group conditions by circuit to avoid building each venue twice.
@@ -432,6 +464,7 @@ function previousReport(index=1){
 // Store the race as soon as the flag drops, before any optional finish film.
 // Returning from a replay or viewing the results twice cannot advance a round.
 function scoreSeason(s){
+  if(s.stage==='world'){world.roadResult(s);return}
   if(s.round==null||s.scored||s.stage!=='race')return;
   s.scored=classify(season,s.round,s);
   if(s.scored)save();
@@ -449,6 +482,11 @@ function results(){
     const t=s.results.get(c);
     return row(i+1+'　'+drivers[c.id]+(c.penalty?'  +'+c.penalty+'s':''),t!=null?duration(t):'On track',!c.id);
   }).join('');
+  if(s.stage==='world'){
+    panel('finish','P'+s.position+' / '+s.race.cars.length,'World Tour   /   '+g.track.name,
+      [tourLink,linkReplay],finish,s.tourReceipt);
+    return;
+  }
   const title=s.round!=null?'Round '+(s.round+1)+'   /   '+g.track.name:s.stage==='cup'?'Riviera Cup':'Grand Prix';
   const earned=s.round==null?'':s.scored?'   /   +'+racePoints[s.position-1]+' pts':'   /   Round could not be recorded';
   panel('finish','P'+s.position+' / 7','Chequered flag   /   '+title,[
@@ -470,11 +508,13 @@ function back(){
   else if(mode==='venues')home(4);
   else if(mode==='car')paddock(1,venueIndex);
   else if(['championship','round','standings','archive','replaceSeason'].includes(mode))championship.back(mode);
+  else if(mode.startsWith('world'))world.back(mode);
   else if(mode==='cup')home(5);
   else if(mode==='resetCup')cup();
   else if(mode==='strategy')pauseMenu();
   else if(mode==='weekend')home(3);
   else if(mode==='finish'&&prev==='report')home();
+  else if(mode==='finish'&&session.stage==='world')returnToWorld();
   else if(mode==='finish'&&session.round!=null)session.stage==='qualifying'?championship.round(2):championship.hub();
   else if(mode==='finish')session.stage==='cup'?cup():session.stage?weekend(2):home();
   else if(groups.includes(mode))prev==='report'?previousReport():settingsMenu(groups.indexOf(mode));
@@ -494,7 +534,7 @@ function settingsMenu(index=0){
     ['Restore defaults',()=>{keyboard.clear();Object.assign(settings,defaults,{wet:settings.wet,golden:settings.golden,venue:settings.venue,chassis:settings.chassis,livery:settings.livery});wheel.connect();save();g.updateSettings();settingsMenu(8)},'retry'],
     ['Back',back,'back']
   ];
-  panel('settings','Settings','Garage   /   2.0',items,'','Left / right to adjust   •   Autosaved',index);
+  panel('settings','Settings','Garage   /   2.1',items,'','Left / right to adjust   •   Autosaved',index);
 }
 function option(name,prop,values,labels,after,unit=''){
   const current=values.indexOf(settings[prop]);
@@ -632,7 +672,9 @@ function drive(){
 }
 function start(solo,short=false,stage,round=null){
   const grid=round!=null?season.qualifying?.grid:qualifications[surface()]?.grid;
-  session=stage&&stage!=='cup'?new WeekendSession(g.track,settings.wet,stage,validGrid(grid)?grid:undefined,round!=null?season.distance:settings.distance,{dynamic:settings.dynamic&&round==null}):
+  if(stage==='world')best=null;
+  session=stage==='world'?world.roadRace(g.track):
+    stage&&stage!=='cup'?new WeekendSession(g.track,settings.wet,stage,validGrid(grid)?grid:undefined,round!=null?season.distance:settings.distance,{dynamic:settings.dynamic&&round==null}):
     new Session(g.track,solo,settings.wet);
   audio.setWet(settings.wet);
   session.round=round;
@@ -642,7 +684,7 @@ function start(solo,short=false,stage,round=null){
     session.rounds=season.rounds;
   }
   if(stage==='cup')session.stage='cup';
-  if(stage==='race'||stage==='cup')session.setCompound(settings.startingTyre);
+  if(stage==='race'||stage==='cup'||stage==='world')session.setCompound(settings.startingTyre);
   if(settings.damage&&!solo)session.race.enableDamage();
   session.player.manual=settings.manual;
   lab.start(session);
@@ -761,7 +803,7 @@ function playFilm(kind){
   el('film').hidden=false;
   el('film').className=kind;
   document.body.classList.add('driving');
-  el('filmTitle').textContent=kind==='intro'?g.track.name:replay?'Replay':'P'+session.position+'  /  7';
+  el('filmTitle').textContent=kind==='intro'?g.track.name:replay?'Replay':'P'+session.position+'  /  '+session.race.cars.length;
   el('filmSub').textContent=kind==='intro'?'Riviera Grand Prix   /   '+conditions():
     replay?'Director':'Chequered flag   /   '+duration(session.finishTime);
   updateFilmHints();
@@ -871,7 +913,8 @@ function loop(now){
       acc-=step;
       if(session.finishTime!==null)break;
     }
-    if(session.laps.length>laps&&session.lapValid.at(-1)!==false&&!benchmark&&!session.weather){
+    if(session.stage==='world')best=session.bestLap;
+    else if(session.laps.length>laps&&session.lapValid.at(-1)!==false&&!benchmark&&!session.weather){
       const lapTime=session.laps.at(-1);
       if(session.round!=null&&session.stage==='practice'&&practice(season,lapTime))save();
       if(!best||lapTime<best){

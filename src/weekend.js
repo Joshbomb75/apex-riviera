@@ -120,13 +120,17 @@ export class WeekendSession extends Session {
 }
 
 export function standings(history = [], rounds = circuits.length) {
-  const rows = ids.map(id => ({id, points: 0, wins: 0, places: []}))
+  return fieldStandings(history, rounds, racePoints)
+}
+
+export function fieldStandings(history, rounds, points) {
+  const rows = points.map((_,id) => ({id, points: 0, wins: 0, places: []}))
   if (!Array.isArray(history)) return rows
   for (const order of history.slice(0, rounds)) {
-    if (!validGrid(order)) continue
+    if (!Array.isArray(order) || order.length !== rows.length || !rows.every(({id}) => order.includes(id))) continue
     order.forEach((id, index) => {
       const row = rows[id]
-      row.points += racePoints[index]
+      row.points += points[index]
       row.places.push(index + 1)
       if (!index) row.wins++
     })
