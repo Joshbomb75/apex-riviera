@@ -1,6 +1,12 @@
-# APEX Riviera 0.4
+# APEX Riviera 0.7
 
 The design goal is a legible, immersive driver's view at speed. Port Azur, Col du Vent and Sirocco Park are original circuits with fictional teams, cars and branding. Its night racing and moving cameras were inspired by the [Astra announcement](https://openai.com/index/introducing-gpt-6-3-astra/).
+
+See the [roadmap](ROADMAP.md) for championship plans, the 1.0 release and the Canyon Flight preview.
+
+## Wheel testing
+
+Use a dry solo session. Verify neutral, both lock positions, pedal endpoints and paddle edges with force disabled. Check steering on the same bend with assists enabled and disabled. On a secured, compatible DirectInput wheel, start at 2.5% nominal force. Test the centering direction, front-end washout, kerbs, pit handover and pause. Unplugging should pause play and revoke motor permission. Verify reconnect, focus loss, restart and keyboard fallback. The driver and motor behaviour require physical testing.
 
 ## Circuit and car testing
 
@@ -20,8 +26,8 @@ Use Practice to learn the circuit. In Qualifying, compare a valid lap against th
 
 **Audio.** Synthetic engine harmonics, intake, turbo, gearbox, road, air, rain and tyre slip mix with nearby cars, Doppler effects and reflections. The ten English engineer lines were rendered offline with CMU Flite and stored as narrowband audio. Try listening for the pitch change during an upshift and the tyres starting to slide before you see the car push wide.
 
-**Performance.** On one user's machine the stable 0.3 RTX 5060 preset in a 2560 × 1440 wet cockpit run averaged 59.9 FPS, with a 58.9 FPS 1% low and 6.8 ms mean GPU time. The 0.4 preset raises reflection scale from 41.5% to 55%, shadow resolution from 2048 to 3072 and the mirror target from 24 to 40 Hz. Repeat the same two-second warmup and 20-second sample. Compare average and 1% low FPS, hitches and available GPU timings. P95 GPU time is the 95th percentile of the GPU samples, taken on every fourth render when the driver exposes a timer. Changing the scoring target does not change VSync. Actual 0.4 frame rates remain hardware-dependent.
+**Performance.** On one user's machine the stable 0.3 RTX 5060 preset in a 2560 × 1440 wet cockpit run averaged 59.9 FPS, with a 58.9 FPS 1% low and 6.8 ms mean GPU time. The 0.4 preset raises reflection scale from 41.5% to 55%, shadow resolution from 2048 to 3072 and the mirror target from 24 to 40 Hz. Repeat the same two-second warmup and 20-second sample. Compare average and 1% low FPS, hitches and available GPU timings. P95 GPU time is the 95th percentile of the GPU samples, taken on every fourth render when the driver exposes a timer. Changing the scoring target does not change VSync. The reported 0.6 Ultra sample at 2560 × 1440, 100% scale in Port Azur, Night rain, Cockpit recorded 59.9 FPS average and 58.8 FPS 1% low. Of 1,199 frames, zero exceeded 33.3 ms. Mean GPU time was 6.7 ms and p95 was 8.1 ms against 16.7 ms for 60 FPS. Preserve the Ultra preset as a baseline. The result suggests GPU headroom in this scenario. The refresh cap and short sample leave uncapped throughput and performance on other tracks open for testing.
 
 ## Limits
 
-The physics model uses circuit coordinates and simplified contact and aero estimates. It has no calibration against a real car's telemetry, damage model or racing-wheel force feedback. Track water is a normalized film estimate. Replays retain 30 seconds with vehicles sampled at 30 Hz and track condition at 1 Hz. Visor water is recreated on seek. Temporal reconstruction uses approximate vehicle bounds and may leave trails. Reflections approximate local road grade. The unsigned Windows build uses Electron and WebGL 2.
+The physics model uses circuit coordinates and simplified contact and aero estimates. The handling and steering forces have no calibration against a real car's telemetry. There is no damage model. Track water is a normalized film estimate. Replays retain 30 seconds with vehicles sampled at 30 Hz and track condition at 1 Hz. Visor water is recreated on seek. Temporal reconstruction uses approximate vehicle bounds and may leave trails. Reflections approximate local road grade. The unsigned Windows build uses Electron and WebGL 2.

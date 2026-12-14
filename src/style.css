@@ -241,3 +241,22 @@ body.tuning #lens{display:none}
 .tricolor.summit{background:linear-gradient(90deg,#1b5bc8 33%,white 33%,white 66%,#29ba77 66%)}
 .tricolor.dune{background:linear-gradient(90deg,#a72446 33%,white 33%,white 66%,#ff942b 66%)}
 @media(max-aspect-ratio:3/2){#survey{right:4%;width:44vw}.home #footer{gap:.72rem}}
+
+/* Driver controls */
+#panel:is(.calibrate,.wheel,.motor) .sheet{width:min(39vw,29rem)}
+#panel:is(.calibrate,.wheel,.motor) h1{font-size:2.75rem}
+#panel:is(.calibrate,.wheel,.motor) #note{min-height:4.5em;line-height:1.4;letter-spacing:.015em;font-size:.98rem;text-transform:none}
+#panel.settings button{height:2.57rem}
+#sheet.wheelReadout strong{font-size:1.72rem;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
+#sheet.wheelReadout>span{min-height:2.4em;font-size:.93rem}
+.signal{display:grid;grid-template-columns:1fr auto;margin:1.24rem 0;gap:.46rem;font-size:.96rem}
+.signal b{color:var(--a);font-variant-numeric:tabular-nums}
+.signal div,#rawAxes div{position:relative;background:#294253;height:.43rem}
+.signal i,#rawAxes i{position:absolute;height:100%;background:var(--a)}
+.signal:first-of-type div:before{content:'';position:absolute;left:50%;inset-block:-.16rem;width:1px;background:#aabfcf}
+#rawAxes{display:grid;grid-template-columns:repeat(4,1fr);gap:.54rem 1.1rem;max-height:6rem;overflow:auto;margin-top:1.8rem}
+#rawAxes div{margin-top:1.25rem;height:.16rem;font-size:.7rem;line-height:0;text-indent:.12rem;color:#aec8d6;padding-bottom:.17rem}
+#rawAxes div:first-line{line-height:0}
+#rawAxes div{background:none;border-bottom:.16rem solid #294253;height:1.06rem}
+#rawAxes i{bottom:-.27rem;transform:translateX(-50%);width:.22rem;height:.43rem;background:#ffa373}
+#sheet.wheelReadout footer{margin-top:1.25rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

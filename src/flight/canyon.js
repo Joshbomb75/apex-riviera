@@ -1,0 +1,511 @@
+import * as T from 'three'
+
+const {PI,abs,cos,sin,min,max,hypot,pow,sqrt,floor}=Math
+const TAU=2*PI
+const v=(x,y,z)=>new T.Vector3(x,y,z)
+const clamp=n=>min(1,max(0,n))
+const smooth=x=>(x=clamp(x),x*x*(3-2*x))
+const color=(hex,gain=1)=>new T.Color(hex).multiplyScalar(gain)
+function random(seed){
+  return ()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
+}
+
+// Four tileable scales of stone grain, also reused for the water surface.
+// No canvas, asset fetches, or per-frame texture uploads.
+function noiseTexture(){
+  const n=512,pixels=new Uint8Array(n*n*4),rand=random(8315)
+  for(const [channel,k] of [12,42,132,512].entries()){
+    const grid=Float32Array.from({length:k*k},()=>rand()*255)
+    for(let y=0;y<n;y++){
+      const b=y*k/n,j=floor(b),t=smooth(b-j),q=j*k,r=(j+1)%k*k
+      for(let x=0;x<n;x++){
+        const a=x*k/n,i=floor(a),u=smooth(a-i),l=(i+1)%k
+        pixels[(x+n*y)*4+channel]=
+          (1-t)*((1-u)*grid[q+i]+u*grid[q+l])+t*((1-u)*grid[r+i]+u*grid[r+l])
+      }
+    }
+  }
+  const map=new T.DataTexture(pixels,n,n)
+  map.wrapS=map.wrapT=T.RepeatWrapping
+  map.magFilter=T.LinearFilter
+  map.minFilter=T.LinearMipmapLinearFilter
+  map.generateMipmaps=true
+  map.needsUpdate=true
+  return map
+}
+
+// The car's shadow frustum is only 18 metres wide. Rasterize the far static
+// rock silhouettes once, projected down the sun direction. Encode highest
+// blocker elevation in metres, with linear filtering to soften distant edges.
+function bakeSun(stone){
+  const size=2048,texels=new Uint8Array(size*size)
+  const xy=new Float32Array(stone.points.length)
+  for(let i=0;i<xy.length;i+=3){
+    const y=stone.points[i+1]
+    xy[i]=1024+stone.points[i]+310/270*y
+    xy[i+1]=1334+stone.points[i+2]+430/270*y
+    xy[i+2]=(y+126)/2
+  }
+  for(let i=0;i<stone.faces.length;i+=3){
+    const a=3*stone.faces[i],b=3*stone.faces[i+1],c=3*stone.faces[i+2]
+    const ax=xy[a],ay=xy[a+1],az=xy[a+2]
+    const bx=xy[b],by=xy[b+1],bz=xy[b+2],cx=xy[c],cy=xy[c+1],cz=xy[c+2]
+    const det=(bx-ax)*(cy-ay)-(by-ay)*(cx-ax)
+    if(abs(det)<.025)continue
+    const x0=max(0,floor(min(ax,bx,cx))),x1=min(size-1,floor(max(ax,bx,cx)))
+    const y0=max(0,floor(min(ay,by,cy))),y1=min(size-1,floor(max(ay,by,cy)))
+    const ux=(cy-ay)/det,uy=(ax-cx)/det,vx=(ay-by)/det,vy=(bx-ax)/det
+    for(let y=y0;y<=y1;y++){
+      let u=(x0+.5-ax)*ux+(y+.5-ay)*uy,v=(x0+.5-ax)*vx+(y+.5-ay)*vy
+      for(let x=x0;x<=x1;x++,u+=ux,v+=vx){
+        if(u<0||v<0||u+v>1)continue
+        const k=x+y*size
+        texels[k]=max(texels[k],az+u*(bz-az)+v*(cz-az))
+      }
+    }
+  }
+  const projection=new T.DataTexture(texels,size,size,T.RedFormat)
+  projection.minFilter=projection.magFilter=T.LinearFilter
+  projection.needsUpdate=true
+  return projection
+}
+
+const shadowGLSL=`
+  uniform sampler2D mesas;
+  float sunOcclusion(vec3 p){
+    vec2 uv=(p.xz+vec2(1024.,1334.)+p.y*vec2(310.,430.)/270.)/2048.;
+    float edge=1.-smoothstep(.41,.5,max(abs(uv.x-.5),abs(uv.y-.5)));
+    vec2 cell=uv*2048.-.5,w=fract(cell);
+    vec2 a=(floor(cell)+.5)/2048.;
+    vec2 d=vec2(1./2048.,0.);
+    vec4 depth=vec4(texture2D(mesas,a).r,texture2D(mesas,a+d.xy).r,
+      texture2D(mesas,a+d.yx).r,texture2D(mesas,a+d.xx).r);
+    vec4 mask=smoothstep(2.,10.,depth*510.-126.-p.y);
+    return edge*mix(mix(mask.x,mask.y,w.x),mix(mask.z,mask.w,w.x),w.y);
+  }
+`
+
+function sandstone(noise,projection){
+  const mat=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true,flatShading:true})
+  mat.onBeforeCompile=shader=>{
+    shader.uniforms.stoneNoise={value:noise}
+    shader.uniforms.mesas={value:projection}
+    shader.vertexShader='varying vec3 rock;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      rock=position;
+    `)
+    shader.fragmentShader=shadowGLSL+'varying vec3 rock;uniform sampler2D stoneNoise;\n'+shader.fragmentShader
+      .replace('#include <color_fragment>',`
+        #include <color_fragment>
+        vec3 n=abs(normalize(cross(dFdx(rock),dFdy(rock))));
+        vec3 weights=n*n;
+        vec4 grit=weights.x*texture2D(stoneNoise,rock.zy*.035)
+                 +weights.y*texture2D(stoneNoise,rock.xz*.035)
+                 +weights.z*texture2D(stoneNoise,rock.xy*.035);
+        vec2 face=vec2(rock.x+.8*rock.z,rock.y);
+        vec4 cliff=texture2D(stoneNoise,face*vec2(.013,.003));
+        // Sediment beds run across adjoining formations. Broad iron seams
+        // and caprock alternate with thin, wavy, wind-eroded bands.
+        float h=rock.y+.023*rock.x+.014*rock.z+1.8*sin(.023*face.x)
+                 +1.3*cliff.r+.21*grit.r+.085*grit.g;
+        vec4 sediment=texture2D(stoneNoise,vec2(.21,.0026*h));
+        float coarse=smoothstep(.21,.79,sediment.x*.63+sediment.y*.37);
+        vec3 bed=mix(vec3(.49,.16,.069),vec3(1.,.64,.37),coarse);
+        float thickness=.25*sin(.52*h)+.53*sediment.y+.22*sediment.z;
+        bed=mix(bed,vec3(.39,.097,.048),.56*smoothstep(.61,.77,thickness));
+        bed+=vec3(.23,.17,.09)*smoothstep(.81,.94,sediment.z);
+        float grain=dot(grit-.5,vec4(.31,.32,.31,.4));
+        float seam=1.-smoothstep(.0,.055,abs(cliff.g+.17*grit.x-.53));
+        float shade=.83+grain+.28*cliff.b+.15*(sediment.w-.5)-.24*seam;
+        vec3 cap=mix(vec3(.58,.254,.108),vec3(.94,.605,.31),grit.x*.3+.7*cliff.x);
+        diffuseColor.rgb*=mix(bed,cap,smoothstep(.36,.9,n.y))*max(.29,shade);
+      `)
+      .replace('#include <lights_fragment_end>',`
+        #include <lights_fragment_end>
+        float occlusion=sunOcclusion(rock);
+        reflectedLight.directDiffuse*=1.-.96*occlusion;
+        reflectedLight.indirectDiffuse*=mix(vec3(1.),vec3(.81,.9,1.08),occlusion);
+      `)
+  }
+  return mat
+}
+
+// Regular grids are indexed once. Rocks, river and plants each have one
+// draw call, independent of the number of formations around the gorge.
+class Surface {
+  points=[]; colors=[]; faces=[]
+  add(p,c){
+    this.points.push(p.x,p.y,p.z)
+    this.colors.push(c.r,c.g,c.b)
+    return this.points.length/3-1
+  }
+  grid(cols,rows,point){
+    for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
+      const [p,c]=point(i,j)
+      const k=this.add(p,c)
+      if(i&&j)this.faces.push(k-cols-2,k-1,k,k-cols-2,k,k-cols-1)
+    }
+  }
+  tri(a,b,c,tint){
+    this.faces.push(this.add(a,tint),this.add(b,tint),this.add(c,tint))
+  }
+  mesh(scene,name,material){
+    const g=new T.BufferGeometry()
+    g.setAttribute('position',new T.Float32BufferAttribute(this.points,3))
+    g.setAttribute('color',new T.Float32BufferAttribute(this.colors,3))
+    g.setIndex(this.faces)
+    g.computeVertexNormals()
+    const mesh=new T.Mesh(g,material)
+    mesh.name=name
+    mesh.receiveShadow=true
+    scene.add(mesh)
+    return mesh
+  }
+}
+
+const plateau=(x,z)=>{
+  const d=abs(x)-24
+  return -.09+smooth(d/130)*(7+5*sin(.017*x+.03*z)+2.4*cos(.083*x-.067*z)+.86*sin(.23*x+.29*z))
+}
+
+// Two hard lips. The profile only starts to vary outside the roadway, and
+// the lower slopes fan out into talus before meeting the alluvial floor.
+function shelves(stone){
+  const ledge=[[-111,90],[-92,61],[-77,26],[-71,21],[-68,11],[-51,10],
+    [-47,11],[-44,5],[-40,3],[-22,3],[-16,7],[-14,1],[-8,-1],[-3,0],[0,0]]
+  const levels=[0,7,15,25,42,64,92,126,160,202,264,366,515,665,920,1350,2000]
+  const teeth=x=>.45*sin(x*.063)+.24*sin(x*.121)+.16*cos(x*.33)+.15*sin(x*.59)
+  const xs=Array.from({length:107},(_,i)=>{
+    const t=(i-53)/53
+    return t*238+pow(t,7)*1580
+  })
+  const decks={}
+  for(const sign of [-1,1]){
+    const lip=sign>0?0:-620
+    const edge=x=>lip+sign*smooth((abs(x)-17)/83)*(11+10*teeth(x))
+    decks[sign]=edge
+    stone.grid(xs.length-1,levels.length-1,(i,j)=>{
+      const x=xs[i],z=edge(x)+levels[j]*sign
+      return [v(x,plateau(x,z),z),color(0xfad4a8,.93+.056*sin(x*.039+.081*z))]
+    })
+    stone.grid(xs.length-1,ledge.length-1,(i,j)=>{
+      const x=xs[i], [h,w]=ledge[j]
+      const rough=teeth(x),f=smooth(-h/6)
+      const y=plateau(x,edge(x))+h+f*(2*rough+1.43*sin(x*.041+j))
+      const depth=smooth((abs(x)-15)/22)*(w+f*(7*rough+sin(.13*x-.7*j)*1.9))
+      const shade=(.75+.17*rough+.085*cos(x*.79)+.12*sin(j*1.6))*(1-.38*smooth(-h/85))
+      return [v(x,y,edge(x)-sign*depth),color(0xffeee1,shade)]
+    })
+  }
+  // Match the actual triangulation under foreground rocks and vegetation.
+  return (x,z)=>{
+    const sign=z>0?1:-1,edge=decks[sign]
+    const i=xs.findIndex(n=>n>x)
+    const a=xs[i-1],b=xs[i],u=(x-a)/(b-a)
+    const depth=sign*(z-edge(a)*(1-u)-edge(b)*u)
+    if(depth<0)return -20
+    const j=levels.findIndex(n=>n>depth)
+    const l=levels[j-1],r=levels[j],t=(depth-l)/(r-l)
+    const height=(x,d)=>plateau(x,edge(x)+sign*d)
+    return height(a,l)*(1-max(u,t))+height(b,r)*min(u,t)
+      +abs(u-t)*(u>t?height(b,l):height(a,r))
+  }
+}
+
+// A squared-off, scalloped cross section gives the buttes alternating
+// buttresses, shelves and hard capstones. The same profile scales down to
+// the pinnacles on the canyon rim and simplifies in the far distance.
+function buttes(stone,rand){
+  const profile=[
+    [0,1.36],[.126,1.13],[.245,.88],[.28,.81],[.31,.75],[.395,.74],[.416,.79],
+    [.439,.72],[.46,.57],[.56,.56],[.593,.61],[.624,.54],[.64,.51],[.808,.47],
+    [.868,.48],[.88,.38],[.95,.39],[.972,.419],[1,.34]
+  ]
+  const middle=[0,2,4,5,7,8,11,13,15,17,18],far=[0,2,5,8,11,14,18]
+  function rock(x,base,z,w,d,h,lod=0){
+    const rings=lod===0?profile:(lod===1?middle:far).map(i=>profile[i])
+    const n=[19,13,8][lod],start=rand()*TAU
+    const lean=(rand()-.5)*(lod===2?.39:.17)
+    const tilt=(rand()-.5)*(lod===2?.226:.091)
+    const strength=.63+rand()*.4
+    const ridge=Array.from({length:n},()=>rand())
+    const square=t=>Math.sign(t)*pow(abs(t),.68)
+    const shape=Array.from({length:n},(_,i)=>{
+      const a=start+TAU*i/n
+      return [square(cos(a)),square(sin(a))]
+    })
+    const cap=[]
+    stone.grid(n,rings.length-1,(i,j)=>{
+      const k=i%n,[a,b]=shape[k],[t,scale]=rings[j]
+      const crown=lod===2?1+t*(.63*cos(x*.09)-.21):1
+      const radius=scale*crown*(.76+.33*ridge[k]+.047*cos(k*7+t*11)+.033*sin(4*k+38*t))
+      const y=t+(tilt*a+.029*(ridge[k]-.47))*smooth(t*2)
+      const p=v(x+w*(a*radius+lean*t),base+h*y,z+d*b*radius)
+      if(j===rings.length-1)cap.push(p)
+      const exposure=.63+.37*ridge[k]-.19*(j>0&&rings[j-1][1]<scale?1:0)
+      return [p,color(0xfff1e1,strength*exposure*(.6+.45*smooth(3*t)))]
+    })
+    const center=v(x+w*lean,base+h*1.015,z)
+    for(let i=0;i<n;i++)stone.tri(cap[i],cap[i+1],center,color(0xffeec2,strength))
+  }
+
+  // Climbing fins on the approach and beyond the landing frame both views.
+  for(const sign of [-1,1]){
+    const z0=sign===1?0:-620
+    for(const side of [-1,1]){
+      for(let i=0;i<6;i++){
+        const x=side*(107+rand()*107), z=z0+sign*(28+i*130+rand()*45)
+        const w=27+rand()*24
+        const height=53+rand()*113
+        rock(x,-9,z,w,w*1.14,height,i<3?0:1)
+        rock(x+side*w*.5,-9,z+41,w*.45,w*.59,height*(.57+.36*rand()),1)
+      }
+      for(let j=0;j<5;j++){
+        const x=side*(291+rand()*146),z=z0+sign*(j*260)
+        rock(x,-22,z,120,160,125+rand()*158,1)
+      }
+    }
+    // Landmarks above the road's vanishing point, well behind its ends.
+    rock(72*sign,-21,z0+sign*940,129,125,169,1)
+    rock(-29*sign,-21,z0+sign*1020,83,101,194,1)
+  }
+  for(const side of [-1,1]){
+    // Breaks in the fins line up with the two mouths of the river.
+    for(let i=0;i<8;i++){
+      const z=-29-i*79
+      if(abs(z+(side<0?132:491))<96)continue
+      const x=side*(218+rand()*51)
+      rock(x,-115,z,64+rand()*8,71,138+rand()*101,0)
+      rock(x+side*42,-115,z+31,37,56,206+rand()*101,1)
+    }
+    for(let j=0;j<6;j++){
+      const z=-48-j*116
+      if(abs(z+(side<0?132:491))<90)continue
+      rock(side*(423+rand()*94),-129,z,148,118,236+rand()*111,1)
+    }
+  }
+  // Distant tablelands with tall isolated needles silhouetted against them.
+  for(let i=0;i<48;i++){
+    const a=i*TAU/48,distance=923+rand()*441
+    const x=distance*cos(a),z=-310+1.49*distance*sin(a)
+    rock(x,-155,z,213+rand()*134,256+rand()*136,246+rand()*262,2)
+  }
+  // Broken fins near the arches give their piers broad, asymmetric roots.
+  for(const side of [-1,1]){
+    const base=side<0?-363:-214
+    for(const end of [-1,1]){
+      const z=base+end*(side<0?89:79)
+      rock(side*163,-114,z,33,51,112+29*end*side,1)
+      rock(side*147,-114,z+end*28,20,24,71,1)
+      rock(side*162,-113,z-end*12,31,37,84,1)
+    }
+  }
+}
+
+function bridges(stone){
+  // Incomplete erosion through a sandstone fin leaves a natural arch, with a
+  // thicker eastern pier and an irregular underside over a tall open window.
+  for(const side of [-1,1]){
+    const x=149*side,z=side<0?-363:-214
+    const width=side<0?89:79,top=side<0?72:98
+    const n=29,m=13
+    stone.grid(m,n,(i,j)=>{
+      const a=(i%m)*TAU/m,t=j/n,b=t*PI
+      const off=(1-.61*sin(b))*(1+.131*sin(a*5)+.124*cos(j*1.4+i%m))
+      const dx=off*cos(a)*26
+      const dy=off*sin(a)*(29+7*side*cos(b*3))
+      const rise=pow(max(0,sin(b)),.34+.11*cos(b)*side)
+      const erosion=3.2*cos(21*t)+2.26*sin(a*7)+2.94*cos(49*t+.77*sin(a))
+      const y=-110+(top+110)*rise+dy*rise+erosion
+      const zz=z+width*cos(b)+dy*cos(b)+side*9*sin(b)+.87*erosion
+      return [v(x+dx+side*(3+7*sin(4*b)),y,zz),color(0xffdfc5,.68+.21*sin(a)+.12*rise)]
+    })
+  }
+}
+
+function current(noise,clock,projection){
+  const mat=new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true})
+  mat.onBeforeCompile=s=>{
+    s.uniforms.waterNoise={value:noise}
+    s.uniforms.time=clock
+    s.uniforms.mesas={value:projection}
+    s.vertexShader='varying vec3 river;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      river=position;
+    `)
+    s.fragmentShader=shadowGLSL+'varying vec3 river;uniform sampler2D waterNoise;uniform float time;\n'+s.fragmentShader
+      .replace('#include <color_fragment>',`
+        vec2 flow=normalize(vColor.gb);
+        vec2 drift=river.xz*.031;
+        vec4 a=texture2D(waterNoise,drift+.017*time);
+        vec4 b=texture2D(waterNoise,drift*vec2(1.1,2.6)-time*.026);
+        vec2 ripple=(a.xy+b.yz-1.)*.117+(a.zw-.5)*.04;
+        vec3 view=normalize(cameraPosition-river);
+        vec3 ray=reflect(-view,normalize(vec3(ripple.x,1.,ripple.y)));
+        float h=vColor.r+.12*(a.y-.5)+.08*(b.z-.5);
+        float shallow=smoothstep(.5,1.,h);
+        vec3 water=mix(vec3(.005,.119,.154),vec3(.029,.407,.323),shallow);
+        water*=.58+.45*a.r+.25*b.r;
+        vec4 froth=texture2D(waterNoise,river.xz*.026-time*.023*flow+ripple*.07);
+        float wakes=smoothstep(.68,.91,.72*froth.r+.28*froth.g);
+        water+=vec3(.14,.27,.24)*wakes*(.1+shallow);
+        water+=vec3(.41,.51,.41)*smoothstep(.92,1.07,h)*froth.b;
+        float fresnel=.046+.48*pow(1.-max(view.y,0.),3.);
+        vec3 reflected=mix(vec3(.21,.116,.074),vec3(.74,.76,.73),smoothstep(.0,.73,ray.y));
+        float glint=pow(max(0.,dot(normalize(vec3(-310.,270.,-430.)),ray)),135.);
+        float sunFraction=1.-sunOcclusion(river);
+        water*=mix(vec3(.39,.48,.67),vec3(1.),sunFraction);
+        diffuseColor.rgb=mix(water,reflected,fresnel)+vec3(2.7,1.93,1.12)*glint*sunFraction;
+      `)
+  }
+  return mat
+}
+
+// The water and both banks are sampled from the same meander. Project the
+// nearest point onto each segment, to keep the channel smooth at low LOD.
+function gorge(stone,water){
+  const route=new T.CatmullRomCurve3([
+    [-1940,-143],[-478,-122],[-221,-145],[-57,-118],[31,-176],
+    [28,-223],[-31,-315],[-46,-396],[16,-471],[211,-493],[665,-485],[1810,-509]
+  ].map(([x,z])=>v(x,-105,z)))
+  const spine=route.getPoints(110)
+  for(let i=1;i<spine.length;i++){
+    const a=spine[i-1],b=spine[i],dx=b.x-a.x,dz=b.z-a.z
+    a.dx=dx;a.dz=dz;a.inv=1/(dx*dx+dz*dz)
+  }
+  function channel(x,z){
+    let minDist=Infinity,u=0,w=0
+    for(let i=0;i<spine.length-1;i++){
+      const a=spine[i],sx=x-a.x,sz=z-a.z
+      const t=clamp((a.dx*sx+a.dz*sz)*a.inv)
+      const d=(sx-t*a.dx)**2+(sz-t*a.dz)**2
+      if(d<minDist){
+        minDist=d
+        u=a.dx*sqrt(a.inv)
+        w=a.dz*sqrt(a.inv)
+      }
+    }
+    const width=29+4.8*cos(z*.047-.023*x)+2.1*sin(x*.087+z*.13)
+    const relative=sqrt(minDist)/width
+    const sand=2.5+.32*sin(.029*z-.13*x)+.46*sin(.17*z+.03*x)
+    const height=-105+7.6*(relative-1)
+    const slope=smooth((relative-1)/3.4)
+    const y=max(-111,min(-105+sand,height)+slope*(11+4*cos(.041*x-.031*z)+3*sin(.09*x)))
+    return {y,relative,u,w}
+  }
+  const samples=[]
+  for(let j=0;j<=72;j++){
+    for(let i=0;i<=120;i++){
+      const a=(i-60)/60,x=366*a+pow(a,9)*1520,z=-632+j*9
+      samples.push({x,z,...channel(x,z)})
+    }
+  }
+  stone.grid(120,72,(i,j)=>{
+    const {x,y,z,relative}=samples[j*121+i]
+    const strength=.86-.42*smooth((relative-1.5)/4)
+    return [v(x,y,z),color(0xffeac6,strength)]
+  })
+  // Only emit water triangles for cells near a bank or the channel floor.
+  for(let k=0;k<samples.length;k++){
+    const {x,z,relative,u,w}=samples[k]
+    water.add(v(x,-105,z),new T.Color(relative,u,w))
+    if(k>120&&k%121&&min(relative,samples[k-1].relative,samples[k-121].relative,samples[k-122].relative)<1.15)
+      water.faces.push(k-122,k-1,k,k-122,k,k-121)
+  }
+  return channel
+}
+
+function details(stone,plants,rand,channel,surface){
+  const soil=[
+    color(0x555a28),color(0x8b8a3e),color(0xcab260),
+    color(0x707b4c),color(0x868c5d),color(0xaeb77a)
+  ]
+  function agave(x,y,z,r){
+    const p=v(x,y-.08,z)
+    for(let i=0;i<11;i++){
+      const a=i*2.39996+x
+      const radius=r*(.24+rand()*.61)
+      const h=r*(1.21-radius/r+.21*rand())
+      const dx=cos(a)*radius,dz=sin(a)*radius
+      const c=soil[floor(rand()*6)]
+      plants.tri(p,v(x+dx,y+h,z+dz),v(x+.36*dx-.22*dz,y+.25*h,z+.36*dz+.22*dx),c)
+    }
+  }
+  // Rounded debris and clumps of low foliage along the water.
+  function lump(mesh,x,y,z,r,base){
+    const apex=v(x+.21*r,y+.68*r,z+.16*r)
+    const ring=Array.from({length:5},(_,i)=>{
+      const a=i*TAU/5+.4
+      return v(x+cos(a)*r*(.61+.39*rand()),y+.24*r*rand(),z+sin(a)*r*.72)
+    })
+    for(let i=0;i<5;i++){
+      const p=ring[i],q=ring[(i+1)%5]
+      mesh.tri(p,q,apex,base)
+      mesh.tri(p,q,v(x,y-1.3*r,z),base)
+    }
+  }
+  function cactus(x,y,z,h){
+    const r=h*.051,green=color(0x596a37),tips=color(0x9d9a46),n=6
+    function tube(points){
+      plants.grid(n,points.length-1,(i,j)=>{
+        const [d,t,scale]=points[j],a=(i%n)*TAU/n
+        return [v(x+d+r*scale*cos(a),y+t*h,z+r*scale*sin(a)),j===points.length-1?tips:green]
+      })
+    }
+    tube([[0,-.16,.76],[0,.61,1],[0,.96,.87],[0,1,.08]])
+    for(const side of [-1,1]){
+      const k=side*r,t=.26+rand()*.36,d=2.76+rand()*.91
+      tube([[0,t,.62],[k*d,t+.05,.67],[k*(d+.41),t+.1,.7],
+        [k*(d+.45),t+.29,.57],[k*(d+.45),t+.32,.04]])
+    }
+  }
+
+  for(const sign of [-1,1]){
+    const lip=sign>0?0:-620
+    for(let i=0;i<195;i++){
+      const x=(rand()<.5?-1:1)*(11.8+pow(rand(),1.75)*96)
+      const z=lip+sign*(12+rand()*534)
+      const y=surface(x,z)
+      const r=.34+rand()*(abs(x)>25?3.28:.69)
+      lump(stone,x,y,z,r,color(0xd8bc9e,.62+.42*rand()))
+      if(i%2===0)agave(x+r,y,z-.63*r,.62+rand()*1.4)
+      if(i%14===0&&abs(x)<64)cactus(x-.84*r,y,z+r,2.26+rand()*2.93)
+    }
+    // Rocks and scrub at the very edge of the take-off and landing views.
+    for(let i=0;i<50;i++){
+      const x=(rand()<.5?-1:1)*(12+rand()*23)
+      const z=lip+sign*(5+70*rand())
+      const y=surface(x,z)
+      agave(x,y,z,.46+rand()*1.26)
+      if(i%2)lump(stone,x,y,z,.25+.47*rand(),color(0xe3bc8f))
+    }
+  }
+  for(let i=0;i<2560;i++){
+    const x=rand()*470-235,z=-562+rand()*504
+    const {relative,y}=channel(x,z)
+    if(relative<.85||relative>1.69)continue
+    const r=.66+rand()*2.94
+    if(relative>1.06&&rand()<.54){
+      lump(plants,x,y-.49,z,r,soil[floor(rand()*4)])
+      if(rand()<.43)lump(plants,x+r*.63,y+.27,z-.52,r*1.1,soil[floor(rand()*4)])
+    }else lump(stone,x,y-.33,z,r,color(0xc99a7c))
+  }
+}
+
+export function createCanyon(scene){
+  const seed=random(572843)
+  const stone=new Surface(),water=new Surface(),plants=new Surface()
+  const noise=noiseTexture(),clock={value:0}
+  const surface=shelves(stone)
+  buttes(stone,seed)
+  bridges(stone)
+  const channel=gorge(stone,water)
+  details(stone,plants,seed,channel,surface)
+  const projection=bakeSun(stone)
+  stone.mesh(scene,'Wind-carved sandstone',sandstone(noise,projection))
+  plants.mesh(scene,'High desert and riverbank',new T.MeshLambertMaterial({
+    side:T.DoubleSide,flatShading:true,vertexColors:true
+  }))
+  water.mesh(scene,'Green river',current(noise,clock,projection))
+  return seconds=>{clock.value=seconds}
+}

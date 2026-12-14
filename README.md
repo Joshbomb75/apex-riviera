@@ -1,10 +1,10 @@
-# APEX · Riviera Grand Prix 0.6
+# APEX · Riviera Grand Prix 0.7
 
 Drive a single-seater through the streets of Port Azur, climb Col du Vent and race the long desert straight at Sirocco Park. Start a three-lap sprint, chase a solo record, set your grid position over a race weekend or enter the Riviera Cup. The game runs offline.
 
-**[Download APEX Riviera 0.6 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v0.6.0/Apex-Riviera-0.6.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v0.6.0)
+**[Download APEX Riviera 0.7 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v0.7.0/Apex-Riviera-0.7.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v0.7.0)
 
-Use the [stable 0.3 release](https://github.com/Joshbomb75/apex-riviera/releases/tag/v0.3.0) for comparison. Keep the two builds in separate folders.
+Use the [previous 0.6 release](https://github.com/Joshbomb75/apex-riviera/releases/tag/v0.6.0) for comparison. Keep the two builds in separate folders.
 
 ![Racing under the floodlights at Sirocco Park](media/sirocco-park.jpg)
 
@@ -17,6 +17,16 @@ Use the [stable 0.3 release](https://github.com/Joshbomb75/apex-riviera/releases
 The app is unsigned. Windows may display a publisher warning. No separate installation or developer tools are needed.
 
 Use **W A S D** or a standard gamepad to drive. Press **C** to change cameras, **T** for tyre data and **Esc** to pause. See [PLAY.txt](PLAY.txt) for all controls and [PLAN.md](PLAN.md) for simulation details, limitations and testing goals.
+
+### Steering wheels
+
+In **Settings → Steering wheel** choose **DirectInput** and select **Calibrate**. Cycle both pedals once and release them before capturing neutral. Check the live meters before leaving this screen. For paddle shifts, set **Driving aids → Gearbox → Manual**. Use one device for the wheel and pedals. A shared pedal axis and reversed sensors are supported.
+
+Start with feedback off. If your Windows wheel supports constant force on the steering axis, secure it and start at 2.5% with a low driver setting. The command limit is 10% of nominal force. Pause if the motor pulls the wrong way. See [PLAY.txt](PLAY.txt) for setup and precautions. Gamepad API is an input-only fallback for non-standard controllers. Individual hardware and driver compatibility still need real-device testing.
+
+### Canyon Flight preview
+
+[Watch the animated wing deployment](https://github.com/Joshbomb75/apex-riviera/releases/download/v0.7.0/Canyon-Flight.mp4) or [download the standalone 3D viewer](https://github.com/Joshbomb75/apex-riviera/releases/download/v0.7.0/Canyon-Flight.html). The [roadmap](ROADMAP.md) puts this circuit after the expanded championship and the 1.0 release. The preview follows a scripted path.
 
 ### Circuit & car
 
@@ -43,11 +53,11 @@ Practice at any circuit, take a flying qualifying lap against six reference time
 
 ### Source history
 
-The earlier game snapshots are tagged [v0.1.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.1.0), [v0.2.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.2.0), [v0.3.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.3.0), [v0.4.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.4.0) and [v0.5.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.5.0).
+The earlier game snapshots are tagged [v0.1.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.1.0), [v0.2.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.2.0), [v0.3.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.3.0), [v0.4.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.4.0), [v0.5.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.5.0) and [v0.6.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.6.0).
 
 ### Source build
 
-Use Node.js 24 and npm. The Windows packaging step uses the command line tools zip and unzip on Linux or WSL. No external model or texture downloads are required. The track, vehicles, scenery and sounds are made procedurally.
+Use Node.js 24 and npm. The Windows packaging step uses the command line tools zip, unzip and the MinGW-w64 x64 C++ compiler on Linux or WSL. On Ubuntu install the package `g++-mingw-w64-x86-64-posix`. Set MINGW_CXX to override the compiler executable. No external model or texture downloads are required. The track, vehicles, scenery and sounds are made procedurally.
 
 ```sh
 npm ci
@@ -57,7 +67,7 @@ npm run build
 
 Open dist/index.html in a WebGL 2 browser to play locally. On systems with Chromium installed, set CHROME to the browser executable path and run npm run test:play for an optional headless software-rendering test. This can take several minutes. The default browser executable is /usr/bin/chromium. Run npm run test:render for deterministic race, camera and quality checks and JPEG output under /tmp/.
 
-`npm test` covers driving physics, race timing, recording, suspension, head movement, visor simulation, gamepad feedback, profile scaling and benchmark measurements. Set WIDTH=1600 for larger render captures. Run `node tests/paddock.mjs` after building to check the selector, live car changes, session flow, pit stops and venue switching in Chromium. These tests do not measure RTX 5060 performance.
+`npm test` covers driving physics, race timing, recording, suspension, head movement, visor simulation, gamepad feedback, profile scaling and benchmark measurements. Set WIDTH=1600 for larger render captures. Run `node tests/paddock.mjs` after building to check the selector, live car changes, session flow, pit stops and venue switching in Chromium. Run `npm run test:wheel` after building for simulated device, menu and disconnect tests. These tests do not measure RTX 5060 performance.
 
 ### Windows packaging
 
@@ -66,7 +76,7 @@ Place the official Electron 45.7.0 x64 runtime archive in runtime/ beside SHASUM
 ```sh
 curl -fL https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-win32-x64.zip -o runtime/electron-v45.7.0-win32-x64.zip
 npm run package
-unzip -tq Apex-Riviera-0.6.0-Windows-x64.zip
+unzip -tq Apex-Riviera-0.7.0-Windows-x64.zip
 ```
 
 The portable build uses an unmodified runtime executable with a new filename. The game itself is unsigned. The Linux desktop and benchmark smoke tests in tests/ are optional. They expect the matching Electron Linux x64 archive extracted under runtime/linux/ and the unpacked app directory from npm run package.
@@ -92,4 +102,5 @@ On release tags, GitHub Actions packages the game, checks the archive, then laun
 - src/audio.js synthesizes sounds using Web Audio. src/engineer.js plays original radio lines generated offline with CMU Flite's AWB voice.
 - src/main.js, src/hud.js, src/style.css and src/index.html provide controls, menus and HUD.
 - src/benchmark.js and src/report.js drive the automatic performance test and present the results.
+- src/drivingWheel.js and src/wheelInput.js handle wheel setup and input. native/wheel.cpp reads DirectInput and sends bounded effects. wheel-bridge.cjs and preload.cjs connect it to the game.
 - desktop.cjs is the Electron main process. The renderer is sandboxed with Node integration disabled. A hash-based content security policy protects the bundled script.

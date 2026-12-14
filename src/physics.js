@@ -199,7 +199,8 @@ export class Race {
     }
     if (bot && this.time < car.reaction) throttle = 0
     if (!bot) {
-      if (!input.digital) steer = steer * (.6 + .4 * abs(steer))
+      // A calibrated wheel already has long physical travel. Preserve its linear response.
+      if (!input.digital && !input.wheel) steer = steer * (.6 + .4 * abs(steer))
       if (input.assist) {
         const limit = steeringLock(v)
         const damping = -car.heading / max(7, v * .31)
@@ -243,7 +244,7 @@ export class Race {
       const rate = dt * (returning ? 7.2 : 3.2)
       car.lock += clamp(steer - car.lock, -rate, rate)
     } else {
-      car.lock = ease(car.lock, steer, dt, bot ? 22 : 13)
+      car.lock = ease(car.lock, steer, dt, bot ? 22 : input.wheel ? 54 : 13)
     }
     car.steer = atan(wheelbase * steeringLock(v) * car.lock)
     // Allow extra opposite lock to catch a slide even when the ordinary

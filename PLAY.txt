@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 0.6.0 | Offline
+Windows x64 | 0.7.0 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -17,6 +17,35 @@ render scale. Choose Night rain on the main menu, then Performance test.
 Adjust your seating position under Settings > Camera & seat. Move left
 or right on each row for a live preview. The seat adjustments always
 preview the cockpit. Select Cockpit on the Camera row to drive from it.
+
+STEERING WHEEL
+1. Install your wheel manufacturer's Windows driver. Secure the wheel and
+   pedals. Connect them as one controller and check them in Windows.
+2. Choose Settings > Steering wheel > Input source > DirectInput. Use
+   Calibrate. Cycle each pedal once, then release both. Center the wheel
+   and capture neutral. Hold each requested position and press Enter.
+   Only the steering, throttle and brake steps are required.
+3. Check the meters. The wheel should center at 0% and reach -100% left
+   and +100% right. Both pedals should read 0% at rest and 100% when
+   fully depressed. Adjust the steering dead zone to remove drift.
+   If using paddles, set Driving aids > Gearbox to Manual.
+4. Start with force feedback Off. Try a dry Time trial with a low-speed
+   corner. Adjust the wheel's operating range in its driver if necessary,
+   then recalibrate. Steering follows your calibrated range linearly.
+
+Optional feedback requires a DirectInput X-axis force actuator supporting
+finite constant force. Begin with 2.5% and a low driver setting. Pause
+immediately if it pulls away from center. Check Force direction or leave
+feedback off. 10% is the maximum nominal command. Actual torque depends on
+your hardware. Force is idle in menus, pit service and replays. Losing
+focus, unplugging or restarting the game switches feedback off. The game
+pauses if it loses a calibrated wheel while you are driving.
+
+If DirectInput cannot see your wheel, try Gamepad API and press a wheel
+button. This uses the first non-standard device exposed by the browser.
+It supports input only. A standard controller still uses the regular
+gamepad layout. The wheel and pedals must share one controller. Separate
+pedal devices and combining controllers are unsupported.
 
 CIRCUIT & CAR
 Open Circuit & car. Use left and right on Circuit to preview the actual
@@ -55,8 +84,9 @@ yourself, and you can keep driving as many laps as you want. In the
 main menu, select Conditions to switch between Night rain and Sunny day.
 Wet tyres have less grip and need more room to brake. Best lap times
 are saved separately for each condition on this PC when storage allows.
-The game imports earlier preferences where available. Your previous records
-stay separate. Use a different folder for 0.6 so you can keep both.
+On first launch the game reads settings, records, qualifying grids and Cup
+standings from 0.6 when available. Your 0.6 save stays separate. Keep the
+two versions in different folders.
 
 DRIVE
                        Keyboard                    Controller
@@ -110,7 +140,6 @@ and traction control (TC) start on. You still choose the line. Tap the
 keys for small corrections. Each aid can be switched off independently
 in Settings > Driving aids. Gamepads with dual rumble can signal kerbs,
 contact and lost grip. Raise the stick dead zone if the steering drifts.
-There is no racing-wheel or force-feedback support.
 
 To learn the new handling, try a gamepad and Sunny day in Time trial.
 Turn off Braking & steering assist first. Watch the 150, 100 and 50 metre

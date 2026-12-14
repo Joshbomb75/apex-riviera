@@ -1,3 +1,4 @@
+import {DrivingWheel,wheelDefaults,wheelMenus} from './drivingWheel.js';
 import {venues,venueName,preview as venuePreview,swatches} from './paddock.js';
 import {chassis,liveries,getChassis,getLivery} from './constructor.js';
 import {standings,WeekendSession,qualifyingGrid,validGrid} from './weekend.js';
@@ -14,11 +15,10 @@ import {createHud} from './hud.js';
 
 const el=id=>document.getElementById(id);
 const app=navigator.userAgent.includes('Electron/');
-// Timing and handling changed in 0.6. Migrate preferences, and keep the
-// previous build's best laps in their own original storage entry.
-const prefs='riviera-06';
+// Keep the original 0.6 records available if the player returns to that release.
+const prefs='riviera-07';
 const feedback=new Feedback(),tyrePanel=gripDisplay(el('grip'));
-const defaults={...baseline,venue:"azur",chassis:0,livery:0,distance:3,startingTyre:"Medium",manual:false,radio:true,helmet:false,dirt:true,hud:true,
+const defaults={...wheelDefaults,...baseline,venue:"azur",chassis:0,livery:0,distance:3,startingTyre:"Medium",manual:false,radio:true,helmet:false,dirt:true,hud:true,
   preset:2,shadows:-1,mirrors:-1,reflections:-1,taa:true,goal:60,quality:2,profile5060:true,scale:1,seat:0,reach:0,apex:1,abs:true,tc:true,rumble:.5,telemetry:false,deadzone:.08,view:0,motion:1,fov:63,assist:true,halo:0,volume:70,fps:false,wet:true,blur:.65,films:true};
 const settings={...defaults};
 let shift=0,tear=0;
@@ -33,7 +33,7 @@ const surface=()=>settings.venue+'-'+(settings.wet?'wet':'dry');
 let best=null,benchmark=null;
 const stageName=()=>({qualifying:'Qualifying',practice:'Practice',cup:'Riviera Cup'})[session.stage]||(session.solo?'Time trial':'Grand Prix');
 try {
-  const stored=JSON.parse(localStorage.getItem(prefs)||'{}');
+  const stored=JSON.parse(localStorage.getItem(prefs)||localStorage.getItem('riviera-06')||'{}');
   if(stored.settings)Object.assign(settings,stored.settings);
   else {
     const prior=JSON.parse(localStorage.getItem('riviera-05')||localStorage.getItem('riviera-04')||localStorage.getItem('riviera-03')||'{}').settings;
@@ -49,6 +49,8 @@ function save(){
   records[surface()]=best;
   try{localStorage.setItem(prefs,JSON.stringify({settings,records,qualifications,cup:history}))}catch{}
 }
+const wheel=new DrivingWheel(settings,window.rivieraWheel);
+const wheelUI=wheelMenus(wheel,{panel,save,back:()=>settingsMenu(6)});
 const paths={
   audio:'M3 9H7L12 5V19L7 15H3Z M16 8Q20 12 16 16 M19 5Q26 12 19 19',
   camera:'M3 7H7L9 4H15L17 7H21V20H3Z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
@@ -93,6 +95,7 @@ function panel(id,title,sub,options,extra='',note='',which=0){
   list=options;
   audio.setVolume(0);
   feedback.stop();
+  wheel.stop();
   document.body.classList.toggle('tuning',id==='seating');
   document.body.classList.remove('driving');
   el('film').hidden=true;
@@ -328,6 +331,9 @@ function results(){
 function back(){
   if(mode==='drive')pause();
   else if(mode==='pause')drive();
+  else if(mode==='wheel')settingsMenu(6);
+  else if(mode==='calibrate')wheelUI.menu(1);
+  else if(mode==='motor')wheelUI.menu(3);
   else if(mode==='venues')home(4);
   else if(mode==='car')paddock(1,venueIndex);
   else if(mode==='cup')home(5);
@@ -347,10 +353,11 @@ function settingsMenu(index=0){
     ['Car setup',()=>setup('garage'),'tune'],
     ['Sound & radio',()=>setup('sound'),'audio'],
     option('Race cinematics','films',[false,true],['Off','On'],()=>settingsMenu(5)),
-    ['Restore defaults',()=>{Object.assign(settings,defaults,{wet:settings.wet,venue:settings.venue,chassis:settings.chassis,livery:settings.livery});save();g.updateSettings();settingsMenu(6)},'retry'],
+    ['Steering wheel',()=>wheelUI.menu(),'tune'],
+    ['Restore defaults',()=>{Object.assign(settings,defaults,{wet:settings.wet,venue:settings.venue,chassis:settings.chassis,livery:settings.livery});wheel.connect();save();g.updateSettings();settingsMenu(7)},'retry'],
     ['Back',back,'back']
   ];
-  panel('settings','Settings','Garage   /   0.6',items,'','Left / right to adjust   •   Autosaved',index);
+  panel('settings','Settings','Garage   /   0.7',items,'','Left / right to adjust   •   Autosaved',index);
 }
 function option(name,prop,values,labels,after,unit=''){
   const current=values.indexOf(settings[prop]);
@@ -527,7 +534,7 @@ addEventListener('keydown',e=>{
   if(!e.repeat)press(e.code);
 });
 addEventListener('keyup',e=>keys.delete(e.code));
-addEventListener('blur',()=>{keys.clear();pause()});
+addEventListener('blur',()=>{keys.clear();wheel.stop(true);pause()});
 function resized(){
   dirty=true;
   if(mode==='display')setup('display',selected);
@@ -537,7 +544,7 @@ function resized(){
     testPerformance();
   }
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){wheel.stop(true);pause()}});
 function readPad(){
   const previous=pad;
   pad=Array.from(navigator.getGamepads?.()||[]).find(g=>g?.mapping==='standard');
@@ -556,18 +563,21 @@ function readPad(){
 function controls(){
   const key=(a,b)=>Number(keys.has(a)||keys.has(b));
   const kb=key('KeyD','ArrowRight')-key('KeyA','ArrowLeft');
+  const analog=wheel.input;
   const x=pad?.axes[0]||0;
   const axis=Math.sign(x)*Math.max(0,Math.abs(x)-settings.deadzone)/(1-settings.deadzone);
   return {
     manual:settings.manual,setup:settings,shift,deploy:!!(keys.has('ShiftLeft')||keys.has('ShiftRight')||padState[5]),
-    steer:kb||axis,throttle:Math.max(key('KeyW','ArrowUp'),pad?.buttons[7]?.value||0),
-    brake:Math.max(key('KeyS','ArrowDown'),pad?.buttons[6]?.value||0),
-    digital:kb!==0||(axis===0&&!padUsed),assist:settings.assist,abs:settings.abs,tc:settings.tc
+    wheel:!!analog && !kb && !axis,
+    steer:kb||axis||analog?.steer||0,throttle:Math.max(analog?.throttle||0,key('KeyW','ArrowUp'),pad?.buttons[7]?.value||0),
+    brake:Math.max(analog?.brake||0,key('KeyS','ArrowDown'),pad?.buttons[6]?.value||0),
+    digital:kb!==0||(axis===0&&!padUsed&&!analog),assist:settings.assist,abs:settings.abs,tc:settings.tc
   };
 }
 let recording,film;
 const linkReplay=['Instant replay',()=>playFilm('replay'),'film'];
 function playFilm(kind){
+  wheel.stop();
   const replay=kind==='replay';
   const length=replay?recording.end-recording.start:kind==='intro'?introLength:finishLength;
   film={kind,length,time:0,view:-1,rate:1,paused:false};
@@ -636,6 +646,11 @@ function drawFilm(dt){
 function loop(now){
   if(mode==='loading'){requestAnimationFrame(loop);return}
   readPad();
+  wheel.poll(mode==='drive'&&!benchmark,press,()=>{
+    pause();
+    el('note').textContent='Wheel disconnected. Motor off. Reconnect or resume with keyboard or gamepad.';
+  });
+  if(['wheel','calibrate','motor'].includes(mode))wheelUI.display();
   if(mode==='loading'){requestAnimationFrame(loop);return}
   const delta=Math.max(0,(now-last)*.001);
   const dt=Math.min(delta,.125);
@@ -681,6 +696,7 @@ function loop(now){
     if(caption&&el('transcript').textContent!==caption)el('transcript').textContent=caption;
     hud(session,settings,padUsed,best);
     tyrePanel(session.player,settings.telemetry&&!benchmark,now,session.race.surface);
+    wheel.updateForce(!benchmark && input.wheel && session.countdown<=0 && session.finishTime===null && document.hasFocus()?session.player:null,delta);
     if(!benchmark)feedback.update(pad,session.player,now,settings.rumble);
     if(benchmark){
       const done=benchmark.update(delta);

@@ -33,7 +33,11 @@ if(process.argv.includes('--win')){
   fs.renameSync(root+'/electron.exe',root+'/Apex Riviera.exe');
   fs.mkdirSync(app,{recursive:true});
   fs.writeFileSync(app+'/package.json',JSON.stringify({name:'apex-riviera',version:JSON.parse(fs.readFileSync('package.json','utf8')).version,main:'desktop.cjs'}));
-  for(const file of ['desktop.cjs','icon.png'])fs.copyFileSync(file,app+'/'+file);
+  execFileSync(process.env.MINGW_CXX||'x86_64-w64-mingw32-g++-posix',[
+    '-std=c++17','-O2','-Wall','-Wextra','-static','-s','-Wl,--no-insert-timestamp',
+    'native/wheel.cpp','-o',app+'/wheel.exe','-ldinput8','-ldxguid','-luser32','-lole32'
+  ],{stdio:'inherit'});
+  for(const file of ['desktop.cjs','wheel-bridge.cjs','preload.cjs','icon.png'])fs.copyFileSync(file,app+'/'+file);
   fs.copyFileSync(out+'/index.html',app+'/index.html');
   fs.writeFileSync(root+'/GAME-LICENSES.txt',licenses);
   fs.copyFileSync('PLAY.txt',root+'/PLAY.txt');

@@ -1,8 +1,8 @@
 name: Windows game
 on:
   push:
-    branches: [release-0.6]
-    tags: ['v0.4.0', 'v0.5.0', 'v0.6.0']
+    branches: [release-0.7]
+    tags: ['v0.7.0']
 permissions:
   contents: read
 
@@ -17,10 +17,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - name: Install the Windows C++ cross compiler
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends g++-mingw-w64-x86-64-posix
       - name: Test and package
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           npm test
+          npm run build
+          CHROME=$(which google-chrome) npm run test:wheel
+          npm run preview:flight
+          cp dist/Canyon-Flight.html Canyon-Flight.html
           runtime=electron-v45.7.0-win32-x64.zip
           curl -fsSL --retry 3 "https://github.com/electron/electron/releases/download/v45.7.0/$runtime" -o "runtime/$runtime"
           version=$(node -p "require('./package.json').version")
@@ -30,6 +38,7 @@ jobs:
           cmp dist/index.html out/Apex-Riviera/resources/app/index.html
           unzip -tq "$FILE"
           unzip -Z1 "$FILE" | grep -Fx 'Apex Riviera.exe'
+          unzip -Z1 "$FILE" | grep -Fx 'resources/app/wheel.exe'
           sha256sum "$FILE" > "$FILE.sha256"
       - uses: actions/upload-artifact@v4
         with:
@@ -37,6 +46,7 @@ jobs:
           path: |
             Apex-Riviera-*-Windows-x64.zip
             Apex-Riviera-*-Windows-x64.zip.sha256
+            Canyon-Flight.html
           compression-level: 0
           retention-days: 3
           if-no-files-found: error
@@ -85,5 +95,6 @@ jobs:
           version=${GITHUB_REF_NAME#v}
           FILE="Apex-Riviera-$version-Windows-x64.zip"
           sha256sum -c "$FILE.sha256"
+          test -s media/Canyon-Flight.mp4
           gh release create "$GITHUB_REF_NAME" --verify-tag \
-            --title "APEX Riviera $version for Windows" --notes-file "releases/$version.md" "$FILE" "$FILE.sha256"
+            --title "APEX Riviera $version for Windows" --notes-file "releases/$version.md" "$FILE" "$FILE.sha256" Canyon-Flight.html media/Canyon-Flight.mp4

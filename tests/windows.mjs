@@ -7,6 +7,9 @@ import {mkdtempSync} from 'node:fs';
 import {readFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 
+import {execFileSync} from 'node:child_process';
+assert.deepEqual(JSON.parse(execFileSync(resolve('windows-check/resources/app/wheel.exe'),['--self-test'],{timeout:10000})),{selfTest:true});
+console.log('DirectInput initialization and helper self-test passed.');
 const app=await _electron.launch({
   executablePath:resolve('windows-check/Apex Riviera.exe'),
   args:['--enable-unsafe-swiftshader','--use-angle=swiftshader',
@@ -40,6 +43,22 @@ try {
     },name);
   }
   await click('Main menu');
+  assert.equal(await page.evaluate(()=>window.rivieraWheel?.native),true);
+  await click('Settings');
+  await click('Steering wheel');
+  await page.evaluate(()=>{
+    window.wheelReceived=new Promise(resolve=>window.rivieraWheel.subscribe(f=>resolve(f)));
+  });
+  await click('Input source');
+  const state=await page.evaluate(()=>Promise.race([window.wheelReceived,new Promise(resolve=>setTimeout(()=>resolve(null),18000))]));
+  assert.ok(state && !state.error,JSON.stringify(state));
+  assert.equal(state.active,false);
+  assert.equal(await page.locator('#forceLevel').textContent(),'Off');
+  console.log('DirectInput helper returned a device status with force disabled.');
+  await click('Input source');
+  await click('Input source');
+  await click('Back');
+  await click('Back');
   await click('Race weekend');
   await click('Race distance');
   await click('Start race');
