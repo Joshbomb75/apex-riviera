@@ -1,12 +1,21 @@
-# APEX · Riviera Grand Prix 3.0
+# APEX · Riviera Grand Prix 3.1
 
 Race through the streets of Port Azur, climb Col du Vent and slipstream down the long straight at Sirocco Park. Fly over a canyon or a glacier, then take a jet-powered car into orbit. Dive beneath Arctic ice at Borealis Sound. Seven original courses, playable offline.
 
-**[Download APEX Riviera 3.0 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v3.0.0/Apex-Riviera-3.0.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v3.0.0)
+**[Download APEX Riviera 3.1 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v3.1.0/Apex-Riviera-3.1.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v3.1.0)
 
 Extract the **entire ZIP** into a fresh folder, then open **Apex Riviera.exe**. The Windows build is unsigned. GitHub’s source archives omit the executable.
 
-[Graphics and simulation roadmap](ROADMAP.md#graphics-and-simulation) · [Windows releases](https://github.com/Joshbomb75/apex-riviera/releases)
+[Refinement series](ROADMAP.md#refinement-series) · [Windows releases](https://github.com/Joshbomb75/apex-riviera/releases)
+
+**3.1 · The refinement series** Select **Performance test → All seven** to drive the full comparison straight from the main menu. Choose **Export CSV** to keep every sample, including the four special circuits’ sector times. **Last results** keeps your most recent road or comparison report until you quit.
+
+Menus remember your place and ask before resetting controls or settings. Replays now share the same speeds, HUD switch and end-of-clip controls. Press **H** or **LB** to hide the overlay, **Enter** or **A** to cycle speeds, and **Space** or **X** to play again at the end.
+
+This build includes the race fixes, seven circuit upgrades and driver refinements from 2.7 through 3.0. Existing records and championship progress carry over.
+
+<details>
+<summary>What changed in 2.7 through 3.0</summary>
 
 **2.7 · Race fixes** Pit strategy now shows the next available stop or tells you when the window is closed. The crew checks for a car alongside even on a slow entry and for cars moving towards the exit lane.
 
@@ -24,6 +33,8 @@ Dive through a sheet of water in Borealis Sound. New rock ledges, gravel, wildli
 
 Look closely at the carbon weave, stitched trim and instrument lights. The driver’s hands turn with the wheel and the helmet picks up fine vibration under load. Listen for kerbs on the correct side, clutch engagement, rivals passing behind you and the cabin sound changing as the canopy seals.
 
+</details>
+
 ![Earthrise above the Mediterranean as the five-car field approaches gate two](media/ultra/earthrise.jpg)
 
 [View the in-game screenshots](PLAYTEST.md) · [Download the offline comparison viewer](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/Riviera-Ultra-Comparison.zip)
@@ -36,7 +47,7 @@ Waves reflect the station at the slipways. Foam follows the fractured edge of th
 
 Depth changes buoyancy and cavitation. Drifting sideways increases drag, and a rival’s jet wake can unsettle the car. The pressure model also drives the sound and bubble trails.
 
-This download includes the 2.2 lighting and materials, 2.3 road physics, 2.4 flight courses and 2.5 Earthrise overhaul. Your existing graphics preset is preserved. Run **Performance test**, then **All seven** on the results screen to check your preferred settings. The 1440p 60 FPS target for Ultra+ still needs physical hardware testing.
+This download includes the 2.2 lighting and materials, 2.3 road physics, 2.4 flight courses and 2.5 Earthrise overhaul. Your existing graphics preset is preserved. Run **Performance test → All seven** to check your preferred settings. The 1440p 60 FPS target for Ultra+ still needs physical hardware testing.
 
 ![The 50-metre route under the ice in Borealis Sound](media/ultra/channel.jpg)
 
@@ -64,7 +75,7 @@ Enable **Collision damage** in a road race to risk bent suspension as well as fr
 
 **2.2 · Light and materials** Select **Settings → Graphics → Preset → Ultra+**. Try sunny Port Azur first and watch the low sun filter through the palm crowns at Golden hour. Two overlapping sun shadow maps keep cockpit detail sharp while distant buildings cast longer shadows. Screen-space ambient occlusion and reflections add contact and reflected colour in the cockpit and on the road. Volumetric clouds, a new asphalt grain, tar repairs, tyre rubber and lacquer respond to the light.
 
-Choose **Performance test → All seven** on the first results screen. The game runs three 20-second road samples and four complete five-car laps including launch, landing, docking and the dive. The report identifies the slowest transformation course section by frame p99. **All circuits** keeps the original six road tests for comparison.
+Choose **Performance test → All seven** from the main menu. The game runs three 20-second road samples and four complete five-car laps including launch, landing, docking and the dive. The report identifies the slowest transformation course section by frame p99. **Road comparison** keeps the original six road tests for comparison.
 
 Ultra+ targets 60 FPS at 1440p. Performance depends on the driver, hardware and circuit. Ultra and the original RTX 5060 profile are still available. This is WebGL 2 with screen-space effects, so reflections use the existing environment and planar views when a screen ray misses.
 
@@ -185,7 +196,7 @@ Select **Canyon Flight → Start event**. Hold **W** or **RT**. The wings extend
 
 Extract the comparison ZIP and open the HTML file. Drag the divider across each cockpit or chase view to compare the same corner in the two releases. It runs offline. The two directories passed to `node scripts/daylight.mjs BEFORE AFTER` should contain the three circuits' cockpit and chase JPEGs produced by `WIDTH=1280 VENUES=azur,summit,dune npm run test:landscapes` in the respective checkouts.
 
-**Compare the three circuits.** Choose **Performance test → All circuits** on the results page. Allow about three minutes. The game runs each circuit from the cockpit in daylight and in night rain at your current graphics settings. The report compares average FPS, 1% lows, GPU p95 when available, frame p99 and hitches. Esc cancels and restores the original conditions. A resize restarts the series.
+**Compare the three circuits.** Choose **Performance test → Road comparison**. Allow about three minutes. The game runs each circuit from the cockpit in daylight and in night rain at your current graphics settings. The report compares average FPS, 1% lows, GPU p95 when available, frame p99 and hitches. Esc cancels and restores the original conditions. A resize restarts the series.
 
 [Download the 0.7 and 0.8 comparison viewer](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/Riviera-08-Circuit-Comparison.zip). Extract the ZIP and open the HTML file in a browser. Drag the divider or use the arrow keys. All eight pairs of screenshots were captured from matched positions with the same car, weather, camera and Ultra preset. This offline viewer uses stills and requires no game installation.
 
@@ -206,7 +217,7 @@ Choose **Championship → Start season → Race weekend**. The default six-round
 - Practice freely, try a single flying qualifying lap or start at the back. A qualifying retry replaces the previous attempt, even if you invalidate the new lap.
 - **Live title** shows your projected championship rank and points from the current running order. Your result saves at the flag, before the finish film.
 - Review the grid, final order, times, pit stops and penalties in **Round results**. **Standings** tracks points, wins, podiums and poles. If you leave a race early you can restart that weekend's race from the saved grid.
-- **Riviera Cup** remains a separate sprint series. Versions 0.8 through 3.0 share road progress. First launch reads your previous preferences, wheel calibration, Cup results, standalone qualifying grids and lap records when available. Keep 0.7 in a separate folder if you want to return to it.
+- **Riviera Cup** remains a separate sprint series. Versions 0.8 through 3.1 share road progress. First launch reads your previous preferences, wheel calibration, Cup results, standalone qualifying grids and lap records when available. Keep 0.7 in a separate folder if you want to return to it.
 
 ![The six-round mixed-weather calendar](media/championship-08.jpg)
 
@@ -274,7 +285,7 @@ Place the official Electron 45.7.0 x64 runtime archive in runtime/ beside SHASUM
 ```sh
 curl -fL https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-win32-x64.zip -o runtime/electron-v45.7.0-win32-x64.zip
 npm run package
-unzip -tq Apex-Riviera-3.0.0-Windows-x64.zip
+unzip -tq Apex-Riviera-3.1.0-Windows-x64.zip
 ```
 
 The portable build uses an unmodified runtime executable with a new filename. The game itself is unsigned. The Linux desktop and benchmark smoke tests in tests/ are optional. They expect the matching Electron Linux x64 archive extracted under runtime/linux/ and the unpacked app directory from npm run package.

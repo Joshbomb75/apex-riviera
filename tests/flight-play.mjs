@@ -136,6 +136,9 @@ try{
   const dry=await save();
   assert.ok(dry.records['0101']>45 && dry.records['0101']<65);
   await click('Watch replay');await advance(75);
+  assert.match(await text('#flightFilm'),/Space +Replay/);
+  await key('Space');assert.equal((await advance(1)).time,1);
+  await key('Space');await advance();
   assert.match(await text('#flightFilm'),/Paused/);
   await key('Escape');await mode('skyResults');
   await click('Race again');await mode('sky');
@@ -176,6 +179,10 @@ try{
   await click('Instant replay');await pad([2,15,3]);
   assert.match(await text('#flightFilm'),/Paused/);
   assert.equal((await pad([])).time,3);
+  assert.match(await text('#flightFilm'),/X +Play/);
+  await pad([4]);assert.ok(!(await visible('#flightHUD')));
+  await pad([]);await pad([4]);assert.ok(await visible('#flightHUD'));
+  await pad([]);
   await pad([1]);await mode('skyPause');await pad([]);
   await click('Resume');await pad([7]);
   await input(null);await mode('skyPause');
@@ -277,6 +284,11 @@ try{
   await advance(70);await mode('skyReport');
   assert.match(await text('#extra'),/Zero-g.*Docking.*Station bend.*Full lap/);
   assert.equal(await page.locator('#extra tbody tr').count(),5);
+  const download=page.waitForEvent('download');
+  await click('Export CSV');
+  const orbitCSV=file(await (await download).path(),'utf8');
+  assert.equal(orbitCSV.trim().split('\n').length,6);
+  assert.match(orbitCSV,/Earthrise.*Docking/);
   await click('Run again');await advance(8);
   assert.match(await text('#flightSample'),/Full lap/);
   await key('Escape');await mode('hangar');

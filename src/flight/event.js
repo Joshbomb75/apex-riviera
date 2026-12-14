@@ -13,6 +13,8 @@ import {orbitHud} from '../orbit/hud.js';
 import {createOrbitGraphics} from '../orbit/render.js';
 import {CanyonRace} from './race.js';
 import {flightCourse} from './course.js';
+import {nextSpeed} from '../replayControls.js';
+import {exportResults,exportButton} from '../exports.js';
 import {FlightReplay} from './replay.js';
 import {createFlightGraphics} from './render.js';
 import {instruments} from './instruments.js';
@@ -23,7 +25,6 @@ import {step,duration} from '../session.js';
 const station={name:'Earthrise',launch,landing,length:orbitalLength,gates:orbitalGates};
 const defaults={course:'canyon',wet:false,assist:true,solo:false,laps:1,view:1};
 const views=['Cockpit','Chase','T-cam'];
-const speeds=[1,.5,.25,2];
 const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
 const row=(name,value)=>'<div class="row"><span>'+name+'</span><b>'+value+'</b></div>';
 const presets=['wet','assist','solo','laps','view'];
@@ -192,8 +193,10 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
     sound.mute();hud.hide();keys.clear();
     const prefs={...settings,view:config.view,wet:config.wet,eventName:route().name,golden:false,orbital};
     const {statsHtml,advice}=full?lapReport(stats,prefs,graphics.renderer.domElement,conditions(),views[config.view]):performanceReport(stats,prefs,graphics.renderer.domElement,views[config.view]);
+    const csv=exportResults([{name:route().name,label:conditions(),stats:full?stats.at(-1):stats,
+      sectors:full?stats.slice(0,-1):[]}],prefs,graphics.renderer.domElement,views[config.view]);
     panel('skyReport',full?'Full lap':'Test flight',(full?'Section times':'20 second sample')+'   /   '+settings.goal+' FPS target',[
-      ['Run again',()=>runTest(test),'retry'],['Start event',restart,'go'],['Back',exit,'back']
+      ['Run again',()=>runTest(test),'retry'],['Start event',restart,'go'],exportButton(csv),['Back',exit,'back']
     ],statsHtml,advice);
     document.getElementById('panel').classList.add('benchmark');
     if(full)document.getElementById('panel').classList.add('comparison');
@@ -282,7 +285,7 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
         if(r.paused&&r.time===clip.end)r.time=clip.start;
         r.paused=!r.paused;
       }
-      if(code==='Enter')r.speed=speeds[(speeds.indexOf(r.speed)+1)%speeds.length];
+      if(code==='Enter')r.speed=nextSpeed(r.speed);
       if(code==='KeyC')r.view=(r.view+1)%4;
       if(code==='ArrowLeft'||code==='ArrowRight')r.time=clamp(r.time+(code==='ArrowLeft'?-3:3),clip.start,clip.end);
       return;
@@ -296,12 +299,16 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
     if(replay){
       if(!replay.paused){
         replay.time+=dt*replay.speed;
-        if(replay.time>clip.end){replay.time=clip.end;replay.paused=true}
+        if(replay.time>=clip.end){replay.time=clip.end;replay.paused=true}
       }
       // Keep a stable race identity between cuts so the temporal AA history
       // survives consecutive frames. Seeks reset it via the renderer clock.
-      Object.assign(replay.frame,clip.at(replay.time));
-      graphics.draw(dt,replay.frame,replay.view);
+      if(!replay.paused||refresh||replay.lastTime!==replay.time||replay.lastView!==replay.view){
+        Object.assign(replay.frame,clip.at(replay.time));
+        graphics.draw(dt,replay.frame,replay.view);
+        replay.lastTime=replay.time;
+        replay.lastView=replay.view;
+      }
       hud.showReplay(replay,replay.hidden,padUsed);
       return;
     }

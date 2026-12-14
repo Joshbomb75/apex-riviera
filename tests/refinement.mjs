@@ -66,3 +66,26 @@ for(const [event,Race,course] of [['Canyon',CanyonRace,'canyon'],['Frostfjord',C
     assert.ok(p.s<=s)
   })
 }
+
+import {exportResults} from '../src/exports.js'
+import {nextSpeed,specialHelp} from '../src/replayControls.js'
+
+test('CSV keeps the exact test preset, camera, sectors and missing GPU data',()=>{
+  const settings={preset:8,quality:3,goal:60,scale:1,taa:true}
+  const stats={name:'Full lap',seconds:73,mean:59.94,low:56,p95:16.8,p99:17.1,gpuMs:null,gpuSamples:0}
+  const csv=exportResults([{name:'Earthrise',label:'Zero-g',stats,
+    sectors:[{...stats,name:'Docking',gpuSamples:71,gpu95:11.23}]}],settings,{width:2560,height:1440})
+  const [heading,lap,dock]=csv.trim().split('\r\n')
+  assert.equal(heading.split(',').length,27)
+  assert.equal(lap.split(',').length,27)
+  assert.match(lap,/"Ultra\+",2560,1440,100,"Cockpit",60,"On",4096,2560,100,60/)
+  assert.match(lap,/"Full lap".*,0,,$/)
+  assert.match(dock,/"Docking".*,71,,11\.23$/)
+  assert.doesNotMatch(csv,/null|undefined|NaN/)
+})
+test('road and special replays use the same playback controls at the end of a clip',()=>{
+  assert.deepEqual([1,.5,.25,2].map(nextSpeed),[.5,.25,2,1])
+  const r={time:10,paused:true,clip:{end:10}}
+  assert.match(specialHelp(r,true),/X +Replay.*LB +HUD/)
+  assert.match(specialHelp({...r,time:9},false),/Space +Play.*H +HUD/)
+})

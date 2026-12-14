@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 3.0.0 | Offline
+Windows x64 | 3.1.0 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -9,7 +9,9 @@ publisher signature. Only run a download from a source you trust.
 
 Press F11 to switch between full screen and a window. Navigate with
 arrows and Enter, click a menu item, or use a standard Xbox-style
-controller's D-pad and A / B buttons.
+controller's D-pad and A / B buttons. Tab and Shift+Tab move between
+options. Home and End jump to the first and last option. Use Esc to cancel
+a reset without losing your keys or wheel calibration.
 
 RACE FIXES
 Pause > Pit strategy shows when the crew can take your car. A request
@@ -21,12 +23,14 @@ in a tour race. Wait one second between manual recoveries.
 ULTRA+
 Choose Settings > Graphics > Preset > Ultra+ for two sun shadow maps,
 screen-space reflections, ambient occlusion and volumetric sunlight.
-For a quick comparison use Performance test. On the results screen,
-select All seven to include four complete laps with transformations.
+Choose Performance test > All seven to compare the three road circuits
+and four complete laps with transformations. Allow about seven minutes.
 Esc cancels the run and restores your starting circuit and camera.
 
 DRIVING DYNAMICS
-In a road race, T shows disc temperatures, brake fade, flat spots and
+In a road race, press T to check which axle is near its grip limit. On a
+supported controller, the lighter motor signals a front slide and the
+heavier motor signals the rear. Check brake temperatures, fade, flat spots and
 alignment. Ease off the brake if you lock a tyre. On a slide unwind the
 steering as the car straightens. R restores control when the road clears.
 Use a tyre stop to clear flat spots or repair alignment. A stop does not
@@ -174,7 +178,8 @@ the road circuits and championship standings unchanged.
 
 FIRST SETUP
 On an RTX 5060, open Settings > Graphics and select RTX 5060 at 100%
-render scale. Choose Night rain on the main menu, then Performance test.
+render scale. Choose Night rain on the main menu, then Performance test
+> Quick sample.
 Adjust your seating position under Settings > Camera & seat. Move left
 or right on each row for a live preview. The seat adjustments always
 preview the cockpit. Select Cockpit on the Camera row to drive from it.
@@ -369,23 +374,25 @@ controls the master volume and the engineer's voice and captions.
 
 INSTANT REPLAY
 Drive for at least a second, then select Instant replay from Pause or
-the race results. It loops up to 30 seconds of your most recent driving.
+the race results. Review up to 30 seconds of your most recent road drive.
+All replays pause at the end. Press Space or X to play again.
 The live race stays frozen while you watch. Replay isn't saved on exit.
 
                        Keyboard                    Controller
 Play / pause           Space                       X
 Seek 3 seconds         Left / Right                D-pad left / right
-Normal / half speed    Enter                       A
+Cycle speed            Enter                       A
 Next camera            C                           Y
-Hide / show overlay    H
+Hide / show overlay    H                           LB
 Back                   Esc                         B
 
-Replay starts in Director view, with a moving camera. Cycle through the
+Speed cycles through 1x, 0.5x, 0.25x and 2x.
+Road replay starts in Director view. Cycle through the
 driving cameras to find Trackside, then cycle again for Director.
 The road is sampled each second. Visor rain resets when seeking.
 
 GRAPHICS
-Performance test drives for you, warms up for two seconds and measures
+Performance test > Quick sample warms up for two seconds and measures
 the next 20 seconds. Check the graph, average FPS, 1% low (the average
 rate over the slowest 1% of frames) and frames over 33.3 ms. GPU time
 appears when supported by the driver. Frame intervals include the display
@@ -393,9 +400,15 @@ refresh limit and other system load. Resizing restarts the sample.
 Test target can score pacing against 45, 60, 90 or 120 FPS, subject to display
 refresh. GPU p95 is the 95th percentile of available GPU time samples.
 
-Select All circuits on the results screen for six cockpit runs at the same
+Select Road comparison for six cockpit runs at the same
 settings. Allow about three minutes. Resizing restarts the series. Esc
 cancels. Your original circuit, conditions and camera are restored.
+
+Export CSV saves the numbers behind a report. An All seven export
+includes all seven results and 16 extra rows for individual sections.
+GPU times are blank if unavailable. Performance test > Last results
+reopens the most recent road or comparison report until you quit.
+Export a standalone transformation test before leaving its results.
 
 The RTX preset adds temporal anti-aliasing, higher resolution reflections
 and shadows, plus 40 Hz mirrors. You can change these individually. For

@@ -1,3 +1,4 @@
+import {specialHelp} from '../replayControls.js'
 import {Vector3} from 'three'
 import {length,launch,turnIn,turnOut,dock,touchdown,ring,gates,distance,reference,sample} from './course.js'
 import {launchSpeed,dockSpeed} from './race.js'
@@ -145,9 +146,8 @@ export function orbitHud(){
     hud.hidden=hidden
     hud.className='review'
     const {time,view,paused,speed:rate,clip}=replay
-    set(film.children[0],'Replay    /    '+views[view]+'    /    '+(paused?'Paused':rate+'×')+'    /    '+duration(time))
-    set(film.children[1],pad?'X   Pause     Y   Camera     D-pad   Seek     A   Speed     B   Exit':
-      'Space   Pause     C   Camera     ← →   Seek     Enter   Speed     Esc   Exit')
+    set(film.children[0],'Replay    /    '+views[view]+'    /    '+(paused?'Paused  ':'')+rate+'×    /    '+duration(time-clip.start))
+    set(film.children[1],specialHelp(replay,pad))
     film.lastElementChild.firstElementChild.style.width=100*(time-clip.start)/(clip.end-clip.start)+'%'
   }
   return {drive,showReplay,hide:()=>hud.hidden=true}

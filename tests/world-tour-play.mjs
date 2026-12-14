@@ -13,6 +13,15 @@ const main=read('src/main.js').replaceAll('requestAnimationFrame(loop)','window.
   .replace('benchmark?benchmark.control(session):input','pilot.control(session)')
 const clock=`
 const pilot=new Benchmark();
+window.scenes=0;
+window.opens=0;
+window.draws=0;
+window.tick=()=>{window.frame(last+100);return window.draws};
+window.maxOpen=0;
+window.trackScene=()=>{
+  window.opens++;
+  window.maxOpen=Math.max(window.maxOpen,++window.scenes);
+};
 window.mode=()=>mode;
 window.advance=(frames)=>{
   for(let n=0;n<frames;n++){
@@ -28,16 +37,18 @@ const bundle=await build({
     builder.onLoad({filter:/[\\/]src[\\/]graphics\.js$/},()=>({contents:`
       import {createTrack} from './track.js';
       export function createGraphics(canvas,settings){
+        window.trackScene();
         const track=createTrack(null,settings.venue);
         track.setLights=()=>{};
-        return {renderer:{domElement:canvas,getContext:()=>null},track,draw(){},updateSettings(){},dispose(){}};
+        return {renderer:{domElement:canvas,getContext:()=>null},track,draw(){window.draws++},updateSettings(){},dispose(){window.scenes--}};
       }`}))
     builder.onLoad({filter:/[\\/](flight|orbit|dive)[\\/]render\.js$/},()=>({contents:`
       export {createFlightGraphics as createOrbitGraphics,createFlightGraphics as createDiveGraphics};
       export function createFlightGraphics(canvas,settings){
+        window.trackScene();
         return {renderer:{domElement:canvas,getContext:()=>null},draw(dt,race){
           window.special={course:race.course,field:race.cars.length,assist:race.assist,wet:race.wet};
-        },dispose(){window.special=null}};
+        },dispose(){window.scenes--;window.special=null}};
       }`}))
   }}]
 })
@@ -105,10 +116,14 @@ try{
   await mode('home')
   // Exercise scene disposal, return to a different road, and cancellation
   // during a full-lap GPU test. Keep the same standalone preferences.
-  await go('Performance test','drive')
+  await go('Performance test','tests')
+  await layout()
+  await go('Quick sample','drive')
   await advance(185)
   await mode('finish')
   await layout()
+  await go('Main menu','home')
+  await go('Performance test','tests')
   await click('All seven')
   for(const id of ['drive','drive','drive','sky','sky','sky','sky']){
     await mode(id)
@@ -118,6 +133,13 @@ try{
   const rows=await page.locator('.comparison tbody tr').allTextContents()
   assert.equal(rows.length,7)
   assert.match(rows[6],/Borealis Sound/)
+  const download=page.waitForEvent('download')
+  await click('Export CSV')
+  const csv=read(await (await download).path())
+  assert.equal(csv.trim().split('\n').length,24)
+  assert.match(csv,/Earthrise.*Docking/)
+  assert.match(csv,/Borealis Sound.*Under ice/)
+  await page.keyboard.press('Home')
   assert.match(await page.locator('#note').textContent(),/Highest section/)
   await layout()
   await checkOriginal()
@@ -128,6 +150,11 @@ try{
   await page.keyboard.press('Escape')
   await mode('home')
   await checkOriginal()
+  assert.equal(await page.locator('button.active').textContent(),'Performance test')
+  const scenes=await page.evaluate(()=>[window.opens,window.scenes,window.maxOpen,document.querySelectorAll('#world').length])
+  assert.ok(scenes[0]>=10)
+  assert.deepEqual(scenes.slice(1),[1,1,1])
+  console.log(scenes[0],'scene creations, one live renderer and one world canvas after cancellation.')
   console.log('Seven benchmarks, four full transformation laps, report layout, special cancellation and save restoration.')
   await go('World Tour','worldTour')
   await layout()
@@ -180,6 +207,26 @@ try{
       assert.match(await page.locator('#extra').textContent(),/Sector vs/)
     }
     await go(road?'Instant replay':'Watch replay',road?'film':'skyReplay')
+    if(index===0){
+      const tick=()=>page.evaluate(()=>window.tick())
+      const key=code=>page.keyboard.press(code)
+      await key('Space')
+      const count=await tick()
+      assert.equal(await tick(),count)
+      for(const rate of ['0.5','0.25','2','1']){
+        await key('Enter');await tick()
+        assert.ok((await page.locator('#filmTime').textContent()).includes(rate+'×'))
+      }
+      await key('h');assert.equal(await page.locator('#film').isVisible(),false)
+      await key('h');await key('c');await tick()
+      assert.equal(await page.locator('#filmSub').textContent(),'Cockpit')
+      for(let i=0;i<11;i++)await key('ArrowRight')
+      await tick()
+      assert.match(await page.locator('#filmHelp').textContent(),/Replay/)
+      await key('Space');await tick()
+      assert.match(await page.locator('#filmHelp').textContent(),/Pause/)
+      assert.ok((await page.locator('#filmTime').textContent()).startsWith('0:00'))
+    }
     await page.keyboard.press('Escape')
     await mode(final)
     assert.deepEqual(await get(tourKey),saved)

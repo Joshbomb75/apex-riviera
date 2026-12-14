@@ -30,6 +30,8 @@ try{
   await tap(12);
   assert.equal(await page.locator('.active').textContent(),'Performance test');
   await tap(0);
+  await page.waitForSelector('#panel.tests');
+  await tap(0);
   await page.waitForSelector('#panel.finish',{timeout:75000});
   console.log('Performance test finished');
   await page.screenshot({path:'/tmp/apex-bench04.jpg',quality:94,timeout:90000});

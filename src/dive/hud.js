@@ -1,3 +1,4 @@
+import {specialHelp} from '../replayControls.js'
 import {length,gates,launch,split,merge,landing,waterIn,waterOut,hairpin,distance} from './course.js'
 import {diveCue} from './race.js'
 import {duration} from '../session.js'
@@ -97,9 +98,8 @@ export function diveHud(){
     hud.hidden=hidden
     hud.className='review'
     const {time,view,paused,speed:rate,clip}=replay
-    put(film.children[0],'Replay    /    '+views[view]+'    /    '+(paused?'Paused':rate+'×')+'    /    '+duration(time))
-    put(film.children[1],pad?'X   Pause     Y   Camera     D-pad   Seek     A   Speed     B   Exit':
-      'Space   Pause     C   Camera     ← →   Seek     Enter   Speed     Esc   Exit')
+    put(film.children[0],'Replay    /    '+views[view]+'    /    '+(paused?'Paused  ':'')+rate+'×    /    '+duration(time-clip.start))
+    put(film.children[1],specialHelp(replay,pad))
     film.lastElementChild.firstElementChild.style.width=100*(time-clip.start)/(clip.end-clip.start)+'%'
   }
   return {drive,showReplay,hide:()=>hud.hidden=true}

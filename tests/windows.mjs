@@ -43,6 +43,11 @@ try {
     },name);
   }
   await click('Main menu');
+  await click('Performance test');
+  await page.waitForSelector('#panel.tests');
+  assert.equal(await page.locator('.testSetup div').count(),3);
+  await click('Back');
+  assert.equal(await page.locator('#choices .active').textContent(),'Performance test');
   assert.equal(await page.evaluate(()=>window.rivieraWheel?.native),true);
   await click('Settings');
   await click('Steering wheel');

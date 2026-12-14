@@ -1,5 +1,19 @@
 # APEX Riviera roadmap
 
+## Refinement series
+
+Start with [3.1 for Windows](https://github.com/Joshbomb75/apex-riviera/releases/tag/v3.1.0) for the full series. These builds keep your existing local records, championship saves and graphics preset.
+
+| Version | Focus | What to try |
+| --- | --- | --- |
+| [2.7](releases/2.7.0.md) | Race fixes | Request a late stop, recover in a replay, reconnect a gamepad and check the Cup standings after a finish. |
+| [2.8](releases/2.8.0.md) | Road circuits | Follow the fence line past the marina at Port Azur, look up at the gondolas on Col du Vent and pass under the sails at Sirocco Park. |
+| [2.9](releases/2.9.0.md) | Air, orbit and ice | Cross the waterfalls and frozen fjord, check the station trusses on approach and follow the light across the deep channel. |
+| [3.0](releases/3.0.0.md) | Driving | Ease the stick into a hairpin. Check front and rear grip with **T**. Listen to an inside kerb, a car behind and the pressure seal closing. |
+| [3.1](releases/3.1.0.md) | Everyday use | Jump straight into **Performance test → All seven**, export the results and try quarter-speed replay with the HUD off. |
+
+At 2560 × 1440 with a 60 FPS target, look for a 1% low of at least 55 FPS, a GPU p95 below 14 ms and no frames over 33.3 ms. The older measurements below predate the new geometry and lighting. The seven-circuit CSV includes section timings to help isolate a slow stretch.
+
 ## Graphics and simulation
 
 All five milestones are included in **2.6**. The same offline game and save files work across the series. See the [in-game views and playtest notes](PLAYTEST.md) or browse the [release list](https://github.com/Joshbomb75/apex-riviera/releases).

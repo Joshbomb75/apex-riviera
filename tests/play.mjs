@@ -31,7 +31,7 @@ try {
   await choose('Graphics');
   await key('ArrowLeft'); await key('ArrowLeft');
   await key('Escape'); await key('Escape');
-  await key('Enter');
+  await choose('Grand Prix');
   await page.waitForSelector('#film.intro');
   await shot('apex-intro');
   await key('Enter');
