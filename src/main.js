@@ -1,3 +1,4 @@
+import {flightEvent,flightInput} from './flight/event.js';
 import {seasonMenus} from './seasonMenu.js';
 import {loadSave} from './saves.js';
 import {Keyboard,bindings} from './keyboard.js';
@@ -58,6 +59,7 @@ const paths={
   sun:'M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0M12 1V4M12 20V23M1 12H4M20 12H23M4 4L6 6M18 18L20 20M4 20L6 18M18 6L20 4',
   film:'M2 4H22V20H2ZM10 8L16 12L10 16Z',
   gauge:'M3 18A10 10 0 1 1 21 18H3 M12 15L17 9 M6 12L7 13 M11 7V9',
+  wing:'M11 4L12 2L13 4L14 9L22 14V16L14 14L13 19L16 21V22L12 21L8 22V21L11 19L10 14L2 16V14L10 9Z',
   race:'M4 22V3 Q8 0 13 3T22 3V14Q17 17 13 14T4 14 M4 8Q8 5 13 8T22 8 M10 2V13 M16 4V15',
   time:'M9 2H15 M12 2V5 M18 7L20 5 M12 13L15 10 M12 5a8 8 0 1 0 .01 0',
   tune:'M3 6H7 M11 6H21 M3 12H13 M17 12H21 M3 18H7 M11 18H21 M9 4v4 M15 10v4 M9 16v4',
@@ -83,6 +85,11 @@ function focus(index){
 }
 function footer(){
   if(mode==='film')updateFilmHints();
+  if(['hangar','flightHelp','skyPause','skyResults'].includes(mode)){
+    el('footer').innerHTML=padUsed?hint(['Bank','LS'],['Pitch','LS ↕'],['Throttle','RT'],['Select','A'],['Back','B']):
+      hint(['Bank',key('KeyA'),key('KeyD')],['Climb',key('KeyE')],['Descend',key('KeyQ')],['Throttle',key('KeyW')],['Back','Esc']);
+    return;
+  }
   el('footer').innerHTML=padUsed
     ?hint(['Steer','LS'],['Throttle','RT'],['Brake','LT'],['Camera','Y'],['Select','A'],['Back','B'])
     :hint(['Steer',key('KeyA'),key('KeyD')],['Throttle',key('KeyW')],['Brake',key('KeyS')],['Camera',key('KeyC')],['Select','Enter'],['Back','Esc']);
@@ -135,7 +142,7 @@ function home(which=0){
   g.track.setLights(0);
   benchmark?.dispose();benchmark=null;
   prev='home';
-  const buttons=[['Grand Prix',()=>start(false),'race'],['Time trial',()=>start(true),'time'],['Conditions',weather,settings.wet?'rain':'sun',conditions()],['Race weekend',()=>weekend(),'race'],['Circuit & car',()=>paddock(),'tune'],['Riviera Cup',()=>cup(),'go'],['Championship',()=>championship.hub(),'trophy'],linkSettings,linkHelp,['Performance test',testPerformance,'gauge']];
+  const buttons=[['Grand Prix',()=>start(false),'race'],['Time trial',()=>start(true),'time'],['Conditions',weather,settings.wet?'rain':'sun',conditions()],['Race weekend',()=>weekend(),'race'],['Circuit & car',()=>paddock(),'tune'],['Riviera Cup',()=>cup(),'go'],['Championship',()=>championship.hub(),'trophy'],['Canyon Flight',()=>flight.menu(),'wing'],linkSettings,linkHelp,['Performance test',testPerformance,'gauge']];
   if(app)buttons.push(['Quit',()=>window.close(),'exit']);
   const t=g.track;
   el('event').innerHTML='<div class="tricolor '+t.id+'"></div><div>'+t.name+'<small>'+(t.length/1000).toFixed(2)+' km　 /　 '+t.turns.length+' turns</small></div>';
@@ -153,6 +160,7 @@ function updateDescription(){
     g.track.name+'   /   '+getChassis(settings.chassis).code+'   /   '+getLivery(settings.livery).name,
     '3 rounds   /   '+history.length+' complete   /   Points standings',
     season?season.results.length+' / '+season.rounds+' weekends   /   '+(eventFor(season)?'Next   '+venueName(eventFor(season).venue):'Season complete'):'Full weekends   /   3 or 6 rounds   /   Saved progress',
+    '3.61 km   /   Deploy wings, fly through two gates and race back across the bridge',
     'Car setup, driving aids, camera, sound and graphics',
     'Keyboard and gamepad bindings','22 seconds   /   Auto drive   /   Esc to exit','Return to Windows'
   ][selected];
@@ -296,6 +304,7 @@ function pitMenu(index=0){
     'Call before the pit entry. The crew takes over at 60 km/h. Choose a new compound before entry.',index);
 }
 function pause(){
+  if(mode==='sky'||mode==='skyReplay'){flight.pause();return}
   if(mode==='film'){
     if(film.kind==='intro')pauseMenu();
     else stopFilm();
@@ -412,7 +421,11 @@ function results(){
   ],finish,'Best lap   /   '+duration(s.bestLap)+earned);
 }
 function back(){
-  if(mode==='drive')pause();
+  if(mode==='hangar')home(7);
+  else if(mode==='flightHelp')flight.menu(6);
+  else if(mode==='skyPause')flight.resume();
+  else if(mode==='skyResults')flight.exit();
+  else if(mode==='drive')pause();
   else if(mode==='pause')drive();
   else if(mode==='keyboard')settingsMenu(7);
   else if(mode==='wheel')settingsMenu(6);
@@ -445,7 +458,7 @@ function settingsMenu(index=0){
     ['Restore defaults',()=>{keyboard.clear();Object.assign(settings,defaults,{wet:settings.wet,venue:settings.venue,chassis:settings.chassis,livery:settings.livery});wheel.connect();save();g.updateSettings();settingsMenu(8)},'retry'],
     ['Back',back,'back']
   ];
-  panel('settings','Settings','Garage   /   1.0',items,'','Left / right to adjust   •   Autosaved',index);
+  panel('settings','Settings','Garage   /   1.1',items,'','Left / right to adjust   •   Autosaved',index);
 }
 function option(name,prop,values,labels,after,unit=''){
   const current=values.indexOf(settings[prop]);
@@ -603,6 +616,7 @@ function changeView(){
 function press(code){
   if(mode==='loading')return;
   if(mode==='capture'){if(code==='Escape'||code==='Enter')list[0][1]();return}
+  if(mode==='sky'||mode==='skyReplay'){flight.press(mode,code);return}
   if(mode==='film'){filmInput(code);return}
   if(code==='Escape'||code==='KeyP'){back();return}
   if(mode==='drive'){
@@ -649,7 +663,7 @@ addEventListener('keydown',e=>{
   }
   const action=keyboard.action(e.code);
   if(action)keys.add(action);
-  if(!e.repeat)press(mode==='drive'?action:e.code);
+  if(!e.repeat)press(mode==='drive'||mode==='sky'?action:e.code);
 });
 addEventListener('keyup',e=>keys.delete(keyboard.action(e.code)));
 addEventListener('blur',()=>{keys.clear();wheel.stop(true);pause()});
@@ -674,7 +688,7 @@ function readPad(){
   if(!padUsed && (buttons.some(Boolean)||Math.abs(pad.axes[0])>.24)){
     padUsed=true;footer();
   }
-  const map=mode==='film'?{0:'Enter',1:'Escape',2:'Space',3:'KeyC',9:'Escape',14:'ArrowLeft',15:'ArrowRight'}:mode==='drive'?{0:'KeyE',1:'KeyQ',2:'KeyR',3:'KeyC',9:'Escape',12:'KeyV',13:'KeyT',14:'KeyH',15:'KeyX'}:{0:'Enter',1:'Escape',9:'Escape',12:'ArrowUp',13:'ArrowDown',14:'ArrowLeft',15:'ArrowRight'};
+  const map=mode==='film'||mode==='skyReplay'?{0:'Enter',1:'Escape',2:'Space',3:'KeyC',9:'Escape',14:'ArrowLeft',15:'ArrowRight'}:mode==='drive'||mode==='sky'?{0:'KeyE',1:'KeyQ',2:'KeyR',3:'KeyC',9:'Escape',12:'KeyV',13:'KeyT',14:'KeyH',15:'KeyX'}:{0:'Enter',1:'Escape',9:'Escape',12:'ArrowUp',13:'ArrowDown',14:'ArrowLeft',15:'ArrowRight'};
   for(const [n,code] of Object.entries(map))if(buttons[n]&&!padState[n])press(code);
   padState=buttons;
 }
@@ -764,7 +778,7 @@ function drawFilm(dt){
 function loop(now){
   if(mode==='loading'){requestAnimationFrame(loop);return}
   readPad();
-  wheel.poll(mode==='drive'&&!benchmark,press,()=>{
+  wheel.poll(mode==='sky'||mode==='drive'&&!benchmark,press,()=>{
     pause();
     el('note').textContent='Wheel disconnected. Motor off. Reconnect or resume with keyboard or gamepad.';
   });
@@ -778,6 +792,18 @@ function loop(now){
   if(frameTime>.5){
     el('fps').textContent=Math.round(frames/frameTime)+' FPS';
     frames=frameTime=0;
+  }
+  if(flight.active){
+    try{
+      const input=mode==='sky'?flightInput(controls(),pad,wheel.input,keys,settings.deadzone):null;
+      flight.frame(dt,input,padUsed,dirty);
+      dirty=false;
+    }catch(error){
+      console.error(error);
+      flight.failed();
+    }
+    requestAnimationFrame(loop);
+    return;
   }
   if(mode==='film'){
     drawFilm(dt);
@@ -841,6 +867,45 @@ function loop(now){
   }
   requestAnimationFrame(loop);
 }
+// Release the previous scene before allocating the other circuit. Keep the
+// road save, calibration and the single input/animation loop alive.
+const flight=flightEvent({settings,key,panel,home:()=>home(7),keys,
+  activate(id){
+    mode=id;dirty=true;
+    el('panel').hidden=el('hud').hidden=el('film').hidden=true;
+    document.body.classList.add('driving');
+    wheel.stop();
+    last=performance.now();
+  },
+  swap(title,ready,failed,returning=false){
+    mode='loading';
+    keys.clear();wheel.stop();audio.setVolume(0);
+    el('loading').hidden=false;
+    el('panel').hidden=el('hud').hidden=true;
+    el('status').textContent=title;
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      try{
+        g?.dispose();
+        session=hud=g=null;
+        const canvas=document.createElement('canvas');
+        canvas.id='world';el('world').replaceWith(canvas);
+        if(returning){
+          g=createGraphics(canvas,settings);
+          hud=createHud(g.track);
+          home(7);
+        }
+        ready(canvas);
+        el('loading').hidden=true;
+        last=performance.now();
+        if(document.hidden)pause();
+      }catch(error){
+        console.error(error);
+        if(failed)failed();
+        else el('status').textContent='Unable to reload the circuit. Restart the game to reopen the paddock.';
+      }
+    }));
+  }
+});
 function boot(){
   try{
     g=createGraphics(el('world'),settings);

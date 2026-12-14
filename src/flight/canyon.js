@@ -163,17 +163,22 @@ class Surface {
   }
 }
 
-const plateau=(x,z)=>{
-  const d=abs(x)-24
+// Radial distance to the return roads and both 110 m bends.
+// Leave the original scripted film's terrain intact when no course is set.
+const margin=(x,z)=>abs(hypot(x-110,max(0,z-420,-1040-z))-110)
+const rimHeight=(x,z,course)=>{
+  const d=course?margin(x,z)-82:abs(x)-24
   return -.09+smooth(d/130)*(7+5*sin(.017*x+.03*z)+2.4*cos(.083*x-.067*z)+.86*sin(.23*x+.29*z))
 }
 
 // Two hard lips. The profile only starts to vary outside the roadway, and
 // the lower slopes fan out into talus before meeting the alluvial floor.
-function shelves(stone){
+function shelves(stone,course){
+  const plateau=(x,z)=>rimHeight(x,z,course)
   const ledge=[[-111,90],[-92,61],[-77,26],[-71,21],[-68,11],[-51,10],
     [-47,11],[-44,5],[-40,3],[-22,3],[-16,7],[-14,1],[-8,-1],[-3,0],[0,0]]
   const levels=[0,7,15,25,42,64,92,126,160,202,264,366,515,665,920,1350,2000]
+  if(course)levels.splice(levels.indexOf(515),1,410,450,490,530,570,610)
   const teeth=x=>.45*sin(x*.063)+.24*sin(x*.121)+.16*cos(x*.33)+.15*sin(x*.59)
   const xs=Array.from({length:107},(_,i)=>{
     const t=(i-53)/53
@@ -215,7 +220,7 @@ function shelves(stone){
 // A squared-off, scalloped cross section gives the buttes alternating
 // buttresses, shelves and hard capstones. The same profile scales down to
 // the pinnacles on the canyon rim and simplifies in the far distance.
-function buttes(stone,rand){
+function buttes(stone,rand,course){
   const profile=[
     [0,1.36],[.126,1.13],[.245,.88],[.28,.81],[.31,.75],[.395,.74],[.416,.79],
     [.439,.72],[.46,.57],[.56,.56],[.593,.61],[.624,.54],[.64,.51],[.808,.47],
@@ -223,6 +228,20 @@ function buttes(stone,rand){
   ]
   const middle=[0,2,4,5,7,8,11,13,15,17,18],far=[0,2,5,8,11,14,18]
   function rock(x,base,z,w,d,h,lod=0){
+    if(course&&x>0&&x<655&&z>-1480&&z<885){
+      // The return bridge runs just east of the largest arch. Move the
+      // river mouth's columns and the tablelands beyond the bridge piers.
+      if(base< -100){
+        if(x>=210)x+=x>300?150:126
+        else x-=19
+      }else if(x<250&&w<80){
+        // Clusters on the centre island are bounded on all sides by road.
+        x=92+((x*1.3)%38)
+        z=min(417,max(-1037,z))
+        w=min(34,w)
+        d=min(36,d)
+      }else x=max(x,245+w*1.74)
+    }
     const rings=lod===0?profile:(lod===1?middle:far).map(i=>profile[i])
     const n=[19,13,8][lod],start=rand()*TAU
     const lean=(rand()-.5)*(lod===2?.39:.17)
@@ -302,11 +321,11 @@ function buttes(stone,rand){
   }
 }
 
-function bridges(stone){
+function bridges(stone,course){
   // Incomplete erosion through a sandstone fin leaves a natural arch, with a
   // thicker eastern pier and an irregular underside over a tall open window.
   for(const side of [-1,1]){
-    const x=149*side,z=side<0?-363:-214
+    const x=149*side-(course&&side>0?19:0),z=side<0?-363:-214
     const width=side<0?89:79,top=side<0?72:98
     const n=29,m=13
     stone.grid(m,n,(i,j)=>{
@@ -323,8 +342,8 @@ function bridges(stone){
   }
 }
 
-function current(noise,clock,projection){
-  const mat=new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true})
+function current(noise,clock,projection,wet){
+  const mat=new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true,color:wet?0x829fdc:0xffffff})
   mat.onBeforeCompile=s=>{
     s.uniforms.waterNoise={value:noise}
     s.uniforms.time=clock
@@ -355,7 +374,7 @@ function current(noise,clock,projection){
         float glint=pow(max(0.,dot(normalize(vec3(-310.,270.,-430.)),ray)),135.);
         float sunFraction=1.-sunOcclusion(river);
         water*=mix(vec3(.39,.48,.67),vec3(1.),sunFraction);
-        diffuseColor.rgb=mix(water,reflected,fresnel)+vec3(2.7,1.93,1.12)*glint*sunFraction;
+        diffuseColor.rgb=diffuse*(mix(water,reflected,fresnel)+vec3(2.7,1.93,1.12)*glint*sunFraction);
       `)
   }
   return mat
@@ -415,7 +434,7 @@ function gorge(stone,water){
   return channel
 }
 
-function details(stone,plants,rand,channel,surface){
+function details(stone,plants,rand,channel,surface,course){
   const soil=[
     color(0x555a28),color(0x8b8a3e),color(0xcab260),
     color(0x707b4c),color(0x868c5d),color(0xaeb77a)
@@ -465,6 +484,7 @@ function details(stone,plants,rand,channel,surface){
     for(let i=0;i<195;i++){
       const x=(rand()<.5?-1:1)*(11.8+pow(rand(),1.75)*96)
       const z=lip+sign*(12+rand()*534)
+      if(course&&margin(x,z)<16)continue
       const y=surface(x,z)
       const r=.34+rand()*(abs(x)>25?3.28:.69)
       lump(stone,x,y,z,r,color(0xd8bc9e,.62+.42*rand()))
@@ -480,6 +500,15 @@ function details(stone,plants,rand,channel,surface){
       if(i%2)lump(stone,x,y,z,.25+.47*rand(),color(0xe3bc8f))
     }
   }
+  if(course)for(let i=0;i<1350;i++){
+    // Scrub and broken sandstone along both causeways and both hairpins.
+    const x=rand()*376-80,z=rand()*1880-1240
+    if((z> -642&&z<24)||margin(x,z)<14||margin(x,z)>70)continue
+    const y=surface(x,z),r=.4+rand()*min(3.3,.19*(margin(x,z)-9))
+    lump(stone,x,y,z,r,color(0xe1c2a5,.54+.48*rand()))
+    if(rand()<.76)agave(x+r,y,z-.63*r,.6+rand()*1.45)
+    if(rand()<.123)cactus(x-.72*r,y,z+r,1.9+rand()*3.5)
+  }
   for(let i=0;i<2560;i++){
     const x=rand()*470-235,z=-562+rand()*504
     const {relative,y}=channel(x,z)
@@ -492,20 +521,30 @@ function details(stone,plants,rand,channel,surface){
   }
 }
 
-export function createCanyon(scene){
+export function createCanyon(scene,{course=false,wet=false}={}){
   const seed=random(572843)
   const stone=new Surface(),water=new Surface(),plants=new Surface()
   const noise=noiseTexture(),clock={value:0}
-  const surface=shelves(stone)
-  buttes(stone,seed)
-  bridges(stone)
+  const surface=shelves(stone,course)
+  buttes(stone,seed,course)
+  bridges(stone,course)
   const channel=gorge(stone,water)
-  details(stone,plants,seed,channel,surface)
+  details(stone,plants,seed,channel,surface,course)
   const projection=bakeSun(stone)
-  stone.mesh(scene,'Wind-carved sandstone',sandstone(noise,projection))
+  const cliffs=sandstone(noise,projection)
+  if(wet)cliffs.color.set(0x738ebb)
+  stone.mesh(scene,'Wind-carved sandstone',cliffs)
   plants.mesh(scene,'High desert and riverbank',new T.MeshLambertMaterial({
     side:T.DoubleSide,flatShading:true,vertexColors:true
   }))
-  water.mesh(scene,'Green river',current(noise,clock,projection))
-  return seconds=>{clock.value=seconds}
+  water.mesh(scene,'Green river',current(noise,clock,projection,wet))
+  const update=seconds=>{clock.value=seconds}
+  // The roadway is static, so shade its vertex colours once from the same
+  // light-space map as the rock formations. Preserve moving car shadows.
+  update.shade=(x,y,z)=>{
+    if(wet)return 1
+    const u=floor(1024+x+y*310/270),d=floor(1334+z+y*430/270)
+    return 1-.56*smooth((projection.image.data[u+d*2048]*2-128-y)/8)
+  }
+  return update
 }

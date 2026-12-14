@@ -1,0 +1,214 @@
+// Run from the repository root with CHROME pointing at a Chromium executable.
+// Replace only the two renderers and RAF scheduling. The original menus,
+// event, fixed-step physics, replay, controls and storage run in Chromium.
+import assert from 'node:assert/strict';
+import {readFileSync as file} from 'node:fs';
+import {build} from 'esbuild';
+import {chromium} from 'playwright-core';
+
+const main=file('src/main.js','utf8').replaceAll('requestAnimationFrame(loop)','window.nextFrame=loop');
+const clock=`
+window.advance=(seconds=0)=>{
+  do {
+    const dt=Math.min(seconds,.125);
+    window.nextFrame(last+1000*dt);
+    seconds-=dt;
+  } while(seconds>1e-8);
+  return {mode,track:g?.track.id,records,settings,roadSpeed:session?.player.speed,...window.flightFrame};
+};
+window.currentMode=()=>mode;
+`;
+const bundle=await build({
+  stdin:{contents:main+clock,resolveDir:process.cwd()+'/src'},bundle:true,write:false,
+  plugins:[{name:'headless-graphics',setup(builder){
+    builder.onLoad({filter:/[\\/]src[\\/]graphics\.js$/},()=>({contents:`
+      import {createTrack} from './track.js';
+      export function createGraphics(canvas,settings){
+        const track=createTrack(null,settings.venue);
+        track.setLights=()=>{};
+        return {renderer:{domElement:canvas},track,draw(){},updateSettings(){},dispose(){}};
+      }`}));
+    builder.onLoad({filter:/[\\/]flight[\\/]render\.js$/},()=>({contents:`
+      export function createFlightGraphics(canvas,settings){
+        return {draw(dt,race,view){
+          window.flightFrame={p:{...race.player},count:race.cars.length,laps:race.totalLaps,
+            view,wet:settings.wet,time:race.time,replay:!!race.replay};
+        },dispose(){window.flightFrame=null}};
+      }`}));
+  }}]
+});
+const html=file('src/index.html','utf8').replace(/<meta http-equiv=.*?>/,'')
+  .replace('<!--style-->',()=>'<style>'+file('src/style.css','utf8')+'</style>')
+  .replace('<!--bundle-->',()=>'<script>'+bundle.outputFiles[0].text+'</script>');
+const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',args:['--no-sandbox']});
+try{
+  const page=await browser.newPage({viewport:{width:1280,height:720}});
+  page.setDefaultTimeout(10000);
+  const errors=[];
+  page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
+  page.on('console',m=>{if(m.type()==='error'){errors.push(m.text());console.error(m.text())}});
+  await page.route('**/*',route=>route.fulfill({contentType:'text/html',body:html}));
+  const road={
+    settings:{venue:'summit',wet:true,view:2,assist:false,manual:true,volume:0,
+      wheelSource:'Gamepad API',wheelProfile:{version:1,name:'Test rig',axes:3,buttons:2,
+        steer:{axis:0,center:0,left:-1,right:1},throttle:{axis:1,rest:1,full:-1},
+        brake:{axis:2,rest:1,full:-1},upshift:0,downshift:1}},
+    records:{'summit-wet':92.1,'azur-dry':81.123}
+  };
+  await page.addInitScript(data=>{
+    if(!localStorage.getItem('riviera-08'))localStorage.setItem('riviera-08',JSON.stringify(data));
+    window.devices=[];
+    Object.defineProperty(navigator,'getGamepads',{value:()=>window.devices});
+  },road);
+  const mode=name=>page.waitForFunction(n=>window.currentMode?.()===n,name);
+  const advance=(t=0)=>page.evaluate(t=>window.advance(t),t);
+  const click=name=>page.locator('#choices button').filter({hasText:new RegExp('^'+name)}).first().click();
+  const key=k=>page.keyboard.press(k);
+  const text=selector=>page.locator(selector).textContent();
+  const visible=selector=>page.locator(selector).isVisible();
+  const save=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('riviera-flight-11')));
+  const checkRoad=async()=>{
+    const state=await advance();
+    assert.equal(state.track,'summit');
+    assert.deepEqual(state.records,road.records);
+    for(const [k,v] of Object.entries(road.settings))assert.deepEqual(state.settings[k],v,k);
+    assert.equal(await page.locator('canvas#world').count(),1);
+    assert.equal(await page.locator('#flightHUD').count(),1);
+    assert.ok(!(await visible('#flightHUD')));
+  };
+  const input=async (mapping,axes,pressed=[],dt=.125)=>{
+    await page.evaluate(({mapping,axes,pressed})=>{
+      window.devices=mapping?[{
+        connected:true,id:'Test rig',mapping,axes,
+        buttons:Array.from({length:mapping==='standard'?17:2},(_,i)=>({
+          value:Number(pressed.includes(i)),pressed:pressed.includes(i)
+        }))
+      }]:[];
+    },{mapping,axes,pressed});
+    return advance(dt);
+  };
+  const pad=(pressed,dt,axes=[0,0])=>input('standard',axes,pressed,dt);
+  const wheel=(axes,pressed,dt)=>input('wheel',axes,pressed,dt);
+
+  await page.goto('http://localhost/flight');
+  await mode('home');
+  await checkRoad();
+  await click('Settings');await click('Keyboard');await click('Accelerate');await key('j');
+  await key('Escape');await key('Escape');await mode('home');
+  await click('Canyon Flight');await mode('hangar');
+  assert.match(await text('#note'),/Hold J/);
+  await click('Flight controls');await mode('flightHelp');
+  assert.match(await text('#extra'),/J .* S/);
+  await key('Escape');await mode('hangar');
+  await click('Start event');await mode('sky');
+  await page.keyboard.down('j');
+  let state=await advance(15);
+  assert.equal(state.count,5);
+  assert.equal(state.laps,1);
+  assert.equal(state.wet,false);
+  assert.ok(state.p.air && state.p.deploy===1 && state.p.gates===1);
+  assert.ok(await visible('#flightHUD'));
+  await key('h');await advance();
+  assert.ok(!(await visible('#flightHUD')));
+  await key('h');await key('c');
+  assert.equal((await advance()).view,2);
+  await page.keyboard.up('j');
+  await key('Escape');await mode('skyPause');
+  await advance(2);
+  await click('Instant replay');await mode('skyReplay');
+  await key('Space');await key('ArrowRight');await key('ArrowRight');await key('ArrowRight');
+  state=await advance(1);
+  assert.ok(state.replay && state.p.air && state.time===9);
+  assert.match(await text('#flightFilm'),/Paused/);
+  await key('ArrowLeft');await key('Enter');await key('c');
+  state=await advance();
+  assert.equal(state.time,6);
+  assert.equal(state.view,2);
+  await key('Space');
+  assert.equal((await advance(1)).time,6.5);
+  await key('Escape');await mode('skyPause');await click('Resume');
+  state=await advance();
+  assert.ok(!state.replay && Math.abs(state.time-12)<1e-6);
+  await page.keyboard.down('j');await advance(45);await page.keyboard.up('j');
+  await mode('skyResults');
+  assert.match(await text('#note'),/personal best/);
+  const dry=await save();
+  assert.ok(dry.records['0101']>45 && dry.records['0101']<65);
+  await click('Watch replay');await advance(75);
+  assert.match(await text('#flightFilm'),/Paused/);
+  await key('Escape');await mode('skyResults');
+  await click('Race again');await mode('sky');
+  await page.keyboard.down('j');
+  const beforePitch=await advance(12);
+  await page.keyboard.down('e');
+  const climbed=await advance(.25);
+  await page.keyboard.up('e');
+  assert.ok(climbed.p.air && climbed.p.vertical>beforePitch.p.vertical);
+  await page.keyboard.down('q');
+  const descended=await advance(.5);
+  await page.keyboard.up('q');
+  assert.ok(descended.p.air && descended.p.vertical<climbed.p.vertical);
+  await key('r');
+  state=await advance(.125);
+  assert.ok(state.p.resets===1 && state.p.s<150);
+  await advance(75);await page.keyboard.up('j');await mode('skyResults');
+  assert.match(await text('#note'),/Recovered/);
+  assert.deepEqual((await save()).records,dry.records);
+  await click('Leave event');await mode('hangar');await checkRoad();
+
+  await click('Field');await click('Distance');await click('Conditions');await click('Guidance');
+  await click('Start event');await mode('sky');
+  state=await pad([7],12,[0,1]);
+  assert.ok(state.wet && state.laps===3 && state.count===1 && !state.p.aided);
+  assert.ok(state.p.air && state.p.vertical>8 && state.p.throttle>.95);
+  state=await pad([7,3],.25,[1,-1]);
+  assert.ok(state.p.bank<-.5 && state.p.vertical<10);
+  assert.equal(state.view,0);
+  await pad([14]);
+  assert.ok(!(await visible('#flightHUD')));
+  await pad([2]);
+  assert.equal((await pad([])).p.resets,1);
+  await pad([9]);await mode('skyPause');await pad([]);
+  await click('Instant replay');await pad([2,15,3]);
+  assert.match(await text('#flightFilm'),/Paused/);
+  assert.equal((await pad([])).time,3);
+  await pad([1]);await mode('skyPause');await pad([]);
+  await click('Resume');await pad([7]);
+  await input(null);await mode('skyPause');
+  await click('Leave event');await mode('hangar');
+  await input(null);await checkRoad();
+
+  await click('Guidance');
+  await click('Start event');await mode('sky');
+  state=await wheel([0,-1,1],[],12.5);
+  assert.ok(state.p.air && state.p.aided && state.p.throttle>.95);
+  const climb=state.p.vertical;
+  state=await wheel([0,-1,1],[0],.25);
+  assert.ok(state.p.vertical>climb);
+  state=await wheel([0,1,-1],[1],.375);
+  assert.ok(state.p.brake>.9 && state.p.vertical<climb);
+  await input(null);await mode('skyPause');
+  assert.match(await text('#note'),/Wheel disconnected/);
+  await click('Restart');
+  state=await wheel([0,-1,1],[],180);
+  assert.equal(state.mode,'skyResults');
+  assert.match(await text('#extra'),/Lap 3/);
+  const wet=await save();
+  assert.deepEqual(Object.keys(wet.records).sort(),['0101','1113']);
+  assert.equal(wet.records['0101'],dry.records['0101']);
+  assert.ok(wet.records['1113']>150);
+  await key('Escape');await mode('hangar');await checkRoad();
+  await page.reload();await mode('home');await checkRoad();
+  await click('Canyon Flight');
+  assert.deepEqual(await save(),wet);
+  assert.match(await text('#choices'),/Solo.*3 laps.*Night rain.*Assisted/);
+  await key('Escape');await mode('home');
+  await click('Time trial');await mode('drive');
+  await page.keyboard.down('j');
+  state=await advance(7);
+  await page.keyboard.up('j');
+  assert.ok(state.roadSpeed>10 && await visible('#hud'));
+  await key('Escape');await click('Main menu');await mode('home');await checkRoad();
+  assert.deepEqual(errors,[]);
+  console.log('Canyon Flight UI, clock, replay, recovery, keyboard, gamepad, wheel, records, reboot and road return passed.');
+}finally{await browser.close()}

@@ -1,0 +1,311 @@
+// Rock to rock, all dimensions and navigation cues are in course metres.
+// The same frame drives the racing surface, walls, gantries and reflections.
+import * as T from 'three';
+import {Surface} from '../surface.js';
+import {rainSurface,drySurface,lampBloom,mistBanks} from '../wetroad.js';
+import {distance,curvature,launch,landing,north,south,sample,width,length,rampAngle} from './course.js';
+import {lip} from './path.js';
+import {flightGates} from './gates.js';
+
+const {sin,cos,abs,round}=Math;
+const V=(...p)=>new T.Vector3(...p);
+const half=width/2;
+const steel=0x2b3743,papaya=0xff5316,white=0xfff4de;
+const cyan=0x66ffef,amber=0xff7822;
+const unitZ=V(0,0,1);
+
+function asphalt(){
+  const canvas=document.createElement('canvas');
+  const w=canvas.width=1024,h=canvas.height=2048,ctx=canvas.getContext('2d');
+  const image=ctx.createImageData(w,h);
+  let seed=24611;
+  const random=()=>((seed=Math.imul(seed,48271)>>>0)/4294967296);
+  for(let x=0;x<w;x++){
+    const tint=82+10*(random()-.5)-11*Math.exp(-(((abs(x-w/2)-45)/19)**2));
+    for(let y=0;y<h;y++){
+      const l=tint+54*(random()+random()-1),i=4*(x+y*w);
+      image.data[i]=l;image.data[i+1]=l+2;image.data[i+2]=l+6;image.data[i+3]=255;
+    }
+  }
+  ctx.putImageData(image,0,0);
+  for(const side of [-1,1]){
+    ctx.save();
+    if(side===1){ctx.translate(w,0);ctx.scale(-1,1)}
+    ctx.fillStyle='#ea531a';ctx.fillRect(0,0,58,h);
+    ctx.fillStyle='#fdedcd';ctx.fillRect(72,0,9,h);
+    ctx.fillRect(249,410,8,447);
+    for(let i=0;i<16;i++){
+      ctx.beginPath();
+      for(const [x,y] of [[0,49],[58,0],[58,56],[0,105]])ctx.lineTo(x,i*128+y);
+      ctx.fill();
+    }
+    for(let i=0;i<4300;i++){
+      ctx.fillStyle=random()<.55?'#19162052':'#ecdcdd2d';
+      ctx.fillRect(random()*w/2,random()*h,2.2*random(),1+random()**4*53);
+    }
+    ctx.restore();
+  }
+  const map=new T.CanvasTexture(canvas);
+  map.colorSpace=T.SRGBColorSpace;
+  map.anisotropy=8;
+  map.wrapT=T.RepeatWrapping;
+  return map;
+}
+
+function frame(s){
+  const {x,z,yaw}=sample(s),grade=rampAngle(s),r=V(cos(yaw),0,-sin(yaw));
+  const pos=V(x,distance(s)<=launch?lip(z):0,z);
+  const f=V(-sin(yaw)*cos(grade),sin(grade),-cos(yaw)*cos(grade));
+  return {pos,right:r,forward:f,up:r.clone().cross(f)};
+}
+
+function ribbon(track,shade,settings){
+  const rows=Math.ceil(length+launch-landing),cols=10;
+  const position=[],normal=[],uv=[],color=[],laneRight=[],indices=[];
+  for(let j=0;j<=rows;j++){
+    const s=j===rows?length+launch:landing+j;
+    const {pos,right,up}=frame(s);
+    for(let i=0;i<=cols;i++){
+      const offset=(i/cols-.5)*width;
+      const p=pos.clone().addScaledVector(right,offset);
+      const shadeAt=shade(p.x,p.y,p.z);
+      const k=(cols+1)*j+i;
+      p.toArray(position,3*k);right.toArray(laneRight,3*k);up.toArray(normal,3*k);
+      uv.push(i/cols,s/18);
+      const line=.68+.32*T.MathUtils.smoothstep(abs(offset),0,6);
+      for(let c=0;c<3;c++)color.push(line*shadeAt);
+      if(j&&i)indices.push(k-cols-2,k-cols-1,k,k-cols-2,k,k-1);
+    }
+  }
+  const geom=new T.BufferGeometry();
+  for(const [key,data] of Object.entries({position,normal,color,uv,laneRight}))
+    geom.setAttribute(key,new T.Float32BufferAttribute(data,key==='uv'?2:3));
+  geom.setIndex(indices);
+  const texture=asphalt(),rain=rainSurface(track,texture);
+  track.setQuality(settings.quality);
+  track.updateSurface(new Surface(track,settings.wet));
+  rain.userData.road.wetLighting.value=settings.wet;
+  const mesh=new T.Mesh(geom,settings.wet?rain:drySurface(texture,rain));
+  mesh.name='Canyon circuit';
+  mesh.receiveShadow=true;
+  track.road=mesh;
+  track.coating=rain;
+}
+
+// A small number of instanced batches per sector. Both secondary cameras
+// cull an entire hairpin or ramp at once, including its shadow pass.
+function steelwork(scene,wet){
+  const groups=new Map(),geometry=new T.BoxGeometry();
+  const solid=new T.MeshLambertMaterial();
+  const lamp=new T.MeshBasicMaterial();
+  const position=V(),direction=V(),size=V(),rotation=new T.Quaternion();
+  function beam(a,b,w,h,tint,lit=false){
+    const d=direction.subVectors(b,a).length();
+    position.lerpVectors(a,b,.5);
+    rotation.setFromUnitVectors(unitZ,direction.normalize());
+    const key=[Math.floor((position.x+54)/200),Math.floor(position.z/265),lit].join('/');
+    if(!groups.has(key))groups.set(key,{lit,parts:[]});
+    const color=new T.Color(tint);
+    if(lit)color.multiplyScalar(wet?4.8:1.85);
+    const transform=new T.Matrix4().compose(position,rotation,size.set(w,h,d));
+    groups.get(key).parts.push({transform,color});
+  }
+  function box(x,y,z,w,h,d,color,lit){
+    beam(V(x,y,z-d*.5),V(x,y,z+d*.5),w,h,color,lit);
+  }
+  function finish(){
+    for(const {lit,parts} of groups.values()){
+      const mesh=new T.InstancedMesh(geometry,lit?lamp:solid,parts.length);
+      parts.forEach(({transform,color},i)=>{mesh.setMatrixAt(i,transform);mesh.setColorAt(i,color)});
+      mesh.name=lit?'Navigation lighting':'Circuit steelwork';
+      mesh.castShadow=mesh.receiveShadow=!lit;
+      scene.add(mesh);
+    }
+  }
+  return {box,beam,finish};
+}
+
+// A three-span suspension bridge. The road carries between two continuous
+// cables, with pinned vertical stays and diagonal stiffening below the deck.
+function bridge({box,beam}){
+  const oxide=0xb43c21,stone=0x8d5435;
+  const towers=[-505,-115];
+  const z0=-670,z1=50,centre=220;
+  box(centre,-1.5,-310,24,2.96,720,steel);
+  for(const side of [-1,1]){
+    const x=centre+side*12.5;
+    for(const z of towers){
+      box(x,-68,z,10,130,13,stone);
+      box(x,32,z,3.6,74,6.2,oxide);
+      box(x,44,z,3.7,48,2.9,0xe4562c);
+      box(x,69,z,4.2,3.2,7,steel);
+      box(x,71,z,1.4,.54,1.4,amber,true);
+      box(x-side*1.85,35,z,.22,61,.58,amber,true);
+      if(side>0){
+        for(const y of [17,46,64]){
+          box(centre,y,z,24,2.8,3.6,oxide);
+          box(centre,y-1.49,z,23,.22,3.5,white,true);
+        }
+        for(const y of [18,47]){
+          const top=y===18?45:63;
+          for(const sign of [-1,1])beam(V(centre+sign*11,y,z),V(centre-sign*11,top,z),1.52,1.52,oxide);
+        }
+      }
+    }
+    const cable=z=>{
+      if(z<towers[0])return -2+71*((z-z0)/165)**1.48;
+      if(z>towers[1])return -2+71*((z1-z)/165)**1.48;
+      return 11+58*((z+310)/195)**2;
+    };
+    for(let z=z0;z<z1;z+=5){
+      const y=cable(z);
+      beam(V(x,y,z),V(x,cable(z+5),z+5),.44,.44,oxide);
+      if(y>0&&z%10===0){
+        beam(V(x,-1,z),V(x,y,z),.131,.131,steel);
+        box(x,y+.29,z,.34,.23,.34,white,true);
+      }
+      const d=z%10?5:-5;
+      beam(V(x,-2,z),V(x,-9,z+d),.53,.53,oxide);
+    }
+    box(x,-9,-310,1,1.1,720,oxide);
+    box(x,-1,-310,1.7,2.1,720,oxide);
+    box(x-side*.87,-.17,-310,.31,.17,718,cyan,true);
+  }
+}
+
+// High contrast, double-stroked numerals read against both sunlit canyon
+// walls and the dark gorge. Each graphics panel reuses one canvas texture.
+function signs(scene,structure){
+  const {beam}=structure,designs=new Map();
+  function panel(title,s,side,y,w,h,ink='#fcf6e1',paper='#142033'){
+    const {pos,right,forward}=frame(s);
+    if(!designs.has(title)){
+      const canvas=document.createElement('canvas');
+      canvas.height=192;canvas.width=round(w/h*192);
+      const c=canvas.getContext('2d'),size=canvas.width;
+      c.fillStyle=paper;c.fillRect(0,0,size,192);
+      c.fillStyle=ink;
+      c.font='italic 900 148px Barlow, Arial, sans-serif';c.textAlign='center';c.textBaseline='middle';
+      c.fillText(title,size*.5,98,size*.875);
+      c.fillRect(0,0,size,9);c.fillRect(0,183,size,9);
+      const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=8;
+      designs.set(title,new T.MeshBasicMaterial({map,toneMapped:false}));
+    }
+    const mesh=new T.Mesh(new T.PlaneGeometry(w,h),designs.get(title));
+    const offset=Math.sign(side)*Math.max(abs(side),10.62+w*.5);
+    mesh.position.copy(pos).addScaledVector(right,offset);
+    mesh.position.y+=y;
+    mesh.rotation.y=sample(s).yaw;
+    scene.add(mesh);
+    if(side){
+      const a=mesh.position.clone().addScaledVector(forward,.18);
+      beam(a,a.clone().add(V(0,-y,0)),.18,.18,steel);
+      const b=a.clone();
+      beam(a.addScaledVector(right,-w*.52),b.addScaledVector(right,w*.52),.25,h*1.07,steel);
+    }
+  }
+  function gantry(title,s,color){
+    const {pos,right}=frame(s);
+    const col=(x,y)=>pos.clone().addScaledVector(right,x).add(V(0,y,0));
+    for(const sign of [-1,1]){
+      beam(col(sign*10.91,-.26),col(sign*10.91,9.4),.88,.88,steel);
+      beam(col(sign*10.45,1),col(sign*10.45,8),.12,.52,color,true);
+    }
+    beam(col(-11.6,8.4),col(11.6,8.4),1.22,2.45,steel);
+    beam(col(-11,7.08),col(11,7.08),.58,.19,color,true);
+    panel(title,s-.65,0,8.4,21.7,2.03,color===cyan?'#60fff1':'#ff852f');
+  }
+  gantry('A P E X    /    CANYON  FLIGHT',0,cyan);
+  gantry('W I N G S     /     D E P L O Y',108,amber);
+  gantry('S K Y B R I D G E     /     6 2 0  M',south-1104,cyan);
+  for(const s of [north,south]){
+    for(const n of [250,200,150,100,50])
+      panel(String(n),s-n,-10.98,2.24,2.82,1.57,n<=100?'#fff5df':'#122338',n<=100?'#e83f08':'#fff5df');
+    for(let i=0;i<8;i++)panel('❯ ❯ ❯',s+14+44*i,-10.87,2.1,4.6,1.7,'#ff7628');
+  }
+  for(const side of [-1,1])panel('LAUNCH',launch-64,side*12.9,2.07,4.5,1.4,'#62fff1');
+}
+
+function roadFurniture(scene,track,structure,wet){
+  const {beam,box}=structure;
+  const lamps=[],aim=[];
+  const count=Math.ceil((length+launch-landing)/4),step=(length+launch-landing)/count;
+  for(let i=0;i<count;i++){
+    const s=landing+i*step,a=frame(s),b=frame(s+step);
+    const bend=curvature(s),zone=s<landing+95||s>length+launch-195;
+    for(const side of [-1,1]){
+      const wall=(h,w,d,col,lit=false,shift=0,height=.108)=>{
+        const p=a.pos.clone().addScaledVector(a.right,side*(half+.24+shift)).add(V(0,h,0));
+        const q=b.pos.clone().addScaledVector(b.right,side*(half+.24+shift)).add(V(0,h,0));
+        if(d<step){
+          const centre=p.clone().lerp(q,.5);
+          p.lerp(centre,1-d/step);q.lerp(centre,1-d/step);
+        }
+        beam(p,q,w,height,col,lit);
+      };
+      wall(.25,.52,step,steel,false,0,.86);
+      wall(.74,.53,step,(i>>1)%2?papaya:white);
+      wall(.44,.066,zone||bend?2.93:1.06,zone?cyan:bend?amber:white,true,-.27);
+      if(i%6===3&&zone){
+        const post=a.pos.clone().addScaledVector(a.right,side*10.6);
+        const height=1.93;
+        beam(post,post.clone().add(V(0,height,0)),.26,.24,steel);
+        beam(post.clone().add(V(0,height,0)),post.clone().add(V(0,height+1.27,0)),.23,.24,cyan,true);
+      }
+    }
+  }
+  // On the flying side of the gorge keep the entire approach free of
+  // overhead lamps. The hard-deck lights resume after the landing flare.
+  for(let i=0;i<round(length/track.lampSpacing);i++){
+    const s=track.lampOffset+i*track.lampSpacing;
+    if(s>=launch-140&&s<landing+126)continue;
+    if([0,108,south-1104].some(v=>abs(v-s)<10))continue;
+    const {pos,right,forward}=frame(s);
+    for(const sign of [-1,1]){
+      const p=(x,y,z=0)=>pos.clone().addScaledVector(right,x*sign).addScaledVector(forward,z).add(V(0,y,0));
+      beam(p(10.58,0),p(10.58,7.5),.22,.21,steel);
+      beam(p(10.58,7.4),p(8.8,8.94),.19,.19,steel);
+      beam(p(8.8,8.94),p(5.35,8.94),.19,.19,steel);
+      beam(p(5.35,8.78,-1.35),p(5.35,8.78,1.35),1.26,.35,steel);
+      beam(p(5.35,8.55,-1.29),p(5.35,8.55,1.29),1.14,.17,white,wet);
+      lamps.push(p(5.35,8.48));aim.push(p(2,0).sub(p(5.35,8.48)));
+    }
+  }
+  if(wet)scene.add(lampBloom(lamps),mistBanks(lamps,aim,track.coating));
+  // Close the front and both sides of the parabolic takeoff ramp.
+  for(let i=0;i<59;i++)for(const side of [-1,1])
+    box(side*9.88,lip(i)/2-.06,i+.5,.32,lip(i),1.005,steel);
+  box(0,1.37,.027,width,3.21,.072,steel);
+  box(0,2.78,-.022,width,.22,.1,cyan,true);
+  for(let i=0;i<32;i++)for(let j=0;j<2;j++)
+    box((i-15.5)*.625,.002,360+(j-.5)*.625,.625,.004,.625,(i+j)%2?0x191d23:white);
+  // Distant threshold piano keys and a PAPI-style pair of approach bars.
+  box(0,-1,-620.09,20,1.95,.19,steel);
+  for(const side of [-1,1]){
+    for(let i=0;i<6;i++)box(side*(1.13+i*1.19),.004,-628,.68,.008,13,white);
+    box(side*5,-.16,-619.9,9.9,.23,.25,cyan,true);
+    for(let i=0;i<4;i++){
+      box(side*(11+i*2),1.2,-622,.18,2.9,.15,steel);
+      box(side*(11+i*2),2.9,-622,1.19,.52,.4,i<2?white:amber,true);
+    }
+    for(let i=0;i<11;i++){
+      const z=12+i*13;
+      const point=(x,dz)=>V(side*x,lip(z+dz)+.015,z+dz);
+      beam(point(6.6,1.1),point(7.35,-.7),.37,.012,white);
+      beam(point(7.35,-.7),point(8.1,1.1),.37,.012,white);
+    }
+  }
+}
+
+export function buildCircuit(scene,settings,shade){
+  const track={length,curvature,sample:frame,lampSpacing:length/98,lampOffset:18};
+  ribbon(track,shade,settings);
+  scene.add(track.road);
+  const structure=steelwork(scene,settings.wet);
+  bridge(structure);
+  roadFurniture(scene,track,structure,settings.wet);
+  signs(scene,structure);
+  structure.finish();
+  track.gates=flightGates(scene,settings.wet);
+  return track;
+}

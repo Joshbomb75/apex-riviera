@@ -1,0 +1,99 @@
+// Capture the same stations in either weather, even though the wet lap
+// takes longer. Use WIDTH, SHOTS, CHROME and PROFILE to compare GPUs.
+import {chromium} from 'playwright-core';
+import {build} from 'esbuild';
+import {mkdirSync,writeFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+
+const width=Number(process.env.WIDTH)||960;
+const profile=Number(process.env.PROFILE||2);
+const out=process.env.SHOTS||'dist/canyon-views';
+mkdirSync(out,{recursive:true});
+const {outputFiles}=await build({bundle:true,write:false,stdin:{resolveDir:process.cwd(),contents:`
+  import {Raycaster,Vector3} from 'three';
+  import {createFlightGraphics} from './src/flight/render.js';
+  import {CanyonRace} from './src/flight/race.js';
+  import {FlightReplay} from './src/flight/replay.js';
+  import {sample,length,landing,launch} from './src/flight/course.js';
+  import {applyProfile,profiles} from './src/profile.js';
+
+  const settings={wet:window.wet,scale:1,halo:0,motion:1,fov:63,blur:.65,tear:0,dirt:true,chassis:0,livery:0};
+  applyProfile(settings,profiles[window.profile]);
+  const canvas=document.querySelector('canvas');
+  const g=createFlightGraphics(canvas,settings);
+  const gl=g.renderer.getContext(),race=new CanyonRace({wet:settings.wet,assist:true});
+  const tape=new FlightReplay(),input={steer:0,pitch:0,digital:true,throttle:1,brake:0};
+  const kits=[];
+  g.scene.updateMatrixWorld(true);
+  // Check the outer as well as inner lanes. A tall supporting pier or a
+  // coarse terrain cell extending through a corner can hide a car.
+  window.clearance=()=>{
+    const ray=new Raycaster(undefined,new Vector3(0,-1,0),0,2.9);
+    const rocks=g.scene.getObjectByName('Wind-carved sandstone');
+    const structure=g.scene.children.filter(o=>o.name==='Circuit steelwork');
+    const obstacles=[rocks,...structure];
+    for(let s=landing+5;s<length+launch;s+=34){
+      const {x,y,z,yaw}=sample(s);
+      for(const offset of [-9,0,9]){
+        ray.ray.origin.set(x+offset*Math.cos(yaw),y+3,z-offset*Math.sin(yaw));
+        const hit=ray.intersectObjects(obstacles,false)[0];
+        if(hit)return {s,offset,name:hit.object.name};
+      }
+    }
+    return null;
+  };
+  window.take=({s,view,replay})=>{
+    let steps=0;
+    while((race.countdown>0||race.player.s<s)&&steps++<9000){
+      race.tick(1/120,input);
+      tape.record(race);
+    }
+    if(steps>=9000)throw Error('Unable to reach station '+s);
+    const state=replay?tape.at(race.time-.025):race;
+    if(view===0)g.draw(1/60,state,view);
+    g.draw(1/60,state,view);
+    if(!kits.length)g.scene.traverse(o=>{if(o.name==='AX-27 flight kit')kits.push(o)});
+    const p=state.cars[0];
+    const aligned=kits.every((kit,i)=>kit.visible===(state.cars[i].deploy>0));
+    const {calls,triangles}=g.renderer.info.render;
+    return {air:p.air,deploy:p.deploy,calls,triangles,kitCount:kits.length,aligned,
+      finite:g.camera.matrixWorld.elements.every(Number.isFinite),
+      error:gl.getError(),image:canvas.toDataURL('image/jpeg',.96).split(',')[1]};
+  };
+  window.closeView=()=>g.dispose();
+`}});
+const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',
+  args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-dev-shm-usage']});
+try{
+  for(const wet of [false,true]){
+    const page=await browser.newPage({viewport:{width,height:Math.round(width*9/16)}});
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(-1500))});
+    await page.setContent('<canvas></canvas>');
+    await page.evaluate(options=>Object.assign(window,options),{wet,profile});
+    await page.addScriptTag({content:outputFiles[0].text});
+    assert.deepEqual(errors,[]);
+    if(!wet)assert.equal(await page.evaluate(()=>window.clearance()),null);
+    for(const [name,s,view,replay=false] of [
+      ['grid',0,0],['extend',251,1],['launch',379,1],['gate',474,1],['air',595,2],
+      ['flyby',681,3,true],['cockpit',758,0],['landing',960,1],['retract',1110,1,true],
+      ['hairpin',1566,1],['bridge',2190,1],['return',2550,0],['finish',3540,1]
+    ]){
+      const shot=(wet?'rain':'sun')+'-'+name;
+      const {image,...stats}=await page.evaluate(o=>window.take(o),{s,view,replay});
+      assert.deepEqual(errors,[]);
+      assert.equal(stats.error,0);
+      assert.ok(stats.finite&&stats.calls&&stats.triangles&&image.length>5000);
+      assert.equal(stats.kitCount,5);
+      assert.ok(stats.aligned);
+      if(name==='extend'||name==='retract')assert.ok(stats.deploy>0&&stats.deploy<1&&!stats.air);
+      else if(s>=360&&s<980)assert.ok(stats.air&&stats.deploy===1);
+      else assert.ok(!stats.air&&stats.deploy===0);
+      writeFileSync(out+'/'+shot+'.jpg',Buffer.from(image,'base64'));
+      console.log(shot,stats.calls,'calls',stats.triangles,'triangles');
+    }
+    await page.evaluate(()=>window.closeView());
+    await page.close();
+  }
+}finally{await browser.close()}

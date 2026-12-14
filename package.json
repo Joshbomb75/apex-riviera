@@ -1,12 +1,14 @@
 {
   "name": "apex-riviera",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "private": true,
   "scripts": {
     "build": "node build.mjs",
     "package": "node build.mjs --win",
-    "test": "node --test --test-isolation=none tests/physics.mjs tests/session.mjs tests/film.mjs tests/telemetry.mjs tests/ride.mjs tests/audio.mjs tests/dynamics.mjs tests/surface.mjs tests/alpha.mjs tests/optics.mjs tests/racecraft.mjs tests/stewards.mjs tests/weekend.mjs tests/chassis.mjs tests/circuits.mjs tests/paddock-unit.mjs tests/wheelInput.mjs tests/wings.mjs tests/wheel-bridge.mjs tests/driving-wheel.mjs tests/championship.mjs tests/saves.mjs tests/controls.mjs tests/sport10.mjs",
+    "test": "node --test --test-isolation=none tests/physics.mjs tests/session.mjs tests/film.mjs tests/telemetry.mjs tests/ride.mjs tests/audio.mjs tests/dynamics.mjs tests/surface.mjs tests/alpha.mjs tests/optics.mjs tests/racecraft.mjs tests/stewards.mjs tests/weekend.mjs tests/chassis.mjs tests/circuits.mjs tests/paddock-unit.mjs tests/wheelInput.mjs tests/wings.mjs tests/wheel-bridge.mjs tests/driving-wheel.mjs tests/championship.mjs tests/saves.mjs tests/controls.mjs tests/sport10.mjs tests/canyon.mjs tests/flight-replay.mjs",
+    "test:flight": "node tests/flight-play.mjs",
+    "test:canyon": "node tests/canyon-views.mjs",
     "test:season": "node tests/season-play.mjs",
     "preview:flight": "node scripts/canyon-preview.mjs",
     "test:wheel": "node tests/wheel-menu.mjs",

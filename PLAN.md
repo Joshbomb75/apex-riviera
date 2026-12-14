@@ -1,8 +1,14 @@
-# APEX Riviera 1.0
+# APEX Riviera 1.1
 
 The design goal is a legible, immersive driver's view at speed. Port Azur, Col du Vent and Sirocco Park are original circuits with fictional teams, cars and branding. Its night racing and moving cameras were inspired by the [Astra announcement](https://openai.com/index/introducing-gpt-6-3-astra/).
 
-See the [roadmap](ROADMAP.md) for circuit graphics plans, the 1.0 release and the Canyon Flight preview.
+See the [roadmap](ROADMAP.md) for circuit graphics and flight development.
+
+## Canyon Flight
+
+Test a 3-lap event in rain. Hold throttle with neutral steering and pitch in Assisted. Confirm all cars extend their wings, clear both gates, settle on their suspension and fold the wings. Use the replay to compare the cockpit and flyby views through a gate. In Direct try an early descent and a hard touchdown, then check the approach reset, timer and record eligibility. Verify that your championship grid, road records and selected road weather survive a return to the main menu.
+
+The standalone event uses a standard flight setup for the selected car, two-axis guidance and a simplified lift and drag model. Opponents manage airborne spacing. Vehicle collisions are resolved on the ground only. Flight recordings hold up to five minutes and omit audio. Wheel force feedback is disabled for the event.
 
 ## Road release
 
@@ -42,4 +48,4 @@ Use Practice to learn the circuit. In Qualifying, compare a valid lap against th
 
 ## Limits
 
-The physics model uses circuit coordinates and simplified contact and aero estimates. The handling and steering forces have no calibration against a real car's telemetry. There is no damage model. Track water is a normalized film estimate. Replays retain 30 seconds with vehicles sampled at 30 Hz and track condition at 1 Hz. Visor water is recreated on seek. Temporal reconstruction uses approximate vehicle bounds and may leave trails. Reflections approximate local road grade. The unsigned Windows build uses Electron and WebGL 2.
+The physics model uses circuit coordinates and simplified contact and aero estimates. The handling and steering forces have no calibration against a real car's telemetry. There is no damage model. Track water is a normalized film estimate. Road replays retain 30 seconds with vehicles sampled at 30 Hz and track condition at 1 Hz. Visor water is recreated on seek. Temporal reconstruction uses approximate vehicle bounds and may leave trails. Reflections approximate local road grade. The unsigned Windows build uses Electron and WebGL 2.

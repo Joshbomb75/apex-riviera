@@ -117,6 +117,21 @@ try {
   await click('Time trial');
   await page.waitForSelector('#hud');
   console.log('Windows loaded Sirocco Park in night rain.');
+  await page.keyboard.press('Escape');
+  await click('Main menu');
+  await click('Canyon Flight');
+  await page.waitForSelector('#panel.hangar');
+  await click('Start event');
+  await page.waitForSelector('#flightHUD');
+  assert.match(await page.locator('#flightPlace').textContent(),/Lap 1/);
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#panel.skyPause');
+  await click('Leave event');
+  await page.waitForSelector('#panel.hangar');
+  await click('Back');
+  await page.waitForSelector('#panel.home');
+  assert.match(await page.locator('#event').textContent(),/Sirocco Park/);
+  console.log('Windows opened the flight grid and restored the previous road circuit.');
   assert.deepEqual(errors,[]);
   console.log('Time trial, tyre telemetry and pause passed on Windows.');
 } finally {

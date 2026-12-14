@@ -24,12 +24,13 @@ const {smoothstep,clamp,lerp}=T.MathUtils;
 
 // One atlas over the whole planform, with independent stencils for each
 // side. Each sleeve carries its own piece of the artwork as it slides.
-function paint(){
+function paint({color,number,model,scale}){
   if(typeof document==='undefined')return null;
   const canvas=document.createElement('canvas');
-  canvas.width=4096;canvas.height=768;
+  canvas.width=4096*scale;canvas.height=768*scale;
   const c=canvas.getContext('2d');
-  const night='#101823', orange='#ff6108', pearl='#fffbeb';
+  c.scale(scale,scale);
+  const night='#101823', orange=color, pearl='#fffbeb';
   function polygon(color,...p){
     c.fillStyle=color;c.beginPath();c.moveTo(p[0],p[1]);
     for(let i=2;i<p.length;i+=2)c.lineTo(p[i],p[i+1]);
@@ -86,8 +87,8 @@ function paint(){
     for(const [radius,color] of [[218,night],[205,pearl],[195,night]]){
       c.fillStyle=color;c.beginPath();c.arc(1530,314,radius,0,2*Math.PI);c.fill();
     }
-    text('27',1514,382,236,pearl,side,.14);
-    text('AX-27',1530,448,37,orange,side);
+    text(number,1514,382,236,pearl,side,.14);
+    text(model,1530,448,37,orange,side);
     for(const x of [137,793,1126,1375]){
       text('NO STEP',x,684,25,'#dadde0',side);
     }
@@ -361,10 +362,10 @@ function glow(){
  * travel (0..1 over 2.6 s), roll in radians, and elapsed seconds. Every
  * transform is evaluated from absolute inputs so playback can seek freely.
  */
-export function createWings(car){
+export function createWings(car,{color='#ff6108',number='27',model='AX-27',scale=1}={}){
   const group=mount(car,'AX-27 flight kit');
   group.userData.glow=glow();
-  const skin=new T.MeshStandardMaterial({map:paint(),vertexColors:true,
+  const skin=new T.MeshStandardMaterial({map:paint({color,number,model,scale}),vertexColors:true,
     roughness:.31,metalness:.27,side:T.DoubleSide});
   const wings=[mechanism(group,skin,-1),mechanism(group,skin,1)];
   const drive=hydraulics(group);

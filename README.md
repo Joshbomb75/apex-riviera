@@ -1,14 +1,31 @@
-# APEX · Riviera Grand Prix 1.0
+# APEX · Riviera Grand Prix 1.1
 
-Race the streets of Port Azur, climb into the mountains at Col du Vent and slipstream down the long straight at Sirocco Park. Championship spans full weekends, with saved grids, live title positions and a race archive. The game runs offline.
+Take flight through two gates above the canyon and race back across the suspension bridge. On the road, race the streets of Port Azur, climb into the mountains at Col du Vent and slipstream down the long straight at Sirocco Park. Championship spans full weekends, with saved grids, live title positions and a race archive. The game runs offline.
 
-**[Download APEX Riviera 1.0 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v1.0.0/Apex-Riviera-1.0.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v1.0.0)
+**[Download APEX Riviera 1.1 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v1.1.0/Apex-Riviera-1.1.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v1.1.0)
 
-Use the [previous 0.9 release](https://github.com/Joshbomb75/apex-riviera/releases/tag/v0.9.0) for comparison. Keep the two builds in separate folders.
+Use the [road-only 1.0 release](https://github.com/Joshbomb75/apex-riviera/releases/tag/v1.0.0) for comparison. Keep the two builds in separate folders.
+
+![Canyon Flight in the playable 1.1 event](media/canyon-flight-11.jpg)
+
+### Take your first flight
+
+Select **Canyon Flight → Start event**. Hold **W** or **RT**. The wings extend on the way to the ramp. For the first lap leave **Assisted** on and keep steering and pitch neutral. Switch to **Direct** for full responsibility over your line, climb, landing and braking. Choose solo or four rivals, one or three laps, daylight or night rain.
+
+| Launch | Through the gates |
+| --- | --- |
+| ![Extending wings](media/canyon-launch-11.jpg) | ![Banking through the second gate](media/canyon-cockpit-11.jpg) |
+| ![Night flight](media/canyon-rain-11.jpg) | ![Suspension bridge in the rain](media/canyon-bridge-11.jpg) |
+
+- **A / D** or steering input banks the car. **E / Q** climbs or descends. On a gamepad pull the left stick back to climb and push forward to descend. Calibrated shift paddles also control pitch. The event uses automatic gears and the wheel motor stays off.
+- **C** cycles cameras, **R** recovers and **Esc** pauses. Use **Instant replay** or **Watch replay** to see wing deployment from four angles. Replays keep up to five minutes.
+- Both wing tips must fit through the rings. Align over the centreline and soften the descent before touching down. A recovery keeps the clock running and removes eligibility for a personal best. Flight times and settings have their own save.
+
+### Road racing
 
 ![Cockpit at Port Azur in afternoon sun](media/port-azur-09.jpg)
 
-**New in 1.0.** Cars take their angle into account when touching a wall or another car. Opponents anticipate slower traffic and leave room for passing. The recovery system waits for a clear spot. A revised timing and penalties system decides close finishes. Change fourteen driving controls in **Settings → Keyboard**, or turn on **Corner guide** in **Settings → Driving aids**. The guide displays approach distance, side and suggested speed for the next corner.
+**Road handling.** Cars take their angle into account when touching a wall or another car. Opponents anticipate slower traffic and leave room for passing. The recovery system waits for a clear spot. A revised timing and penalties system decides close finishes. Change fourteen driving controls in **Settings → Keyboard**, or turn on **Corner guide** in **Settings → Driving aids**. The guide displays approach distance, side and suggested speed for the next corner.
 
 | Col du Vent | Sirocco Park |
 | --- | --- |
@@ -31,12 +48,12 @@ Use **W A S D** or a standard gamepad to drive. Press **C** to change cameras, *
 
 ### Championship
 
-Choose **Championship → Start season → Race weekend**. The default six-round calendar visits every circuit in daylight and again in night rain. Choose a three-round calendar for a shorter season. Each race runs for three or nine laps.
+Choose **Championship → Start season → Race weekend**. The default six-round calendar visits each road circuit in daylight and again in night rain. Choose a three-round calendar for a shorter season. Each race runs for three or nine laps.
 
 - Practice freely, try a single flying qualifying lap or start at the back. A qualifying retry replaces the previous attempt, even if you invalidate the new lap.
 - **Live title** shows your projected championship rank and points from the current running order. Your result saves at the flag, before the finish film.
 - Review the grid, final order, times, pit stops and penalties in **Round results**. **Standings** tracks points, wins, podiums and poles. If you leave a race early you can restart that weekend's race from the saved grid.
-- **Riviera Cup** remains a separate sprint series. Versions 0.8 through 1.0 share road progress. First launch reads your previous preferences, wheel calibration, Cup results, standalone qualifying grids and lap records when available. Keep 0.7 in a separate folder if you want to return to it.
+- **Riviera Cup** remains a separate sprint series. Versions 0.8 through 1.1 share road progress. First launch reads your previous preferences, wheel calibration, Cup results, standalone qualifying grids and lap records when available. Keep 0.7 in a separate folder if you want to return to it.
 
 ![The six-round mixed-weather calendar](media/championship-08.jpg)
 
@@ -46,9 +63,9 @@ In **Settings → Steering wheel** choose **DirectInput** and select **Calibrate
 
 Start with feedback off. If your Windows wheel supports constant force on the steering axis, secure it and start at 2.5% with a low driver setting. The command limit is 10% of nominal force. Pause if the motor pulls the wrong way. See [PLAY.txt](PLAY.txt) for setup and precautions. Gamepad API is an input-only fallback for non-standard controllers. Individual hardware and driver compatibility still need real-device testing.
 
-### Canyon Flight preview
+### Original Canyon Flight concept
 
-[Watch the animated wing deployment](https://github.com/Joshbomb75/apex-riviera/releases/download/v0.7.0/Canyon-Flight.mp4) or [download the standalone 3D viewer](https://github.com/Joshbomb75/apex-riviera/releases/download/v0.7.0/Canyon-Flight.html). The [roadmap](ROADMAP.md) puts this circuit after the expanded championship and the 1.0 release. The preview follows a scripted path.
+[Watch the animated wing deployment](https://github.com/Joshbomb75/apex-riviera/releases/download/v0.7.0/Canyon-Flight.mp4) or [download the standalone 3D viewer](https://github.com/Joshbomb75/apex-riviera/releases/download/v0.7.0/Canyon-Flight.html). These early previews follow a scripted path. The playable 1.1 event uses the flight model and driver inputs. See the [roadmap](ROADMAP.md).
 
 ### Circuit & car
 
@@ -91,7 +108,7 @@ npm run build
 
 Open dist/index.html in a WebGL 2 browser to play locally. On systems with Chromium installed, set CHROME to the browser executable path and run npm run test:play for an optional headless software-rendering test. This can take several minutes. The default browser executable is /usr/bin/chromium. Run npm run test:render for deterministic race, camera and quality checks and JPEG output under /tmp/.
 
-`npm test` covers driving physics, race timing, recording, suspension, head movement, visor simulation, gamepad feedback, profile scaling and benchmark measurements. Set WIDTH=1600 for larger render captures. Run `node tests/paddock.mjs` after building to check the selector, live car changes, session flow, pit stops and venue switching in Chromium. Run `npm run test:wheel` after building for simulated device, menu and disconnect tests. Run `npm run test:season` to drive the real season menus and sessions in Chromium with rendering stubbed out. Run `npm run test:landscapes` for eighteen WebGL captures under dist/views including both weather settings, motion and low quality. These tests do not measure RTX 5060 performance.
+`npm test` covers driving physics, race timing, recording, suspension, head movement, visor simulation, gamepad feedback, profile scaling and benchmark measurements. Set WIDTH=1600 for larger render captures. Run `node tests/paddock.mjs` after building to check the selector, live car changes, session flow, pit stops and venue switching in Chromium. Run `npm run test:wheel` after building for simulated device, menu and disconnect tests. Run `npm run test:season` to drive the real season menus and sessions in Chromium with rendering stubbed out. Run `npm run test:landscapes` for eighteen WebGL captures under dist/views including both weather settings, motion and low quality. Use `npm run test:flight` for the full event and control flow with a simulated clock and `npm run test:canyon` for 26 WebGL views including wet flight and replays. These tests do not measure RTX 5060 performance.
 
 ### Windows packaging
 
@@ -100,7 +117,7 @@ Place the official Electron 45.7.0 x64 runtime archive in runtime/ beside SHASUM
 ```sh
 curl -fL https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-win32-x64.zip -o runtime/electron-v45.7.0-win32-x64.zip
 npm run package
-unzip -tq Apex-Riviera-1.0.0-Windows-x64.zip
+unzip -tq Apex-Riviera-1.1.0-Windows-x64.zip
 ```
 
 The portable build uses an unmodified runtime executable with a new filename. The game itself is unsigned. The Linux desktop and benchmark smoke tests in tests/ are optional. They expect the matching Electron Linux x64 archive extracted under runtime/linux/ and the unpacked app directory from npm run package.

@@ -1,0 +1,196 @@
+import {CanyonRace} from './race.js';
+import {length} from './course.js';
+import {FlightReplay} from './replay.js';
+import {createFlightGraphics} from './render.js';
+import {instruments} from './instruments.js';
+import {FlightAudio} from './audio.js';
+import {step,duration} from '../session.js';
+
+const slot='riviera-flight-11';
+const defaults={wet:false,assist:true,solo:false,laps:1,view:1};
+const views=['Cockpit','Chase','T-cam'];
+const speeds=[1,.5,.25,2];
+const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
+const row=(name,value)=>'<div class="row"><span>'+name+'</span><b>'+value+'</b></div>';
+const presets=['wet','assist','solo','laps','view'];
+function restore(){
+  const config={...defaults},records={};
+  try{
+    const data=JSON.parse(localStorage.getItem(slot));
+    for(const k of presets){
+      const v=data?.config?.[k];
+      if(k==='view'?[0,1,2].includes(v):k==='laps'?[1,3].includes(v):typeof v==='boolean')config[k]=v;
+    }
+    for(const [k,t] of Object.entries(data?.records||{}))
+      if(/^[01]{3}[13]$/.test(k)&&Number.isFinite(t)&&t>0)records[k]=t;
+  }catch{}
+  return {config,records};
+}
+
+// The driver retains the same controls on the ground and in the air.
+// Pull the left stick back to climb. A wheel can use its two paddles.
+export function flightInput(input,pad,analog,keys,deadzone){
+  const y=pad?.axes[1]||0;
+  const pitch=Math.sign(y)*Math.max(0,Math.abs(y)-deadzone)/(1-deadzone);
+  const up=keys.has('KeyE')||analog?.upshift,down=keys.has('KeyQ')||analog?.downshift;
+  return {steer:input.steer,brake:input.brake,throttle:input.throttle,digital:input.digital,
+    pitch:up||down?Number(!!up)-Number(!!down):pitch};
+}
+
+export function flightEvent({settings,key,panel,home,swap,activate,keys}){
+  const {config,records}=restore();
+  const hud=instruments(),sound=new FlightAudio();
+  let race,graphics,clip,replay,acc=0,hidden=false,saved=true,record=false;
+  const category=()=>[+config.wet,+config.assist,+config.solo,config.laps].join('');
+  const personal=()=>duration(records[category()]);
+  const conditions=()=>config.wet?'Night rain':'Sunny day';
+  const hint=()=>config.assist?'Hold '+key('KeyW')+' or RT. Keep steering and pitch neutral for a guided first lap.':
+    'Direct control. Climb after launch, clear both gates, then descend and flare over the runway.';
+  function save(){
+    try{localStorage.setItem(slot,JSON.stringify({config,records}));saved=true}catch{saved=false}
+  }
+  function menu(index=0,error=''){
+    const change=(i,k,values)=>dir=>{
+      config[k]=values?values[(values.indexOf(config[k])+dir+values.length)%values.length]:!config[k];
+      save();menu(i);
+    };
+    panel('hangar','Canyon Flight','Special event   /   '+(length/1000).toFixed(2)+' km   /   2 gates',[
+      ['Start event',start,'go',undefined,error||hint()],
+      ['Field',change(1,'solo'),null,config.solo?'Solo':'5 cars','Race four rivals or practise alone. Each field has its own records.'],
+      ['Distance',change(2,'laps',[1,3]),null,config.laps===1?'1 lap':'3 laps','Take off, cross the gorge, land and drive back over the suspension bridge.'],
+      ['Conditions',change(3,'wet'),null,conditions(),'Night rain reduces grip on the approach and the two hairpins.'],
+      ['Guidance',change(4,'assist'),null,config.assist?'Assisted':'Direct','Assisted steers and brakes on the road and trims the flight path. Direct gives you control of the line.'],
+      ['Camera',change(5,'view',[0,1,2]),null,views[config.view],'Chase shows the wing deployment. You can change views throughout the race.'],
+      ['Flight controls',help,'help',undefined,'Check steering, pitch and speed controls before heading out.'],
+      ['Back',home,'back',undefined,'Return to road racing.']
+    ],row('Best event',personal()),'',index);
+    if(!saved)document.getElementById('note').textContent='Storage unavailable. Flight times are kept for this session.';
+  }
+  function help(){
+    const lines=[
+      ['Throttle / brake',key('KeyW')+' / '+key('KeyS')+'   ·   RT / LT'],
+      ['Steer / bank',key('KeyA')+' / '+key('KeyD')+'   ·   Stick or wheel'],
+      ['Climb',key('KeyE')+'   ·   Pull stick or upshift'],
+      ['Descend',key('KeyQ')+'   ·   Push stick or downshift'],
+      ['View / recover',key('KeyC')+' / '+key('KeyR')+'   ·   Y / X'],
+      ['Hide HUD / pause',key('KeyH')+' / Esc   ·   D-pad left / Start']
+    ];
+    panel('flightHelp','Flight controls','Canyon Flight   /   Pilot briefing',[
+      ['Back',()=>menu(6),'back']
+    ],lines.map(([l,r])=>row(l,r)).join('')+
+      '<p>Stay straight and reach 188 km/h before the ramp. The wings extend automatically. Clear both rings with both wing tips.</p>'+
+      '<p>In Direct, tap climb as you leave the ramp, then aim right and left. Lower the nose after the second ring. Centre the car, level the wings and ease the nose up just before touchdown.</p>',
+      'A missed gate returns you to the approach. The clock keeps running. Only clean events set records.');
+  }
+  function start(){
+    sound.start();
+    swap('Preparing Canyon Flight',canvas=>{
+      graphics=createFlightGraphics(canvas,{...settings,wet:config.wet,view:config.view,tear:0});
+      restart();
+      graphics.draw(0,race,config.view);
+    },failed);
+  }
+  function restart(){
+    race=new CanyonRace(config);
+    clip=new FlightReplay();
+    clip.record(race);
+    record=false;hidden=!settings.hud;
+    resume();
+  }
+  function resume(){
+    replay=null;acc=0;
+    sound.start();
+    activate('sky');
+  }
+  function leave(){
+    hud.hide();
+    sound.dispose();
+    graphics?.dispose();
+    graphics=clip=race=replay=null;
+  }
+  function failed(){
+    leave();
+    swap('Returning to the paddock',()=>menu(0,'Unable to load this course. Try a lower graphics preset.'),null,true);
+  }
+  function exit(){
+    leave();
+    swap('Returning to the paddock',()=>menu(),null,true);
+  }
+  function pause(){
+    replay=null;
+    hud.hide();sound.mute();keys.clear();
+    if(race.finishTime!==null){results();return}
+    panel('skyPause','Paused','Canyon Flight   /   '+conditions(),[
+      ['Resume',resume,'go'],['Restart',restart,'retry'],
+      ...(clip.end-clip.start>.25?[['Instant replay',watch,'film']]:[]),
+      ['Leave event',exit,'back']
+    ],row('Lap',race.lap+' / '+race.totalLaps)+row('Time',duration(race.time)),hint());
+  }
+  function finish(){
+    const id=category();
+    if(!race.player.resets&&(!records[id]||race.finishTime<records[id])){
+      records[id]=race.finishTime;record=true;
+    }
+    save();
+    results();
+  }
+  function results(){
+    hud.hide();sound.mute();keys.clear();
+    const headline=config.solo?'Event complete':'P'+race.position+'  /  '+race.cars.length;
+    const status=!saved?'Storage unavailable. This time is kept in memory.':race.player.resets?'Recovered '+race.player.resets+' times. Complete a clean event to set a record.':
+      record?'New personal best for this field, distance, weather and guidance level.':'Both gates cleared on every lap.';
+    panel('skyResults',headline,'Canyon Flight   /   '+conditions(),[
+      ['Watch replay',watch,'film'],['Race again',restart,'retry'],['Leave event',exit,'back']
+    ],row('Event time',duration(race.finishTime))+row('Best event',personal())+
+      race.laps.map((t,i)=>row('Lap '+(i+1),duration(t))).join(''),status);
+  }
+  function watch(){
+    replay={clip,time:clip.start,view:1,speed:1,paused:false,hidden:false,frame:{}};
+    activate('skyReplay');
+  }
+  function press(mode,code){
+    if(mode==='skyReplay'){
+      const r=replay;
+      if(code==='Escape'||code==='KeyP'){pause();return}
+      if(code==='KeyH')r.hidden=!r.hidden;
+      if(code==='Space'){
+        if(r.paused&&r.time===clip.end)r.time=clip.start;
+        r.paused=!r.paused;
+      }
+      if(code==='Enter')r.speed=speeds[(speeds.indexOf(r.speed)+1)%speeds.length];
+      if(code==='KeyC')r.view=(r.view+1)%4;
+      if(code==='ArrowLeft'||code==='ArrowRight')r.time=clamp(r.time+(code==='ArrowLeft'?-3:3),clip.start,clip.end);
+      return;
+    }
+    if(code==='Escape'||code==='KeyP')pause();
+    else if(code==='KeyR')race.recover();
+    else if(code==='KeyC'){config.view=(config.view+1)%3;save()}
+    else if(code==='KeyH')hidden=!hidden;
+  }
+  function frame(dt,input,padUsed,refresh){
+    if(replay){
+      if(!replay.paused){
+        replay.time+=dt*replay.speed;
+        if(replay.time>clip.end){replay.time=clip.end;replay.paused=true}
+      }
+      // Keep a stable race identity between cuts so the temporal AA history
+      // survives consecutive frames. Seeks reset it via the renderer clock.
+      Object.assign(replay.frame,clip.at(replay.time));
+      graphics.draw(dt,replay.frame,replay.view);
+      hud.showReplay(replay,replay.hidden,padUsed);
+      return;
+    }
+    if(!input){if(refresh)graphics.draw(0,race,config.view);return}
+    acc+=dt;
+    while(acc+1e-10>=step&&race.finishTime===null){
+      race.tick(step,input);
+      clip.record(race);
+      acc-=step;
+    }
+    sound.update(dt,race,config.view,settings.volume/100);
+    graphics.draw(dt,race,config.view);
+    hud.drive(race,config.view,hidden,padUsed,key);
+    if(race.finishTime!==null)finish();
+  }
+  return {menu,press,exit,pause,resume,frame,failed,get active(){return !!graphics}};
+}

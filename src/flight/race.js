@@ -1,0 +1,414 @@
+// The flight event uses the same four contact patches, transmission,
+// steering and dampers as the road circuits. Only the power and control
+// surfaces change at the ramp. No renderer or wall clock in this module.
+import {Race} from '../physics.js'
+import {transmission, resetTransmission} from '../transmission.js'
+import {resetTyres, wheelbase} from '../tyres.js'
+import {prepareRide, suspension} from '../suspension.js'
+import {lip} from './path.js'
+import {
+  length, width, launch, landing, touchdown, gates, reference, curvature,
+  distance, rampAngle, north, south, radius
+} from './course.js'
+
+const {abs, atan, atan2, cos, exp, max, min, PI, sin, sqrt} = Math
+const clamp = (x, lo=0, hi=1) => min(hi, max(lo, x))
+const smooth = (v, target, rate, dt) => v + (target-v)*(1-exp(-rate*dt))
+const g = 9.81
+export const launchSpeed = 52, stallSpeed = 43
+const track = {length, width, curvature}
+const runwayEnd = touchdown + 110
+const extendAt = launch - 225
+const halfSpan = 4.6
+const wall = c => width*.5-1.05-(halfSpan-1)*c.deploy
+const wrapGap = (a,b) => b.s - a.s - Math.round((b.s-a.s)/length)*length
+const roadFields = ['s','x','speed','steer','spin','gear','rpm','throttle','brake',
+  'impact','latG','longG','ride','shock','slip']
+
+// Keep the exposed state flat, including the rivals. The road solver owns
+// the per-wheel arrays and thermal history, which need no interpolation.
+function car(id) {
+  return {
+    id, s:12*id, x:id ? (id%2 ? -3 : 3) : 0, y:0, speed:0,
+    heading:0, pitch:0, bank:0, steer:0, spin:0, brake:0, throttle:0,
+    gear:1, rpm:.26, ride:0, shock:0, slip:0, latG:0, longG:0, impact:0,
+    air:false, deploy:0, gates:0, stall:false, vertical:0, alpha:0,
+    climb:0, ghost:0, resets:0, finishTime:null, lap:1, aided:false
+  }
+}
+
+// Lateral and vertical acceleration demanded by the guidance computer.
+// Feed forward the curvature, then damp errors in position and velocity.
+// Joystick commands act on the controls as well, so a pilot can deliberately
+// fly outside the gates even with assistance enabled.
+function guidance(c, steer, pitch) {
+  const speed = c.speed*cos(c.climb)
+  const forward = speed*cos(c.heading), across = speed*sin(c.heading)
+  const p = distance(c.s)
+  if (!c.id && !c.aided) {
+    // Manual mode has a wing leveller and shallow glide trim. The pilot
+    // supplies the entire turn, climb, descent and runway alignment.
+    return {
+      ax:2.15*(steer*19-across),
+      ay:1.9*(pitch*14-1.6-c.vertical)
+    }
+  }
+  const h = 10
+  const prev = reference(p-h), aim = reference(p), next = reference(p+h)
+  const command = (a,b,d,x,v) => {
+    const slope = (d-a)/(2*h)
+    const curve = (d-2*b+a)/(h*h)
+    return curve*forward*forward + 3.2*(forward*slope-v) + 2.6*(b-x)
+  }
+  // Alternate left/right flight lines to leave passing space in the gates.
+  const lane = c.id ? (c.id%2 ? -4.7 : 4.7) : 0
+  return {
+    ax:command(prev.x,aim.x,next.x,c.x-lane,across)+steer*33,
+    ay:command(prev.y,aim.y,next.y,c.y,c.vertical)+pitch*28
+  }
+}
+
+function fly(c, dt, steer, pitch) {
+  const v = c.speed
+  const {ax,ay} = guidance(c,steer,pitch)
+  // Point-mass flight in velocity coordinates. Lift is perpendicular to
+  // velocity. Banking tilts lift, trading vertical support for turn rate.
+  const normal = clamp(g*cos(c.climb)+ay, .4, 25)
+  const bank = clamp(atan2(-ax,max(normal,.55*g)), -1.18,1.18)
+  c.bank = smooth(c.bank,bank,7.8,dt)
+  // qS/m, for a nine square metre lifting surface on an 800 kg car.
+  const q = .5*1.205*9/800*v*v
+  const demand = normal/max(.01, q*cos(c.bank))
+  const trim = clamp((demand-.2)/4.7, -.042, .36)
+  // An excessive angle of attack separates flow. Unload the wing by
+  // lowering the nose or regain speed on throttle to reattach it.
+  c.alpha = smooth(c.alpha, trim, 13, dt)
+  const separation = clamp((c.alpha-.225)/.105)
+  const cl = (.2+4.7*c.alpha)*(1-.7*separation)
+  const lift = q*cl
+  const drag = q*(.105+.13*cl*cl+.47*c.brake+.26*separation)
+  const thrust = 430*c.throttle / max(36,v)
+  const acceleration = thrust-drag-g*sin(c.climb)
+  const lateral = -lift*sin(c.bank)
+  c.speed = clamp(v+acceleration*dt, 1, 105)
+  c.heading += dt*lateral / max(1,v*cos(c.climb))
+  c.climb = clamp(c.climb + dt*(lift*cos(c.bank)-g*cos(c.climb))/v, -1.25, 1.25)
+  c.vertical = c.speed*sin(c.climb)
+  const horiz = c.speed*cos(c.climb)
+  c.y += dt*c.vertical
+  c.s += dt*horiz*cos(c.heading)
+  c.x += dt*horiz*sin(c.heading)
+  c.pitch = c.climb+c.alpha
+  c.stall = c.speed < stallSpeed || separation > .35
+  c.steer = smooth(c.steer,0,15,dt)
+  c.ride = smooth(c.ride,0,13,dt)
+  c.slip = smooth(c.slip,0,10,dt)
+  c.impact *= exp(-dt*9)
+  c.shock *= exp(-dt*12)
+  c.latG = lateral/g
+  c.longG = acceleration/g
+  c.spin = (c.spin + dt*v/.36) % (2*PI)
+  c.rpm = smooth(c.rpm, .36+.36*c.throttle+.26*v/96, 6,dt)
+}
+
+export class CanyonRace {
+  constructor({wet=false, assist=true, solo=false, laps=1}={}) {
+    this.wet = wet
+    this.assist = assist
+    this.totalLaps = laps===3 ? 3 : 1
+    this.road = new Race(track, solo ? 0 : 4, wet)
+    this.road.slope = d => { d.grade = -g*sin(rampAngle(d.s)); d.bank = 0 }
+    this.cars = this.road.cars.map(d => {
+      Object.assign(d,{frontWing:5,rearWing:5,bias:.61,springs:5,pressure:23})
+      return car(d.id)
+    })
+    this.player = this.cars[0]
+    this.order = this.cars.slice().reverse()
+    this.starts = new Array(this.cars.length)
+    this.countdown = 3
+    this.time = 0
+    this.laps = []
+    this.lastSplit = 0
+    this.message = ''
+    this.messageTime = 0
+  }
+
+  get lap() { return this.player.lap }
+  get finishTime() { return this.player.finishTime }
+  get position() { return 1+this.order.indexOf(this.player) }
+
+  notify(c, text, duration=1.6) {
+    if (c.id) return
+    this.message = text
+    this.messageTime = duration
+  }
+
+  reset(c, reason) {
+    const p = distance(c.s)
+    // A failed flight always returns to the approach, never across the gap.
+    // Keep accrued time and lap position. Do not grant speed on a reset.
+    const retry = c.air || (p > 100 && p < landing)
+    const s = retry ? c.s-p+100 : c.s
+    const speed = min(c.speed,retry ? 30 : 15)
+    Object.assign(c,car(c.id),{
+      x:0,s,speed,lap:c.lap,resets:c.resets+1,ghost:2,
+      gates:retry ? 0 : c.gates
+    })
+    const d = this.road.cars[c.id]
+    Object.assign(d,{s,x:0,speed,spin:0,heading:0,yaw:0,impact:0,wallTimer:0})
+    resetTyres(d)
+    resetTransmission(d)
+    prepareRide(d)
+    this.notify(c,reason,2.5)
+  }
+
+  recover() {
+    if (!this.countdown && this.finishTime===null) this.reset(this.player,'Back on track')
+  }
+
+  // Corner speed comes from the same static and aero grip curves as the
+  // tyre solver. Reserve enough friction for line changes and wet braking.
+  speedLimit(c) {
+    const t = this.road.tyres
+    const reserve = c.id ? .70 + .018*c.id : .79
+    const turn = sqrt(t.staticGrip*reserve / (1/radius-t.aeroGrip*reserve))
+    const p = distance(c.s)
+    const bend = p < north+PI*radius ? north : south
+    if (p >= south+PI*radius) return 97
+    const approach = max(0, bend-p-10)
+    return min(97, sqrt(turn*turn+2*t.peakBraking(turn)*.68*approach))
+  }
+
+  // Track cars leave a larger gap while extending. The AI looks ahead for
+  // slower rivals in its lane and can pass on the opposite side.
+  traffic(c, lane) {
+    let limit = 105
+    for (const other of this.cars) {
+      if (c===other || other.ghost || c.ghost || other.finishTime!==null) continue
+      const gap = wrapGap(c,other)
+      if (gap <= 0 || gap > 80) continue
+      const span = 2.55 + 7*max(c.deploy,other.deploy)
+      if (abs(c.x-other.x) > span) continue
+      if (c.id && other.speed+5<c.speed && gap<60 && span<3) {
+        lane = other.x > 0 ? -4 : 4
+      }
+      limit = min(limit,max(0, other.speed+.85*(gap-9)))
+    }
+    return {limit,lane}
+  }
+
+  drive(c, dt, input) {
+    const d = this.road.cars[c.id], v = c.speed
+    const p = distance(c.s)
+    if (p <= launch) c.deploy = clamp((p-extendAt)/(launch-extendAt-7))
+    else c.deploy = max(0,c.deploy-dt/2.1)
+    const guide = c.id || c.aided
+    const sign = c.id%2 ? -1 : 1
+    const lane = c.id ? sign*(3+1.7*c.deploy) : input.steer*(6-1.25*c.deploy)
+    const traffic = this.traffic(c,lane)
+    const t = this.road.tyres
+    const lock = t.steeringLock(v)
+    let throttle = c.id ? (this.time < d.reaction ? 0 : 1) : input.throttle
+    let brake = c.id ? 0 : input.brake
+    let steer = input.steer
+    const drag = .32+(.00104+(this.wet ? .00013 : 0)+.00015*c.deploy)*v*v
+    d.power = min(12.2+.0032*v*v,900/max(v,1))
+    if (guide) {
+      const target = min(this.speedLimit(c),traffic.limit)
+      const accel = (target-v)*5
+      throttle = min(throttle,clamp((accel+drag)/d.power))
+      brake = max(brake,clamp((-accel-drag)/t.peakBraking(v)))
+      // Preview steering through the straight / arc joins. Positive x
+      // shortens the path on a right turn, just as in Race.integrate.
+      const k = curvature(c.s+.14*v)
+      const aim = k/(1-k*c.x) + (3.8*(traffic.lane-c.x) -
+        3.75*v*sin(d.heading))/max(13,v)**2
+      steer = clamp(aim/lock,-1,1)
+    }
+    d.s = c.s
+    d.x = c.x
+    d.speed = v
+    d.stability = !!guide
+    d.tcEnabled = d.absEnabled = true
+    d.brake = smooth(c.brake,brake,29,dt)
+    d.throttle = smooth(c.throttle,throttle*(1-brake),18,dt)
+    const rate = guide ? 21 : input.digital ? 6 : 14
+    d.steer = smooth(c.steer, atan(wheelbase*lock*steer), rate, dt)
+    transmission(d,dt,false,0)
+    this.road.wall = wall(c)
+    this.road.integrate(d,dt,drag)
+    suspension(d,track,dt)
+    for (const field of roadFields) c[field] = d[field]
+    c.heading = d.yaw
+    c.bank = d.roll
+    c.pitch = rampAngle(c.s)+d.pitch
+    const station = distance(c.s)
+    c.y = station <= launch ? lip(launch-station) : 0
+  }
+
+  takeoff(c) {
+    const heading = this.road.cars[c.id].heading
+    if (c.speed < launchSpeed || abs(heading) > .18 || cos(c.heading)<.92) {
+      this.reset(c,'Launch straight above 188 km/h')
+      return
+    }
+    c.air = true
+    c.y = lip(0)
+    c.deploy = 1
+    c.gates = 0
+    c.climb = rampAngle(launch)
+    c.vertical = c.speed*sin(c.climb)
+    c.alpha = 0
+    c.pitch = c.climb
+    c.heading = heading
+    this.notify(c,'Airborne  /  Gate 1')
+  }
+
+  land(c) {
+    if (abs(c.x)>width/2-halfSpan || abs(c.heading)>.15 || abs(c.bank)>.24) {
+      this.reset(c,'Line up and level the wings')
+      return
+    }
+    if (c.vertical < -8.5 || c.gates !== gates.length) {
+      this.reset(c,'Hard landing  /  Flare before touchdown')
+      return
+    }
+    const d = this.road.cars[c.id]
+    c.air = c.stall = false
+    c.y = 0
+    c.impact = clamp(-c.vertical/9)
+    c.speed *= cos(c.climb)*(1-.065*c.impact*c.impact)
+    c.pitch = c.bank = c.alpha = c.climb = 0
+    d.s = c.s
+    d.x = c.x
+    d.speed = c.speed
+    d.yaw = d.heading = c.heading
+    d.spin = c.spin
+    d.impact = c.impact
+    resetTyres(d)
+    prepareRide(d)
+    // Wheel contact absorbs most of the sink speed. The remaining impulse
+    // excites the four dampers, producing a compression and rebound.
+    d.dampers.fill(.38*c.vertical,4)
+    c.vertical = 0
+    this.notify(c,'Touchdown')
+  }
+
+  airborne(c, dt, input) {
+    const bot = c.id!==0
+    let throttle = bot ? 1 : input.throttle
+    let brake = bot ? 0 : input.brake
+    if (bot) {
+      const margin = this.traffic(c,0).limit-c.speed
+      throttle = clamp(1+.34*margin)
+      brake = clamp(-.18*margin)
+    }
+    c.throttle = smooth(c.throttle,throttle*(1-brake),12,dt)
+    c.brake = smooth(c.brake,brake,15,dt)
+    const before = distance(c.s), x = c.x, y = c.y
+    fly(c,dt,bot ? 0 : input.steer,bot ? 0 : input.pitch)
+    const p = distance(c.s)
+    const gate = gates[c.gates]
+    if (gate && p >= gate.s) {
+      const f = clamp((gate.s-before)/max(.001,p-before))
+      const dx = x+f*(c.x-x)-gate.x, dy = y+f*(c.y-y)-gate.y
+      // Score the two tips, rotated into the hoop plane. A centreline
+      // pass brushing the rim still catches a wing and costs a retry.
+      const clears = side => Math.hypot(
+        dx + side*halfSpan*cos(c.bank) - .9*sin(c.bank),
+        dy + side*halfSpan*sin(c.bank) + .9*cos(c.bank)
+      ) <= gate.radius
+      if (!clears(-1) || !clears(1)) return this.reset(c,'Missed gate '+(1+c.gates))
+      c.gates++
+      this.notify(c,'Gate '+c.gates+' / '+gates.length)
+    }
+    if (abs(c.x)>60 || c.y < -9 || c.y > 80 || abs(c.heading)>1.1 || c.speed<18) {
+      this.reset(c,'Flight lost  /  Keep your airspeed up')
+    } else if (p >= landing && c.y<=0) {
+      if (before<landing && y<=0) this.reset(c,'Short landing  /  Raise the nose')
+      else this.land(c)
+    } else if (p>runwayEnd) this.reset(c,'Missed runway  /  Descend sooner')
+  }
+
+  contacts() {
+    // Wing deployment opens the following distance. On tarmac the actual
+    // chassis can still touch, so use the standard road collision solver.
+    for (const a of this.cars) {
+      if (a.finishTime!==null || a.ghost || a.air) continue
+      for (let j=a.id+1; j<this.cars.length; j++) {
+        const b = this.cars[j]
+        if (b.finishTime!==null || b.ghost || b.air || abs(wrapGap(a,b))>8) continue
+        this.road.wall = min(wall(a),wall(b))
+        this.road.contact(this.road.cars[a.id],this.road.cars[b.id])
+        for (const c of [a,b]) {
+          const d = this.road.cars[c.id]
+          c.s = d.s
+          c.x = d.x
+          c.speed = d.speed
+          c.heading = d.yaw
+          c.impact = d.impact
+        }
+      }
+    }
+  }
+
+  tick(dt, controls={}) {
+    if (!(dt>0) || this.finishTime!==null) return
+    if (this.countdown>0) {
+      this.countdown = max(0,this.countdown-dt)
+      if (this.countdown<1e-8) this.countdown = 0
+      return
+    }
+    this.time += dt
+    this.messageTime = max(0,this.messageTime-dt)
+    if (!this.messageTime) this.message = ''
+    const input = {
+      steer:clamp(controls.steer||0,-1,1), pitch:clamp(controls.pitch||0,-1,1),
+      throttle:clamp(controls.throttle||0), brake:clamp(controls.brake||0), digital:controls.digital
+    }
+    for (const c of this.cars) {
+      if (c.finishTime!==null) continue
+      // A stranded car with extended wings can block the whole launch
+      // lane. Move it to the approach only if another racer needs the ramp.
+      if (!c.air && c.deploy>.2 && c.speed<2 && distance(c.s)<launch &&
+        this.cars.some(other => {
+          const gap = wrapGap(other,c)
+          return other.finishTime===null && other.speed>15 && gap>0 && gap<155
+        })) this.reset(c,'Launch lane blocked  /  Back on approach')
+      c.ghost = max(0,c.ghost-dt)
+      c.aided = this.assist
+      this.starts[c.id] = c.air ? null : c.s
+      if (c.air) this.airborne(c,dt,input)
+      else this.drive(c,dt,input)
+    }
+    this.contacts()
+    for (const c of this.cars) {
+      if (c.finishTime!==null) continue
+      const start = this.starts[c.id]
+      if (start===null) continue
+      const from = distance(start)
+      if (!c.air && from < launch && from+(c.s-start)>=launch) this.takeoff(c)
+      // A car backing up on the landing strip cannot drive on thin air.
+      if (!c.air && from>=landing && from+(c.s-start)<landing) {
+        c.s = start-from+landing+4
+        this.reset(c,'Runway edge  /  Back on track')
+      }
+      const line = c.lap*length
+      if (c.s>=line) {
+        const crossing = this.time - dt*clamp((c.s-line)/max(.001,c.s-start))
+        if (!c.id) {
+          this.laps.push(crossing-this.lastSplit)
+          this.lastSplit = crossing
+        }
+        if (c.lap===this.totalLaps) c.finishTime = crossing
+        else { c.lap++; c.gates = 0 }
+      }
+    }
+    this.order.sort((a,b) => {
+      if (a.finishTime!==null || b.finishTime!==null) {
+        return (a.finishTime??Infinity)-(b.finishTime??Infinity)
+      }
+      return b.s-a.s
+    })
+  }
+}

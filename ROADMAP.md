@@ -1,6 +1,6 @@
 # APEX Riviera roadmap
 
-The 1.0 road release adds revised vehicle contact, closer racing, clearer recovery and timing rules, an optional corner guide, remappable keys and more resilient saves. The next release introduces Canyon Flight as an optional event.
+The 1.0 road release adds revised vehicle contact, closer racing, clearer recovery and timing rules, an optional corner guide, remappable keys and more resilient saves. Canyon Flight is playable as an optional event in 1.1.
 
 | Version | Focus | Scope |
 | --- | --- | --- |
@@ -42,7 +42,7 @@ Compare matched sunny and rainy views at each venue. After the first 0.9 contras
 
 From the approach straight the driver can see two gates hanging over the canyon. Wing sections slide out of both sidepods and pivot into place before the ramp. The car leaves the cliff, banks across the river, flies through the gates, and touches down on the opposite plateau. The wings fold away as the suspension settles. In the preview, scrub from 1.25 to 3.95 seconds to see how the hinge and telescoping sections move.
 
-The film and the standalone viewer use a scripted path and the game's AX-27 model. The 0.8 racing game has three road circuits. The following work belongs to the future playable event.
+The film and the standalone viewer use a scripted path and the game's AX-27 model. The playable 1.1 event uses a separate simulation, a 3.61 km course, two scored gates, a landing strip and a suspension bridge. These are the driving checks for that event.
 
 - Keep speed and momentum continuous through launch. Give the driver a clear cue before deployment. Allow room for the full wingspan and handle two cars reaching the ramp together.
 - Map steering to bank and provide pitch control and optional flight assistance. Model lift, drag, stall recovery and changes to the sound of the car. Enable keyboard, gamepad and wheel users to complete a lap.

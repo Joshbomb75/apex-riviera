@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 1.0.0 | Offline
+Windows x64 | 1.1.0 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -10,6 +10,31 @@ publisher signature. Only run a download from a source you trust.
 Press F11 to switch between full screen and a window. Navigate with
 arrows and Enter, click a menu item, or use a standard Xbox-style
 controller's D-pad and A / B buttons.
+
+CANYON FLIGHT
+Choose Canyon Flight > Start event. The default is a one-lap race with
+four rivals. Hold W or RT. Keep steering and pitch neutral for a guided
+first flight. The chase camera shows the wings deploying. C or Y cycles
+through chase, T-cam and cockpit. There is no forced camera change.
+
+A / D, the left stick or the wheel steers and banks. Use E to climb and
+Q to descend. On a controller pull the left stick back to climb, or push
+forward to descend. A calibrated upshift paddle climbs and a downshift
+paddle descends. Rebinding the road shift keys also changes pitch keys.
+Gears are automatic in this event. The wheel motor stays off.
+
+To fly the line yourself, select Direct. Reach at least 188 km/h before
+the ramp. Tap climb at launch. Fly right and then left, leaving enough
+room for both wing tips. Lower the nose to recover from a stall. Descend
+after the second ring, centre on the runway, level the wings and gently
+raise the nose before touchdown. Brake before the two right hairpins.
+
+Press R or X on the controller to recover. Esc or Start pauses. Instant
+replay holds up to five minutes. Use the arrows to seek, Space to pause,
+C for cameras, Enter to change speed and Esc to leave. A reset keeps
+the clock running and excludes this run from records. Solo, race,
+weather, distance and guidance have separate best times. Flight leaves
+the road circuits and championship standings unchanged.
 
 FIRST SETUP
 On an RTX 5060, open Settings > Graphics and select RTX 5060 at 100%

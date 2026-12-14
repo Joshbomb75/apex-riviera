@@ -1,0 +1,209 @@
+// Share the road car's V6, driveline, wet ambience and soft limiter. The
+// canyon has a much longer echo and the tyre paths fall away at the lip.
+import {RaceAudio} from '../audio.js'
+import {length} from './course.js'
+
+const {min,max,abs,cos,sin,hypot} = Math
+const clamp = (v, lo=0, hi=1) => min(hi,max(lo,v))
+const noTraffic = []
+
+// Forward velocity projected on a three-dimensional line of sight. Cars
+// passing overhead should neither pan hard left/right nor sound alongside.
+function radial(c, dx, dy, ds, range) {
+  const horizontal=c.speed*cos(c.climb || 0), heading=c.heading || 0
+  return (horizontal*(dx*sin(heading)+ds*cos(heading))+dy*c.vertical)/range
+}
+
+export class FlightAudio {
+  start() {
+    if (!globalThis.AudioContext) return
+    if (this.mix) {
+      this.mix.ctx.resume()
+      return
+    }
+    const mix=new RaceAudio(length)
+    mix.setVolume(0)
+    mix.start()
+    const ctx=mix.ctx
+    this.mix=mix
+    this.driver={}
+    this.rivals=[]
+    this.race=null
+    this.muted=true
+
+    // Fade contact sounds together without cutting the engine or individual
+    // rain impacts on the visor. The normal V6 and turbo keep running.
+    const ground=this.ground=ctx.createGain()
+    ground.connect(mix.mix)
+    for (const node of [mix.road.gain,mix.kerb.gain,mix.floor.gain,mix.tyrePan]) {
+      node.disconnect(mix.mix)
+      node.connect(ground)
+    }
+    mix.walls[0].tail.delay.delayTime.value=.187
+    mix.walls[1].tail.delay.delayTime.value=.233
+    this.servo=mix.loop(mix.hiss,'bandpass',740,4.5,1.13,mix.bus)
+    this.drive=mix.loop(mix.gears.source.buffer,'lowpass',2100,0,.15,mix.bus)
+    this.wingPan=ctx.createStereoPanner()
+    this.wingPan.connect(mix.mix)
+    this.airflow=mix.loop(mix.hiss,'bandpass',1180,.77,.15,this.wingPan)
+    this.shudder=mix.loop(mix.hiss,'lowpass',180,.5,2.61)
+  }
+
+  // Flight computer chimes stay dry and centred. The latch and touchdown
+  // transients below travel through the motor bus and echo off the walls.
+  tone(hz, level, span, delay=0) {
+    const {ctx,mix}=this.mix
+    const osc=ctx.createOscillator(), envelope=ctx.createGain()
+    const t=ctx.currentTime+delay
+    osc.frequency.value=hz
+    envelope.gain.setValueAtTime(0,t)
+    envelope.gain.linearRampToValueAtTime(level,t+.008)
+    envelope.gain.linearRampToValueAtTime(level*.78,t+.055)
+    envelope.gain.exponentialRampToValueAtTime(.0001,t+span)
+    osc.connect(envelope).connect(mix)
+    osc.start(t)
+    osc.stop(t+span)
+  }
+
+  events(race,p,dt) {
+    const mix=this.mix, lamps=Math.ceil(race.countdown)
+    const first=race!==this.race || race.time<this.time
+    const recovered=!first && p.resets!==this.resets
+    const continuous=!first && !this.muted && !recovered &&
+      abs(p.s-this.station)<max(20,dt*125)
+    if ((first && lamps>0) || (continuous && lamps<this.lamps)) mix.beep(lamps===0)
+    if (!continuous) {
+      mix.prevPlayer=null
+      this.stallAt=0
+      if (recovered && !this.muted) this.tone(247,.085,.29)
+    } else {
+      if (this.deploy===0 && p.deploy>0) {
+        mix.knock(.21,1.64)
+        mix.transient(mix.hiss,.64,1.49,.51,.51,1950)
+      }
+      if ((p.deploy===1 && this.deploy<1) || (p.deploy===0 && this.deploy>0))
+        mix.knock(.28,1.23)
+      if (!this.air && p.air) mix.transient(mix.hiss,1.28,.52,.64,.74,680)
+      if (p.gates>this.gates) {
+        const root=p.gates===1 ? 784 : 988
+        this.tone(root,.125,.34)
+        this.tone(root*1.5,.103,.43,.074)
+      }
+      if (this.air && !p.air) {
+        // The solver zeros vertical velocity at contact. Use the last sink
+        // rate as well as the attenuated chassis impulse on the new frame.
+        const sink=clamp(max(p.impact || 0,-this.vertical/9))
+        mix.knock(.17+.33*sink,.66+.18*sink)
+        mix.transient(mix.hiss,1.7,.67,.47+.38*sink,.34,1320)
+      }
+      if (p.stall && p.air && race.time>=this.stallAt) {
+        this.tone(523,.135,.16)
+        this.tone(440,.116,.195,.106)
+        this.stallAt=race.time+.64
+      }
+    }
+    this.motion=continuous ? clamp((p.deploy-this.deploy)/dt*2.6,-1,1) : 0
+    this.race=race
+    this.time=race.time
+    this.lamps=lamps
+    this.resets=p.resets
+    this.station=p.s
+    this.air=p.air
+    this.gates=p.gates
+    this.vertical=p.vertical
+    this.deploy=p.deploy
+  }
+
+  traffic(cars,p,inside) {
+    const mix=this.mix, t=mix.ctx.currentTime
+    let i=0
+    for (const car of cars) {
+      if (car===p) continue
+      if (!this.rivals[i]) {
+        const pan=mix.ctx.createStereoPanner()
+        pan.connect(mix.bus)
+        const voice=mix.loop(mix.exhaust,'lowpass',1800,0,(.37+car.id*.41)%2,pan)
+        this.rivals[i]={voice,pan}
+      }
+      const {voice,pan}=this.rivals[i++]
+      let ds=car.s-p.s
+      ds-=Math.round(ds/length)*length
+      const dx=car.x-p.x, dy=(car.y || 0)-(p.y || 0)
+      const range=hypot(dx,dy,ds,2)
+      if (range>110 || car.ghost || car.finishTime!=null) {
+        voice.gain.gain.setTargetAtTime(0,t,.07)
+        continue
+      }
+      const proximity=1/(1+(range/11)**1.7)
+      const shift=(343+radial(p,dx,dy,ds,range))/(343+radial(car,dx,dy,ds,range))
+      const pitch=max(.25,car.rpm)*(15000/9000)*shift
+      const bank=inside ? p.bank : 0
+      const across=dx*cos(p.heading || 0)-ds*sin(p.heading || 0)
+      const side=(across*cos(bank)+dy*sin(bank))/range
+      pan.pan.setTargetAtTime(side,t,.027)
+      voice.source.playbackRate.setTargetAtTime(pitch,t,.027)
+      voice.filter.frequency.setTargetAtTime(1050+proximity*3350,t,.035)
+      voice.gain.gain.setTargetAtTime((.115+.16*car.throttle)*proximity,t,.042)
+    }
+    for (;i<this.rivals.length;i++) this.rivals[i].voice.gain.gain.setTargetAtTime(0,t,.05)
+  }
+
+  update(dt,race,view=0,volume=1) {
+    const mix=this.mix
+    if (!mix) return
+    if (!(volume>0) || !race?.player || race.replay) return this.mute()
+    if (!(dt>0)) return
+    const p=race.player, airborne=Number(p.air), inside=view===0
+    this.events(race,p,dt)
+    this.muted=false
+    if (mix.wet!==race.wet) mix.setWet(race.wet)
+    if (mix.volume!==volume) mix.setVolume(volume)
+    // Preserve a stable identity for RaceAudio's shift and impact detectors.
+    // In particular, never attach audio state to a live car or replay frame.
+    const d=this.driver, tyres=p.air ? null : race.road?.cars[p.id]
+    d.x=p.x; d.s=p.s; d.gear=p.gear; d.speed=p.speed; d.rpm=p.rpm
+    d.throttle=p.throttle; d.brake=p.brake; d.impact=p.impact
+    d.curb=tyres?.curb || 0; d.draft=tyres?.draft || 0; d.shock=p.shock
+    d.slip=p.slip; d.slipFront=tyres?.slipFront; d.slipRear=tyres?.slipRear
+    d.lockup=tyres?.lockup; d.wheelspin=tyres?.wheelspin; d.loads=tyres?.loads
+    mix.update(dt,d,noTraffic,null,false,view)
+    this.traffic(race.cars,p,inside)
+
+    const t=mix.ctx.currentTime
+    const set=(param,v,response=.046)=>param.setTargetAtTime(v,t,response)
+    set(this.ground.gain,1-airborne,.026)
+    if (p.air && mix.wet) set(mix.water.gain.gain,0,.045)
+    for (const wall of mix.walls) set(wall.early.gain.gain,p.air?.01:.095,.12)
+
+    // A pair of actuators tracks wing travel, even if the car stops partway
+    // up the ramp. Flow separation adds low-frequency buffet before stall.
+    const speed=clamp(p.speed/100)
+    const extension=sin(Math.PI*p.deploy)
+    const buffet=airborne*clamp(((p.alpha || 0)-.12)/.16)
+    set(this.servo.gain.gain,abs(this.motion)*(.34+.39*extension))
+    set(this.servo.filter.frequency,530+410*p.deploy+290*extension)
+    set(this.drive.gain.gain,abs(this.motion)*(.11+.09*extension))
+    set(this.drive.source.playbackRate,.32+.15*p.deploy+.09*extension)
+    set(this.wingPan.pan,clamp(p.bank*.56,-.74,.74))
+    set(this.airflow.gain.gain,p.deploy*speed**1.5*(.14+.31*airborne+.12*buffet))
+    set(this.airflow.filter.frequency,780+1160*speed+430*abs(p.bank))
+    const flutter=.85+.15*sin(race.time*83)
+    set(this.shudder.gain.gain,(.12*speed**2*airborne+.78*buffet)*flutter,.022)
+    set(this.shudder.filter.frequency,148+125*buffet)
+  }
+
+  mute() {
+    if (!this.mix || this.muted) return
+    this.muted=true
+    this.mix.setVolume(0)
+  }
+
+  dispose() {
+    if (!this.mix) return
+    this.mute()
+    this.mix.output.disconnect()
+    if (this.mix.ctx.state!=='closed') this.mix.ctx.close()
+    this.mix=this.driver=this.race=this.rivals=null
+    this.ground=this.servo=this.drive=this.wingPan=this.airflow=this.shudder=null
+  }
+}
