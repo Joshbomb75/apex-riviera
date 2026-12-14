@@ -50,6 +50,26 @@ try{
   await page.keyboard.press('Escape');
   await page.waitForSelector('#panel.home');
   await restored();
+  await click('Settings');
+  await click('Keyboard');
+  await click('Accelerate');
+  await page.keyboard.press('d');
+  assert.match(await page.locator('#note').textContent(),/assigned/);
+  await click('Accelerate');
+  await page.keyboard.press('j');
+  await page.reload();
+  await page.waitForSelector('#panel.home');
+  await click('Settings');
+  await click('Driving aids');
+  await click('Corner guide');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await click('Time trial');
+  await page.waitForSelector('#hud');
+  assert.equal(await page.locator('#hint').textContent(),'Hold J to launch');
+  await page.keyboard.down('j');
+  await page.waitForFunction(()=>document.querySelector('#throttle').style.width!=='0%');
+  await page.keyboard.up('j');
   assert.deepEqual(errors,[]);
   console.log('All six timing runs, cancellation and original settings restored.');
 }finally{await browser.close()}

@@ -1,5 +1,7 @@
 import {seasonMenus} from './seasonMenu.js';
-import {restoreSeason,eventFor,practice,qualify,classify} from './championship.js';
+import {loadSave} from './saves.js';
+import {Keyboard,bindings} from './keyboard.js';
+import {eventFor,practice,qualify,classify} from './championship.js';
 import {DrivingWheel,wheelDefaults,wheelMenus} from './drivingWheel.js';
 import {venues,venueName,preview as venuePreview,swatches} from './paddock.js';
 import {chassis,liveries,getChassis,getLivery} from './constructor.js';
@@ -20,38 +22,27 @@ const app=navigator.userAgent.includes('Electron/');
 // Keep the original 0.7 records available if the player returns to that release.
 const prefs='riviera-08';
 const feedback=new Feedback(),tyrePanel=gripDisplay(el('grip'));
-const defaults={...wheelDefaults,...baseline,venue:"azur",chassis:0,livery:0,distance:3,startingTyre:"Medium",manual:false,radio:true,helmet:false,dirt:true,hud:true,
+const defaults={...wheelDefaults,...baseline,venue:"azur",chassis:0,livery:0,distance:3,startingTyre:"Medium",manual:false,coach:false,radio:true,helmet:false,dirt:true,hud:true,
   preset:2,shadows:-1,mirrors:-1,reflections:-1,taa:true,goal:60,quality:2,profile5060:true,scale:1,seat:0,reach:0,apex:1,abs:true,tc:true,rumble:.5,telemetry:false,deadzone:.08,view:0,motion:1,fov:63,assist:true,halo:0,volume:70,fps:false,wet:true,blur:.65,films:true};
-const settings={...defaults};
+const loaded=loadSave({getItem:k=>localStorage.getItem(k)},prefs,defaults);
+const {settings,records,qualifications}=loaded;
+let {cup:history,season}=loaded;
+const keyboard=new Keyboard(),key=k=>keyboard.name(k);
+Object.defineProperty(settings,'key',{value:key});
 let shift=0,tear=0;
 // Tear-offs belong to the current drive and are excluded from saved settings.
 Object.defineProperty(settings,'tear',{get:()=>tear});
 const cameras=['Cockpit','Low chase','T-cam','High chase'];
 const replayCameras=[...cameras,'Trackside'];
 const conditions=()=>settings.wet?'Night rain':'Sunny day';
-const records={},qualifications={};
-let history=[],venueIndex=0,season=null;
+let venueIndex=0;
 const surface=()=>settings.venue+'-'+(settings.wet?'wet':'dry');
-let best=null,benchmark=null,tour=null;
+let best=records[surface()]??null,benchmark=null,tour=null;
 const stageName=()=>({qualifying:'Qualifying',practice:'Practice',cup:'Riviera Cup'})[session.stage]||(session.solo?'Time trial':'Grand Prix');
-try {
-  const stored=JSON.parse(localStorage.getItem(prefs)||localStorage.getItem('riviera-07')||localStorage.getItem('riviera-06')||'{}');
-  if(stored.settings)Object.assign(settings,stored.settings);
-  else {
-    const prior=JSON.parse(localStorage.getItem('riviera-05')||localStorage.getItem('riviera-04')||localStorage.getItem('riviera-03')||'{}').settings;
-    if(prior)Object.assign(settings,prior);
-  }
-  season=restoreSeason(stored.season);
-  Object.assign(records,stored.records);
-  Object.assign(qualifications,stored.qualifications);
-  if(Array.isArray(stored.cup)&&stored.cup.length<=venues.length&&stored.cup.every(validGrid))history=stored.cup;
-  if(!venues.includes(settings.venue))settings.venue=venues[0];
-  best=records[surface()];
-}catch{}
 let saveFailed=false;
 function save(){
   if(tour)return; // Temporary test conditions never change the player's save.
-  records[surface()]=best;
+  if(best!=null)records[surface()]=best;
   try{localStorage.setItem(prefs,JSON.stringify({settings,records,qualifications,cup:history,season}));saveFailed=false}
   catch{saveFailed=true}
   el('saveWarning').hidden=!saveFailed;
@@ -94,7 +85,7 @@ function footer(){
   if(mode==='film')updateFilmHints();
   el('footer').innerHTML=padUsed
     ?hint(['Steer','LS'],['Throttle','RT'],['Brake','LT'],['Camera','Y'],['Select','A'],['Back','B'])
-    :hint(['Steer','A','D'],['Throttle','W'],['Brake','S'],['Camera','C'],['Select','Enter'],['Back','Esc']);
+    :hint(['Steer',key('KeyA'),key('KeyD')],['Throttle',key('KeyW')],['Brake',key('KeyS')],['Camera',key('KeyC')],['Select','Enter'],['Back','Esc']);
 }
 function panel(id,title,sub,options,extra='',note='',which=0){
   shift=0;
@@ -269,7 +260,7 @@ function weekend(index=0){
   const items=[
     ['Practice',()=>start(true,true,'practice'),'go',undefined,'Unlimited laps. Pause to return to the weekend.'],
     ['Qualifying',()=>start(true,true,'qualifying'),'time',undefined,'One flying lap. A valid time sets your starting position.'],
-    ['Start race',()=>start(false,false,'race'),'race',undefined,'Starting P'+rank+'. Press X or D-pad right to call for tyres.'],
+    ['Start race',()=>start(false,false,'race'),'race',undefined,'Starting P'+rank+'. Press '+key('KeyX')+' or D-pad right to call for tyres.'],
     option('Race distance','distance',[3,9],['3 laps','9 laps'],()=>weekend(3))
   ];
   items[3][4]='Longer races reward tyre management and a well-timed stop.';
@@ -423,6 +414,7 @@ function results(){
 function back(){
   if(mode==='drive')pause();
   else if(mode==='pause')drive();
+  else if(mode==='keyboard')settingsMenu(7);
   else if(mode==='wheel')settingsMenu(6);
   else if(mode==='calibrate')wheelUI.menu(1);
   else if(mode==='motor')wheelUI.menu(3);
@@ -449,10 +441,11 @@ function settingsMenu(index=0){
     ['Sound & radio',()=>setup('sound'),'audio'],
     option('Race cinematics','films',[false,true],['Off','On'],()=>settingsMenu(5)),
     ['Steering wheel',()=>wheelUI.menu(),'tune'],
-    ['Restore defaults',()=>{Object.assign(settings,defaults,{wet:settings.wet,venue:settings.venue,chassis:settings.chassis,livery:settings.livery});wheel.connect();save();g.updateSettings();settingsMenu(7)},'retry'],
+    ['Keyboard',()=>keyMenu(),'tune'],
+    ['Restore defaults',()=>{keyboard.clear();Object.assign(settings,defaults,{wet:settings.wet,venue:settings.venue,chassis:settings.chassis,livery:settings.livery});wheel.connect();save();g.updateSettings();settingsMenu(8)},'retry'],
     ['Back',back,'back']
   ];
-  panel('settings','Settings','Garage   /   0.9',items,'','Left / right to adjust   •   Autosaved',index);
+  panel('settings','Settings','Garage   /   1.0',items,'','Left / right to adjust   •   Autosaved',index);
 }
 function option(name,prop,values,labels,after,unit=''){
   const current=values.indexOf(settings[prop]);
@@ -494,14 +487,16 @@ function setup(id,index=0){
     change('Driving HUD','hud');
     change('Gamepad vibration','rumble',[0,.5,1],amount);
     change('Stick dead zone','deadzone',[.04,.08,.12,.16,.2],['4%','8%','12%','16%','20%']);
+    change('Corner guide','coach');
     const notes=['Assists with braking, steering and yaw stability. You still choose the line.',
       'Reduces brake pressure at a tyre about to lock.',
       'Limits torque when a driven tyre loses grip.',
-      'Manual gears use Q / E or B / A. Unsafe downshifts are blocked.',
-      'Check temperatures, wear and grip. Press T to show the panel.',
-      'Press H to hide the screen overlay. The steering wheel stays active.',
+      'Manual gears use '+key('KeyQ')+' / '+key('KeyE')+' or B / A. Unsafe downshifts are blocked.',
+      'Check temperatures, wear and grip. Press '+key('KeyT')+' to show the panel.',
+      'Press '+key('KeyH')+' to hide the screen overlay. The steering wheel stays active.',
       'For gamepads with dual rumble. Reacts to kerbs, slip and contact.',
       'Raise this if the car steers with the stick at rest.',
+      'Shows the next turn and suggested speed based on grip. The guide never steers or brakes for you.',
       'Driving aids are saved on this device.'];
     items.forEach((item,i)=>item[4]=notes[i]);
     note=notes.at(-1);
@@ -516,7 +511,7 @@ function setup(id,index=0){
     change('Head movement','motion',[0,.5,1],amount);
     change('Look into turns','apex',[0,.5,1],amount);
     change('Visor debris','dirt');
-    note='Adjust the cockpit with left / right. Press V or D-pad up to pull a tear-off.';
+    note='Adjust the cockpit with left / right. Press '+key('KeyV')+' or D-pad up to pull a tear-off.';
   }else{
     title='Graphics';
     const i=profiles.indexOf(activeProfile(settings));
@@ -547,11 +542,25 @@ function setup(id,index=0){
   panel(id,title,'Garage   /   Settings',items,extra,note,index);
 }
 function screenSize(){return Math.round(innerWidth*devicePixelRatio)+' × '+Math.round(innerHeight*devicePixelRatio)}
+function keyMenu(index=0,note='Choose an action, then press a new key. Arrow keys always work.'){
+  const actions=bindings.map(([name,k],i)=>[name,()=>listen(i),null,key(k)]);
+  actions.push(['Reset keys',()=>keyMenu(14,keyboard.clear()?'Original bindings restored.':'Storage unavailable. Defaults restored for this session.'),'retry'],['Back',back,'back']);
+  panel('keyboard','Keyboard','Driving controls',actions,'',note,index);
+}
+let captureKey;
+function listen(index){
+  const [name,action]=bindings[index];
+  panel('capture',name,'Driving controls',[['Cancel',()=>keyMenu(index),'back']],'','Press a free key to bind it. Esc cancels.');
+  captureKey=code=>{
+    const notice=keyboard.assign(action,code);
+    keyMenu(index,notice||name+' set to '+key(action)+'.');
+  };
+}
 function help(){
   const items=[
-    ['Steer','A / D or ← / →','Left stick'],['Accelerate','W or ↑','RT'],['Brake','S or ↓','LT'],
-    ['Change camera','C','Y'],['Look back','Space','LB'],['Recover car','R','X'],
-    ['Shift down / up','Q / E','B / A'],['Deploy energy','Shift','RB'],['Call / cancel pit','X','D-pad right'],['Tear-off','V','D-pad up'],['Skip intro','Enter','A'],['Toggle HUD / tyres','H / T',''],['Pause','Esc','Start'],['Navigate','Arrows','D-pad'],['Confirm / Back','Enter / Esc','A / B']
+    ['Steer',key('KeyA')+' / '+key('KeyD')+' or ← / →','Left stick'],['Accelerate',key('KeyW')+' or ↑','RT'],['Brake',key('KeyS')+' or ↓','LT'],
+    ['Change camera',key('KeyC'),'Y'],['Look back',key('Space'),'LB'],['Recover car',key('KeyR'),'X'],
+    ['Shift down / up',key('KeyQ')+' / '+key('KeyE'),'B / A'],['Deploy energy',key('ShiftLeft'),'RB'],['Call / cancel pit',key('KeyX'),'D-pad right'],['Tear-off',key('KeyV'),'D-pad up'],['Skip intro','Enter','A'],['Toggle HUD / tyres',key('KeyH')+' / '+key('KeyT'),''],['Pause','Esc','Start'],['Navigate','Arrows','D-pad'],['Confirm / Back','Enter / Esc','A / B']
   ];
   if(app)items.push(['Full screen','F11','']);
   panel('help','Controls','Driving school',[['Back',back,'back']],
@@ -593,6 +602,7 @@ function changeView(){
 }
 function press(code){
   if(mode==='loading')return;
+  if(mode==='capture'){if(code==='Escape'||code==='Enter')list[0][1]();return}
   if(mode==='film'){filmInput(code);return}
   if(code==='Escape'||code==='KeyP'){back();return}
   if(mode==='drive'){
@@ -630,10 +640,18 @@ addEventListener('keydown',e=>{
   if(e.altKey||e.metaKey||e.ctrlKey)return;
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','Enter','Tab'].includes(e.code))e.preventDefault();
   if(padUsed){padUsed=false;footer()}
-  keys.add(e.code);
-  if(!e.repeat)press(e.code);
+  if(mode==='capture'){
+    if(!e.repeat){
+      if(e.code==='Escape')list[0][1]();
+      else captureKey(e.code);
+    }
+    return;
+  }
+  const action=keyboard.action(e.code);
+  if(action)keys.add(action);
+  if(!e.repeat)press(mode==='drive'?action:e.code);
 });
-addEventListener('keyup',e=>keys.delete(e.code));
+addEventListener('keyup',e=>keys.delete(keyboard.action(e.code)));
 addEventListener('blur',()=>{keys.clear();wheel.stop(true);pause()});
 function resized(){
   dirty=true;

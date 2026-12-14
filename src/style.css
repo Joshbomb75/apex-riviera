@@ -324,3 +324,15 @@ body.tuning #lens{display:none}
 .comparison tr:nth-child(even){background:#50809222}
 .comparison td:nth-child(3){font-weight:800;color:var(--a)}
 .comparison .check td:nth-child(3){color:#ffca73}
+
+#panel:is(.settings,.driving) button{height:2.32rem}
+#panel.keyboard .sheet{width:38rem}
+#panel.keyboard nav{grid-template-columns:1fr 1fr}
+#panel.keyboard button.option i svg{display:none}
+#panel.keyboard button.option:not(.active) i{color:var(--a)}
+#panel.keyboard #note,#panel.capture #note{text-transform:none;letter-spacing:.02em;font-size:1rem}
+#coach{position:absolute;bottom:calc(3vh + 12.7rem);left:var(--off);width:10.6rem;padding:.62rem .85rem;border-left:.22rem solid var(--a)}
+#coach b{display:block;font-size:1.72rem;line-height:1.18;color:var(--a)}
+#coach span{font-size:1.1rem;letter-spacing:.03em}
+#coach.braking{border-color:#ff7042}
+#coach.braking b{color:#ff8155}

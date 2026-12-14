@@ -285,6 +285,13 @@ export function trackLimits(s,dt){
   }
 }
 
+// Only interpolate within a forward crossing. A stationary or reversing car
+// beyond a timing line cannot generate a time before the start of the tick.
+export function crossedAt(time,dt,before,after,line){
+  if(before>line||after<line||after<=before)return null
+  return time-dt*(after-line)/(after-before)
+}
+
 // A penalised winner can lose places to cars still approaching the line.
 // Run only that short time window on isolated car states. Preserve the
 // player's exact finish-line sample and keep the live road and film frozen.
@@ -292,22 +299,37 @@ export function settlePenalties(s,dt){
   const live=s.race
   const deadline=max(...s.results.values())
   if(deadline<=live.time||s.results.size===live.cars.length)return
+  // At most 97 m/s plus the shorter radius on the inside of a bend.
+  const reach=(deadline-live.time)*120
+  if(!live.cars.some(c=>!s.results.has(c)&&s.finish-c.s<=reach))return
   const race=Object.assign(Object.create(Object.getPrototypeOf(live)),live,{cars:structuredClone(live.cars)})
+  if(live.wet){
+    race.surface=Object.assign(Object.create(Object.getPrototypeOf(live.surface)),structuredClone(live.surface))
+  }
+  const officials={race,track:race.track,results:new Map(),solo:false}
+  function exclude(c){
+    c.pitting=true
+    c.pitPhase=''
+    c.speed=0
+  }
   const pending=new Map()
   for(const c of race.cars){
-    if(s.results.has(live.cars[c.id]))c.pitting=true
-    else if(s.finish-c.s<=(deadline-live.time)*100)pending.set(c,live.cars[c.id])
+    if(s.results.has(live.cars[c.id]))exclude(c)
+    else if(s.finish-c.s<=reach)pending.set(c,live.cars[c.id])
   }
   const old=[]
   while(race.time<deadline&&pending.size){
     for(const c of pending.keys())old[c.id]=c.s
+    for(const c of race.cars)if(c.pitting&&c.pitPhase)pitStep(officials,c,dt)
     race.step(dt,{})
+    if(race.wet)race.surface.step(race.cars,dt)
+    trackLimits(officials,dt)
     for(const [c,original] of pending){
-      if(c.s>=s.finish){
-        const at=race.time-dt*(c.s-s.finish)/max(.000001,c.s-old[c.id])
+      const at=crossedAt(race.time,dt,old[c.id],c.s,s.finish)
+      if(at!==null&&at<=deadline){
         s.results.set(original,at+c.penalty)
         pending.delete(c)
-        c.pitting=true
+        exclude(c)
       }
     }
   }

@@ -1,0 +1,17 @@
+// Use the same wrap-around speed envelope as the driving aids. A guide only,
+// with no control authority. Reduce the suggested apex speed as grip drops.
+export function nextCorner(track,race,p){
+  const s=p.s-Math.floor(p.s/track.length)*track.length;
+  let i=track.turns.findIndex(t=>t.end>s);
+  const nextLap=i===-1;
+  if(nextLap)i=0;
+  const t=track.turns[i],distance=t.start-s+(nextLap?track.length:0);
+  if(distance>Math.max(170,p.speed*5.5))return null;
+  const grip=Math.sqrt(Math.min(1,Math.max(.46,Math.min(...p.grip)+.042)));
+  const apex=(t.start+t.end)*.5;
+  const target=Math.round(Math.min(94,race.speedLimit(apex)*p.pace*grip)*3.6);
+  const early=race.speedLimit(p.s+p.speed*.22)*p.pace*grip;
+  const brake=p.speed>early+.45&&p.speed*3.6>target+3;
+  const phase=brake?'Brake':distance>0?Math.ceil(distance/5)*5+' m':distance>-(t.end-t.start)/2?'Turn in':'Exit';
+  return {number:i+1,side:t.dir>0?'Right':'Left',target,brake,phase};
+}

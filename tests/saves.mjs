@@ -1,0 +1,125 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {loadSave} from '../src/saves.js'
+import {baseline} from '../src/setup.js'
+import {wheelDefaults} from '../src/drivingWheel.js'
+import {applyProfile, profiles} from '../src/profile.js'
+import {createSeason, practice, qualify} from '../src/championship.js'
+import {qualifyingGrid} from '../src/weekend.js'
+import {venues} from '../src/paddock.js'
+
+const prefs = 'riviera-10'
+const defaults = Object.freeze({
+  ...wheelDefaults, ...baseline, venue:'azur', chassis:0, livery:0, distance:3, startingTyre:'Medium',
+  manual:false, radio:true, helmet:false, dirt:true, hud:true, preset:2, shadows:-1, mirrors:-1,
+  reflections:-1, taa:true, goal:60, quality:2, profile5060:true, scale:1, seat:0, reach:0, apex:1,
+  abs:true, tc:true, rumble:.5, telemetry:false, deadzone:.08, view:0, motion:1, fov:63,
+  assist:true, halo:0, volume:70, fps:false, wet:true, blur:.65, films:true
+})
+const empty = {settings:defaults, records:{}, qualifications:{}, cup:[], season:null}
+const storage = values => ({getItem:key => JSON.stringify(values[key]) ?? null})
+const load = data => loadSave(storage({[prefs]:data}), prefs, defaults)
+const order = [1, 6, 3, 5, 2, 0, 4]
+const qualifying = (venue, wet, time) => ({time, grid:qualifyingGrid(venue, wet, time).grid})
+
+test('all graphics profiles and valid setup options survive a round trip', () => {
+  for (const profile of profiles) {
+    const settings = {...defaults, venue:'summit', chassis:2, livery:7, distance:9, startingTyre:'Hard',
+      frontWing:9, rearWing:1, pressure:26, bias:54, springs:3, manual:true, helmet:true, radio:false,
+      dirt:false, hud:false, seat:-3, reach:6, apex:0, abs:false, tc:false, rumble:1, telemetry:true,
+      deadzone:.2, view:3, motion:.5, fov:75, assist:false, halo:2, volume:0, fps:true, wet:false,
+      blur:1.25, films:false, wheelSource:'Gamepad API', wheelDead:0}
+    applyProfile(settings, profile)
+    Object.assign(settings, {reflections:0, shadows:4, mirrors:3, scale:.8, goal:120, taa:false})
+    assert.deepEqual(load({settings}).settings, settings)
+  }
+})
+
+test('legacy preferences migrate, single-track results stay separate and old slots are read-only', () => {
+  for (const key of ['riviera-03', 'riviera-04', 'riviera-05']) {
+    const old = {settings:{quality:3, films:false, volume:40}, records:{wet:63.28, dry:52.7}}
+    const data = loadSave(storage({[key]:old}), prefs, defaults)
+    assert.deepEqual(data, {...empty, settings:{...defaults, quality:3, preset:4, profile5060:false, films:false, volume:40}})
+  }
+  const season = createSeason()
+  practice(season, 60)
+  qualify(season, 55.4)
+  const records = {'azur-dry':50.123, 'summit-wet':85.456}
+  const qualifications = {'azur-dry':{time:50.123, grid:[0,1,3,4,2,6,5]}}
+  for (const key of ['riviera-06', 'riviera-07', 'riviera-08', 'riviera-09']) {
+    const old = {settings:{venue:'dune', films:false}, records, qualifications, cup:[order]}
+    if (key >= 'riviera-08') old.season = season
+    const result = loadSave(storage({[key]:old}), prefs, defaults)
+    assert.deepEqual(result, {...empty, ...old, settings:{...defaults, ...old.settings}})
+  }
+})
+
+test('unreadable or invalid slots do not prevent startup or mask a usable prior save', () => {
+  for (const slot of [null, undefined, {getItem(){ throw Error('denied') }}]) {
+    const data = loadSave(slot, prefs, defaults)
+    assert.deepEqual(data, empty)
+    assert.notEqual(data.settings, defaults)
+  }
+  const slots = {[prefs]:'{', 'riviera-09':'null', 'riviera-08':'[]', 'riviera-07':'"junk"',
+    'riviera-06':'{"settings":{"wet":false},"records":{"azur-dry":56.9}}'}
+  const data = loadSave({getItem:key => slots[key]}, prefs, defaults)
+  assert.deepEqual(data.records, {'azur-dry':56.9})
+  assert.equal(data.settings.wet, false)
+})
+
+test('unknown keys, unsafe markup and invalid options cannot reach the menu or renderer', () => {
+  const bad = Object.fromEntries(Object.keys(defaults).map(k => [k, '<img src=x>']))
+  Object.assign(bad, {quality:9, preset:-3, scale:0, halo:3, fov:-1, view:4, blur:3,
+    mirrors:0, shadows:3, reflections:5, goal:240, pressure:200, bias:0, reach:1, seat:4,
+    chassis:.5, livery:8, distance:1, deadzone:1, films:1, radio:'false', wet:false, springs:2,
+    tear:3, constructor:{}, ['__proto__']:{polluted:true}, strength:1})
+  const data = load({settings:bad, records:{['__proto__']:{polluted:true}, constructor:12}})
+  assert.deepEqual(data, {...empty, settings:{...defaults, wet:false, springs:2}})
+  assert.equal(Object.getPrototypeOf(data.settings), Object.prototype)
+})
+
+test('wheel calibration is rebuilt without motor state or arbitrary data', () => {
+  const profile = {version:1, name:'Wheel', axes:3, buttons:4,
+    steer:{axis:0, center:0, left:-1, right:1}, upshift:1, downshift:0,
+    throttle:{axis:1, rest:1, full:-1}, brake:{axis:2, rest:1, full:-1}}
+  const settings = {wheelSource:'DirectInput', wheelDead:.05, wheelProfile:profile}
+  const result = load({settings:{...settings, reverse:true, wheelProfile:{...profile, force:1}}})
+  assert.deepEqual(result.settings, {...defaults, ...settings})
+  const broken = load({settings:{...settings, wheelProfile:{...profile, downshift:1}}})
+  assert.equal(broken.settings.wheelProfile, null)
+  assert.equal(broken.settings.wheelDead, .05)
+})
+
+test('surface tables reject fabricated grids and unsound times independently', () => {
+  const records = {}, qualifications = {}
+  for (const venue of venues) for (const wet of [true, false]) {
+    const key = venue + (wet ? '-wet' : '-dry')
+    records[key] = 87.75
+    qualifications[key] = qualifying(venue, wet, wet ? null : 79.532)
+  }
+  assert.deepEqual(load({records, qualifications}), {...empty, records, qualifications})
+  const data = load({
+    records:{'azur-dry':0, 'azur-wet':-63, 'summit-dry':'60', 'summit-wet':1e100,
+      'dune-wet':.00001, 'dune-dry':92.3, 'dune-sun':70, 'fake-dry':1},
+    qualifications:{'azur-dry':{time:null, grid:[0,1,2,3,4,5,6]},
+      'summit-dry':{time:60, grid:[0,1,2,3,4,5,5]}, 'dune-dry':{grid:order},
+      'dune-wet':{...qualifications['dune-wet'], notes:'untrusted'}, bad:qualifications['dune-wet']}
+  })
+  assert.deepEqual(data.records, {'dune-dry':92.3})
+  assert.deepEqual(data.qualifications, {'dune-wet':qualifications['dune-wet']})
+})
+
+test('cup scores keep their original rounds and season validation stays independent', () => {
+  const season = createSeason()
+  qualify(season, 51.03)
+  const result = load({cup:[order, [0,1,2,3,4,5,5], order], season})
+  assert.deepEqual(result.cup, [order])
+  assert.deepEqual(result.season, season)
+  const broken = load({cup:[order], season:{...season, practice:-1}})
+  assert.deepEqual(broken.cup, [order])
+  assert.equal(broken.season, null)
+  assert.deepEqual(load({cup:Array(4).fill(order)}).cup, [])
+  const reset = loadSave(storage({[prefs]:{season:null, cup:[]},
+    'riviera-08':{cup:[order], season, settings:{manual:true}}}), prefs, defaults)
+  assert.deepEqual(reset, {...empty, settings:{...defaults, manual:true}})
+})

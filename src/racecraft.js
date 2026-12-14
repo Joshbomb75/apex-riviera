@@ -139,6 +139,29 @@ function chooseSide(race,c,q,d,edge,inside,availableLo,availableHi){
   return choice
 }
 
+// Start lifting early enough to settle behind a braking car. The clearance
+// is bumper-to-bumper along the local radius, including around the lap seam.
+// A car on the point of passing can keep accelerating as soon as the paths
+// separate. A vehicle facing backwards is not a lead car moving at full pace.
+export function followingSpeed(race,c,q,d,dx){
+  const v=c.speed*cos(c.heading),ahead=q.speed*cos(q.heading)
+  if (v<0 || d>12+v*1.45) return Infinity
+  const obstacle=abs(sin(q.yaw))*1.75
+  const side=q.x-c.x
+  const drift=q.speed*sin(q.heading)-c.speed*sin(c.heading)
+  const eta=clamp((d-5.42)/max(2,v-ahead),0,.36)
+  const predicted=abs(side+clamp(drift*eta,-1,1))
+  if (min(dx,predicted)>2.22+obstacle) return Infinity
+  const arc=1-race.track.curvature(c.s)*(c.x+q.x)*.5
+  const braking=max(0,-q.longG*9.81)
+  const room=d*arc-6.45-(race.wet?.42:0)
+  const pace=max(0,ahead-.13*braking)
+  // Leave a small reserve against changes in relative speed in the wet.
+  const decel=race.tyres.peakBraking(c.speed)*.62
+  const approach=room>0?min(room*1.32,Math.sqrt(2*decel*room)):3*room
+  return max(0,pace+approach)
+}
+
 export function planOpponent(race,c,dt){
   const {s,speed:v,x}=c
   const k=race.track.curvature
@@ -146,10 +169,13 @@ export function planOpponent(race,c,dt){
   const side=c.id%2?-1:1
   const line=2.7*tanh(110*k(s+9))-1.9*tanh(110*k(s+49))
   const edge=race.track.width*.5-(race.wet?2.15:1.95)
+  // The preferred line leaves room for another wheel width of tarmac.
+  // In a fight use it, instead of squeezing the inside car against a rival.
+  const verge=race.track.width*.5-.92
   const straight=abs(k(s+5))<.002
   const inside=sign(k(s+55)||k(s+103)||k(s+160))||side
   let lane=s<100?(c.gridLane??2.5*side):line+.32*side
-  let lo=-edge,hi=edge,stopped=null
+  let lo=-verge,hi=verge,stopped=null
   let ahead=null,dist=22+1.2*v,threat=null,behind=12+v*(.15+.36*driver.defence)
   c.tactic='line'
   for(const q of race.cars){
@@ -163,10 +189,11 @@ export function planOpponent(race,c,dt){
     if(d>0&&d<dist&&dx<3.7&&v+3>q.speed){dist=d;ahead=q}
     if(d<0&&-d<behind&&q.speed>v-.7&&dx<3.5){behind=-d;threat=q}
     if((q.speed<10||cos(q.heading)<.5)&&d>-6&&d<90&&race.time>3)stopped=q
-    if(d>-7&&d<9&&dx>.75){
-      const projected=q.x+clamp(q.speed*sin(q.heading)*.22,-1,1)
-      if(x<q.x)hi=min(hi,projected-3.1)
-      else lo=max(lo,projected+3.1)
+    const closing=(v-q.speed*cos(q.heading))*sign(d)
+    if(abs(d)<10+max(0,closing)*.65&&dx>1.1){
+      const projected=q.x+clamp(q.speed*sin(q.heading)*.33,-1.5,1.5)
+      if(x<q.x)hi=min(hi,projected-3.35)
+      else lo=max(lo,projected+3.35)
     }
   }
   if(c.passing){
@@ -216,9 +243,13 @@ export function planOpponent(race,c,dt){
     if((x>stopped.x&&stopped.x<edge-2.8)||stopped.x<2.8-edge)lo=max(lo,stopped.x+3.5)
     else hi=min(hi,stopped.x-3.5)
   }
-  lane=lo>hi?clamp((lo+hi)*.5,-edge,edge):clamp(lane,lo,hi)
+  lane=clamp(lane,-edge,edge)
+  lane=lo>hi?clamp((lo+hi)*.5,-verge,verge):clamp(lane,lo,hi)
   const shift=(race.wet?4:6)*dt*(.91+.15*driver.attack)
   c.lane+=clamp(lane-c.lane,-shift,shift)
+  // Protect a claimed lane immediately. The car still has to turn on its
+  // tyres and is subject to the same steering rate and force limits.
+  if(lo<=hi)c.lane=clamp(c.lane,lo,hi)
   const look=max(10,(race.wet?.42:.38)*v)
   const turn=k(s+v*.105)
   const correction=2*(c.lane-x)/(look*look)-2.2*c.heading/look

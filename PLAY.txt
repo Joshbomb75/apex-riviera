@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 0.9.0 | Offline
+Windows x64 | 1.0.0 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -111,6 +111,15 @@ Wet tyres have less grip and need more room to brake. Best lap times
 are saved separately for each condition on this PC when storage allows.
 This build shares settings and progress with 0.8. At first launch it can
 also import older 0.7 or 0.6 data. Extract each version in its own folder.
+
+ROAD CONTROLS
+Settings > Keyboard lets you change 14 driving keys. Select an action and
+press a free key. Esc cancels. The arrow keys always work and the menus
+and replay keep their original bindings. The table shows defaults.
+
+Settings > Driving aids > Corner guide shows the distance to turn-in, the
+direction and suggested apex speed. It uses the car's current grip. Brake
+early in traffic. The guide is independent of the automatic assists.
 
 DRIVE
                        Keyboard                    Controller

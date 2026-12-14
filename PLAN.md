@@ -1,8 +1,12 @@
-# APEX Riviera 0.9
+# APEX Riviera 1.0
 
 The design goal is a legible, immersive driver's view at speed. Port Azur, Col du Vent and Sirocco Park are original circuits with fictional teams, cars and branding. Its night racing and moving cameras were inspired by the [Astra announcement](https://openai.com/index/introducing-gpt-6-3-astra/).
 
 See the [roadmap](ROADMAP.md) for circuit graphics plans, the 1.0 release and the Canyon Flight preview.
+
+## Road release
+
+Run the six three-lap events with the same benchmark inputs. Check whether traffic touches repeatedly, how rivals share an entry and whether a recovery puts the player in front of incoming cars. Try the optional guide on dry and wet tyres. Test a conflicting keyboard binding, restart and reload a saved custom key. Verify a corrupt preferences field cannot take out an otherwise valid season.
 
 ## Circuit comparison
 

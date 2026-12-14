@@ -1,6 +1,6 @@
 # APEX Riviera roadmap
 
-The 0.9 circuit graphics update covers the three road circuits. Performance test now includes a six-run comparison. Canyon Flight follows the 1.0 release as an optional event.
+The 1.0 road release adds revised vehicle contact, closer racing, clearer recovery and timing rules, an optional corner guide, remappable keys and more resilient saves. The next release introduces Canyon Flight as an optional event.
 
 | Version | Focus | Scope |
 | --- | --- | --- |

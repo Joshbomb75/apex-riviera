@@ -1,3 +1,4 @@
+import {nextCorner} from './coach.js';
 import {standings,racePoints} from './weekend.js';
 import {duration} from './session.js';
 const el=id=>document.getElementById(id);
@@ -37,7 +38,22 @@ export function createHud(track){
       map.lineWidth=i?3:5;map.strokeStyle='#091820';map.stroke();
     }
   }
-  let projectedSession,lastOrder;
+  let projectedSession,lastOrder,mapRace,mapTime=-1,guideTime=-1;
+  const coach=el('coach');
+  function guide(s,settings){
+    const p=s.player;
+    if(!settings.coach||s.countdown>0||p.pitting||s.solo&&p.invalidLap&&p.speed<1){coach.hidden=true;return}
+    const now=s.race.time;
+    if(!coach.hidden&&now>=guideTime&&now-guideTime<.05)return;
+    guideTime=now;
+    const turn=nextCorner(track,s.race,p);
+    coach.hidden=!turn;
+    if(!turn)return;
+    coach.firstElementChild.textContent='T'+turn.number+'  /  '+turn.side;
+    coach.children[1].textContent=turn.phase;
+    coach.lastElementChild.textContent=turn.target+' km/h';
+    coach.classList.toggle('braking',turn.brake);
+  }
   function championship(s){
     const active=!!s.priorOrders;
     el('projection').hidden=!active;
@@ -80,10 +96,10 @@ export function createHud(track){
     bar('tach',p.rpm);bar('throttle',p.throttle);bar('brake',p.brake);
     el('signals').hidden=s.countdown<=0;
     lamps.forEach((lamp,i)=>lamp.classList.toggle('on',i<s.lights));
-    print('hint',pad?'Hold RT to launch':'Hold W to launch');
+    print('hint',pad?'Hold RT to launch':'Hold '+settings.key('KeyW')+' to launch');
     const active=race.time<s.messageTime;
     const brake=!p.pitting&&!settings.assist&&p.speed>p.targetSpeed+.25&&p.brake<.36;
-    const shift=p.shiftDenied>0?'Downshift blocked':p.limiter&&p.gear<8?(pad?'Shift up  ·  A':'Shift up  ·  E'):'';
+    const shift=p.shiftDenied>0?'Downshift blocked':p.limiter&&p.gear<8?(pad?'Shift up  ·  A':'Shift up  ·  '+settings.key('KeyE')):'';
     el('toast').hidden=!active&&!brake&&!shift;
     el('toast').style.color=active?'':'#ff795e';
     print('toast',shift||(active?s.message:'Brake'));
@@ -96,6 +112,13 @@ export function createHud(track){
       }
     }
     el('left').hidden=!left;el('right').hidden=!right;
-    drawMap(race.cars);
+    guide(s,settings);
+    // Repaint the map at most 30 times per simulation second while keeping
+    // the speed, controls, flags and proximity warnings at display rate.
+    if(mapRace!==race||race.time<mapTime||race.time-mapTime>=1/30-1e-6){
+      drawMap(race.cars);
+      mapRace=race;
+      mapTime=race.time;
+    }
   };
 }

@@ -1,5 +1,5 @@
 import {getChassis} from './constructor.js'
-import {prepareRacecraft,zonesFor,detect,hybrid,planOpponent,pitTraffic} from './racecraft.js'
+import {prepareRacecraft,zonesFor,detect,hybrid,planOpponent,pitTraffic,followingSpeed} from './racecraft.js'
 import {wheelbase,resetTyres,tyreForces,wrap} from './tyres.js'
 import {prepareCompound} from './compound.js'
 import {resetTransmission,transmission} from './transmission.js'
@@ -93,9 +93,12 @@ function roadGrades(track) {
   return slope
 }
 
-function collisionImpulse(c, dv) {
-  const along = c.speed*cos(c.heading)+dv
-  const across = c.speed*sin(c.heading)
+const halfLength = 2.71, halfWidth = 1.015
+const wallClearance = car => halfLength * abs(sin(car.yaw)) + halfWidth * (abs(cos(car.yaw)) - 1)
+
+function collisionImpulse(c, ds, dx) {
+  const along = c.speed*cos(c.heading)+ds
+  const across = c.speed*sin(c.heading)+dx
   c.speed = min(97, Math.hypot(along, across))
   c.heading = Math.atan2(across, along)
   c.beta = wrap(c.yaw-c.heading)
@@ -127,19 +130,34 @@ export class Race {
 
   recover() {
     const p = this.cars[0]
-    if (p.pitting) return
-    p.eligible = p.drs = p.deploying = false
-    for (const x of [0, -3, 3, -5.5, 5.5]) {
-      if (!this.cars.some(q => p !== q && !q.pitting && abs(this.gap(p, q)) < 6 && abs(x - q.x) < 2.2)) {
-        p.x = x
-        break
+    if (p.pitting) return false
+    // Check the swept path to prevent a reset directly in front of a
+    // faster car, including one a lap behind or rejoining from the pits.
+    const speed = min(18, p.speed)
+    const lane = [0, -3, 3, -5.5, 5.5].find(x => {
+      if (abs(x) > this.wall - 1) return false
+      for (const q of this.cars) {
+        if (q === p || (q.pitting && !pitTraffic(q))) continue
+        const d = this.gap(p, q)
+        const closing = speed - q.speed*cos(q.heading)
+        const t = closing ? clamp(d/closing, 0, .65) : 0
+        if (abs(d-closing*t) > 6.5) continue
+        const drift = clamp(t*q.speed*sin(q.heading), -2, 2)
+        const space = 2.4 + wallClearance(q)
+        if (abs(x-q.x-drift) < space || (abs(d) < 6.5 && abs(x-q.x) < space)) return false
       }
-    }
-    p.speed = min(18, p.speed)
+      return true
+    })
+    if (lane === undefined) return false
+    p.eligible = p.qualified = p.drs = p.deploying = false
+    p.x = lane
+    p.speed = speed
+    p.draft = p.throttle = p.brake = 0
     p.steer = p.lock = p.heading = p.yaw = p.lateral = p.impact = p.wallTimer = 0
     resetTyres(p)
     resetTransmission(p)
     prepareRide(p)
+    return true
   }
 
   controls(car, dt, input) {
@@ -167,16 +185,14 @@ export class Race {
     for (const q of this.cars) {
       if (car === q || (q.pitting && !pitTraffic(q))) continue
       const d = this.gap(car, q)
-      if (d < .1 || d > 90) continue
+      if (d < .1 || d > 160) continue
       const dx = abs(car.x - q.x)
-      const flow = q.pitting ? 0 : clamp(q.speed / 36) * clamp(v / 36)
+      if ((bot || input.assist) && dx < 5) trafficSpeed = min(trafficSpeed, followingSpeed(this, car, q, d, dx))
+      if (d > 90) continue
+      const flow = q.pitting ? 0 : clamp(q.speed*cos(q.heading) / 36) * clamp(v*cos(car.heading) / 36)
       const wake = flow * clamp(1 - dx / (2.8 + d * .014))
       draft = max(draft, wake * (1 - d / 90))
       wash = max(wash, wake * exp(-max(0, d - 5.4) / 32))
-      if ((bot || input.assist) && dx < (bot ? 2.4 : 1.92) && d < 8 + v * 1.2) {
-        const clearance = d - 7.3
-        trafficSpeed = min(trafficSpeed, max(5, q.speed + (clearance > 0 ? 3 + clearance * .85 : clearance * 3)))
-      }
     }
     car.draft = ease(car.draft, draft, dt, 5)
     car.dirtyAir = ease(car.dirtyAir, wash, dt, 6)
@@ -191,6 +207,14 @@ export class Race {
     let drag = .00104 * v * v * (wingDrag * chassis.drag - .115 * car.draft) + .32 * (23 / car.pressure) + waterDrag
     const power = min(12.2 + .0032 * v * v, 900 / max(v, 1))
     if (bot || input.assist) {
+      // Leave room to recover grip before the outside wheels reach the
+      // verge. Only moderate the pedals for the player, never add steering.
+      const outward = max(0, sign(car.x)*v*sin(car.heading))
+      const margin = this.track.width*.5 - abs(car.x)
+      if (!bot && margin < 5 && outward > .25) {
+        const risk = clamp((2.35 - margin + .62*outward) / 2.5)
+        if (risk > 0) trafficSpeed = min(trafficSpeed, target * (1 - .24*risk))
+      }
       const preview = this.speedLimit(car.s + 3) * pace
       const slope = (preview * preview - target * target) / 6
       const accel = min((target - v) * 6 + slope, (trafficSpeed - v) * 4)
@@ -241,7 +265,12 @@ export class Race {
     car.throttle = ease(car.throttle, throttle * (1 - brake), dt, 18)
     if (!bot && input.digital) {
       const returning = abs(steer) < abs(car.lock) || steer * car.lock < 0
-      const rate = dt * (returning ? 7.2 : 3.2)
+      // With assists off, allow small straight-line corrections without
+      // slowing the unwind or forcing a gentle response to opposite lock.
+      const speed = clamp((v - 42) / 34)
+      const fine = input.assist ? 0 : speed * clamp(1 - abs(car.lock) * 2)
+      const counter = !input.assist && steer*car.beta < -.055
+      const rate = dt * (returning ? 7.2 : counter ? 5.2 : 3.2 - 1.25*fine)
       car.lock += clamp(steer - car.lock, -rate, rate)
     } else {
       car.lock = ease(car.lock, steer, dt, bot ? 22 : input.wheel ? 54 : 13)
@@ -296,18 +325,23 @@ export class Race {
     car.yaw += car.turn - k * ds
     car.heading = wrap(car.yaw - car.beta)
     const side = sign(car.x)
-    const edgeLimit = this.wall - 1.8 * abs(sin(car.yaw))
+    const edgeLimit = this.wall - wallClearance(car)
     if (abs(car.x) > edgeLimit) {
       car.x = edgeLimit * side
-      if (side * car.heading > 0) {
-        const normalSpeed = car.speed * abs(sin(car.heading))
+      const normalSpeed = side * car.speed * sin(car.heading)
+      if (normalSpeed > 0) {
         car.impact = max(car.impact, clamp(normalSpeed / 14))
-        const tangent = cos(car.heading)
-        car.speed *= abs(tangent) * (car.wallTimer ? 1 - 6 * dt : .77)
-        const bounce = min(.14, .025 + .18 * abs(car.heading))
-        car.heading = -side * (tangent < 0 ? Math.PI - bounce : bounce)
+        // Friction follows the normal impulse. A graze no longer costs a
+        // fixed fraction of speed or kicks the car back across the circuit.
+        const tangent = car.speed * cos(car.heading)
+        const along = sign(tangent) * max(0, abs(tangent) - .27 * normalSpeed)
+        const rebound = min(.16 * normalSpeed, 2.4, .24 * abs(along))
+        car.speed = Math.hypot(along, rebound)
+        car.heading = car.speed ? Math.atan2(-side * rebound, along) : wrap(car.yaw)
         car.lateral *= .25
-        if (car.stability || abs(car.beta) < .15) {
+        // A broadside or nose-first strike must not snap the tub round
+        // to face the way it glanced off the wall.
+        if (car.speed && abs(wrap(car.heading-car.yaw))<.65 && (car.stability || abs(car.beta) < .15)) {
           car.beta *= .25
           car.yaw += wrap(car.heading + car.beta - car.yaw)
           car.yawRate *= .25
@@ -324,40 +358,59 @@ export class Race {
     if (a.pitting || b.pitting) return
     const d = this.gap(a, b)
     const dx = b.x - a.x
-    const overlap = 5.42 - abs(d) * (1 - this.track.curvature(a.s) * (a.x + b.x) * .5)
-    const sideOverlap = 2.03 - abs(dx)
-    if (overlap <= 0 || sideOverlap <= 0) return
-    let shock
-    if (sideOverlap < overlap) {
-      const side = sign(dx) || 1
-      const correction = (sideOverlap + .015) * .5 * side
-      a.x = clamp(a.x - correction, -this.wall, this.wall)
-      b.x = clamp(b.x + correction, -this.wall, this.wall)
-      const closing = max(0, side * (sin(a.heading) * a.speed - sin(b.heading) * b.speed))
-      a.heading = wrap(a.heading - side * closing * .55 / max(a.speed, 10))
-      b.heading = wrap(b.heading + side * closing * .55 / max(b.speed, 10))
-      a.beta = wrap(a.yaw - a.heading)
-      b.beta = wrap(b.yaw - b.heading)
-      shock = closing / 7
-    } else {
-      const front = d > 0 ? b : a
-      const rear = d > 0 ? a : b
-      const closing = max(0, rear.speed*cos(rear.heading) - front.speed*cos(front.heading))
-      front.s += overlap * .5
-      rear.s -= overlap * .5
-      // Resolve head-on contact along the track tangent, including when
-      // either car has spun and is travelling against the field.
-      if (cos(front.heading)<0 || cos(rear.heading)<0) {
-        collisionImpulse(front, closing*.53)
-        collisionImpulse(rear, -closing*.53)
-      } else {
-        front.speed = min(97, front.speed + closing * .38)
-        rear.speed = max(0, rear.speed - closing * .65)
+    if (abs(d) > 7.5 || abs(dx) > 6) return
+    // Resolve the two oriented footprints in a common road frame, with
+    // curvature between the centres split equally between their headings.
+    // A sideways car now blocks the correct lane after a spin.
+    const k = this.track.curvature(a.s + d*.5)
+    const arc = 1 - k*(a.x + b.x)*.5
+    const ds = d * arc
+    const bend = k*d*.5
+    const yawA = a.yaw-bend, yawB = b.yaw+bend
+    const cosine = abs(cos(yawA-yawB)), sine = abs(sin(yawA-yawB))
+    const span = halfLength*(1+cosine) + halfWidth*sine
+    const width = halfWidth*(1+cosine) + halfLength*sine
+    let depth = Infinity, nx = 0, ns = 0
+    for (let i=0; i<2; i++) {
+      const yaw = i ? yawB : yawA
+      const sn = sin(yaw), cs = cos(yaw)
+      const lateral = dx*cs - ds*sn, longitudinal = ds*cs + dx*sn
+      const xDepth = width-abs(lateral), sDepth = span-abs(longitudinal)
+      if (xDepth <= 0 || sDepth <= 0) return
+      if (xDepth < depth) {
+        depth = xDepth
+        nx = cs * (sign(lateral)||1)
+        ns = -sn * (sign(lateral)||1)
       }
-      shock = closing / 14
+      if (sDepth < depth) {
+        depth = sDepth
+        nx = sn * (sign(longitudinal)||1)
+        ns = cs * (sign(longitudinal)||1)
+      }
     }
-    a.impact = max(a.impact, clamp(shock))
-    b.impact = max(b.impact, clamp(shock))
+    // Share displacement unless a wall blocks one of the cars.
+    const limitA = this.wall - wallClearance(a)
+    const limitB = this.wall - wallClearance(b)
+    const separation = dx + (depth+.012)*nx
+    b.x = clamp(b.x+(depth+.012)*nx*.5, -limitB, limitB)
+    a.x = clamp(b.x-separation, -limitA, limitA)
+    b.x = clamp(a.x+separation, -limitB, limitB)
+    const push = (depth+.012)*ns*.5/arc
+    a.s -= push
+    b.s += push
+    // Apply equal and opposite impulses normal to the touching face.
+    // Tangential speed survives a brush. Already separating cars get no kick.
+    const aS = ns*cos(bend)-nx*sin(bend), aX = nx*cos(bend)+ns*sin(bend)
+    const bS = ns*cos(bend)+nx*sin(bend), bX = nx*cos(bend)-ns*sin(bend)
+    const closing = a.speed*(aS*cos(a.heading)+aX*sin(a.heading))
+                  - b.speed*(bS*cos(b.heading)+bX*sin(b.heading))
+    if (closing <= 0) return
+    const impulse = closing*.53
+    collisionImpulse(a, -aS*impulse, -aX*impulse)
+    collisionImpulse(b, bS*impulse, bX*impulse)
+    const shock = clamp(closing / (7+7*abs(ns)))
+    a.impact = max(a.impact, shock)
+    b.impact = max(b.impact, shock)
   }
 
   step(dt, input) {

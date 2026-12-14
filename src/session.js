@@ -1,6 +1,6 @@
 import {Surface} from './surface.js';
 import { Race } from './physics.js';
-import {compounds,prepareOfficials,requestPit,pits,trackLimits,settlePenalties} from './stewards.js';
+import {compounds,prepareOfficials,requestPit,pits,trackLimits,settlePenalties,crossedAt} from './stewards.js';
 
 export const drivers=['You','F. Marchi','A. Torres','K. Mori','M. Aubry','L. Becker','S. Blake'];
 const startLine=85;
@@ -52,16 +52,24 @@ export class Session {
   recover(){
     const p=this.player;
     if(this.finishTime!==null||this.countdown>0||p.pitting||this.race.time<(this.recoverAfter??0))return false;
+    if(!this.race.recover()){
+      this.notify('Traffic approaching   /   Retry recovery',1.5);
+      return false;
+    }
     this.recoverAfter=this.race.time+1;
-    this.race.recover();
     this.invalidateLap();
     if(!this.solo)p.penalty+=5;
     this.notify(this.solo?'Recovery   /   Lap invalid':'Recovery   /   +5 s penalty',2.5);
     return true;
   }
   get order(){
-    return this.race.cars.slice().sort((a,b)=>
-      (this.results.get(a)??Infinity)-(this.results.get(b)??Infinity)||b.s-a.s);
+    return this.race.cars.slice().sort((a,b)=>{
+      const ta=this.results.get(a),tb=this.results.get(b);
+      if(ta===undefined&&tb===undefined)return b.s-a.s||a.id-b.id;
+      // Resolve a dead heat on adjusted time using physical arrival. Never
+      // reorder classified rivals by how far they drove past the flag.
+      return (ta??Infinity)-(tb??Infinity)||b.penalty-a.penalty||a.id-b.id;
+    });
   }
   get position(){return this.order.indexOf(this.player)+1}
   get elapsed(){return this.start===null?0:this.race.time-this.start}
@@ -90,14 +98,14 @@ export class Session {
     this.race.step(step,input);
     this.race.surface.step(this.race.cars,step);
     trackLimits(this,step);
-    const cross=(c,line)=>this.race.time-step*(c.s-line)/Math.max(.000001,c.s-old[c.id]);
-    if(this.start===null && p.s>=startLine){
+    const cross=(c,line)=>crossedAt(this.race.time,step,old[c.id],c.s,line);
+    if(this.start===null){
       this.start=cross(p,startLine);
-      p.invalidLap=p.offTrack;
+      if(this.start!==null)p.invalidLap=p.offTrack;
     }
     const line=startLine+this.lap*this.track.length;
-    if(p.s>=line){
-      const at=cross(p,line);
+    const at=cross(p,line);
+    if(at!==null&&this.start!==null){
       const delta=at-this.start;
       this.start=at;
       this.laps.push(delta);
@@ -110,7 +118,9 @@ export class Session {
     }
     if(!this.solo){
       for(const c of this.race.cars){
-        if(c.s>=this.finish&&!this.results.has(c))this.results.set(c,cross(c,this.finish)+c.penalty);
+        if(this.results.has(c))continue;
+        const time=cross(c,this.finish);
+        if(time!==null)this.results.set(c,time+c.penalty);
       }
       if(this.results.has(p)){
         this.finishTime=this.results.get(p);
