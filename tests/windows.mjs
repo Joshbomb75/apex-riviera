@@ -154,9 +154,12 @@ try {
   console.log('Windows opened the three-lap Earthrise grid and restored the previous road circuit.');
   await click('Borealis Sound');
   await page.waitForSelector('#panel.hangar');
+  assert.match(await page.locator('#choices').textContent(),/5 cars/);
+  await click('Conditions');
+  await click('Distance');
   await click('Start event');
   await page.waitForSelector('#diveHUD #divePlace');
-  assert.match(await page.locator('#divePlace').textContent(),/Borealis Sound.*Lap 1/);
+  assert.match(await page.locator('#divePlace').textContent(),/Borealis Sound.*P[1-5].*Lap 1.*3/);
   await page.keyboard.press('Escape');
   await click('Leave event');
   await page.waitForSelector('#panel.hangar');

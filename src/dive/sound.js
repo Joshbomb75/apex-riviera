@@ -11,9 +11,11 @@ export function createSound(scene,night,quality,sky){
   const grain=noiseTexture(),clock=sky.wind;
   const dome=scene.children.find(o=>o.renderOrder===900);
   scene.background=scene.fog.color;
-  station(scene,grain,night);
+  const road=new T.Group();
+  scene.add(road);
+  station(road,grain,night);
   const surface=new T.Group(),ocean=new T.Group();scene.add(surface,ocean);
-  coast(surface,grain,clock,night);sea(scene,grain,clock,night);
+  coast(surface,grain,clock,night,quality);sea(scene,grain,clock,night);
   shelf(scene,grain,clock,night);
   guidance(ocean);shafts(ocean,grain,clock,quality,night);
   const drift=current(ocean,clock,quality);
@@ -24,10 +26,13 @@ export function createSound(scene,night,quality,sky){
   const sun=new T.Color(night?0xb1ceff:0xffead7),dapple=new T.Color(0x60eaff);
   const air=new T.Color(night?0xb4caed:0xb5dbff),water=new T.Color(0x66cbff);
   const land=new T.Color(night?0x466093:0xa2c0d3),bed=new T.Color(0x17528e);
-  return (t,camera,models,race)=>{
+  return (t,camera,models)=>{
     const p=camera.position;
     drift(t);
     ocean.visible=p.y<1.36;
+    // Even at the clearest depth, rays to the slipways are completely
+    // attenuated in the middle of the strait.
+    road.visible=p.y>-1.5||p.z>-648||p.z<-1292;
     surface.visible=p.y>-1.68;
     if(dome)dome.visible=surface.visible;
     // Under the ice, extinction hides geometry beyond 220 metres. Shorten

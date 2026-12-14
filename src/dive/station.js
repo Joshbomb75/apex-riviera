@@ -91,7 +91,7 @@ function researchBase(structure,x,z,dir,large){
       wall(-9.88,h-2,center+d*13.66,.8,8.3,.78,snow);
       wall(0,h+3,center+d*11,4,1.54,1.96,iron);
     }
-    wall(0,h-3,center+16,7.2,3.12,6.6,snow);
+    if(j<1)wall(0,h-3,center+16,7.2,3.12,6.6,snow);
     if(j===0){
       add(cyl,V(x,h+14,z),11,4,11,iron);
       add(ball,V(x,h+16,z),12,12,12,snow);

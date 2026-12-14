@@ -171,7 +171,7 @@ function updateDescription(){
     season?season.results.length+' / '+season.rounds+' weekends   /   '+(eventFor(season)?'Next   '+venueName(eventFor(season).venue):'Season complete'):'Full weekends   /   3 or 6 rounds   /   Saved progress',
     'Canyon or Frostfjord   /   Deploy wings and race between gates',
     'Orbital station   /   Seal the cockpit, fire the jets and dock above Earth',
-    'Solo dive   /   Seal the cockpit and race under Arctic ice',
+    'Arctic Grand Prix   /   Dive beneath the ice and race through the current',
     'Car setup, driving aids, camera, sound and graphics',
     'Keyboard and gamepad bindings','22 seconds   /   Auto drive   /   Esc to exit','Return to Windows'
   ][selected];
@@ -494,7 +494,7 @@ function settingsMenu(index=0){
     ['Restore defaults',()=>{keyboard.clear();Object.assign(settings,defaults,{wet:settings.wet,golden:settings.golden,venue:settings.venue,chassis:settings.chassis,livery:settings.livery});wheel.connect();save();g.updateSettings();settingsMenu(8)},'retry'],
     ['Back',back,'back']
   ];
-  panel('settings','Settings','Garage   /   1.9',items,'','Left / right to adjust   •   Autosaved',index);
+  panel('settings','Settings','Garage   /   2.0',items,'','Left / right to adjust   •   Autosaved',index);
 }
 function option(name,prop,values,labels,after,unit=''){
   const current=values.indexOf(settings[prop]);

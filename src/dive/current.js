@@ -120,8 +120,11 @@ export function current(scene,clock,quality){
         // Wrap the field around the viewer on whole-cell boundaries.
         vec3 extent=vec3(50.,38.,107.);
         vec3 w=extent*position;
-        float flow=smoothstep(19.,47.,-cameraPosition.y);
-        w+=vec3(sin(position.z*103.+clock*.42),clock*(.16+.67*position.x),-clock*(.4+flow*2.4));
+        // Use the particle's own depth to choose its current so diving
+        // cannot drag the entire bubble field along with the camera.
+        float y=cameraPosition.y+mod(w.y-cameraPosition.y+19.,38.)-19.;
+        float speed=.4+smoothstep(21.,44.,-y)*2.4;
+        w+=vec3(sin(position.z*103.+clock*.42),.81*sin(clock*.62+position.x*23.),-clock*speed);
         vec3 point=cameraPosition+mod(w-cameraPosition+extent*.5,extent)-extent*.5;
         vec4 p=viewMatrix*vec4(point,1.);
         gl_Position=projectionMatrix*p;

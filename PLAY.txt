@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 1.9.0 | Offline
+Windows x64 | 2.0.0 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -42,6 +42,12 @@ Push the left stick forward to dive or pull back to rise. Calibrated
 steering-wheel paddles give the same commands. Brake early before the
 hairpin. Grip recovers as the tyres dry. R or X retries. Only clean
 runs set a record. Esc > Instant replay lets you watch the conversion.
+
+ARCTIC GRAND PRIX
+In Borealis Sound choose 5 cars or Solo, 1 or 3 laps and Polar day or
+Aurora. Watch for rivals taking the deeper lane, especially at the
+merge before resurfacing. Follow the lights back up the slipway.
+Test full lap always runs a five-car race and leaves your records alone.
 
 EARTHRISE
 Select Earthrise > Start event. The default is Assisted and Cockpit.

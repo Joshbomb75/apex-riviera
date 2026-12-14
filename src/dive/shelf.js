@@ -51,8 +51,13 @@ function iceMaterial(grain,clock,night){
 export function shelf(scene,grain,clock,night){
   const rand=random(310822);
   const mat=iceMaterial(grain,clock,night);
-  const points=[],indices=[];
+  const points=[],tiles=new Map();
   function block(x,z,w,h,high,low,drift=0){
+    // Separate index buffers allow the front and mirror cameras to skip
+    // whole 170 m sections while sharing one set of world positions.
+    const tile=Math.floor(z/170);
+    if(!tiles.has(tile))tiles.set(tile,[]);
+    const indices=tiles.get(tile);
     const start=points.length/3;
     const n=w>15?13:8;
     const phase=rand();
@@ -97,11 +102,17 @@ export function shelf(scene,grain,clock,night){
   for(const d of [-1,1]){
     for(let s=882;s<1069;s+=16)block(12*d,-s,24,Math.min(26,1085-s),-26.14,-33.95);
   }
-  const g=new T.BufferGeometry();
-  g.setAttribute('position',new T.Float32BufferAttribute(points,3));g.setIndex(indices);
-  const ice=new T.Mesh(g,mat);
-  ice.name='Borealis calving shelf';
-  scene.add(ice);
+  const positions=new T.Float32BufferAttribute(points,3);
+  const point=V();
+  for(const indices of tiles.values()){
+    const g=new T.BufferGeometry(),bounds=new T.Box3();
+    for(const k of indices)bounds.expandByPoint(point.fromArray(points,3*k));
+    g.setAttribute('position',positions);g.setIndex(indices);
+    g.boundingSphere=bounds.getBoundingSphere(new T.Sphere());
+    const ice=new T.Mesh(g,mat);
+    ice.name='Borealis calving shelf';
+    scene.add(ice);
+  }
 
   const rock=new T.BoxGeometry(52,5,230).translate(0,-30,-970);
   scene.add(new T.Mesh(rock,mat));

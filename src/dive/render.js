@@ -169,7 +169,8 @@ export function createDiveGraphics(canvas,settings){
       entry.update(c,dt,t,cockpit&&!i);
       if(i){
         const d=entry.model.position.distanceToSquared(car.position);
-        entry.model.visible=c.finishTime==null&&d<490*490&&!(d<33&&(c.ghost||p.ghost));
+        const visibility=p.depth>4?172:490;
+        entry.model.visible=c.finishTime==null&&d<visibility*visibility&&!(d<33&&(c.ghost||p.ghost));
       }
     }
 
@@ -190,7 +191,7 @@ export function createDiveGraphics(canvas,settings){
       light.position.copy(shadow).addScaledVector(direction,169);
     }
     sky.wind.value=t;
-    sound(t,camera,models,race);
+    sound(t,camera,models);
     // Feed only water emerging from the canopy to the existing visor
     // simulation. The aurora setting never implies rainfall on this course.
     const s=distance(p.s)-landing;

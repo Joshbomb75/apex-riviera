@@ -6,11 +6,19 @@ export function random(seed){
 
 // Keep structural shapes, illuminated surfaces and cast shadows in separate
 // sections. The rear mirror and sun passes can skip entire stretches.
-export function structure(scene){
+export function structure(scene,submerged=false){
   const groups=new Map();
   const box=new T.BoxGeometry(),cyl=new T.CylinderGeometry(.5,.5,1,12),ball=new T.IcosahedronGeometry(.5,2);
   const metal=new T.MeshStandardMaterial({roughness:.59,metalness:.27});
   const glow=new T.MeshBasicMaterial();
+  if(submerged){
+    // Beacon light travels only from the lamp to the viewer. Reflected
+    // light has already travelled down through the ice to reach the hull.
+    glow.onBeforeCompile=shader=>{
+      const fog=T.ShaderChunk.fog_fragment.replace('fogDensity * fogDensity','.46 * fogDensity * fogDensity');
+      shader.fragmentShader=shader.fragmentShader.replace('#include <fog_fragment>',fog);
+    };
+  }
   const transform=new T.Object3D();
   const z=V(0,0,1);
   function add(shape,point,w,h,d,color,power=0,yaw=0,pitch=0){
@@ -30,7 +38,7 @@ export function structure(scene){
     for(const {shape,light,parts} of groups.values()){
       const mesh=new T.InstancedMesh(shape,light?glow:metal,parts.length);
       parts.forEach(([m,c],i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,c)});
-      mesh.castShadow=mesh.receiveShadow=!light;
+      mesh.castShadow=mesh.receiveShadow=!(light||submerged);
       mesh.name=light?'Navigation lights':'Polar steelwork';
       scene.add(mesh);
     }

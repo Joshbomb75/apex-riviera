@@ -1,14 +1,26 @@
-# APEX · Riviera Grand Prix 1.9
+# APEX · Riviera Grand Prix 2.0
 
 Race through the streets of Port Azur, climb Col du Vent and slipstream down the long straight at Sirocco Park. Fly over a canyon or a glacier, then take a jet-powered car into orbit. Dive beneath Arctic ice at Borealis Sound. Seven original courses, playable offline.
 
-**[Download APEX Riviera 1.9 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v1.9.0/Apex-Riviera-1.9.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v1.9.0)
+**[Download APEX Riviera 2.0 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v2.0.0/Apex-Riviera-2.0.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v2.0.0)
 
 Extract the **entire ZIP** into a fresh folder, then open **Apex Riviera.exe**. The Windows build is unsigned. GitHub’s source archives omit the executable.
 
 [Explore the proposed 1.7–2.1 roadmap and the Borealis Sound underwater circuit concept](ROADMAP.md#next-five-releases)
 
-**1.9 · First Dive** Choose **Borealis Sound → Start event**. Hold **W** or **RT** for an assisted solo lap. Press **C** to see the car transform. The canopy seals, wheel fairings fold over the tyres, waterjets extend and the fins open as you enter the water.
+**2.0 · Arctic Grand Prix** Choose **Borealis Sound → Field → 5 cars** for the Arctic Grand Prix. Set **Distance** to three laps and **Conditions** to Aurora to race at night. Rivals react to traffic at the underwater fork. Watch for a car coming up from below as you merge.
+
+The narrow **Ice Slot** protects a lead. Tap **Q** underwater before gate one in Assisted to take the **Current Channel**, where a following current helps you pass. The tyres pick up water on the exit ramp, so brake early before the hairpin.
+
+![Borealis Sound under the aurora from the cockpit](media/aurora-20.jpg)
+
+| Waterjets deployed | Current Channel at 50 m |
+| --- | --- |
+| ![Two routes under the ice](media/dive-20.jpg) | ![Looking through the pressure canopy](media/current-20.jpg) |
+
+[Rejoining the pack](media/merge-20.jpg) · [Resurfacing at the station](media/surface-20.jpg)
+
+**1.9 · First Dive** Choose **Borealis Sound → Field → Solo**, then **Start event**. Hold **W** or **RT** for an assisted solo lap. Press **C** to see the car transform. The canopy seals, wheel fairings fold over the tyres, waterjets extend and the fins open as you enter the water.
 
 Stay shallow for the mint **Ice Slot**. Tap **Q** underwater before the first gate for the deeper amber **Current Channel**. In Direct, dive at the first gate and use **E** to climb. Watch the depth and vertical speed on the wheel. **Test full lap** measures water entry, submerged driving, resurfacing and the coast road.
 
@@ -122,7 +134,7 @@ Choose **Championship → Start season → Race weekend**. The default six-round
 - Practice freely, try a single flying qualifying lap or start at the back. A qualifying retry replaces the previous attempt, even if you invalidate the new lap.
 - **Live title** shows your projected championship rank and points from the current running order. Your result saves at the flag, before the finish film.
 - Review the grid, final order, times, pit stops and penalties in **Round results**. **Standings** tracks points, wins, podiums and poles. If you leave a race early you can restart that weekend's race from the saved grid.
-- **Riviera Cup** remains a separate sprint series. Versions 0.8 through 1.9 share road progress. First launch reads your previous preferences, wheel calibration, Cup results, standalone qualifying grids and lap records when available. Keep 0.7 in a separate folder if you want to return to it.
+- **Riviera Cup** remains a separate sprint series. Versions 0.8 through 2.0 share road progress. First launch reads your previous preferences, wheel calibration, Cup results, standalone qualifying grids and lap records when available. Keep 0.7 in a separate folder if you want to return to it.
 
 ![The six-round mixed-weather calendar](media/championship-08.jpg)
 
@@ -188,7 +200,7 @@ Place the official Electron 45.7.0 x64 runtime archive in runtime/ beside SHASUM
 ```sh
 curl -fL https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-win32-x64.zip -o runtime/electron-v45.7.0-win32-x64.zip
 npm run package
-unzip -tq Apex-Riviera-1.9.0-Windows-x64.zip
+unzip -tq Apex-Riviera-2.0.0-Windows-x64.zip
 ```
 
 The portable build uses an unmodified runtime executable with a new filename. The game itself is unsigned. The Linux desktop and benchmark smoke tests in tests/ are optional. They expect the matching Electron Linux x64 archive extracted under runtime/linux/ and the unpacked app directory from npm run package.

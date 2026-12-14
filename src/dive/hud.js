@@ -33,6 +33,8 @@ export function diveHud(){
     const down=pad?'Stick ↑':key('KeyQ'),up=pad?'Stick ↓':key('KeyE')
     const assist=r.assist?'Assisted':'Direct'
     const gate=gates[p.gates]
+    // Show only rivals already committed ahead, never reveal AI intent.
+    const traffic=r.cars.filter(c=>c!==p&&c.air&&c.s>p.s&&c.s-p.s<105)
     const mode=p.air&&s<merge?(deep?'Current Channel':'Ice Slot'):assist
     put(place.children[1],r.cars.length===1?'Solo':'P'+r.position+' / '+r.cars.length)
     put(place.children[2],'Lap '+r.lap+' / '+r.totalLaps)
@@ -58,10 +60,13 @@ export function diveHud(){
         text=guide+(target.steer>0?'  →':target.steer<0?'  ←':'')
         warn=!!target.pitch
       }else if(s<split){
-        label='Split   /   '+m(split-s)
+        const blocked=traffic.some(c=>c.route===1)
+        label=blocked&&!deep?'Traffic in Ice Slot':'Split   /   '+m(split-s)
         text=deep?up+'  for Ice Slot':down+'  for Current Channel'
       }else if(s<merge){
-        text=(gate?.s===merge?'Merge':'Gate 02')+'   /   '+m((gate?.s??merge)-s)
+        const closing=gate?.s===merge&&merge-s<125&&traffic.some(c=>c.route!==p.route&&c.s-p.s<22)
+        warn=closing
+        text=(closing?'Merge traffic':gate?.s===merge?'Merge':'Gate 02')+'   /   '+m((gate?.s??merge)-s)
       }else{
         label='Return ramp   /   '+m(landing-s)
         text=p.capture?'Ramp aligned':'Climb to surface'

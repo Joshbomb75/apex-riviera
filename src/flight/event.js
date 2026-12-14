@@ -35,6 +35,9 @@ function restore(slot,orbital,dive){
       const v=data?.config?.[k];
       if(k==='view'?[0,1,2].includes(v):k==='laps'?[1,3].includes(v):typeof v==='boolean')config[k]=v;
     }
+    // 1.9 stored a forced solo field. Keep its records and other choices,
+    // but introduce the full grid once, until a driver picks a field.
+    if(dive&&!data?.config?.hasField)config.solo=false;
     for(const [k,t] of Object.entries(data?.records||{}))
       if(/^(?:fjord-)?[01]{3}[13]$/.test(k)&&Number.isFinite(t)&&t>0)records[k]=t;
   }catch{}
@@ -57,8 +60,7 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
   const {config,records}=restore(slot,orbital,dive);
   if(dive){
     config.course='dive';
-    config.solo=true;
-    config.laps=1;
+    config.hasField=true;
   }
   const hud=dive?diveHud():orbital?orbitHud():instruments();
   const sound=dive?new DiveAudio():orbital?new OrbitAudio():new FlightAudio();
@@ -74,7 +76,7 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
   const category=()=>(fjord()?'fjord-':'')+[+config.wet,+config.assist,+config.solo,config.laps].join('');
   const personal=()=>duration(records[category()]);
   const conditions=()=>dive?(config.wet?'Aurora':'Polar day'):orbital?'Orbital station':config.wet?'Night rain':'Sunny day';
-  const hint=()=>dive?(config.assist?'Hold '+key('KeyW')+' or RT. Stay level for Ice Slot or hold '+key('KeyQ')+' underwater to take the deep current.':
+  const hint=()=>dive?(config.assist?'Hold '+key('KeyW')+' or RT. Stay shallow or tap '+key('KeyQ')+' underwater to pass in the deep current.':
     'Follow the depth cues. Use '+key('KeyE')+' to rise, '+key('KeyQ')+' to dive. Brake early after the ramp.'):config.assist?'Hold '+key('KeyW')+' or RT. Keep steering and pitch neutral for a guided first lap.':
     orbital?'Fire the jets to steer. Use the velocity marker and brake to 187 km/h for capture.':
     'Direct control. Climb after launch, clear all gates, then descend and flare over the runway.';
@@ -90,14 +92,14 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
     const {length,name,gates}=route();
     items.push(['Start event',()=>start(false),'go',undefined,error||hint()]);
     if(!orbital&&!dive)items.push(['Circuit',change('course',['canyon','fjord']),null,fjord()?'Frostfjord':'Canyon',fjord()?'Three gates over glacial water and a double bend on the viaduct.':'Two gates above a canyon and a suspension bridge on the return.']);
-    if(!dive)items.push(['Field',change('solo'),null,config.solo?'Solo':'5 cars','Race four rivals or practise alone. Each field has its own records.']);
-    if(!dive)items.push(['Distance',change('laps',[1,3]),null,config.laps===1?'1 lap':'3 laps','Each lap combines one flight with a road section.']);
+    items.push(['Field',change('solo'),null,config.solo?'Solo':'5 cars','Race four rivals or practise alone. Each field has its own records.']);
+    items.push(['Distance',change('laps',[1,3]),null,config.laps===1?'1 lap':'3 laps',dive?'Each lap combines a dive, the wet hairpin and a run along the seawall.':'Each lap combines one flight with a road section.']);
     if(!orbital)items.push(['Conditions',change('wet'),null,conditions(),dive?'Drive in polar daylight or follow the station lights under the aurora.':'Night rain reduces grip on the road and strengthens crosswinds.']);
     items.push(['Guidance',change('assist'),null,config.assist?'Assisted':'Direct',dive?'Assisted follows the depth profile. Direct gives you control of the fins, steering and speed.':orbital?'Assisted trims drift and speed. Direct gives you control over thrust, coasting and braking.':'Assisted steers and brakes on the road and trims the flight path. Direct gives you control of the line.']);
     items.push(['Camera',change('view',[0,1,2]),null,views[config.view],dive?'Watch the pressure canopy from inside or see the waterjets and fins unfold in chase view.':orbital?'See the canopy seal from the cockpit or watch the jets swing out in chase view.':'Chase shows the wing deployment. You can change views throughout the race.']);
     if(dive)items.push(
       ['Dive controls',help,'help',undefined,'Learn how to steer, dive and ride the current.'],
-      ['Test full lap',()=>start('lap'),'gauge',undefined,'Automatic solo run. Measure entry, the dive and the return to the ice.'],
+      ['Test full lap',()=>start('lap'),'gauge',undefined,'Automatic five-car lap. Compare entry, the underwater sector, resurfacing and the coast road.'],
       ['Back',home,'back',undefined,'Return to road racing.']
     );
     else items.push(['Flight controls',help,'help',undefined,'Check steering, pitch and speed controls before heading out.'],
@@ -105,11 +107,11 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
       ['Test full lap',()=>start('lap'),'gauge',undefined,'Automatic five-car lap. Compare launch, flight, return and finish. Esc cancels.'],
       ['Back',home,'back',undefined,'Return to road racing.']
     );
-    panel('hangar',name,(dive?'Solo dive':orbital?'Orbital station':'Special event')+'   /   '+(length/1000).toFixed(2)+' km   /   '+gates.length+' gates',items,row('Best event',personal()),'',index);
+    panel('hangar',name,(dive?'Arctic Grand Prix':orbital?'Orbital station':'Special event')+'   /   '+(length/1000).toFixed(2)+' km   /   '+gates.length+' gates',items,row('Best event',personal()),'',index);
     decorate();
     if(!saved)document.getElementById('note').textContent='Storage unavailable. Event times are kept for this session.';
   }
-  function briefing(){menu(dive?4:orbital?5:7)}
+  function briefing(){menu(dive?6:orbital?5:7)}
   function help(){
     const lines=[
       ['Throttle / brake',key('KeyW')+' / '+key('KeyS')+'   ·   RT / LT'],
@@ -123,7 +125,7 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
       ['Back',briefing,'back']
     ],lines.map(([l,r])=>row(l,r)).join('')+
       (dive?'<p>Hold throttle down the slipway. The canopy seals and the wheels retract behind fairings. Pass through the first gate at 18 m.</p>'+
-      '<p>Stay shallow for the mint Ice Slot. In Assisted, tap Dive before the first gate for the amber Current Channel. In Direct, tap Dive at gate one, descend to 50 m, then climb for the merge at 18 m. Brake before the wet hairpin.</p>':
+      '<p>Defend the narrow mint Ice Slot at 18 m. In Assisted, tap Dive before the first gate for the amber Current Channel. In Direct, tap Dive at gate one, descend to 50 m, then climb for the merge at 18 m. Brake before the wet hairpin.</p>':
       orbital?'<p>Reach 160 km/h on the launch deck. The canopy seals and the jets extend automatically. The white chevron shows your nose. The mint circle shows your direction of travel.</p>'+
       '<p>In Direct, hold thrust to steer and release to coast. Use short vertical bursts. Follow the three gates, slow to 187 km/h and centre over the deck for magnetic capture.</p>':
       fjord()?'<p>Reach 188 km/h. Follow the gates left, right, then left. Keep both wing tips inside each ring. Watch the crosswind and allow room behind another car.</p>'+
@@ -154,7 +156,7 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
     sample.kind=test;
     sample.width=renderer.domElement.width;
     sample.height=renderer.domElement.height;
-    race=new Race({...config,assist:true,solo:dive,laps:1});
+    race=new Race({...config,assist:true,solo:false,laps:1});
     race.countdown=0;
     clip=null;
     hidden=false;

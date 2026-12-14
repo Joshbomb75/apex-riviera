@@ -3,7 +3,7 @@ import {V,random} from './base.js';
 
 const {abs,cos,sin,PI,min,max,floor}=Math;
 const {lerp,smoothstep:smooth}=T.MathUtils;
-function landscape(scene,grain){
+function landscape(scene,grain,quality){
   const rng=random(12260);
   const field=Float32Array.from({length:256*256},()=>rng()*2-1);
   function noise(x,z){
@@ -24,8 +24,12 @@ function landscape(scene,grain){
   }
   const x=[],z=[];
   function knots(k,offset){for(let a=0;a<k.length-2;a+=2)for(let v=k[a];v<k[a+2];v+=k[a+1])offset.push(v)}
-  knots([-2300,34,-740,10,-280,6,720,10,1140,34,2800],x);
-  knots([-4040,35,-2500,13,-2060,6,530,14,1270,37,2760],z);
+  // The runway plateau is almost flat. Save fine tessellation for the
+  // cliff silhouettes and tighten the spacing at both shorelines.
+  const spacing=quality===0?18:quality===1?13:9;
+  const mountain=quality===0?24:quality===1?16:12;
+  knots([-2300,42,-740,mountain,-280,spacing,720,mountain,1140,42,2800],x);
+  knots([-4040,49,-2500,mountain,-2060,spacing,-1660,7,-1530,spacing,-425,7,-280,spacing,532,mountain,1270,49,2760],z);
   const p=[],indices=[],w=x.length;
   const tiles=new Map();
   for(const [j,b] of z.entries())for(const [i,a] of x.entries()){
@@ -146,8 +150,8 @@ export function sea(scene,grain,clock,night){
   scene.add(water);
 }
 
-export function coast(scene,grain,clock,night){
-  landscape(scene,grain);
+export function coast(scene,grain,clock,night,quality){
+  landscape(scene,grain,quality);
   if(night)lights(scene,grain,clock);
 
 }
