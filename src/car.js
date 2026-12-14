@@ -68,23 +68,78 @@ function texture(w,h,draw) {
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
 }
-function materials() {
-  const carbon = texture(128,128,c => {
-    c.fillStyle = '#131620';
-    c.fillRect(0,0,128,128);
-    for(let x=0;x<8;x++) for(let y=0;y<8;y++){
-      c.save();
-      c.translate(16*x+8,16*y+8);
-      const horizontal = (x+y)%4<2;
-      if(horizontal) c.rotate(Math.PI/2);
-      for(let i=-8;i<8;i++){
-        const v = (horizontal?30:17) + Math.round(8*Math.cos(i/5)) + 3*(i%3);
-        c.fillStyle = 'rgb('+v+','+(v+4)+','+(v+9)+')';
-        c.fillRect(i,-8,1,16);
-      }
-      c.restore();
+// A tangent-frame relief and roughness pair. Canvas maps have their origin
+// at the top left, so the tangent-space green derivative has a positive sign.
+function relief(w,h,height,roughness,gain){
+  const texels=new Uint8Array(4*w*h), micro=new Uint8Array(4*w*h);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const i=y*w+x;
+    const dx=gain*(height[y*w+(x+w-1)%w]-height[y*w+(x+1)%w]);
+    const dy=gain*(height[((y+1)%h)*w+x]-height[((y+h-1)%h)*w+x]);
+    const z=127/Math.hypot(dx,dy,1);
+    texels[4*i]=128+dx*z;
+    texels[4*i+1]=128+dy*z;
+    texels[4*i+2]=128+z;
+    texels[4*i+3]=255;
+    micro[4*i+1]=Math.round(255*THREE.MathUtils.clamp(roughness[i],0,1));
+    micro[4*i+3]=255;
+  }
+  function tile(values){
+    const t=new THREE.DataTexture(values,w,h);
+    t.wrapS=t.wrapT=THREE.RepeatWrapping;
+    t.flipY=t.generateMipmaps=true;
+    t.needsUpdate=true;
+    t.magFilter=THREE.LinearFilter;
+    t.minFilter=THREE.LinearMipmapLinearFilter;
+    t.anisotropy=4;
+    return t;
+  }
+  return {normalMap:tile(texels),roughnessMap:tile(micro)};
+}
+
+function carbonFiber(){
+  // Two-over, two-under twill. Each bundle has six filament highlights and
+  // falls into the grooves between its neighbours. The clear resin is smooth.
+  const n=256;
+  const height=new Float32Array(n*n),roughness=new Float32Array(n*n);
+  const map=texture(n,n,c=>{
+    const tile=c.createImageData(n,n);
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+      const i=y*n+x;
+      const u=(x+.5)/32,v=(y+.5)/32;
+      const step=(Math.floor(u)+Math.floor(v))%4;
+      const h=step<2;
+      const along=((h?u:v)%1+step%2)*.5;
+      const across=(h?v:u)%1;
+      const fiber=Math.cos(6*TAU*across+Math.sin(TAU*along)*.37);
+      const curve=Math.pow(Math.sin(Math.PI*along)*Math.sin(Math.PI*across),.36);
+      const l=8+(h?24:11)*curve+3*fiber;
+      tile.data.set([l,l+3,l+8,255],4*i);
+      height[i]=curve+.029*fiber;
+      roughness[i]=.98-curve*(h?.37:.18);
     }
+    c.putImageData(tile,0,0);
   });
+  return {map,...relief(n,n,height,roughness,.6),roughness:.44,metalness:.33};
+}
+
+function compound(map,wet){
+  const {width:w,height:h}=map.image;
+  const pixels=map.image.getContext('2d').getImageData(0,0,w,h).data;
+  const height=new Float32Array(w*h),roughness=new Float32Array(w*h);
+  for(let i=0;i<height.length;i++){
+    const y=Math.floor(i/w);
+    const shoulder=THREE.MathUtils.smoothstep(Math.abs(y/h-.5),.28,.445);
+    const grain=pixels[4*i]/255;
+    const cut=wet?1-THREE.MathUtils.smoothstep(grain,.06,.093):0;
+    height[i]=grain*.95-cut*.43;
+    roughness[i]=(wet?.63:.86)+shoulder*.15-grain+cut*.32;
+  }
+  return {map,...relief(w,h,height,roughness,.74)};
+}
+
+function materials() {
+  const weave=carbonFiber();
   let seed = 7826;
   function random() {seed=seed*16807%2147483647;return seed/2147483647}
   const rubber = texture(512,256,c=>{
@@ -119,6 +174,7 @@ function materials() {
       c.restore();
     }
   });
+  const dryTread=compound(rubber,false),wetTread=compound(wetRubber,true);
   const label = texture(512,512,c=>{
     c.translate(256,256);
     c.strokeStyle='#ffffff';
@@ -127,6 +183,19 @@ function materials() {
     c.lineWidth=3;
     c.beginPath();c.arc(0,0,181,0,TAU);c.stroke();
     c.fillStyle='#ffffff';
+    c.save();
+    c.font='bold 10px Arial';c.textAlign='center';
+    const code='AX   03  /  720   R18';
+    for(let group=0;group<2;group++){
+      c.save();
+      for(let i=0;i<code.length;i++){
+        c.rotate(.033);
+        c.fillText(code[i],0,-240);
+      }
+      c.restore();
+      c.rotate(Math.PI);
+    }
+    c.restore();
     c.font='italic 900 41px barlow,sans-serif';c.textAlign='center';
     for(let n=0;n<2;n++){
       const word='V E C T O R';
@@ -140,6 +209,34 @@ function materials() {
       }
       c.rotate(-Math.PI/2-.414-n*Math.PI);
     }
+  });
+  // Average the procedural lettering along a wheel arc, and the contact
+  // texture along its circumference. These short exposures suppress wagon-
+  // wheel strobing at speed without adding a screen-space blur to the tyres.
+  // Each tyre selects its own pair, so locked wheels stay in sharp focus.
+  const striped=texture(512,256,c=>{
+      c.globalCompositeOperation='lighter';
+      c.globalAlpha=1/16;
+      for(let j=0;j<16;j++){
+        const dx=j*2;
+        c.drawImage(wetRubber.image,dx,0);
+        if(dx)c.drawImage(wetRubber.image,dx-512,0);
+      }
+    });
+  const fastTread=compound(striped,true);
+  const rolling=[.19,.54,1.33].map(arc=>{
+    const markings=texture(512,512,c=>{
+      c.translate(256,256);
+      c.globalCompositeOperation='lighter';
+      c.globalAlpha=1/64;
+      for(let k=0;k<64;k++){
+        c.save();
+        c.rotate(arc*((k+.5)/64-.5));
+        c.drawImage(label.image,-256,-256);
+        c.restore();
+      }
+    });
+    return markings;
   });
   const shadow = texture(128,128,c=>{
     const g=c.createRadialGradient(64,64,0,64,64,64);
@@ -164,21 +261,24 @@ function materials() {
     paint:standard({roughness:.22,metalness:.27}),
     metal:standard({roughness:.33,metalness:.68}),
     matte:standard({roughness:.68,metalness:.12}),
-    twill:standard({map:carbon,roughness:.32,metalness:.42}),
-    rubber:standard({map:rubber,roughness:.73}),
+    twill:standard(weave),
+    rubber:standard({...dryTread,roughness:.96}),
     sidewall:standard({map:label,color:0xffdd56,alphaTest:.32,roughness:.58}),
     led:new THREE.MeshBasicMaterial({map:cell,toneMapped:false}),
     flare,
     shadow:new THREE.MeshBasicMaterial({map:shadow,depthWrite:false,transparent:true,opacity:.8}),
   };
+  mats.fastRubber=standard({...fastTread,roughness:.78});
+  mats.rings=rolling.map(map=>standard({map,alphaTest:.109,roughness:.58}));
   // All cars in a session share the same tyre compound and wet clear finish.
   mats.setWet=wet=>{
     mats.paint.roughness=wet?.145:.22;
     mats.paint.envMapIntensity=wet?1.32:1;
-    mats.twill.roughness=wet?.245:.32;
-    mats.rubber.roughness=wet?.39:.73;
-    mats.rubber.map=wet?wetRubber:rubber;
+    mats.twill.roughness=wet?.36:.46;
+    Object.assign(mats.rubber,wet?wetTread:dryTread);
+    mats.rubber.roughness=wet?.78:.96;
     mats.sidewall.color.setHex(wet?0x5dbdff:0xffdd56);
+    mats.rings.forEach((ring,i)=>ring.color.copy(mats.sidewall.color).multiplyScalar([.60,.41,.26][i]));
     mats.led.color.setScalar(wet?2.3:.7);
   };
   return mats;
@@ -243,7 +343,8 @@ function surface(sections,n,point,reverse=false){
 function shell(rows,n=24,exponent=.66){
   return surface(rows,n,([z,w,lo,hi,x=0],f)=>{
     const a=f*TAU-Math.PI/2;
-    return [x+w*signedPow(Math.cos(a),exponent),(lo+hi+(hi-lo)*signedPow(Math.sin(a),exponent))*.5,z, f*12,z*11];
+    const v=z*16;
+    return [x+w*signedPow(Math.cos(a),exponent),(lo+hi+(hi-lo)*signedPow(Math.sin(a),exponent))*.5,z,f*14-.34*v,v];
   });
 }
 function rod(a,b,r,rb=r,sides=10){
@@ -256,7 +357,7 @@ function tube(path,r,quality=true) {
   const curve=new THREE.CatmullRomCurve3(path.map(V));
   const g=new THREE.TubeGeometry(curve,quality?48:22,r,quality?12:6);
   const uv=g.attributes.uv;
-  for(let i=0;i<uv.count;i++) uv.setXY(i,uv.getX(i)*curve.getLength()*13,uv.getY(i)*r*TAU*13);
+  for(let i=0;i<uv.count;i++) uv.setXY(i,uv.getX(i)*curve.getLength()*19,uv.getY(i)*r*TAU*19);
   return g;
 }
 function block(p,size,r=0,rx=0,ry=0,rz=0){
@@ -295,6 +396,12 @@ function makeWheel(side,front,player) {
         add(new THREE.TorusGeometry(radius,thickness,5,56).rotateY(Math.PI/2).translate(at-s*.009,0,0),m.metal,col);
       }
       axial(at+.002*s,at+.003*s,.027,black);
+      add(rod([at+.002*s,0,0],[at+.011*s,0,0],.021,.019,6),m.metal,0x838d94);
+      add(rod([at+.011*s,0,0],[at+.012*s,0,0],.011,.011,8),m.metal,black);
+      for(let n=0;n<7;n++){
+        const y=.063*Math.cos(TAU*n/7), z=.063*Math.sin(TAU*n/7);
+        add(rod([at-.01*s,y,z],[at-.007*s,y,z],.005,.005,6),m.metal,0x747e8c);
+      }
       for(let n=0;n<14;n++){
         const a=n*TAU/14;
         add(block([at-s*.011,.143*Math.cos(a),.143*Math.sin(a)],[.009,.127,.013],0,a+.176),m.metal,slate);
@@ -306,10 +413,97 @@ function makeWheel(side,front,player) {
   return mesh;
 }
 
+// One instanced batch per car for the six links, spindle, brake duct
+// and their collars on all four uprights. The inner bearings are anchored
+// to the tub. The outboard joints follow the steered, sprung hub carrier.
+const hubSpin=['spinFL','spinFR','spinRL','spinRR'];
+const hubSpeed=['omegaFL','omegaFR','omegaRL','omegaRR'];
+let linkProfile;
+function suspension(car,wheels,hero){
+  if(!linkProfile){
+    const stations=[
+      [.31,0,.19],[.81,.003,.25],[1,.016,.72],[1,.067,.52],[.91,.069,.95],
+      [.77,.073,.1],[.92,.11,.064],[.83,.81,.064],[.7,.86,.1],
+      [.78,.865,.91],[.78,.926,.34],[.7,.929,.18],[.67,.94,.92],[.67,.99,.35],[.42,1,.12]
+    ];
+    linkProfile=new THREE.LatheGeometry(stations.map(([r,y])=>new THREE.Vector2(r,y)),8);
+    const colors=[];
+    for(let i=0;i<=8;i++)for(const [,,c] of stations)colors.push(.85*c,.93*c,c);
+    linkProfile.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  }
+  const links=[];
+  for(const {front,pivot} of wheels){
+    const s=Math.sign(pivot.position.x),z=pivot.position.z;
+    const x=front?.665:.585;
+    const hub=(u,v,w)=>new THREE.Vector3(s*u,v,z+w).sub(pivot.position);
+    function link(a,b,r,moving=false,tint=0xd1e0ee){
+      const base=moving?hub(...a):new THREE.Vector3(a[0]*s,a[1],a[2]+z);
+      links.push({pivot,base,tip:hub(...b),r,moving,tint});
+    }
+    for(const i of [-1,1]){
+      link([.13,.262,i*.413],[x,.226,.012],.021);
+      link([.13,.537,i*.284+.16],[x,.502,-.014],.025);
+    }
+    link([.19,.557,.431],[x,.205,.035],.018);
+    link([.185,.408,.321],[x,.364,.126],.015);
+    // Hub carrier, lower + upper joint pins, and a protected hard brake line.
+    link([x,.174,.014],[x,.56,-.014],.035,true);
+    link([x-.035,.36,0],[x+.086,.36,0],.174,true,0x686c73);
+    link([x-.073,.36,0],[x-.025,.36,0],.072,true,0xbebec2);
+    if(hero){
+      for(const [y,offset] of [[.226,.012],[.5,-.014]]){
+        link([x-.031,y,offset],[x+.034,y,offset],.036,true);
+      }
+      link([x-.062,.315,0],[x-.062,.504,.107],.009,true,0xab5448);
+      link([x-.022,.357,.126],[x+.084,.357,.126],.022,true);
+    }
+  }
+  const rack=new THREE.InstancedMesh(linkProfile,shared.metal,links.length);
+  rack.name='Articulated wishbones and uprights';
+  rack.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  rack.castShadow=rack.receiveShadow=true;
+  rack.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,.36,0),2.45);
+  links.forEach(({tint},i)=>rack.setColorAt(i,new THREE.Color(tint)));
+  car.add(rack);
+  const axis=new THREE.Vector3(0,1,0),a=new THREE.Vector3(),b=new THREE.Vector3();
+  const scale=new THREE.Vector3(),q=new THREE.Quaternion(),matrix=new THREE.Matrix4();
+  function update(){
+    for(let i=0;i<links.length;i++){
+      const {pivot,base,tip,r,moving}=links[i];
+      a.copy(base);
+      if(moving)a.applyQuaternion(pivot.quaternion).add(pivot.position);
+      b.copy(tip).applyQuaternion(pivot.quaternion).add(pivot.position).sub(a);
+      scale.set(r,b.length(),r);
+      q.setFromUnitVectors(axis,b.normalize());
+      rack.setMatrixAt(i,matrix.compose(a,q,scale));
+    }
+    rack.instanceMatrix.needsUpdate=true;
+  }
+  return update;
+}
+
+// Keep the chest in the exterior-only assembly to preserve the view at
+// the driver's lowest eye height and furthest rearward seat position.
+function torso(add,m,color){
+  add(new THREE.SphereGeometry(1,20,12).scale(.217,.138,.136).translate(0,.785,.324),m.matte,0x132435);
+  for(const s of sides){
+    add(new THREE.SphereGeometry(1,16,10).scale(.061,.082,.115).translate(.154*s,.797,.243),m.matte,0x203247);
+    add(block([.141*s,.805,.155],[.045,.153,.014],0,.48,0,s*.19),m.matte,color);
+    add(block([.153*s,.824,.168],[.049,.021,.018],0,.48,0,s*.19),m.metal,silver);
+  }
+}
+
 export function createCar(color,isPlayer=false,id=0){
   shared??=materials();
   const m={...shared,...livery(color,id)};
   const body=assembly(), add=body.add, car=body.group;
+  // Keep the additional dielectric clear layer on the hero paint only.
+  if(isPlayer){
+    m.paint=new THREE.MeshPhysicalMaterial({
+      vertexColors:true,roughness:.24,metalness:.21,
+      clearcoat:.54,clearcoatRoughness:.16
+    });
+  }
   const flare=new THREE.MeshBasicMaterial({
     map:m.flare,transparent:true,blending:THREE.AdditiveBlending,
     toneMapped:false,depthWrite:false,opacity:.23
@@ -318,6 +512,12 @@ export function createCar(color,isPlayer=false,id=0){
   car.userData.setWet=wet=>{
     rain=wet;
     m.setWet(wet);
+    if(isPlayer){
+      m.paint.clearcoat=wet?.81:.54;
+      m.paint.clearcoatRoughness=wet?.095:.16;
+      m.paint.roughness=wet?.204:.24;
+      m.paint.envMapIntensity=wet?1.14:1;
+    }
     flare.opacity=wet?.9:.23;
   };
   const carbon=isPlayer?m.twill:m.metal;
@@ -369,6 +569,27 @@ export function createCar(color,isPlayer=false,id=0){
     side([[-.512,.005,.769,.776,.228],[-.45,.078,.717,.821,.261],[-.355,.068,.658,.832,.293],[-.167,.06,.634,.829,.315],[.22,.077,.619,.803,.33],[.537,.109,.607,.83,.306],[.692,.09,.63,.811,.288]],carbon,weave);
     side([[-.499,.001,.794,.795,.216],[-.418,.008,.813,.823,.302],[-.342,.011,.821,.836,.321],[-.172,.009,.818,.834,.343],[.06,.01,.805,.82,.368],[.33,.009,.795,.811,.367]],m.paint,color);
     add(block([s*.254,.562,.053],[.039,.335,.881]),m.matte,black);
+    if(isPlayer){
+      // Bolstered knee wells and the cable runs behind the instrument pod.
+      add(block([s*.127,.647,-.252],[.219,.166,.444],.066),m.matte,0x0a0e16);
+      add(block([s*.171,.727,-.28],[.032,.013,.278],.006),m.metal,slate);
+      for(let i=0;i<3;i++){
+        const dz=.013*i;
+        add(tube([[s*.228,.705,-.122+dz],[s*.184,.695,-.216+dz],
+          [s*.093,.69,-.245+dz],[s*.021,.778,-.259+dz]],.005,false),m.matte,i===1?0x6e3220:dark);
+      }
+      // Countersunk inspection fasteners with a small orange witness line.
+      for(let i=0;i<5;i++){
+        const z=-.328+.092*i,x=s*(.29+.008*i),y=[.834,.832,.83,.8235,.817][i];
+        add(rod([x,y-.009,z],[x,y,z],.009,.009,12),m.metal,slate);
+        add(rod([x,y,z],[x,y+.001,z],.0051,.0051,6),m.metal,silver);
+        add(rod([x,y+.001,z],[x,y+.0015,z],.003,.003,6),m.matte,dark);
+        add(block([x+.005*s,y+.0018,z],[.006,.0005,.0016],0,0,.4),m.paint,color);
+      }
+      // Moulded seal where the cockpit coating meets the interior lining.
+      add(tube([[s*.231,.803,-.427],[s*.252,.819,-.349],[s*.271,.811,-.186],
+        [s*.273,.802,.011],[s*.274,.79,.24]],.007,false),m.matte,0x20212a);
+    }
     // Radiator side pods and recessed intakes.
     side([[-.246,.001,.5,.502,.558],[-.222,.194,.438,.565,.558],[-.17,.238,.387,.61,.574],[.12,.247,.245,.632,.617],[.47,.27,.147,.586,.589],[.88,.259,.126,.488,.533],[1.33,.214,.118,.344,.426],[1.67,.114,.126,.233,.31],[1.82,.001,.167,.17,.21]],m.paint,color);
     side([[-.233,.001,.421,.44,.47],[-.17,.105,.352,.543,.428],[.12,.219,.098,.579,.539],[.47,.24,.081,.535,.555],[.88,.227,.077,.433,.48],[1.33,.201,.078,.297,.407],[1.69,.098,.079,.182,.29],[1.77,.001,.125,.126,.204]],m.metal,dark);
@@ -384,12 +605,36 @@ export function createCar(color,isPlayer=false,id=0){
     }
     add(block([s*.847,.117,.474],[.024,.063,1.52]),m.paint,color);
     add(block([s*.87,.138,.474],[.016,.105,1.533]),m.metal,dark);
+    // An S-shaped undercut connects the inlet to the venturi floor.
+    side([[-.532,.003,.118,.127,.374],[-.455,.049,.073,.298,.365],
+      [-.282,.097,.073,.512,.384],[.104,.098,.062,.508,.368],
+      [.513,.068,.068,.267,.363]],m.metal,0x111a23);
+    if(isPlayer){
+      // Floor fences and exposed titanium wear pads.
+      for(let i=0;i<3;i++){
+        const x=s*(.486+.137*i);
+        add(block([x,.135,-.378+i*.038],[.009,.108,.243],0,-.19,-s*.28),carbon,weave);
+        add(block([x+s*.001,.189,-.388+i*.038],[.013,.006,.243],0,-.19,-s*.28),m.metal,slate);
+      }
+      for(let i=0;i<10;i++){
+        const z=-.195+i*.148;
+        add(rod([s*.841,.15,z],[s*.845,.15,z],.006,.006,6),m.metal,silver);
+      }
+      add(rod([s*.66,.253,1.31],[s*.846,.116,1.23],.008,.006),m.metal,silver);
+      add(rod([s*.722,.29,.9],[s*.846,.116,1.03],.007,.006),m.metal,silver);
+    }
     // Wing mirrors, mounting arms and thin retaining rim.
     add(rod([s*.318,.689,-.413],[s*.624,.805,-.52],.017,.012),m.metal,dark);
     add(rod([s*.617,.604,-.132],[s*.637,.799,-.509],.014,.009),m.metal,dark);
     add(block([s*.642,.83,-.522],[.218,.089,.11],.026),m.paint,color);
     add(block([s*.642,.83,-.465],[.198,.077,.018],.008),m.metal,dark);
     if(isPlayer){
+      // The mirror is isolated from its housing by a rubber gasket.
+      add(block([s*.642,.83,-.455],[.186,.068,.0016]),m.matte,0x070910);
+      add(block([s*.642,.792,-.481],[.172,.005,.037]),m.metal,slate);
+      for(const dz of [-.566,-.493]){
+        add(rod([s*.713,.865,dz],[s*.713,.876,dz],.004,.004,6),m.metal,slate);
+      }
       add(block([s*.652,.875,-.52],[.025,.002,.069],0,0,-s*.26),m.paint,0xfff9d6);
       add(block([s*.624,.875,-.52],[.013,.002,.069],0,0,-s*.26),m.paint,dark);
       const mirror=new THREE.MeshBasicMaterial({toneMapped:false});
@@ -403,33 +648,15 @@ export function createCar(color,isPlayer=false,id=0){
       const pivot=new THREE.Group();
       pivot.position.set(s*(front?.839:.801),.36,z);
       const tire=makeWheel(s,front,isPlayer);
-      pivot.add(tire);car.add(pivot);wheels.push({pivot,tire,front});
+      const index=(front?0:2)+(s>0?1:0);
+      pivot.name=hubSpin[index].slice(-2)+' upright';
+      pivot.add(tire);car.add(pivot);
+      const tread=tire.children.find(mesh=>mesh.material===m.rubber);
+      const markings=tire.children.find(mesh=>mesh.material===m.sidewall);
+      wheels.push({pivot,tire,front,index,s,tread,markings});
       shade(pivot.position.x,z,front?.633:.751,.87);
-      // Double wishbones, steering arm and pull rod.
-      const x=front?.704:.61;
-      const arm=(a,b,r)=>add(rod([a[0]*s,a[1],z+a[2]],[b[0]*s,b[1],z+b[2]],r,r*.79,8),m.metal,dark);
-      for(const i of [-1,1]){
-        arm([.13,.26,i*.413],[x,.226,.012],.021);
-        arm([.13,.529,i*.284+.16],[x,.46,-.014],.023);
-      }
-      arm([.19,.563,.429],[x,.19,.035],.019);
-      arm([.185,.408,.321],[x,.364,.126],.015);
-      add(rod([s*(x-.054),.36,z],[s*(x+.011),.36,z],.127,.194,16),m.matte,black);
-      if(isPlayer&&front){
-        for(const y of [.46,.22]){
-          add(rod([s*.62,y,z],[s*.675,y,z],.023,.027),m.metal,silver);
-        }
-      }
     }
 
-    // Halo mounting lugs and fasteners.
-    if(isPlayer) {
-      for(let i=0;i<5;i++) {
-        const x=s*(.29+.008*i), y=.835-.004*i, z=-.328+.092*i;
-        add(rod([x,y-.022,z],[x,y,z],.007,.007,10),m.metal,silver);
-        add(rod([x,y-.001,z],[x,y+.001,z],.004,.004,6),m.matte,dark);
-      }
-    }
   }
   // Halo, continuous woven hoop with a thin team-colour inlay.
   const halfHoop=[[0,1.326,-.477],[.177,1.325,-.428],[.305,1.314,-.275],[.367,1.276,-.044],[.36,1.206,.237],[.313,1.063,.476],[.293,.789,.587]];
@@ -444,6 +671,15 @@ export function createCar(color,isPlayer=false,id=0){
   add(block([0,.581,.08],[.546,.166,.926]),m.matte,black);
   add(block([0,.707,.304],[.415,.299,.312],.129),m.matte,dark);
   add(rod([0,.789,.309],[0,.907,.299],.13,.101),m.matte,black);
+
+  if(isPlayer){
+    // A narrow resin lip at the base of the halo pillar. Keep the vertical
+    // member separate so the visibility option works in the cockpit.
+    for(const s of sides){
+      add(rod([s*.039,.803,-.448],[s*.039,.82,-.443],.008,.008,8),m.metal,slate);
+      add(rod([s*.039,.82,-.443],[s*.039,.821,-.443],.004,.004,6),m.metal,silver);
+    }
+  }
 
   // Roll hoop, driver and tapered engine cover.
   const cover=[[.485,.001,1.152,1.153],[.5,.161,.924,1.29],[.641,.197,.747,1.287],[.972,.226,.498,1.236],[1.584,.209,.27,.966],[2.033,.131,.234,.698],[2.246,.041,.237,.587],[2.256,.001,.431,.433]];
@@ -473,6 +709,7 @@ export function createCar(color,isPlayer=false,id=0){
   add(block([0,1.271,.722],[.049,.067,.048]),m.metal,dark);
   add(block([0,1.309,.722],[.204,.044,.063],.014),m.metal,dark);
   if(!isPlayer){
+    torso(add,m,color);
     add(new THREE.SphereGeometry(.166,18,12).scale(.93,1,1.1).translate(0,1.015,.316),m.paint,0xf1e9d9);
     add(new THREE.SphereGeometry(.166,18,10).scale(.969,.422,1.1).translate(0,1.035,.297),m.metal,0x405662);
   }
@@ -554,14 +791,26 @@ export function createCar(color,isPlayer=false,id=0){
 
   car.userData.mirrors=mirrors;
   car.userData.haloPost=haloPost;
-  car.userData.update=(steerRadians,wheelSpinRadians,time=0)=>{
+  const updateLinks=suspension(car,wheels,isPlayer);
+  car.userData.update=(steerRadians=0,wheelSpinRadians=0,time=0,c=null,travel=null,shutter=0)=>{
     // A soft, out-of-phase variation keeps the red lamps readable in spray.
     if(rain)flare.opacity=.85+.15*Math.sin(7*time+id*2.3);
-    for(const {pivot,tire,front} of wheels) {
-      if(front) pivot.rotation.y=-steerRadians;
-      tire.rotation.x=-wheelSpinRadians;
+    let changed=false;
+    for(const {pivot,tire,front,index,s,tread,markings} of wheels) {
+      const stroke=travel?.[index]??0;
+      const steer=front?-steerRadians:0;
+      changed ||= pivot.rotation.order!=='YXZ'||pivot.position.y!==.36+stroke||pivot.rotation.y!==steer;
+      pivot.position.y=.36+stroke;
+      // A little negative camber and camber gain as the upper link folds in.
+      pivot.rotation.set(0,steer,s*((front?.029:.02)+.24*stroke),'YXZ');
+      tire.rotation.x=-(c?.[hubSpin[index]]??wheelSpinRadians);
+      const speed=(c?.[hubSpeed[index]]??0)*shutter;
+      tread.material=rain&&speed>24?m.fastRubber:m.rubber;
+      markings.material=speed<14?m.sidewall:m.rings[speed<48?0:speed<112?1:2];
     }
+    if(changed)updateLinks();
   };
+  car.userData.update();
   return body.finish();
 }
 
@@ -598,6 +847,7 @@ export function createHelmet(){
     }
   }
   add(block([0,.056,.159],[.218,.021,.065],.009,-.156),m.paint,orange);
+  torso((geometry,mat,tint)=>add(geometry.translate(0,-1.025,-.289),mat,tint),m,orange);
   const helmet=finish();
   helmet.position.set(0,1.025,.289);
   return helmet;

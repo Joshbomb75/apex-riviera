@@ -1,3 +1,4 @@
+import {prepareRide,suspension} from './suspension.js';
 import { Race } from './physics.js';
 
 export const drivers=['You','F. Marchi','A. Torres','K. Mori','M. Aubry','L. Becker','S. Blake'];
@@ -13,6 +14,7 @@ export class Session {
   constructor(track,solo=false,wet=false) {
     this.solo=solo;
     this.race=new Race(track,solo?0:6,wet);
+    this.race.cars.forEach(prepareRide);
     this.player=this.race.cars[0];
     this.track=track;
     this.laps=[];
@@ -54,6 +56,7 @@ export class Session {
     if(this.finishTime!==null)return;
     const old=this.race.cars.map(c=>c.s);
     this.race.step(step,input);
+    for(const c of this.race.cars)suspension(c,this.track,step);
     const cross=(c,line)=>this.race.time-step*(c.s-line)/Math.max(.000001,c.s-old[c.id]);
     if(this.start===null && p.s>=startLine)this.start=cross(p,startLine);
     const line=startLine+this.lap*this.track.length;

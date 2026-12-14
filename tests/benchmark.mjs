@@ -32,6 +32,10 @@ try{
   await tap(0);
   await page.waitForSelector('#panel.finish',{timeout:75000});
   console.log('Performance test finished');
+  await page.screenshot({path:'/tmp/apex-bench03.jpg',quality:94,timeout:90000});
+  assert.equal(await page.locator('.scores div').count(),3);
+  assert.equal(await page.locator('.timing div').count(),6);
+  assert.equal(await page.locator('.history svg').count(),1);
   assert.equal(await page.locator('#heading').textContent(),'Performance');
   assert.equal(await page.locator('#extra').innerText().then(s=>s.includes('NaN')),false);
   await tap(1);

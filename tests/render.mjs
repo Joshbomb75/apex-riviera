@@ -10,16 +10,22 @@ const packageData=await build({
     import {Session} from './src/session.js';
     import {Benchmark} from './src/benchmark.js';
     import {Recorder,finishLength} from './src/film.js';
-    const settings={wet:true,quality:2,view:0,halo:0,motion:1,fov:63,blur:.65};
+    const settings={wet:true,quality:2,scale:1,profile5060:true,view:0,halo:0,motion:1,fov:63,blur:.65};
     const g=createGraphics(document.querySelector('canvas'),settings);
-    const s=new Session(g.track,false,true),rec=new Recorder(s.race),pilot=new Benchmark();
+    let s=new Session(g.track,false,true),rec=new Recorder(s.race),pilot=new Benchmark();
     s.countdown=0;
-    window.take=({time,view,kind,offset=0,wet=true,quality=2})=>{
-      if(wet!==settings.wet||quality!==settings.quality){
-        Object.assign(settings,{wet,quality});
+    window.take=({time,view,kind,offset=0,wet=true,quality=2,profile=quality===2,seat=0,reach=0})=>{
+      if(wet!==settings.wet){
+        s=new Session(g.track,false,wet);
+        s.countdown=0;
+        rec=new Recorder(s.race);
+        pilot=new Benchmark();
+      }
+      if(wet!==settings.wet||quality!==settings.quality||profile!==settings.profile5060){
+        Object.assign(settings,{wet,quality,profile5060:profile});
         g.updateSettings();
       }
-      settings.view=view;
+      Object.assign(settings,{view,seat,reach});
       const film=kind?{kind,time:offset,view}:null;
       while(s.race.time<time-.000001&&s.finishTime===null){
         s.tick(pilot.control(s),{beep(){}});
@@ -48,25 +54,36 @@ try {
     if(name){
       const jpeg=Buffer.from(url.split(',')[1],'base64');
       assert.ok(jpeg.length>12000);
-      writeFileSync('/tmp/riviera-'+name+'.jpg',jpeg);
+      writeFileSync('/tmp/apex03-'+name+'.jpg',jpeg);
       console.log(name,s,finish);
     }
     assert.deepEqual(errors,[]);
   }
-  await take('aerial',{time:0,view:-1,kind:'intro',offset:.88});
-  await take('grid',{time:0,view:0});
-  await take(null,{time:4.8-1/60,view:0});
-  await take('cockpit',{time:4.8,view:0});
-  await take(null,{time:5-1/60,view:1});
-  await take('pursuit',{time:5,view:1});
-  await take('rear',{time:5.35,view:-1,kind:'replay',offset:5.1});
-  await take('corner',{time:8.75,view:1});
-  await take('midtown',{time:12,view:0});
-  await take('trackside',{time:14,view:4,kind:'replay',offset:14});
-  await take('finish',{time:250,view:-1,kind:'finish',offset:5.38});
+  if(!process.env.DRY_ONLY){
+    await take('aerial',{time:0,view:-1,kind:'intro',offset:.88});
+    await take(null,{time:0,view:0});
+    await take('grid',{time:0,view:0});
+    await take(null,{time:4.8-1/60,view:0});
+    await take('cockpit',{time:4.8,view:0});
+    await take(null,{time:5-1/60,view:1});
+    await take('pursuit',{time:5,view:1});
+    await take('rear',{time:5.35,view:-1,kind:'replay',offset:5.1});
+    await take('corner',{time:8.75,view:1});
+    await take('midtown',{time:12,view:0});
+    await take('rivals',{time:12.8,view:-1,kind:'replay',offset:7.4});
+    await take('trackside',{time:14,view:4,kind:'replay',offset:14});
+    await take('braking',{time:21.5,view:0,profile:false});
+    await take('tall',{time:22,view:0,seat:3,reach:6});
+    await take('lowseat',{time:22,view:0,seat:-3,reach:-4});
+    await take('finish',{time:250,view:-1,kind:'finish',offset:5.38});
+  }
+  for(let i=0;i<3;i++)
+    await take(i===2?'sunny':null,{time:4.6+i/60,view:0,wet:false,quality:3});
+  await take('sunbend',{time:8.8,view:0,wet:false,quality:3});
+  await take('coast',{time:11,view:3,wet:false,quality:3});
   await page.setViewportSize({width:848,height:540});
-  await take('day',{time:250,view:3,wet:false,quality:1});
-  await take('low',{time:250,view:0,quality:0});
-  await take('ultra',{time:250,view:2,quality:3});
+  await take('day',{time:13,view:3,wet:false,quality:1});
+  await take('low',{time:5,view:0,quality:0});
+  await take('ultra',{time:5.1,view:2,quality:3});
   console.log('WebGL render checks passed');
 }finally{ await browser.close() }

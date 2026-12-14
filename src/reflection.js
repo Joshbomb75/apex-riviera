@@ -10,8 +10,7 @@ export function createReflection(renderer,scene,track){
   const project=new T.Matrix4(),plane=new T.Plane(),clip=new T.Vector4();
   const farCorner=new T.Vector4(),forward=new T.Vector3();
   const ready=renderer.extensions.has('EXT_color_buffer_float');
-  function resize(quality,width,height){
-    const scale=[0,.33,.5,.68][quality];
+  function resize(scale,width,height){
     target.setSize(Math.max(8,Math.round(width*scale)),Math.max(8,Math.round(height*scale)));
   }
   function render(camera,s,quality){

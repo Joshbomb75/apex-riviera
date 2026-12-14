@@ -126,3 +126,81 @@ test('wet race is finishable with assisted keyboard inputs and all six opponents
   assert.ok(race.cars.every(c => c.s >= finish))
   assert.ok(race.time < 230)
 })
+
+const coast = { ...launch, throttle: 0, digital: false }
+function sample(speed, wet, commands) {
+  const race = new Race(track, 0, wet)
+  const car = race.cars[0]
+  car.x = 0
+  car.speed = speed
+  for (const [ticks, inputs] of commands) {
+    for (let i = 0; i < ticks; i++) race.step(dt, { ...coast, ...inputs })
+  }
+  return car
+}
+
+test('speed squared increases downforce, and wheel load transfers without creating vertical force', () => {
+  const slow = sample(25, false, [[1, {}]])
+  const fast = sample(50, false, [[1, {}]])
+  assert.ok(Math.abs(fast.downforce / slow.downforce - 4) < .0001)
+  const turn = sample(40, false, [[30, { steer: .6 }]])
+  const stop = sample(55, false, [[45, { brake: 1 }]])
+  const start = sample(0, false, [[60, { throttle: 1 }]])
+  for (const p of [slow, fast, turn, stop, start]) {
+    const total = p.loads.reduce((a,b) => a + b)
+    assert.ok(Math.abs(total - (800 * 9.81 + p.downforce)) < .001)
+    assert.ok(p.loads.every(n => n > 0))
+  }
+  assert.ok(turn.loads[0] > turn.loads[1] && turn.loads[2] > turn.loads[3])
+  assert.ok(turn.omegaFL > turn.omegaFR && turn.omegaRL > turn.omegaRR)
+  assert.ok(stop.loads[0] > stop.loads[2])
+  assert.ok(start.loads[0] / start.loads[2] < .65)
+})
+
+test('full steering produces front saturation while power can rotate the rear away from the line', () => {
+  const coastTurn = sample(25, false, [[82, { steer: 1 }]])
+  assert.ok(coastTurn.slipFront > coastTurn.slipRear)
+  assert.ok(coastTurn.understeer > .7 && coastTurn.oversteer < .2)
+  const powerTurn = tc => sample(33, true, [[42, { steer: .8 }], [29, { steer: .8, throttle: 1, tc }]])
+  const loose = powerTurn(false), managed = powerTurn(true)
+  assert.ok(loose.slipRear > loose.slipFront)
+  assert.ok(loose.wheelspin > .8 && loose.oversteer > .6)
+  assert.ok(loose.omegaRL > loose.omegaFL * 1.2)
+  assert.ok(loose.yawRate > managed.yawRate * 1.5)
+  assert.ok(managed.tcActive && managed.wheelspin < .05 && managed.oversteer < .2)
+})
+
+test('ABS and traction settings can override the combined driving assist independently', () => {
+  const locked = sample(55, true, [[45, { brake: 1, assist: true, abs: false }]])
+  const rolling = sample(55, true, [[45, { brake: 1, assist: false, abs: true }]])
+  assert.ok(!locked.absActive && locked.lockup > .9 && locked.omegaFL < 3)
+  assert.ok(rolling.absActive && rolling.lockup < .01 && rolling.omegaFL > 90)
+  assert.ok(rolling.speed < locked.speed)
+  const spinning = sample(0, true, [[60, { throttle: 1, assist: true, tc: false }]])
+  const hooked = sample(0, true, [[60, { throttle: 1, assist: false, tc: true }]])
+  assert.ok(!spinning.tcActive && spinning.wheelspin > .4)
+  assert.ok(hooked.tcActive && hooked.wheelspin < .01 && hooked.speed > spinning.speed)
+})
+
+test('recovery resets residual tyre slip, spin rates and rotation after a slide', () => {
+  const race = new Race(track, 0, true)
+  const p = race.cars[0]
+  p.speed = 33
+  for (let i = 0; i < 71; i++) race.step(dt, { ...coast, steer: .8, throttle: i >= 42 ? 1 : 0 })
+  assert.ok(p.wheelspin > .5 && p.beta > .1)
+  race.recover()
+  assert.equal(p.wheelspin + p.lockup + p.oversteer + p.understeer, 0)
+  assert.equal(p.beta, 0)
+  assert.equal(p.yawRate, 0)
+  assert.equal(p.omegaFL, p.omegaRR)
+})
+
+test('placing one side over the wet track edge allows one front wheel to lock independently', () => {
+  const race = new Race(track, 0, true)
+  const p = race.cars[0]
+  p.x = 6.56
+  p.speed = 55
+  for (let i = 0; i < 25; i++) race.step(dt, { ...coast, brake: .79, abs: false })
+  assert.ok(p.omegaFL > 100 && p.omegaFR < 20)
+  assert.ok(Math.abs(p.yawRate) > .01)
+})

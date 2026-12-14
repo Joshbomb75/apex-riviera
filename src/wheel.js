@@ -46,14 +46,18 @@ function dashboard(rotor) {
   const mint = '#1affce';
   const pale = '#b9cdde';
   let prev = '', next = 0;
-  return (speed, gear, rpm, lap) => {
+  return (speed, gear, rpm, lap, c={}) => {
     const now = performance.now();
     if (now < next) return;
     next = now + 32;
     const shift = rpm >= 0.968 && Math.floor(now / 95) % 2 === 1;
     const rev = Math.round(rpm * 100);
     const kmh = Math.round(Math.abs(speed));
-    const key = [kmh, gear, rev, lap, shift].join('-');
+    // Actual driver-aid interventions take precedence over tyre slip.
+    const warning=c.absActive?'ABS':c.tcActive?'TC':c.lockup>.18?'LOCK UP':
+      c.wheelspin>.34?'WHEELSPIN':c.oversteer>.59?'OVERSTEER':c.understeer>.64?'UNDERSTEER':'';
+    const brake=Math.round((c.brake||0)*12),power=Math.round((c.throttle||0)*12);
+    const key = [kmh, gear, rev, lap, shift, warning, brake, power].join('-');
     if (prev === key) return;
     prev = key;
     ctx.fillStyle = '#07090e';
@@ -90,12 +94,25 @@ function dashboard(rotor) {
     label(gear < 0 ? 'R' : gear || 'N', 90, 247, 160, '#031116', 900);
     label(kmh, 339, 213, 146, '#fff', 900);
     label('K M / H', 339, 263, 31, pale);
+    // A pair of slim level gauges remain visible when the HUD is hidden.
+    for(let i=0;i<12;i++){
+      ctx.fillStyle=i<brake?'#ff4944':'#293243';
+      ctx.fillRect(181,265-i*15,9,10);
+      ctx.fillStyle=i<power?mint:'#293243';
+      ctx.fillRect(491,265-i*15,9,10);
+    }
     ctx.fillStyle = '#36454e';
     ctx.fillRect(12, 293, 488, 3);
     label('LAP', 55, 337, 32, pale);
     label(lap, 132, 338, 37, '#fff');
-    label('RPM', 298, 337, 32, pale);
-    label((rev * 150).toLocaleString('en-US'), 432, 338, 37, '#fff');
+    if(warning){
+      ctx.fillStyle=warning==='ABS'||warning==='TC'?'#ffa126':'#ff4423';
+      ctx.fillRect(185,301,315,55);
+      label(warning,342,342,warning.length<5?42:36,'#050801',900);
+    }else{
+      label('RPM', 298, 337, 32, pale);
+      label((rev * 150).toLocaleString('en-US'), 432, 338, 37, '#fff');
+    }
     texture.needsUpdate = true;
   };
 }
@@ -179,12 +196,60 @@ function gloveMap() {
   path([[0, 298], [186, 141], [376, 293], [472, 260]], null, '#a3afbf', 5);
   path([[0, 623], [105, 557], [199, 609], [472, 416]], null, '#a3afbf', 5);
   ctx.setLineDash([]);
+  ctx.lineJoin='round';
+  // Embroidered perimeter on the knuckle pads and twin lines of thread.
+  for(let i=0;i<4;i++){
+    const d=i*45;
+    path([[40+d,448],[125+d,398],[154+d,413]],null,'#994227',6);
+    path([[40+d,446],[125+d,396],[154+d,410]],null,'#ffa264',2);
+  }
+  ctx.setLineDash([8,5]);
+  for(const offset of [0,11]){
+    path([[10,692+offset],[182,704+offset],[255,737+offset],[488,687+offset]],null,'#afbccc',3.5);
+    path([[28,485+offset],[106,425+offset],[201,475+offset],[386,344+offset]],null,'#ff9c5d',3.5);
+  }
+  ctx.setLineDash([]);
   // Subtle knitted surface.
   ctx.fillStyle = 'rgba(225,248,255,.075)';
   for (let y = 0; y < 768; y += 5) {
     for (let x = (y & 1) * 3; x < 1024; x += 6) ctx.fillRect(x, y, 2, 3);
   }
   return map(ctx);
+}
+
+// Procedural knitted fabric. The same thread normal field deforms the cuff,
+// knuckles and sleeves while the embroidered markings stay in their own UVs.
+function fabric(){
+  const n=128;
+  const data=new Uint8Array(4*n*n);
+  const cloth=canvas(n,n);
+  const lightness=cloth.createImageData(n,n);
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+    const i=y*n+x;
+    const u=TAU*x/8,v=TAU*y/8;
+    const warp=Math.sin(u+Math.sin(v)*.92);
+    const weft=Math.cos(v+.22*Math.cos(u));
+    const normalX=.22*warp,normalY=.22*weft;
+    const k=127/Math.hypot(normalX,normalY,1);
+    data[i*4]=128+k*normalX;
+    data[i*4+1]=128+k*normalY;
+    data[i*4+2]=128+k;
+    data[i*4+3]=255;
+    const value=220+15*warp+12*weft;
+    lightness.data.set([value,value,value,255],i*4);
+  }
+  cloth.putImageData(lightness,0,0);
+  const normalMap=new THREE.DataTexture(data,n,n);
+  normalMap.generateMipmaps=normalMap.needsUpdate=true;
+  normalMap.magFilter=THREE.LinearFilter;
+  normalMap.minFilter=THREE.LinearMipmapLinearFilter;
+  const albedo=map(cloth);
+  for(const material of [normalMap,albedo]){
+    material.repeat.set(4.7,4.7);
+    material.wrapS=material.wrapT=THREE.RepeatWrapping;
+    material.anisotropy=4;
+  }
+  return {normalMap,albedo};
 }
 
 function gloveGeometry() {
@@ -230,25 +295,27 @@ function sleeveGeometry() {
     [126,44,0x142537], [144,47,0x132336], [154,48,0x1b2b3c], [168,45,0x16283b],
     [190,50,0x132336], [240,52,0x132336], [280,54,0x132336],
   ];
-  const positions = [], index = [], colors = [], sides = 32;
+  const positions = [], index = [], colors = [], uv = [], sides = 32;
   rings.forEach(([z, radius, color], i) => {
     const c = new THREE.Color(color);
-    for (let j = 0; j < sides; j++) {
+    for (let j = 0; j <= sides; j++) {
       const a = j * TAU / sides;
       const u = Math.cos(a), v = Math.sin(a);
       const fold = THREE.MathUtils.smoothstep(z, 54, 103);
       const r = radius + fold * Math.sin(5*a + z * .047) * 1.5;
       positions.push(u * r, v * r, z + fold * (u * 13 + v * 6 + Math.cos(2*a + z * .021) * 3));
       colors.push(c.r, c.g, c.b);
-      if (i) {
-        const p = i*sides + j, q = i*sides + (j + 1) % sides;
-        index.push(p - sides, q - sides, q, p - sides, q, p);
+      uv.push(j/sides,z/183);
+      if (i&&j) {
+        const k = i*(sides+1)+j;
+        index.push(k-sides-2,k-sides-1,k,k-sides-2,k,k-1);
       }
     }
   });
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
   geometry.setIndex(index);
   geometry.computeVertexNormals();
   return geometry;
@@ -273,8 +340,9 @@ export function createWheel() {
     [49, -46, 'DIFF', '#9bb9ff', 0x5497ff],
   ];
   const gl = gloveMap();
-  const skin = new THREE.MeshStandardMaterial({ map: gl, roughness: 0.88 });
-  const cloth = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+  const {normalMap,albedo}=fabric();
+  const skin = new THREE.MeshStandardMaterial({ map:gl, normalMap, roughness: .76 });
+  const cloth = new THREE.MeshStandardMaterial({ map:albedo,normalMap,vertexColors:true, roughness:.77 });
   const casing = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.36, roughness: 0.44 });
   const alloy = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.74, roughness: 0.28 });
   const buttons = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.12, roughness: 0.32 });
@@ -338,6 +406,15 @@ export function createWheel() {
   disk(0, 0, -58, 46, 22, silver, alloy);
   disk(0, 0, -132, 26, 148, ink);
 
+  for(const s of [-1,1]){
+    // Anodised contact guards just inside the high button pods.
+    tube([[69*s,69,21],[72*s,66,22],[73*s,44,22],[72*s,23,22],
+      [72*s,1,22],[70*s,-19,22]],1.23,0x596374,alloy,9);
+    for(let i=0;i<3;i++) {
+      part(new THREE.BoxGeometry(4,1.4,2).translate(s*(78+i*7),-30,20),
+        i===1?white:orange,buttons);
+    }
+  }
   for (const [x,y,,color] of controls) {
     disk(x, y, 20, 9.8, 3, 0x7e8792, alloy);
     disk(x, y, 22, 8.8, 4, 0x11141a);
@@ -386,6 +463,16 @@ export function createWheel() {
     tube(handPath([[146,5,51], [136,12,48], [127,21,44], [120,29,39], [117,39,32], [123,45,18]]), 1.9, orange, cloth);
     tube(handPath([[151,-13,52], [134,-3,46], [122,8,40], [113,22,34], [108,32,22]]), 1.6, 0x556575, cloth);
     tube(handPath([[136,36,19], [135,30,30], [136,23,37], [139,16,41]]), 1.35, ink, cloth);
+    // Separate padded panels over the thumb and the upper knuckles.
+    for(let i=0;i<3;i++){
+      tube(handPath([[173,43-i*5,26],[180,33-i*6,32],[184,27-i*6,37],
+        [188,21-i*6,40]]),1.8,0xb84924,cloth,6);
+    }
+    tube(handPath([[160,2,44],[152,7,44],[141,18,40],[132,30,35]]),1.35,0x8f9aa4,cloth,10);
+    tube(handPath([[154,-4,49],[144,3,48],[133,14,43],[125,24,39]]),.82,0x6e8193,cloth,8);
+    for(let i=0;i<4;i++) {
+      pad([side*(142-i*4.8),8+i*4,48.5-i*2],[1.4,1.5,1.8],white);
+    }
     pad([side*169, -21, 75], [34,35,29], ink);
 
     const sleeve = new THREE.Mesh(sleeveGeo, cloth);
@@ -396,13 +483,13 @@ export function createWheel() {
   for (const [mat, geo] of batches) rotor.add(new THREE.Mesh(mergeGeometries(geo), mat));
 
   const draw = dashboard(rotor);
-  column.userData.update = (steer, kmh, gear, rpm, lap) => {
+  column.userData.update = (steer, kmh, gear, rpm, lap, currentCar) => {
     rotor.rotation.z = -1.15 * Math.tanh(7.8 * steer);
     for (const { sleeve, wrist, elbow } of forearms) {
       sleeve.position.copy(wrist).applyQuaternion(rotor.quaternion);
       sleeve.quaternion.setFromUnitVectors(forward, direction.subVectors(elbow, sleeve.position).normalize());
     }
-    draw(kmh, gear, rpm, lap);
+    draw(kmh, gear, rpm, lap,currentCar);
   };
   const forward = new THREE.Vector3(0,0,1), direction = new THREE.Vector3();
   column.userData.update(0, 0, 1, 0.18, 1);

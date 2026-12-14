@@ -1,3 +1,5 @@
+import {activeProfile,pixelRatio} from './profile.js';
+import {HelmetMotion} from './suspension.js';
 import {createOptics} from './optics.js';
 import {createReflection} from './reflection.js';
 import {createRain} from './rain.js';
@@ -22,7 +24,7 @@ function atmosphere(scene,renderer){
   // Infinite, hazy afternoon sky with a fine layer of cirrus and a lower cloud bank.
   const sky=new T.Mesh(new T.SphereGeometry(1,36,24), new T.ShaderMaterial({
     side:T.BackSide,depthWrite:false,
-    uniforms:{sun:{value:SUN},night:{value:false},bake:{value:false}},
+    uniforms:{wind:{value:0},sun:{value:SUN},night:{value:false},bake:{value:false}},
     vertexShader:`
       varying vec3 dir;
       void main(){
@@ -32,6 +34,7 @@ function atmosphere(scene,renderer){
     fragmentShader:`
       varying vec3 dir;
       uniform vec3 sun;
+      uniform float wind;
       uniform bool night,bake;
       float hash(vec2 p){
         vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
@@ -62,7 +65,7 @@ function atmosphere(scene,renderer){
         vec3 zenith=vec3(.055,.245,.55);
         vec3 horizon=mix(vec3(.86,.96,1.08),vec3(1.5,.91,.53),pow(mu,3.));
         vec3 c=mix(zenith,horizon,exp(-5.8*y));
-        vec2 p=d.xz/(y+.032);
+        vec2 p=d.xz/(y+.032)+vec2(.0037,.0011)*wind;
         float wisps=fbm(p*vec2(1.9,7.)+17.1);
         c+=smoothstep(.54,.95,wisps)*vec3(.46,.42,.38)*smoothstep(.14,.6,y);
         float n=fbm(p*1.5);
@@ -76,13 +79,22 @@ function atmosphere(scene,renderer){
           c=mix(vec3(.002,.004,.014),vec3(.021,.038,.073),haze);
           c+=vec3(.022,.02,.024)*(smoothstep(.36,.64,n)+.25*wisps)*haze;
           c+=vec3(.02,.012,.01)*exp(-19.*y);
+          // Scatter city light beneath the cloud deck. Break up the
+          // underside with ridged high-frequency edges and soft amber haze.
+          float rim=1.-abs(n-.52)*5.;
+          float back=smoothstep(.06,.90,d.x*.6-d.z*.4);
+          c+=vec3(.046,.027,.014)*haze*back*smoothstep(.08,.78,n);
+          c+=vec3(.005,.008,.017)*max(0.,rim)*(.4+wisps)*smoothstep(.02,.28,y);
+          c*=.83+.29*smoothstep(.27,.80,n);
           if(bake){
             // HDR strips land on curved paint, mirroring the lighting rigs.
             float side=abs(d.x);
-            float box=(1.-smoothstep(.065,.085,abs(side-.56)))*
+            float box=(1.-smoothstep(.064,.088,abs(side-.56)))*
                        (1.-smoothstep(.04,.27,abs(d.y-.765)));
             float rail=(1.-smoothstep(.018,.041,abs(d.y-.21)))*smoothstep(.45,.98,side);
-            c+=vec3(.8,.92,1.)*(box*18.+rail*3.6);
+            float stripe=.5+.5*cos(d.z*16.);
+            c+=vec3(.8,.92,1.)*(box*(8.+11.*stripe)+rail*2.75);
+            c+=vec3(1.,.66,.31)*smoothstep(.85,.94,side)*smoothstep(.54,.78,noise(d.xz*24.))*.94;
             c+=vec3(1.,.84,.64)*smoothstep(.95,.99,abs(d.z))*2.5;
           }
         }
@@ -107,7 +119,7 @@ function atmosphere(scene,renderer){
   light.castShadow=true;
   Object.assign(light.shadow.camera,{left:-64,right:64,top:64,bottom:-64,near:1,far:330});
   light.shadow.camera.updateProjectionMatrix();
-  light.shadow.normalBias=.018;
+  light.shadow.normalBias=.012;
   light.shadow.bias=-.000095;
   light.shadow.radius=2;
   scene.add(light,light.target);
@@ -121,7 +133,7 @@ function atmosphere(scene,renderer){
     }
     scene.environment=maps.get(wet).texture;
     scene.environmentIntensity=wet?.96:.59;
-    scene.environmentRotation.y=0;
+    scene.environmentRotation.set(0,0,0,'YXZ');
     scene.fog.color.set(wet?0x172744:0xffebd6);
     scene.fog.density=wet?.0023:.00115;
     hemi.color.set(wet?0xc1d6f1:0xd9ebff);
@@ -141,15 +153,22 @@ function atmosphere(scene,renderer){
     const j=Math.round((p.s-track.lampOffset)/period);
     const s=j*period+track.lampOffset;
     const {pos,up,right,forward}=track.sample(s);
-    scene.environmentRotation.y=Math.atan2(-forward.x,-forward.z);
-    const weight=.14+.86*Math.cos((p.s-s)*Math.PI/period)**2;
+    // Move the bright bands of the environment probe continuously through
+    // the painted panels and the halo as each real pair of lights passes.
+    const tangent=track.sample(p.s).forward;
+    const phase=(p.s-track.lampOffset)*2*Math.PI/period;
+    scene.environmentRotation.y=Math.atan2(-tangent.x,-tangent.z);
+    scene.environmentRotation.x=.14*Math.sin(phase);
+    scene.environmentRotation.z=.055*Math.sin(phase+.46);
+    scene.environmentIntensity=.92+.17*Math.cos(phase);
+    const weight=.018+.982*Math.cos((p.s-s)*Math.PI/period)**2;
     for(let i=0;i<2;i++){
       const lamp=lamps[i];
       lamp.position.copy(pos).addScaledVector(up,8.6).addScaledVector(right,i?5.35:-5.35);
       lamp.intensity=weight*118;
     }
   }
-  return {light,lightCar,switchSky};
+  return {light,lightCar,switchSky,wind:skyU.wind};
 }
 
 function rearView(car){
@@ -158,16 +177,27 @@ function rearView(car){
   const camera=new T.PerspectiveCamera(19,5,.25,280);
   const rt=new T.WebGLRenderTarget(720,144);
   rt.texture.colorSpace=T.SRGBColorSpace;
+  const shake=[new T.Vector2(),new T.Vector2()];
   car.userData.mirrors.forEach((mat,i)=>{
     mat.map=rt.texture;
     mat.color.setScalar(.82);
     mat.onBeforeCompile=shader=>{
-      shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',
-        'diffuseColor *= texture2D(map,vec2('+(i?'0.58':'1.0')+'-vMapUv.x*.58,vMapUv.y));');
+      shader.uniforms.vibration={value:shake[i]};
+      shader.fragmentShader='uniform vec2 vibration;\n'+shader.fragmentShader.replace('#include <map_fragment>',
+        'diffuseColor *= texture2D(map,vec2('+(i?'0.58':'1.0')+'-vMapUv.x*.58,vMapUv.y)+vibration);');
     };
     mat.customProgramCacheKey=()=> 'mirror-'+i;
   });
-  return {rt,camera};
+  function vibrate(t,p,amount){
+    const drive=amount*(Math.min(1,(p.speed/73)**2)+p.shock*.72+p.impact);
+    // UV shifts keep the glass vibrating at display rate even if the
+    // reflected image itself is refreshed less often.
+    for(let i=0;i<2;i++){
+      const phase=t*(i?91:103)+i;
+      shake[i].set(.0016*Math.sin(phase*.72),.008*Math.sin(phase)+.003*Math.sin(t*144+i)).multiplyScalar(drive);
+    }
+  }
+  return {rt,camera,vibrate};
 }
 
 export function createGraphics(canvas,settings){
@@ -178,9 +208,34 @@ export function createGraphics(canvas,settings){
   renderer.shadowMap.autoUpdate=false;
   const scene=new T.Scene();
   const camera=new T.PerspectiveCamera(63,1,.064,MAX_DIST);
-  const {light:sun,lightCar,switchSky}=atmosphere(scene,renderer);
+  const {light:sun,lightCar,switchSky,wind}=atmosphere(scene,renderer);
   const track=createTrack(scene);
   const waves=buildScenery(scene,track);
+  // Static world geometry is baked in world space. Avoid recursively
+  // rebuilding its matrices for every reflection, shadow and mirror pass.
+  scene.updateMatrixWorld(true);
+  const secondary=[];
+  scene.traverse(obj=>{
+    if(obj.userData.moving||!obj.isMesh||obj.isInstancedMesh||obj.geometry.isInstancedBufferGeometry)return;
+    obj.matrixAutoUpdate=false;
+    obj.matrixWorldAutoUpdate=false;
+    if(!obj.frustumCulled||obj.geometry.attributes.position.count<150)return;
+    obj.geometry.computeBoundingSphere();
+    const sphere=obj.geometry.boundingSphere.clone().applyMatrix4(obj.matrixWorld);
+    if(sphere.radius<235)secondary.push({obj,sphere});
+  });
+  const filtered=[];
+  function limitDistance(eye,range){
+    for(const {obj,sphere} of secondary){
+      if(!obj.visible||eye.distanceToSquared(sphere.center)<(range+sphere.radius)**2)continue;
+      filtered.push(obj);
+      obj.visible=false;
+    }
+  }
+  function restoreDistance(){
+    for(const obj of filtered)obj.visible=true;
+    filtered.length=0;
+  }
   const reflect=createReflection(renderer,scene,track);
   const optics=createOptics(renderer);
   const rain=createRain(scene);
@@ -195,7 +250,9 @@ export function createGraphics(canvas,settings){
   // A helmet is only visible when looking at the car from outside.
   const helmet=createHelmet();
   car.add(helmet);
-  let wet=null,avoidance=0;
+  const driver=new HelmetMotion();
+  let wet=null,avoidance=0,profile,lastRace=null;
+  renderer.info.autoReset=false;
   const updateSettings=()=>{
     if(wet!==settings.wet){
       wet=settings.wet;
@@ -205,48 +262,61 @@ export function createGraphics(canvas,settings){
       mirrorTime=0;
     }
     const {quality}=settings;
-    const pixels=[1350,1920,2560,4096][quality];
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio,pixels/innerWidth));
+    profile=activeProfile(settings);
+    track.setQuality?.(quality);
+    renderer.setPixelRatio(pixelRatio(settings,innerWidth,innerHeight,window.devicePixelRatio));
     renderer.setSize(innerWidth,innerHeight,false);
     camera.aspect=innerWidth/innerHeight;
     camera.updateProjectionMatrix();
     renderer.shadowMap.enabled=quality>0;
-    const resolution=[1024,1536,3072,4096][quality];
+    const r=profile.radius;
+    Object.assign(sun.shadow.camera,{left:-r,right:r,top:r,bottom:-r});
+    sun.shadow.camera.updateProjectionMatrix();
+    const resolution=profile.shadow||1024;
     if(sun.shadow.mapSize.x!==resolution){
       sun.shadow.map?.dispose();
       sun.shadow.map=null;
       sun.shadow.mapSize.set(resolution,resolution);
     }
     renderer.shadowMap.needsUpdate=true;
-    reflect.resize(wet?quality:0,canvas.width,canvas.height);
-    optics?.resize(quality,canvas.width,canvas.height);
-    rear.rt.setSize(quality>=2?720:480,quality>=2?144:96);
+    reflect.resize(wet?profile.reflection:0,canvas.width,canvas.height);
+    optics?.resize(quality,canvas.width,canvas.height,settings.profile5060);
+    const mirrorWidth=quality===3?960:quality===2?720:480;
+    rear.rt.setSize(mirrorWidth,mirrorWidth/5);
+    mirrorTime=0;
   };
   updateSettings();
   addEventListener('resize',updateSettings);
   function draw(dt,t,race,lap,menu,behind,film=null){
+    renderer.info.reset();
+    wind.value=t;
+    track.setTime?.(t);
     waves(t,wet);
     celebration(film);
     const movingCam=film?.view===-1;
     const view=film?.view??settings.view;
     const {quality}=settings;
     const p=race.cars[0],speed=p.speed;
+    if(lastRace!==race){driver.reset();mirrorTime=latG=longG=camAngle=headRoll=signal=0;lastRace=race}
+    rear.vibrate(t,p,settings.motion);
     models.forEach((m,i)=>{
       const c=race.cars[i];
       m.visible=!!c && (!menu || !i);
       if(!m.visible) return;
       const f=track.sample(c.s);
-      m.position.copy(f.pos).addScaledVector(f.right,c.x).addScaledVector(f.up,.014+.007*c.curb*Math.sin(c.s*6));
+      m.position.copy(f.pos).addScaledVector(f.right,c.x).addScaledVector(f.up,.010+c.ride);
       axis.makeBasis(f.right,f.up,f.forward.negate());
       m.setRotationFromMatrix(axis);
       m.rotateY(-c.yaw);
-      m.userData.update(c.steer,c.spin,t);
+      m.rotateX(c.pitch);
+      m.rotateZ(c.roll);
+      m.userData.update(c.steer,c.spin,t,c,c.travel,quality>0?settings.blur:0);
     });
     const cockpit=!menu&&view===0&&!behind;
     wheel.visible=cockpit;
     helmet.visible=!cockpit;
     if(car.userData.haloPost)car.userData.haloPost.opacity=cockpit?[.17,1,0][settings.halo]:1;
-    if(cockpit)wheel.userData.update(p.steer,Math.round(speed*3.6),p.gear,p.rpm,lap);
+    if(cockpit)wheel.userData.update(p.steer,Math.round(speed*3.6),p.gear,p.rpm,lap,p);
     const world=(v,x,y,z)=>v.set(x,y,z).applyQuaternion(car.quaternion).add(car.position);
     const fov=(angle)=>{
       camera.fov=angle;
@@ -303,10 +373,12 @@ export function createGraphics(canvas,settings){
     } else {
       latG=damp(latG,clamp(p.latG,-5,5),9,dt);
       longG=damp(longG,clamp(p.longG,-5,3),9,dt);
-      camAngle=damp(camAngle,clamp(p.steer*.66,-.092,.092),8,dt);
+      const apex=track.curvature(p.s+speed*.36)*speed;
+      camAngle=damp(camAngle,clamp(p.steer*.46+.039*apex-.38*(p.beta||0),-.105,.105)*(settings.apex??1),8,dt);
       headRoll=damp(headRoll,latG*.006,8,dt);
       signal=damp(signal,p.impact,24,dt);
-      const bob=settings.motion*(.0019*Math.sin(p.spin*2)*speed/80+.009*Math.sin(p.s*4.7)*p.curb+.029*signal*Math.sin(t*81));
+      const head=driver.update(p,dt);
+      const bob=settings.motion*((.0003+.0014*p.rpm)*Math.sin(t*102)+.006*p.shock*Math.sin(t*51)+.029*signal*Math.sin(t*81));
       const zoom=settings.motion*clamp((speed-18)*.048,0,4);
       if(behind){
         world(camera.position,0,1.18,2.82);
@@ -314,11 +386,12 @@ export function createGraphics(canvas,settings){
         camera.lookAt(look);
         fov(62);
       } else if(cockpit){
-        world(camera.position,-latG*.008*settings.motion,1.02+bob,.30+longG*.009*settings.motion);
+        const seat=(settings.seat??0)/100, reach=(settings.reach??0)/100;
+        world(camera.position,head[0]*settings.motion,1.02+seat+bob+head[1]*settings.motion,.30+reach+head[2]*settings.motion);
         camera.quaternion.copy(car.quaternion);
         camera.rotateY(-camAngle);
-        camera.rotateX(-.065+longG*.005*settings.motion);
-        camera.rotateZ(headRoll*settings.motion);
+        camera.rotateX(-.065-.66*seat+.17*reach+longG*.005*settings.motion-p.pitch*.48);
+        camera.rotateZ(headRoll*settings.motion-p.roll*.52);
         fov(settings.fov+zoom);
       } else if(view===1||view===3){
         const low=view===1;
@@ -341,9 +414,9 @@ export function createGraphics(canvas,settings){
         fov(68+zoom);
       }
     }
-    world(target,0,0,menu?0:-34);
+    world(target,0,0,menu?0:-profile.radius*.45);
     // Snap the shadow volume to shadow texels to avoid moving edge shimmer.
-    const grid=sun.shadow.mapSize.x/128;
+    const grid=sun.shadow.mapSize.x/(2*profile.radius);
     const lightRotation=sun.shadow.camera.quaternion;
     pos.copy(target).applyQuaternion(lightRotation.clone().invert()).multiplyScalar(grid).round().divideScalar(grid).applyQuaternion(lightRotation);
     sun.target.position.copy(pos);
@@ -351,28 +424,33 @@ export function createGraphics(canvas,settings){
     if(!wasMenu||!menu) renderer.shadowMap.needsUpdate=true;
     wasMenu=menu;
     camera.updateMatrixWorld();
+    const frame={dt,t,camera,models,race,quality,cockpit,menu,behind,post:!!optics&&quality>0};
     if(wet){
       lightCar(p,track);
       rain.visible=false;
+      if(settings.profile5060)limitDistance(camera.position,240);
       reflect.render(camera,p.s,quality);
-      rain.update({dt,t,camera,models,race,quality,cockpit,menu,behind});
+      restoreDistance();
+      rain.update(frame);
       rain.visible=true;
     }
     const tag=menu?'home':behind?'rear':(film?.kind||'drive')+view;
-    if(optics&&quality>0)optics.render(scene,camera,dt,settings,tag,cockpit?2.4:view===3?5.9:4.4);
+    if(optics&&quality>0)optics.render(scene,camera,dt,settings,tag,cockpit?2.4:view===3?5.9:4.4,frame);
     else renderer.render(scene,camera);
     rain.visible=false;
     track.setReflection(null);
     // Refresh after the main pass so the moving player always casts a shadow.
     mirrorTime-=dt;
     if((cockpit||menu)&&mirrorTime<=0){
-      mirrorTime=menu?1:1/[8,15,25,40][settings.quality];
+      mirrorTime=menu?1:1/profile.mirror;
       car.visible=false;
       world(rear.camera.position,0,1.06,.1);
       rear.camera.up.copy(camera.up);
       rear.camera.lookAt(world(look,0,.86,5));
       renderer.setRenderTarget(rear.rt);
+      if(settings.profile5060)limitDistance(rear.camera.position,175);
       renderer.render(scene,rear.camera);
+      restoreDistance();
       renderer.setRenderTarget(null);
       car.visible=true;
     }

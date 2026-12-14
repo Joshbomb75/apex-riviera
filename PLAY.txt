@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | Night race update 0.2 | Offline
+Windows x64 | Version 0.3 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -10,6 +10,13 @@ publisher signature. Only run a download from a source you trust.
 Press F11 to switch between full screen and a window. Navigate with
 arrows and Enter, click a menu item, or use a standard Xbox-style
 controller's D-pad and A / B buttons.
+
+FIRST SETUP
+On an RTX 5060, open Settings > Graphics and select RTX 5060 at 100%
+render scale. Choose Night rain on the main menu, then Performance test.
+Adjust your seating position under Settings > Camera & seat. Move left
+or right on each row for a live preview. The seat adjustments always
+preview the cockpit. Select Cockpit on the Camera row to drive from it.
 
 FIRST RACE
 Grand Prix starts with a short flyover. Press Enter or A to skip it.
@@ -23,6 +30,9 @@ yourself, and you can keep driving as many laps as you want. In the
 main menu, select Conditions to switch between Night rain and Sunny day.
 Wet tyres have less grip and need more room to brake. Best lap times
 are saved separately for each condition on this PC when storage allows.
+Version 0.3 starts new lap records because the handling has changed. It
+imports earlier preferences if the 0.2 profile is available, and leaves
+the earlier records alone.
 
 DRIVE
                        Keyboard                    Controller
@@ -33,18 +43,32 @@ Change camera          C                           Y
 Look behind            Hold Space                  Hold LB
 Recover to track       R                           X
 Toggle driving HUD     H
+Tyre telemetry         T                           Driving aids menu
 Pause                  Esc                         Start / Menu
 
 Start in the cockpit. Press C once for low chase, then again for T-cam,
 high chase, and back to the cockpit. Camera, assists, audio, graphics
 and cinematics are adjustable in Settings. Settings are saved locally.
 
-Shifting is automatic. With assist on, the car will help you brake and
-stabilize your steering. You still need to turn. Tap the keys for small
-corrections. To drive unassisted, try a gamepad, brake before turning,
-then squeeze the throttle as you unwind the wheel. Watch the 150, 100
-and 50 metre boards. Use the slipstream on straights. Recovery costs
-speed. This game has no racing-wheel or force-feedback support.
+DRIVING AIDS
+Shifting is automatic. Braking & steering assist, anti-lock brakes (ABS)
+and traction control (TC) start on. You still choose the line. Tap the
+keys for small corrections. Each aid can be switched off independently
+in Settings > Driving aids. Gamepads with dual rumble can signal kerbs,
+contact and lost grip. Raise the stick dead zone if the steering drifts.
+There is no racing-wheel or force-feedback support.
+
+To learn the new handling, try a gamepad and Sunny day in Time trial.
+Turn off Braking & steering assist first. Watch the 150, 100 and 50 metre
+boards. Brake in a straight line, then ease off the brake as you turn.
+If the front pushes wide, ease off the throttle and reduce steering lock.
+Build up power as you straighten the wheel. In rain, start braking earlier.
+
+Press T with the HUD visible to see the load on each tyre in kilonewtons,
+downforce, lateral and longitudinal G, wheel lock and wheelspin. Watch the
+load shift forward when you brake and to the outside as you corner. With
+ABS off, ease off the brakes if the fronts lock. With TC off, too much
+throttle on exit can make the rear slide.
 
 INSTANT REPLAY
 Drive for at least a second, then select Instant replay from Pause or
@@ -61,15 +85,21 @@ Back                   Esc                         B
 
 Replay starts in Director view, with a moving camera. Cycle through the
 driving cameras to find Trackside, then cycle again for Director.
+Visor rain is simulated again when you seek through a replay.
 
 GRAPHICS
-Start on High. Performance test drives for you, warms up for two seconds
-and measures the next 20 seconds. It reports average FPS and the average
-rate over the slowest 1% of frames. Frame intervals include display limits
-and other system load. Try Medium if High isn't smooth. You can enable
-Show FPS in Settings. To compare results, keep the same camera, weather
-and display resolution. On hybrid graphics laptops, select the high
-performance GPU in Windows Settings > System > Display > Graphics.
+Performance test drives for you, warms up for two seconds and measures
+the next 20 seconds. Check the graph, average FPS, 1% low (the average
+rate over the slowest 1% of frames) and frames over 33.3 ms. GPU time
+appears when supported by the driver. Frame intervals include the display
+refresh limit and other system load. Resizing restarts the sample.
+
+The RTX 5060 preset targets 60 FPS at up to 2560 x 1440. Actual performance
+depends on your system. If the game stutters, try 90% render scale, then
+80% or the Medium preset. Render scale changes the 3D scene and keeps the
+menus and HUD sharp. Keep weather, camera and screen size the same for
+comparisons. On laptops with two GPUs, use Windows Settings > System >
+Display > Graphics to select the high performance GPU for the game.
 
 Low uses simpler road highlights and disables real-time shadows, bloom,
 full scene reflections and motion blur. Medium, High and Ultra cap render

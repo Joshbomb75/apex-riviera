@@ -1,11 +1,11 @@
+import {wheelbase,resetTyres,tyreForces} from './tyres.js'
 // Distances are metres, velocities m/s, angles radians, +x to the driver's right.
 // The centreline is a coordinate system only. The car's velocity is free to
 // cross it, including while braking or sliding into the edge of the circuit.
-const { abs, atan, cos, exp, max, min, sign, sin, sqrt, tan, tanh } = Math
+const { abs, atan, cos, exp, max, min, sign, sin, sqrt, tanh } = Math
 const clamp = (x, lo = 0, hi = 1) => max(lo, min(hi, x))
 const ease = (from, to, dt, rate) => from + (to - from) * (1 - exp(-dt * rate))
 const gearSpeeds = [0, 31, 44, 55, 65, 74, 82, 89, 97]
-const wheelbase = 3.56
 
 // The same force limits drive the tyres, speed-sensitive steering and the
 // braking preview used by the opponents and driver aids. Water reduces the
@@ -47,15 +47,40 @@ function brakingProfile(track, tyres) {
 
 function gridCar(id) {
   const x = id % 2 ? -2.5 : 2.5
-  return {
+  const c = {
     id, x, s: id * 8, speed: 0, spin: 0, steer: 0, yaw: 0, heading: 0,
     rpm: .26, gear: 1, cut: 0, throttle: 0, brake: 0, latG: 0, longG: 0,
     slip: 0, curb: 0, impact: 0, draft: 0, targetSpeed: 0,
     lock: 0, lateral: 0, wallTimer: 0,
-    pace: [1, .976, .95, .982, .965, .928, .957][id % 7],
+    pace: [1, .976, .95, .993, .965, .928, .948][id % 7],
     reaction: [0, .12, .12, .18, .14, .19, .15][id % 7],
     lane: x, passing: null, passSide: 0
   }
+  resetTyres(c)
+  return c
+}
+
+// Precompute gravity components in the local road frame. Sample once every
+// four metres so physics never allocates Three.js objects during a lap.
+const slopes = new WeakMap()
+function roadGrades(track) {
+  if (slopes.has(track)) return slopes.get(track)
+  const count = Math.ceil(track.length / 4)
+  const grade = new Float32Array(count), bank = new Float32Array(count)
+  for (let i = 0; i < count && track.sample; i++) {
+    const frame = track.sample(i * track.length / count)
+    grade[i] = -9.81 * frame.forward.y
+    bank[i] = -9.81 * frame.right.y
+  }
+  function slope(car) {
+    const u = car.s * count / track.length
+    const j = Math.floor(u), t = u - j
+    const i = ((j % count) + count) % count, next = (i + 1) % count
+    car.grade = grade[i] + t * (grade[next] - grade[i])
+    car.bank = bank[i] + t * (bank[next] - bank[i])
+  }
+  slopes.set(track, slope)
+  return slope
 }
 
 export class Race {
@@ -65,6 +90,7 @@ export class Race {
     this.wet = wet
     this.tyres = tyreModel(wet)
     this.speedLimit = brakingProfile(track, this.tyres)
+    this.slope = roadGrades(track)
     this.time = 0
     this.wall = track.width * .5 + 1
   }
@@ -85,6 +111,7 @@ export class Race {
     }
     p.speed = min(18, p.speed)
     p.steer = p.lock = p.heading = p.yaw = p.lateral = p.impact = p.wallTimer = 0
+    resetTyres(p)
     p.gear = 1
   }
 
@@ -97,7 +124,7 @@ export class Race {
     const line = 2.7 * tanh(110 * k(s + 9)) - 1.9 * tanh(110 * k(s + 49))
     // Leave a wider margin to the slippery kerbs and make lane changes
     // more progressive when there is less grip available for passing.
-    const edge = this.track.width * .5 - (this.wet ? 1.8 : 1.3)
+    const edge = this.track.width * .5 - (this.wet ? 1.8 : 1.6)
     let lane = s < 100 ? 2.5 * side : line + .32 * side
     let lo = -edge, hi = edge, stopped = null
     let ahead = null, dist = 22 + 1.2 * v
@@ -135,7 +162,7 @@ export class Race {
 
     // Feed forward the road curvature, with damping based on the angle of
     // travel, so that changing lane doesn't require moving the car sideways.
-    const look = max(10, (this.wet ? .42 : .33) * v)
+    const look = max(10, (this.wet ? .42 : .38) * v)
     const turn = k(s + v * .105)
     const correction = 2 * (car.lane - x) / (look * look) - 2.2 * car.heading / look
     const command = turn / (1 - x * turn) + correction
@@ -146,6 +173,9 @@ export class Race {
     const v = car.speed
     const { peakBraking, steeringLock } = this.tyres
     const bot = car.id !== 0
+    car.stability = bot || input.assist
+    car.absEnabled = bot || (input.abs ?? input.assist)
+    car.tcEnabled = bot || (input.tc ?? input.assist)
     let throttle = bot ? 1 : clamp(input.throttle)
     let brake = bot ? 0 : clamp(input.brake)
     let steer = bot ? this.planOpponent(car, dt) : clamp(input.steer, -1, 1)
@@ -204,32 +234,26 @@ export class Race {
       car.lock = ease(car.lock, steer, dt, bot ? 22 : 13)
     }
     car.steer = atan(wheelbase * steeringLock(v) * car.lock)
-    return (car.cut > 0 ? 0 : car.throttle * power) - car.brake * peakBraking(v) - drag
+    // Allow extra opposite lock to catch a slide even when the ordinary
+    // speed-sensitive steering range is narrow.
+    if (car.beta * car.lock < 0 && !car.stability) {
+      const correction = max(0, abs(car.beta) - .035)
+      car.steer = clamp(car.steer + correction * car.lock * 1.8, -.44, .44)
+    }
+    car.power = power
+    return drag
   }
 
-  integrate(car, dt, demand) {
+  integrate(car, dt, drag) {
     const v = car.speed
-    const { lateralGrip, peakBraking } = this.tyres
     const edge = abs(car.x) - this.track.width * .5
     car.curb = clamp(1 - abs(edge) / 1.25) * clamp(v / 14)
     const runoff = clamp(edge + .4)
-    const surface = 1 - .32 * runoff - (this.wet ? .16 : .04) * car.curb
-    // Friction ellipse. Under load the tyres need time to build lateral
-    // force. Braking deep into a corner leaves less grip for steering.
-    const maxLat = lateralGrip(v) * surface
-    const wantLat = v * v * tan(car.steer) / wheelbase
-    const braking = clamp(-demand / (peakBraking(v) * surface))
-    const capacity = maxLat * sqrt(1 - .82 * braking * braking)
-    car.lateral = ease(car.lateral, clamp(wantLat, -capacity, capacity), dt, this.wet ? 16 : 19)
-    const saturation = clamp(abs(car.lateral) / maxLat)
-    const traction = sqrt(1 - .86 * saturation * saturation) * surface
-    // Only the rear tyres can deliver power. On a wet launch the available
-    // drive force grows as the rear wing loads up, then falls off at turn-in.
-    const rearGrip = this.wet ? .72 * this.tyres.staticGrip + .56 * this.tyres.aeroGrip * v * v : 20
-    const accel = clamp(demand, -peakBraking(v) * traction, rearGrip * traction) - runoff * v * .36
-    const scrub = clamp((abs(wantLat) / max(.1, capacity) - .78) * 2.25)
-    car.slip = ease(car.slip, scrub * clamp(v / 16), dt, 9)
-    car.speed = clamp(v + dt * (accel - .035 * abs(car.lateral) - scrub * 1.3), 0, 97)
+    this.slope(car)
+    const force = tyreForces(car, this.tyres, this.wet, dt, this.track.curvature(car.s))
+    const accel = force - drag - runoff * v * .36 + car.grade * clamp(v)
+    car.lateral += car.bank * clamp(v / 6)
+    car.speed = clamp(v + dt * accel, 0, 97)
     car.latG = car.lateral / 9.81
     car.longG = (car.speed - v) / (9.81 * dt)
     car.spin = (car.spin + car.speed * dt / .36) % (Math.PI * 2)
@@ -254,10 +278,12 @@ export class Race {
         car.speed *= cos(car.heading) * (car.wallTimer ? 1 - 6 * dt : .77)
         car.heading = -side * min(.14, .025 + .18 * abs(car.heading))
         car.lateral *= .25
+        car.beta *= .25
+        car.yawRate *= .25
         car.wallTimer = .24
       }
     }
-    car.yaw = car.heading + clamp(.001 * car.lateral - car.steer * .28, -.04, .04) * clamp(v / 12)
+    car.yaw = car.heading + car.beta
     car.cut -= dt
     if (car.speed > gearSpeeds[car.gear] && car.gear < 8) {
       car.gear++
@@ -265,7 +291,8 @@ export class Race {
     } else if (car.gear > 1 && car.speed < gearSpeeds[car.gear - 1] - 3.6) {
       car.gear--
     }
-    const revs = max(.26 + .38 * car.throttle, car.speed / gearSpeeds[car.gear])
+    const drivenSpeed = .18 * (car.omegaRL + car.omegaRR)
+    const revs = max(.26 + .38 * car.throttle, max(car.speed, drivenSpeed) / gearSpeeds[car.gear])
     car.rpm = ease(car.rpm, clamp(revs), dt, 32)
   }
 
@@ -301,8 +328,8 @@ export class Race {
 
   step(dt, input) {
     this.time += dt
-    for (const car of this.cars) car.demand = this.controls(car, dt, input)
-    for (const car of this.cars) this.integrate(car, dt, car.demand)
+    for (const car of this.cars) car.drag = this.controls(car, dt, input)
+    for (const car of this.cars) this.integrate(car, dt, car.drag)
     for (const car of this.cars) {
       for (let j = car.id + 1; j < this.cars.length; j++) this.contact(car, this.cars[j])
     }

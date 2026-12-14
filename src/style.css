@@ -102,3 +102,51 @@ kbd{font:700 .75rem/1 var(--reg);display:inline-flex;align-items:center;justify-
 #strip{position:absolute;bottom:5.6%;height:.16rem;width:100%;background:#9ca5af66}
 #playhead{height:100%;background:var(--a);transform-origin:left}
 @media(max-aspect-ratio:4/3){#filmHelp{gap:.55rem;font-size:.72rem}#film.replay #caption{bottom:19%}.home button.option i{gap:.28rem}}
+/* Camera fitting keeps exactly the aspect ratio used in the race. */
+#liveView{display:none}
+#panel:is(.driving,.seating,.display) .sheet{width:26rem}
+#panel:is(.driving,.seating,.display) h1{font-size:2.65rem}
+#note.explain,.benchmark #note{letter-spacing:.015em;text-transform:none;font-size:.96rem;line-height:1.38;font-weight:500;min-height:2.8em}
+body.tuning{background:radial-gradient(ellipse at 78% 44%,#162f41,#06111b 85%)}
+body.tuning #world{top:50%;left:auto;right:4%;width:55vw;height:55vh;transform:translateY(-50%);box-shadow:0 1rem 5rem #0007;border-top:.16rem solid var(--a)}
+body.tuning #lens{display:none}
+#panel.seating{background:none;backdrop-filter:none}
+.seating #liveView{display:block;position:absolute;top:18%;right:4%;color:var(--a);text-transform:uppercase;white-space:pre;font-size:.85rem;letter-spacing:.14em;font-weight:700}
+#panel.benchmark{padding:0 7%;background:linear-gradient(110deg,#05101bf7 22%,#081625cf 84%);justify-content:center}
+.benchmark .sheet{width:60rem;max-width:87vw;margin-bottom:1.5rem}
+.benchmark h1{margin-bottom:.7rem;font-size:3rem}
+.benchmark .testmeta{font-size:.88rem;letter-spacing:.1em;color:#c0d1df;text-transform:uppercase;margin-bottom:1.35rem}
+.benchmark #extra{display:grid;grid-template-columns:1.25fr 1fr;column-gap:2rem}
+.testmeta,.scores{grid-column:span 2}
+.scores{display:grid;grid-template-columns:repeat(3,1fr);border-top:.18rem solid var(--a);padding:.95rem 1.35rem .7rem;margin-bottom:1.5rem;background:linear-gradient(90deg,#11313b,#0e2434a6)}
+.scores b,.timing b{display:block;font:italic 700 2.8rem/1.05 var(--cond);font-variant-numeric:tabular-nums}
+.scores b i{font-size:1.4rem;text-transform:uppercase}
+.scores div:first-child b{color:var(--a)}
+.history{align-self:center}
+.history svg{width:100%;display:block}
+.history aside{display:flex;justify-content:space-between;padding:0 .7rem}
+.history aside span{font-size:.74rem;letter-spacing:.14em;text-transform:uppercase;color:#d2dee7}
+.timing{display:grid;grid-template-columns:1fr 1fr;gap:.68rem}
+.timing b{font-size:1.5rem}
+.timing small,.scores small{color:#c7d7e5;letter-spacing:.11em}
+.benchmark nav{grid-template-columns:repeat(3,1fr)}
+.benchmark #note{margin-top:.72rem;color:var(--a)}
+#grip{position:absolute;right:var(--off);top:calc(var(--top) + 5.1rem);width:10.75rem;padding:.75rem .84rem;font:700 .69rem/1.38 var(--reg);letter-spacing:.043em;color:#d4dfea;font-variant-numeric:tabular-nums}
+.gripHeader{display:flex;justify-content:space-between;letter-spacing:.12em}
+.gripHeader span{text-transform:none;color:var(--a)}
+#rubber{display:grid;grid-template-columns:1fr 1fr;gap:.5rem .85rem;margin:.5rem 0 .66rem}
+#rubber div{position:relative;display:flex;align-items:baseline;justify-content:space-between;background:linear-gradient(to top,#69839866 .15rem, transparent .15rem)}
+#rubber b{font:700 italic 1.23rem var(--cond);color:white;margin-bottom:.24rem}
+#rubber span{width:100%;height:.15rem;position:absolute;bottom:0;background:var(--a);transform-origin:left}
+#rubber div[data-state="lock"] span{background:#fd513d}
+#rubber div[data-state="spin"] span{background:#ffb136}
+#handling{color:var(--a);margin-bottom:.32rem;letter-spacing:.1em}
+#handling.warn{color:#ff9f62}
+#loadG,#loadAero{white-space:pre;font-size:.62rem;letter-spacing:.01em}
+#loadAero{text-transform:none}
+@media(max-aspect-ratio: 3/2){
+  #panel.seating .sheet{width:31vw}
+  .seating button{gap:.35rem;padding:0 .75rem;font-size:.96rem}
+  .seating button.option i{font-size:.73rem;gap:.19rem;padding-right:.31rem}
+  .seating #heading{font-size:2.22rem}
+}

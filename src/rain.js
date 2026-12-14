@@ -39,7 +39,7 @@ function rainfall(group,random) {
     uniform vec3 motion;
     uniform float time, intensity;
     varying vec2 uvRain;
-    varying float alpha;
+    varying float alpha,blurred;
     void main(){
       vec3 box = vec3(42.,27.,42.);
       vec3 wind = vec3(1.26,-7.1,-.65) * (.75+seed.w*.62);
@@ -49,19 +49,24 @@ function rainfall(group,random) {
       float z = max(.5,-p.z);
       vec2 projected = v.xy + p.xy*v.z/z;
       vec2 axis = normalize(projected + vec2(.0001,0.));
-      float width = min(.018,.003+z*.0008);
-      vec2 halfTrail = .006*projected+axis*width*1.7;
+      // Out-of-focus droplets near the lens spread out and soften. Restrict
+      // their footprint when accelerating to keep the track readable.
+      blurred=(1.-smoothstep(.6,3.25,z))*smoothstep(.35,.92,seed.w);
+      float width = min(.018,.003+z*.0008)+blurred*.009;
+      vec2 halfTrail = .006*projected+axis*width*(1.7-.63*blurred);
       p.xy += position.y*halfTrail + position.x*vec2(axis.y,-axis.x)*width;
       uvRain = position.xy;
-      alpha = (.065+.405*seed.w*seed.w)*intensity;
+      alpha = (.07+.415*seed.w*seed.w)*intensity*(1.-.72*blurred);
       alpha *= smoothstep(.65,3.,-p.z)*(1.-smoothstep(7.,20.,length(pos)));
       gl_Position = projectionMatrix*vec4(p,1.);
     }`,`
     varying vec2 uvRain;
-    varying float alpha;
+    varying float alpha,blurred;
     void main(){
       float fade = 1.-smoothstep(.03,1.,abs(uvRain.x));
-      gl_FragColor = vec4(.62,.78,.97,alpha*fade*(1.-uvRain.y*uvRain.y));
+      float disk=1.-smoothstep(.26,1.,dot(uvRain,uvRain));
+      float coverage=mix(fade*(1.-uvRain.y*uvRain.y),disk,blurred);
+      gl_FragColor = vec4(.62,.78,.97,alpha*coverage);
       #include <colorspace_fragment>
     }`,2);
   seeds(mesh,random);
@@ -71,11 +76,11 @@ function rainfall(group,random) {
     mesh.geometry.instanceCount = [2800,4700,6800,8600][quality];
     time.value = t;
     intensity.value = (cockpit ? .84 : 1)*(menu ? .78 : 1);
-    if(lastTime !== undefined && dt>0 && t-lastTime < .25){
+    if(lastTime !== undefined && dt>0 && t>lastTime && t-lastTime < .25){
       delta.subVectors(camera.position,prev).divideScalar(dt);
       if(delta.lengthSq() < 130*130) motion.value.lerp(delta,1-Math.exp(-dt*18));
       else motion.value.setScalar(0);
-    } else motion.value.setScalar(0);
+    } else if(t!==lastTime)motion.value.setScalar(0);
     prev.copy(camera.position);
     lastTime=t;
   };
@@ -128,7 +133,8 @@ function spray(group,random) {
       if(nearFade==0.)gl_Position=vec4(0.,0.,2.,1.);
       coord = position.xy*.5+.5;
       float warm = step(0.,shape.x)*(1.-smoothstep(.23,1.04,centre.w));
-      tint = vec4(vec3(.26,.32,.39)+vec3(.137,-.008,-.03)*warm,shape.w*nearFade);
+      vec3 mistColor=mix(vec3(.26,.318,.39),vec3(.62,.248,.275),warm*.74);
+      tint = vec4(mistColor,shape.w*nearFade);
     }`,`
     uniform sampler2D mist;
     varying vec2 coord;
@@ -219,7 +225,7 @@ function flecks(group,random){
     attribute vec4 rotation;
     uniform float time;
     varying vec2 coord;
-    varying float alpha;
+    varying float alpha,defocus,reflection;
     vec3 rotateCar(vec3 v){
       return v+2.*cross(rotation.xyz,cross(rotation.xyz,v)+rotation.w*v);
     }
@@ -238,17 +244,24 @@ function flecks(group,random){
       float depth=max(-p.z,.3);
       vec2 projected=v.xy+p.xy*v.z/depth;
       vec2 axis=normalize(projected+vec2(.0001,0.));
-      float width=.0019+depth*.00084;
-      p.xy+=position.y*(projected*(.009+.009*seed.x)+axis*width)+position.x*vec2(axis.y,-axis.x)*width;
+      defocus=(1.-smoothstep(.35,2.6,depth))*smoothstep(.32,.98,seed.y);
+      float width=.0017+depth*.00084+.006*defocus;
+      p.xy+=position.y*(projected*(.008+.01*seed.x)+axis*width)+position.x*vec2(axis.y,-axis.x)*width;
       gl_Position=projectionMatrix*p;
       coord=position.xy;
       alpha=flow*(.13+.36*seed.w)*smoothstep(.32,1.,depth)*(1.-smoothstep(5.,20.,depth))
         *smoothstep(.02,.18,age)*(1.-smoothstep(.33,.96,age));
+      // The orange-red rain strips illuminate the water near each tyre.
+      reflection=1.-smoothstep(.15,1.25,length(local-vec3(side*.58,.83,2.72)));
+      alpha*=.55+.62*abs(sin(11.*age+6.*seed.z));
     }`,`
     varying vec2 coord;
-    varying float alpha;
+    varying float alpha,defocus,reflection;
     void main(){
-      gl_FragColor=vec4(.71,.83,1.,alpha*(1.-abs(coord.x))*(1.-coord.y*coord.y));
+      float sharp=(1.-abs(coord.x))*(1.-coord.y*coord.y);
+      float blurred=.42*(1.-smoothstep(.22,1.,dot(coord,coord)));
+      vec3 c=mix(vec3(.71,.83,1.),vec3(1.25,.28,.17),reflection);
+      gl_FragColor=vec4(c,alpha*mix(sharp,blurred,defocus));
       #include <colorspace_fragment>
     }`,2);
   seeds(mesh,random);
@@ -311,8 +324,8 @@ function visor(group,random) {
       #include <colorspace_fragment>
     }`,3);
   seeds(mesh,random);
-  return ({t,camera,race,quality,cockpit,behind,menu})=>{
-    mesh.visible=cockpit&&!behind&&!menu;
+  return ({t,camera,race,quality,cockpit,behind,menu,post})=>{
+    mesh.visible=cockpit&&!behind&&!menu&&!post;
     if(!mesh.visible)return;
     mesh.geometry.instanceCount=[52,72,94,118][quality];
     time.value=t;

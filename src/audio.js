@@ -232,7 +232,7 @@ export class RaceAudio {
     const { gear, throttle, rpm, brake, speed, slip, latG, impact, curb, draft } = player
     const v = clip(speed / 96)
     const load = clip(throttle)
-    const rate = Math.max(.25, rpm) * 1.4
+    const rate = Math.max(.25,rpm) * 1.4
     if (gear !== this.gear && speed > 5) {
       const up = gear > this.gear
       this.knock(up ? .26 : .19, (up ? 1.22 : 1.55) + .1 * noise())
@@ -248,8 +248,8 @@ export class RaceAudio {
     drive(this.turbo, .16 * rpm * load + .06 * brake, 1, 1410 + 1360 * rpm, .19)
     drive(this.wind, (this.wet ? .36 : .42) * v ** 1.55 * (1 - .26 * draft), 1, 465 + v * 1300, .14)
     drive(this.road, .32 * Math.sqrt(v), .85 + .32 * v, 145 + 300 * v)
-    drive(this.scrub, (.043 * Math.abs(latG) + .67 * slip) * clip(speed / 12), 1, 840 + 430 * slip + 280 * v)
-    drive(this.kerb, .79 * curb * clip(speed / 14), .25 + 1.42 * v, 1200 + v * 870, .012)
+    drive(this.scrub, (.043 * Math.abs(latG) + .67 * slip) * clip(speed / 12), 1, 840 + 430 * slip + 280 * v + 550 * (player.lockup||0))
+    drive(this.kerb, (.63 * curb + .30 * (player.shock||0)) * clip(speed / 14), .25 + 1.42 * v, 1200 + v * 870, .012)
 
     // Each rival has an independent phase, revs, Doppler shift and bearing.
     let count = 0, spray = 0, bearing = 0

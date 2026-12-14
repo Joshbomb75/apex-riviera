@@ -1,4 +1,4 @@
-# APEX · Riviera Grand Prix
+# APEX · Riviera Grand Prix 0.3
 
 An offline formula racing game for Windows x64. See PLAY.txt for controls and PLAN.md for design and performance goals.
 
@@ -14,6 +14,8 @@ npm run build
 
 Open dist/index.html in a WebGL 2 browser to play locally. On systems with Chromium installed, set CHROME to the browser executable path and run npm run test:play for an optional headless software-rendering test. This can take several minutes. The default browser executable is /usr/bin/chromium. Run npm run test:render for deterministic race, camera and quality checks and JPEG output under /tmp/.
 
+`npm test` covers driving physics, race timing, recording, suspension, head movement, visor simulation, gamepad feedback, profile scaling and benchmark measurements. Set WIDTH=1600 for larger render captures. These tests do not measure RTX 5060 performance.
+
 ### Windows packaging
 
 Place the official Electron 45.7.0 x64 runtime archive in runtime/ beside SHASUMS256.txt from this source archive. The packaging script checks SHA-256 before use.
@@ -21,21 +23,26 @@ Place the official Electron 45.7.0 x64 runtime archive in runtime/ beside SHASUM
 ```sh
 curl -fL https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-win32-x64.zip -o runtime/electron-v45.7.0-win32-x64.zip
 npm run package
-unzip -tq Apex-Riviera-0.2-Windows-x64.zip
+unzip -tq Apex-Riviera-0.3-Windows-x64.zip
 ```
 
 The portable build uses an unmodified runtime executable with a new filename. The game itself is unsigned. The Linux desktop and benchmark smoke tests in tests/ are optional. They expect the matching Electron Linux x64 archive extracted under runtime/linux/ and the unpacked app directory from npm run package.
 
+```sh
+node tests/desktop.mjs
+node tests/benchmark.mjs
+```
+
 ### Where to make changes
 
-- src/physics.js contains the driving model, traffic and contact logic.
+- src/physics.js and src/tyres.js implement the driving model, traffic and contact logic. src/suspension.js handles ride and helmet movement. src/feedback.js provides gamepad vibration and tyre telemetry.
 - src/session.js handles start lights, timing and race classification.
-- src/graphics.js handles rendering, lighting, cameras and quality presets.
+- src/graphics.js handles rendering, lighting and cameras. src/profile.js sets pixel budgets and graphics presets.
 - src/film.js stores the last 30 seconds and provides director camera paths. src/finish.js generates the celebration.
-- src/reflection.js, src/wetroad.js, src/rain.js and src/optics.js handle road reflections, precipitation, spray, tone mapping and speed blur.
+- src/reflection.js, src/wetroad.js, src/rain.js, src/visor.js and src/optics.js handle road reflections, precipitation, spray, visor water, tone mapping and speed blur.
 - src/track.js and src/scenery.js create the circuit and surroundings.
 - src/car.js and src/wheel.js build the car, driver and instruments.
 - src/audio.js synthesizes sounds using Web Audio.
 - src/main.js, src/hud.js, src/style.css and src/index.html provide controls, menus and HUD.
-- src/benchmark.js drives the automatic performance test.
+- src/benchmark.js and src/report.js drive the automatic performance test and present the results.
 - desktop.cjs is the Electron main process. The renderer is sandboxed with Node integration disabled. A hash-based content security policy protects the bundled script.

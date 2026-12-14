@@ -4,13 +4,17 @@ import {step} from './session.js';
 
 const rate=30, stride=Math.round(1/(step*rate)), capacity=rate*30+2;
 const fields=['s','x','speed','spin','steer','yaw','rpm','gear','latG','longG',
-  'curb','slip','impact','throttle','brake','draft','cut','heading','lateral'];
+  'curb','slip','impact','throttle','brake','draft','cut','heading','lateral',
+  'omegaFL','omegaFR','omegaRL','omegaRR','spinFL','spinFR','spinRL','spinRR',
+  'lockup','wheelspin','understeer','oversteer','beta','yawRate','downforce',
+  'absActive','tcActive','ride','roll','pitch','shock'];
+const channels=['loads','travel'];
 const circle=2*Math.PI;
 export class Recorder {
   constructor(race){
     this.replay=Object.create(race);
-    this.replay.cars=race.cars.map(c=>({...c}));
-    this.interval=fields.length*race.cars.length;
+    this.replay.cars=race.cars.map(c=>({...c,loads:[0,0,0,0],travel:[0,0,0,0],dampers:null}));
+    this.interval=(fields.length+4*channels.length)*race.cars.length;
     this.frames=new Float32Array(capacity*this.interval);
     this.times=new Float64Array(capacity);
     this.length=this.tick=0;
@@ -21,7 +25,10 @@ export class Recorder {
     const slot=this.length++%capacity;
     this.times[slot]=race.time;
     let i=slot*this.interval;
-    for(const c of race.cars)for(const k of fields)this.frames[i++]=c[k];
+    for(const c of race.cars){
+      for(const k of fields)this.frames[i++]=c[k]??0;
+      for(const k of channels)for(let wheel=0;wheel<4;wheel++)this.frames[i++]=c[k]?.[wheel]??0;
+    }
   }
   get end(){return this.times[(this.length-1)%capacity]}
   get start(){return Math.max(this.times[Math.max(this.length-capacity,0)%capacity],this.end-30)}
@@ -33,15 +40,22 @@ export class Recorder {
     a%=capacity;
     const mix=a===b?0:Math.min(1,Math.max(0,(t-this.times[a])/(this.times[b]-this.times[a])));
     let i=a*this.interval,j=b*this.interval;
-    for(const c of this.replay.cars)for(const key of fields){
-      const x=this.frames[i++],y=this.frames[j++];
-      let diff=y-x;
-      // Restore any full revolutions between high-speed samples.
-      if(key==='spin'){
-        const expected=c.speed*(this.times[b]-this.times[a])/.36;
-        diff+=Math.round((expected-diff)/circle)*circle;
+    for(const c of this.replay.cars){
+      for(const key of fields){
+        const x=this.frames[i++],y=this.frames[j++];
+        let diff=y-x;
+        // Keep the wheel speed recorded at each corner, including full
+        // revolutions, a stopped front wheel and a spinning driven tyre.
+        if(key.startsWith('spin')){
+          const omega=key==='spin'?c.speed/.36:c['omega'+key.slice(4)];
+          diff+=Math.round((omega*(this.times[b]-this.times[a])-diff)/circle)*circle;
+        }
+        c[key]=key==='gear'||key.endsWith('Active')?(mix<.5?x:y):x+diff*mix;
       }
-      c[key]=key==='gear'?(mix<.5?x:y):x+diff*mix;
+      for(const k of channels)for(let wheel=0;wheel<4;wheel++){
+        const x=this.frames[i++],y=this.frames[j++];
+        c[k][wheel]=x+(y-x)*mix;
+      }
     }
     this.replay.time=t;
     return this.replay;

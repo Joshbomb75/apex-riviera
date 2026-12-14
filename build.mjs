@@ -37,5 +37,5 @@ if(process.argv.includes('--win')){
   fs.copyFileSync(out+'/index.html',app+'/index.html');
   fs.writeFileSync(root+'/GAME-LICENSES.txt',licenses);
   fs.copyFileSync('PLAY.txt',root+'/PLAY.txt');
-  execFileSync('zip',['-q','-r','-3','../Apex-Riviera-0.2-Windows-x64.zip',base],{cwd:'out'});
+  execFileSync('zip',['-q','-r','-3','../Apex-Riviera-0.3-Windows-x64.zip',base],{cwd:'out'});
 }

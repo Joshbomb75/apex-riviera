@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { rainSurface, lampBloom } from './wetroad.js'
+import { rainSurface, lampBloom, mistBanks, wetEnamel } from './wetroad.js'
 
 // Horizontal control polygon, right hand coordinates, metres (X, Z, fillet radius).
 // The grid sits on the waterfront and the winding back section climbs into the hills.
@@ -101,7 +101,7 @@ function texture(w,h,paint,aniso=8) {
 
 // A single tile covers the full road width. Embed bits of loose rubber along
 // both edges, longitudinal streaking and smaller flecks of bright aggregate.
-function asphaltTexture(rand) {
+function asphaltTexture(rand,detail) {
   return texture(2048,2048,(c,w,h) => {
     const f = c.createImageData(w,h)
     const d = f.data
@@ -117,7 +117,7 @@ function asphaltTexture(rand) {
     const streak = Array.from({length:w},()=>rand()*3)
     for (let y=0;y<h;y++) {
       for (let x=0;x<w;x++) {
-        const b = 84+base(x,y)*7+mid(x,y)*11+grain(x,y)*25+streak[x]+(rand()+rand()-1)*66
+        const b = 82+base(x,y)*11+mid(x,y)*13+grain(x,y)*23+streak[x]+(rand()+rand()-1)*57
         const k=(y*w+x)*4
         d[k]=b
         d[k+1]=b+1
@@ -126,6 +126,36 @@ function asphaltTexture(rand) {
       }
     }
     c.putImageData(f,0,0)
+    // Longitudinal joints between paving runs, with a dark seal and a worn
+    // lip. Periodic offsets meet across the texture seam. Scrub and occasional
+    // cracks are concentrated on the margins outside the racing groove.
+    for(const x of [w*.337,w*.69]){
+      for(const [width,color] of [[13,'#26232425'],[3,'#1918204f'],[.9,'#ccccbb40']]){
+        c.strokeStyle=color
+        c.lineWidth=width
+        c.beginPath()
+        for(let y=0;y<=h;y+=8){
+          const a=y*2*PI/h
+          const dx=2*sin(a*3)+.56*cos(a*17)+.14*sin(a*47)
+          c.lineTo(x+dx+width*.14+(width<1?1.5:0),y)
+        }
+        c.stroke()
+      }
+    }
+    for(let i=0;i<155;i++){
+      const sign=detail()>.5?1:-1
+      let x=w*(.5-sign*(.31+.084*detail())),y=detail()*h
+      c.strokeStyle=i%3===0?'#bbbbbb31':'#10111254'
+      c.lineWidth=.25+detail()*1.6
+      c.beginPath()
+      c.moveTo(x,y)
+      for(let j=0;j<7;j++){
+        x+=sign*detail()*4-2*sign
+        y+=detail()*12-3
+        c.lineTo(x,y)
+      }
+      c.stroke()
+    }
     for (let i=0;i<4900;i++) {
       const x=(.075+.20*rand()**2.4)*w
       const y=rand()*h
@@ -133,6 +163,132 @@ function asphaltTexture(rand) {
       c.fillRect(rand()<.5?x:w-x,y,.7+rand()*2,1+rand()*4)
     }
   },16)
+}
+
+// The strips repeat along the road in two metre slabs. Different bands of
+// the tile contain painted concrete, runoff, white paint and a drain grate.
+function edgeAtlas(detail){
+  return texture(1024,512,(c,w,h)=>{
+    const pixels=c.createImageData(w,h), d=pixels.data
+    for(let y=0;y<h;y++){
+      const seam=y<3||y>h-3
+      for(let x=0;x<w;x++){
+        const wear=detail()+detail()-1
+        const aggregate=x>=410&&x<800
+        const value=aggregate?215+wear*79:236+wear*51
+        const j=4*(y*w+x)
+        const shade=seam&&x<405?.36:1
+        d[j]=d[j+1]=d[j+2]=shade*value
+        d[j+3]=255
+      }
+    }
+    c.putImageData(pixels,0,0)
+    for(let i=0;i<850;i++){
+      c.fillStyle='rgba(31,28,28,'+(.015+.16*detail())+')'
+      const x=detail()*910
+      c.fillRect(x,detail()*h,detail()*2+.22,detail()*(x<400?102:22))
+    }
+    c.strokeStyle='#161b1e25'
+    for(let i=0;i<28;i++){
+      const x=detail()*270,y=detail()*h
+      c.lineWidth=1+detail()*8
+      c.beginPath()
+      c.moveTo(x,y)
+      c.bezierCurveTo(x+18,y+85,x+22,y+131,x+24,y+270)
+      c.stroke()
+    }
+    for(let i=0;i<540;i++){
+      const x=detail()*396
+      c.fillStyle=detail()<.5?'#20202448':'#f3efe0aa'
+      c.fillRect(x,detail()*h,detail()*3+.8,detail()*7+1)
+    }
+    // Slotted drain, two rows of pressed steel with fastener holes.
+    c.fillStyle='#90989c'
+    c.fillRect(910,0,114,h)
+    c.fillStyle='#1a2023'
+    for(let x=920;x<994;x+=46)for(let y=0;y<h;y+=16){
+      c.fillRect(x,y+3,39,10)
+      c.fillStyle='#c5cade'
+      c.fillRect(x,y+2,39,1)
+      c.fillStyle='#1a2023'
+    }
+    c.fillRect(910,0,114,4)
+    for(const x of [916,1012])for(let y=22;y<h;y+=128){
+      c.beginPath();c.arc(x,y,3,0,PI*2);c.fill()
+    }
+  })
+}
+
+function wallTexture(detail){
+  return texture(512,512,(c,w,h)=>{
+    c.fillStyle='#e5e4dc'; c.fillRect(0,0,w,h)
+    for(let i=0;i<23000;i++){
+      c.fillStyle=detail()<.6?'#32312c30':'#f7f4ed4d'
+      c.fillRect(detail()*w,detail()*h,.2+detail()*2,.2+detail()*2)
+    }
+    for(let i=0;i<82;i++){
+      const x=detail()*w
+      c.fillStyle='#676a680f'
+      c.fillRect(x,0,2+detail()*14,detail()*h)
+    }
+    for(const x of [48,464])for(const y of [49,463]){
+      c.fillStyle='#9b9991';c.beginPath();c.arc(x,y,7,0,PI*2);c.fill()
+      c.fillStyle='#dcdbd9';c.beginPath();c.arc(x+1,y-1,4,0,PI*2);c.fill()
+    }
+    const grime=c.createLinearGradient(0,0,0,h)
+    grime.addColorStop(0,'#201e1c44')
+    grime.addColorStop(.32,'#35292000')
+    grime.addColorStop(.87,'#35292028')
+    grime.addColorStop(1,'#191920c0')
+    c.fillStyle=grime
+    c.fillRect(0,0,w,h)
+    c.fillStyle='#252723';c.fillRect(0,0,3,h)
+    c.fillStyle='#686661';c.fillRect(3,0,3,h)
+    c.fillStyle='#faf8ea';c.fillRect(w-3,0,2,h)
+  })
+}
+
+// Slight grime at the skirt and horizontal scrapes along the barrier. Keep
+// the gradients and fasteners in the source atlas to avoid decal draw calls.
+function billboardFinish(c,w,detail){
+  const shade=c.createLinearGradient(0,0,0,256)
+  shade.addColorStop(0,'#fffff52d')
+  shade.addColorStop(.28,'#fffffe00')
+  shade.addColorStop(.78,'#23202211')
+  shade.addColorStop(.97,'#17212562')
+  shade.addColorStop(1,'#182125cc')
+  c.fillStyle=shade
+  c.fillRect(0,0,w,256)
+  for(let x=0;x<w;x+=512){
+    c.fillStyle='#040c1285';c.fillRect(x,0,2,256)
+    for(const y of [15,241]){
+      c.fillStyle='#00000080';c.beginPath();c.arc(x+12,y,4,0,PI*2);c.fill()
+      c.fillStyle='#e3e5e0ab';c.beginPath();c.arc(x+12,y-1,2.8,0,PI*2);c.fill()
+    }
+  }
+  for(let i=0;i<105;i++){
+    c.fillStyle=detail()<.69?'#0b151d15':'#c2cbcf19'
+    c.fillRect(detail()*w,106+detail()*144,detail()**4*482+3,detail()*1.9+.3)
+  }
+}
+
+// At a distance the sub-array LEDs merge into one emitter. The narrower
+// dark channels between modules and the frame remain visible at close range.
+function panelTexture(){
+  return texture(192,288,(c,w,h)=>{
+    c.fillStyle='#151719'
+    c.fillRect(0,0,w,h)
+    for(let x=4;x<w;x+=12)for(let y=4;y<h;y+=12){
+      c.fillStyle='#d2e1f2'
+      c.fillRect(x,y,9,9)
+      c.fillStyle='#ffffff'
+      c.fillRect(x+1,y+1,7,7)
+    }
+    c.fillStyle='#020406'
+    c.fillRect(0,94,w,6)
+    c.fillRect(0,190,w,6)
+    c.fillRect(94,0,5,h)
+  },4)
 }
 
 function wireMesh() {
@@ -150,7 +306,7 @@ function wireMesh() {
 
 // Each row in this atlas is a seamless 8:1 billboard. Texture coordinates
 // run against traffic on the right wall to keep lettering readable.
-function billboardAtlas() {
+function billboardAtlas(detail) {
   return texture(2048,2048,(c,w,h)=>{
     for(let i=0;i<8;i++) {
       c.save()
@@ -231,6 +387,7 @@ function billboardAtlas() {
         title('R I V I E R A',1024,107,178,'#f5ffff',980)
         title('G R A N D   P R I X',1024,213,53,'#2afadc',581,false)
       }
+      billboardFinish(c,w,detail)
       c.restore()
     }
   })
@@ -287,18 +444,25 @@ function buildCircuit(scene,track) {
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
   const opts={side:THREE.DoubleSide,vertexColors:true}
   const plain = new THREE.MeshLambertMaterial(opts)
-  const asphalt = asphaltTexture(rand)
+  let noiseSeed=103
+  const detail=()=>((noiseSeed=Math.imul(noiseSeed,16807)>>>0)/4294967296)
+  const asphalt = asphaltTexture(rand,detail)
   const roadMat = new THREE.MeshStandardMaterial({...opts,map:asphalt,roughness:.84,bumpMap:asphalt,bumpScale:.006})
   const wetMat = rainSurface(track,asphalt)
   track.road = new THREE.Group()
   track.road.name = 'Road surface and paint'
   scene.add(track.road)
   const pavement=[]
-  const atlas=billboardAtlas()
+  const atlas=billboardAtlas(detail)
+  const edges=wetEnamel(new THREE.MeshLambertMaterial({...opts,map:edgeAtlas(detail)}),wetMat)
+  const concreteMat=new THREE.MeshLambertMaterial({...opts,map:wallTexture(detail)})
   const signMat = new THREE.MeshLambertMaterial({...opts,map:atlas,emissiveMap:atlas,emissiveIntensity:0,emissive:0xffffff})
   const wireMat = new THREE.MeshLambertMaterial({...opts,map:wireMesh(),transparent:true,opacity:.68,depthWrite:false,forceSinglePass:true})
   const {length,sample,curvature,turns}=track
-  const paint=batch(track.road,new THREE.MeshLambertMaterial({...opts,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}),'Grid markings')
+  const paintMat=wetEnamel(new THREE.MeshLambertMaterial({
+    ...opts,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1
+  }),wetMat)
+  const paint=batch(track.road,paintMat,'Grid markings')
   const beams=batch(scene,plain,'Trusses & timing gates',true)
   const signs=batch(scene,signMat,'Circuit signage',true)
   const white=0xe3e5dd
@@ -386,8 +550,8 @@ function buildCircuit(scene,track) {
   const chunk=176
   for(let from=0;from<n;from+=chunk) {
     const road=batch(track.road,roadMat,'Asphalt')
-    const trim=batch(scene,plain,'Edge lines & kerbs')
-    const walls=batch(scene,plain,'Retaining walls & fence posts',true)
+    const trim=batch(track.road,edges,'Edge lines & kerbs')
+    const walls=batch(scene,concreteMat,'Retaining walls & fence posts',true)
     const decals=batch(scene,signMat,'Trackside sponsors')
     const wires=batch(scene,wireMat,'Catch fencing')
     for(let i=from;i<min(n,from+chunk);i++) {
@@ -404,20 +568,25 @@ function buildCircuit(scene,track) {
         const coast = side===-1 && (s<194 || s>length-122)
         const straight = s<200 || s>length-122
         const kerb = abs(curvature(s))>.001 || abs(curvature(s+8))>.002 || abs(curvature(s-6))>.002
-        const strip=(mesh,x,y,x2,y2,col) => mesh.quad(p(x*side,y),p(x2*side,y2),q(x2*side,y2),q(x*side,y),col)
-        strip(trim,7,0,7.14,.002,white)
+        const strip=(mesh,x,y,x2,y2,col,u=0,u2=1) => mesh.quad(p(x*side,y),p(x2*side,y2),q(x2*side,y2),q(x*side,y),col,u,0,u2,1)
+        strip(trim,7,0,7.14,.002,white,.79,.874)
         if(kerb){
-          const c=i%2===0?0xd61a2d:0xe5e6df
-          strip(trim,7.14,.002,7.39,.044,c)
-          strip(trim,7.39,.044,8.06,.01,c)
-          strip(trim,8.06,.01,9,0,[0x189d93,0x116160,0x116160,0x189d93])
+          const c=i%2===0?0xea1d29:0xfbf8ee
+          strip(trim,7.14,.002,7.39,.044,c,.004,.094)
+          strip(trim,7.39,.044,7.96,.041,c,.094,.326)
+          strip(trim,7.96,.041,8.06,.01,c,.326,.38)
+          strip(trim,8.06,.01,8.72,0,[0x189d93,0x116160,0x116160,0x189d93],.41,.76)
         } else {
-          strip(trim,7.14,.002,8.77,0,[0x686c70,0x444b50,0x444b50,0x686c70])
-          strip(trim,8.77,0,9,0,0x31383b)
+          strip(trim,7.14,.002,8.72,0,[0x686c70,0x444b50,0x444b50,0x686c70],.41,.76)
         }
+        // Grated storm channels and concrete toe at the foot of the wall.
+        if(i%3===0 || straight)strip(trim,8.72,0,8.93,0,0xacaeb0,.892,.995)
+        else strip(trim,8.72,0,8.93,0,0x434447,.46,.69)
+        strip(trim,8.93,0,9,.04,0x777675,.46,.54)
         const top=coast?.76:1.21
         const concrete= i%6===0?0x979c9b:0xbac1c1
-        strip(walls,9,-.2,9,top,[0x747779,concrete,concrete,0x747779])
+        walls.quad(p(side*9,-.2),q(side*9,-.2),q(side*9,top),p(side*9,top),
+          [0x858688,0x858688,concrete,concrete])
         strip(walls,9,top,9.4,top,0xc6c9c6)
         strip(walls,9.4,top,9.4,-2,0x918c87)
         const sponsor=straight?(side===1?0:3):ads[(floor(i/36)+(side===1?3:0))%ads.length]
@@ -435,9 +604,12 @@ function buildCircuit(scene,track) {
           const h=heightAt(i*unit), h2=heightAt((i+1)*unit)
           wires.quad(p(9.18*side,1.2),q(9.18*side,1.2),q(9.18*side,h2),p(9.18*side,h),0xffffff,0,0,1.95,2.53)
           walls.quad(p(9.18*side,h),q(9.18*side,h2),q(9.18*side,h2+.035),p(9.18*side,h+.035),steel)
+          walls.quad(p(9.155*side,1.58),q(9.155*side,1.58),q(9.155*side,1.6),p(9.155*side,1.6),steel)
           if(i%2===0) {
             const f=(dx,y,dz)=>location(a.frame,dx*side,y,dz)
+            walls.quad(f(9.103,1.22,-.066),f(9.103,1.22,.066),f(9.103,1.45,.066),f(9.103,1.45,-.066),0xadb0ad)
             walls.quad(f(9.12,1.2,-.045),f(9.12,1.2,.045),f(9.12,h,.045),f(9.12,h,-.045),0x5a6065)
+            walls.quad(f(9.103,1.22,-.066),f(9.103,1.22,.066),f(9.103,1.45,.066),f(9.103,1.45,-.066),0xadb0ad)
             walls.quad(f(9.12,1.2,-.045),f(9.23,1.2,-.045),f(9.23,h,-.045),f(9.12,h,-.045),steel)
             walls.quad(f(9.12,h,-.045),f(9.23,h,-.045),f(8.79,h+.43,-.045),f(8.68,h+.43,-.045),steel)
           }
@@ -448,11 +620,17 @@ function buildCircuit(scene,track) {
     const section=road.finish()
     // Road vertices are independent quads. Pass each pair's local tangent
     // so the reflected lamp spacing follows the banking around bends.
-    const rights=[]
+    const rights=[],normals=[]
     for(let i=from;i<min(n,from+chunk);i++){
       const a=slices[i].frame.right.toArray(), b=slices[i+1].frame.right.toArray()
-      for(let j=0;j<14;j++)rights.push(...a,...a,...b,...b)
+      const c=slices[i].frame.up.toArray(),d=slices[i+1].frame.up.toArray()
+      for(let j=0;j<14;j++){
+        rights.push(...a,...a,...b,...b)
+        normals.push(...c,...c,...d,...d)
+      }
     }
+    // Smooth normals across the two-metre slabs, including bank transitions.
+    section.geometry.attributes.normal.array.set(normals)
     section.geometry.setAttribute('laneRight',new THREE.Float32BufferAttribute(rights,3))
     pavement.push(section)
     trim.finish()
@@ -546,15 +724,16 @@ function buildCircuit(scene,track) {
   beams.finish()
   signs.finish()
 
-  // Cantilevered light banks above the road. Only three draws for the whole
-  // circuit, including their brackets, LED panels and halos in the rain.
+  // Cantilevered light banks above the road. Four draws for all brackets,
+  // LED panels, halos, and the suspended rain illuminated below them.
   const floodlights = new THREE.Group()
   floodlights.name='Floodlights'
   scene.add(floodlights)
   const poles=batch(floodlights,plain,'Floodlight brackets')
-  const panelMat=new THREE.MeshBasicMaterial({color:new THREE.Color(11,12.5,14),side:THREE.DoubleSide})
+  const panelMat=new THREE.MeshBasicMaterial({map:panelTexture(),
+    color:new THREE.Color(15,16.9,18.4),side:THREE.DoubleSide})
   const emitters=batch(floodlights,panelMat,'Floodlight panels')
-  const centres=[]
+  const centres=[],aim=[]
   for(let s=track.lampOffset;s<length;s+=track.lampSpacing){
     const f=sample(s)
     for(const side of [-1,1]){
@@ -569,18 +748,22 @@ function buildCircuit(scene,track) {
       const point=(x,z,y=0)=>location(f,(5.35+x)*side,8.6-.21*x-.47*z+y,z)
       poles.quad(point(-1.32,-.66,.035),point(1.32,-.66,.035),
         point(1.32,.66,.035),point(-1.32,.66,.035),0x142035)
-      for(const x of [-.84,0,.84])emitters.quad(point(x-.39,-.61),point(x+.39,-.61),
-        point(x+.39,.61),point(x-.39,.61))
+      // An embossed lip gives each bank a silhouette from below and behind.
+      for(const z of [-.66,.66])poles.quad(point(-1.32,z,.035),point(1.32,z,.035),
+        point(1.32,z,.19),point(-1.32,z,.19),metal)
+      for(const x of [-.84,0,.84])emitters.quad(point(x-.375,-.593),point(x+.375,-.593),
+        point(x+.375,.593),point(x-.375,.593))
       centres.push(point(0,0))
+      aim.push(f.up.clone().multiplyScalar(-8.55).addScaledVector(f.right,-side*2.56).addScaledVector(f.forward,-1.52))
     }
   }
   poles.finish()
   emitters.finish()
-  floodlights.add(lampBloom(centres))
+  floodlights.add(lampBloom(centres),mistBanks(centres,aim,wetMat))
   track.setWet=wet=>{
     floodlights.visible=wet
     for(const mesh of pavement)mesh.material=wet?wetMat:roadMat
-    signMat.emissiveIntensity=wet?.61:0
+    signMat.emissiveIntensity=wet?.46:0
     boardMat.emissiveIntensity=wet?.81:0
     if(!wet) track.setReflection(null)
   }
