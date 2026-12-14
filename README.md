@@ -8,7 +8,7 @@ Extract the **entire ZIP** into a fresh folder, then open **Apex Riviera.exe**. 
 
 **1.6 · Earthrise** Choose **Earthrise → Start event**. Leave **Assisted** on, hold **W** or **RT**, and keep steering and pitch neutral for a guided lap. Watch the canopy close, fly through three gates and match the rotating deck for magnetic capture. Press **C** to see the jets in chase view. In **Direct**, steer under power, coast between burns and brake for a 187 km/h approach. The new **Test flight** option measures a five-car launch in any of the three flight events without touching records.
 
-[Watch the launch and orbital turn with game audio](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/v1.6.0/media/Earthrise-16.mp4) · [View the cockpit](media/cockpit-16.jpg) · [Magnetic capture](media/capture-16.jpg)
+[Watch the launch and orbital turn with game audio](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/v1.6.0/media/Earthrise-16.mp4) · [View the cockpit](media/cockpit-16.jpg) · [Magnetic capture](media/capture-16.jpg) · [Playtest results](PLAYTEST.md)
 
 ![Jets firing as five cars depart the station](media/burn-16.jpg)
 
@@ -29,7 +29,7 @@ Extract the **entire ZIP** into a fresh folder, then open **Apex Riviera.exe**. 
 
 ![Canyon wing comparison](media/wing-motion-12.jpg)
 
-Matched chase views of deployment and flight. Top row 1.1, bottom row 1.2. [Port Azur](media/azur-12.jpg) · [Col du Vent](media/summit-12.jpg) · [Sirocco Park](media/dune-12.jpg)
+[Watch the quarter-speed comparison](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/Wing-motion-16.mp4) showing 1.1 and 1.6. The stills above show deployment and flight. Top row 1.1, bottom row 1.2. [Port Azur](media/azur-12.jpg) · [Col du Vent](media/summit-12.jpg) · [Sirocco Park](media/dune-12.jpg)
 
 **1.3 · Changing skies** Select **Race weekend → Race weather → Changing** for a dry start, a shower and a drying racing line. Try nine laps for a full tyre strategy. Follow the forecast and radio, press **X** or **D-pad right** to request the recommended set, or choose tyres in **Pause → Pit strategy**. Rivals evaluate their own stops. Changing races have separate timing from fixed-weather records.
 
