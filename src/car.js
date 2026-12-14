@@ -629,14 +629,15 @@ export function createCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
   });
   let rain=false;
   const shells=isPlayer?[enamel(m.paint),enamel(m.twill)]:[];
+  car.userData.coat=m.paint.userData.local;
   car.userData.setWet=wet=>{
     rain=wet;
     m.setWet(wet);
     if(isPlayer){
       shells.forEach(setWet=>setWet(wet));
       mirrors.forEach(glass=>glass.userData.setWet(wet));
-      m.paint.clearcoat=wet?.81:.54;
-      m.paint.clearcoatRoughness=wet?.095:.16;
+      m.paint.clearcoat=wet?.81:.69;
+      m.paint.clearcoatRoughness=wet?.095:.134;
       m.paint.roughness=wet?.204:.24;
       m.paint.envMapIntensity=wet?1.14:1;
     }

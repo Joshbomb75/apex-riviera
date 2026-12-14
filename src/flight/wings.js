@@ -98,7 +98,7 @@ function paint({color,number,model,scale}){
   rect('#fff',0,0,32,32);
   const map=new T.CanvasTexture(canvas);
   map.colorSpace=T.SRGBColorSpace;
-  map.anisotropy=4;
+  map.anisotropy=8;
   return map;
 }
 
@@ -369,6 +369,36 @@ export function createWings(car,{color='#ff6108',number='27',model='AX-27',scale
     roughness:.31,metalness:.27,side:T.DoubleSide});
   const wings=[mechanism(group,skin,-1),mechanism(group,skin,1)];
   const drive=hydraulics(group);
+  // Pack one half of the symmetric mechanism for the velocity pass.
+  // Each frame has three xy origins and unit axes, their z origins, the
+  // sleeve travels and the two span limits (six vec4 uniforms in total).
+  // All values come from the live hinges, including flex during flight.
+  const motion=new Float32Array(24);
+  function axis(i,x,y,a){
+    motion[i]=x;motion[i+1]=y;motion[i+2]=Math.cos(a);motion[i+3]=Math.sin(a);
+  }
+  function wingTransform({carrier,knuckle,elbow,stations}){
+    const {x,y,z}=carrier.position;
+    const a=carrier.rotation.z,b=a+knuckle.rotation.z;
+    const joint=knuckle.position.x,end=elbow.position.x;
+    axis(0,x,y,a);
+    axis(4,x+joint*motion[2]-pin*motion[3]+pin*Math.sin(b),
+      y+joint*motion[3]+pin*motion[2]-pin*Math.cos(b),b);
+    axis(8,motion[4]+end*motion[6]-elbow.position.y*motion[7],
+      motion[5]+end*motion[7]+elbow.position.y*motion[6],b+elbow.rotation.z);
+    motion[12]=z;
+    motion[13]=z+knuckle.position.z;
+    motion[14]=motion[13]+elbow.position.z;
+    motion[15]=elbow.position.y;
+    motion[16]=stations[1].position.x;
+    motion[17]=stations[2].position.x;
+    motion[18]=stations[4].position.x;
+    motion[19]=stations[5].position.x;
+    motion[20]=joint;
+    motion[21]=end;
+    motion[22]=sweep;
+    motion[23]=outerSweep;
+  }
   function pose(progress,bank=0,t=0){
     const p=clamp(progress,0,1);
     group.visible=p>0;
@@ -403,6 +433,8 @@ export function createWings(car,{color='#ff6108',number='27',model='AX-27',scale
       beacon.material.opacity=smoothstep(p,.785,.919)*(.62+.38*flash);
       beacon.visible=p>.785;
     }
+    if(group.visible)wingTransform(wings[1]);
+    car.userData.wingMotion=group.visible?motion:null;
     drive(wings);
   }
   pose(0);

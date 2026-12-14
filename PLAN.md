@@ -1,4 +1,4 @@
-# APEX Riviera 1.1
+# APEX Riviera 1.2
 
 The design goal is a legible, immersive driver's view at speed. Port Azur, Col du Vent and Sirocco Park are original circuits with fictional teams, cars and branding. Its night racing and moving cameras were inspired by the [Astra announcement](https://openai.com/index/introducing-gpt-6-3-astra/).
 

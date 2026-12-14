@@ -2,7 +2,11 @@
 
 The 1.1 game includes all three road circuits and a separate Canyon Flight event. The first priority after 1.1 is **daylight driving**. The stages below are proposals, with a driving test for each. Version numbers indicate sequence. Dates and performance on specific hardware remain open.
 
-## Proposed next stages
+## 1.2 wing clarity
+
+In 1.1 the velocity pass stopped at the body even when the wings reached 4.6 m on either side. The 1.2 pass tracks the hinge angle and extension of each wing for motion blur and temporal history. Run `node tests/wing-views.mjs` for the moving versus still comparison and a scenery control. [Matched captures](media/wing-motion-12.jpg) show 1.1 above 1.2.
+
+## Release sequence
 
 | Version | Focus | What the driver should notice | How to check it |
 | --- | --- | --- | --- |

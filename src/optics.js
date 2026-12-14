@@ -37,6 +37,20 @@ export function createOptics(renderer){
       c+=.1*(tap(vec2(1.,0.))+tap(vec2(-1.,0.))+tap(vec2(0.,1.))+tap(vec2(0.,-1.)));
       gl_FragColor=vec4(c,1.);
     }`);
+  // Average the HDR scene without bloom. Mips provide a broad luminance
+  // measurement and a lower-frequency image for reflections, at fixed cost.
+  const field=new T.WebGLRenderTarget(192,108,{depthBuffer:false,type:T.HalfFloatType,
+    generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter});
+  const collect=pass({sceneImage:{value:null}},`
+    varying vec2 v;
+    uniform sampler2D sceneImage;
+    void main(){
+      vec2 d=vec2(.0013,.00231);
+      vec3 c=texture2D(sceneImage,v+d).rgb+texture2D(sceneImage,v-d).rgb
+            +texture2D(sceneImage,v+vec2(d.x,-d.y)).rgb+texture2D(sceneImage,v+vec2(-d.x,d.y)).rgb;
+      gl_FragColor=vec4(min(vec3(6.),c*.25),1.);
+    }`);
+  let collected=false;
   const temporal=createTemporal(hdr,pass);
   const mat=pass({
     ...temporal.motion,
@@ -45,9 +59,10 @@ export function createOptics(renderer){
     wideBloom:{value:glow[2].texture},haze:{value:glow[3].texture},
     shutter:{value:0},rain:{value:1},
     wet:{value:true},aspect:{value:1},high:{value:true},
-    maxTaps:{value:7},heat:{value:0},time:{value:0}
+    dayField:{value:null},maxTaps:{value:7},heat:{value:0},time:{value:0}
   },`
     varying vec2 v;
+    uniform sampler2D dayField;
     uniform sampler2D src,depth,closeBloom,midBloom,wideBloom,haze;
     ${motionShader}
     uniform float shutter,aspect,rain,heat,time;
@@ -134,9 +149,24 @@ export function createOptics(renderer){
                     *(1.-smoothstep(.05,.18,abs(v.y-.5)))*smoothstep(.06,.13,abs(v.x-.5));
           if(!body)col=mix(col,texture2D(src,uv).rgb,heat*mask);
         }
-        col+=spill*.245;
+        if(high){
+          // Lift detail in deep shade and borrow colour from the surroundings.
+          // Keep exposure changes modest enough to preserve the wheel display.
+          vec3 around=textureLod(dayField,v,3.65).rgb;
+          float lit=dot(around,luma);
+          float room=smoothstep(1.5,7.,dist)*(1.-smoothstep(200.,1200.,dist));
+          float shade=1.-smoothstep(.035,.46,dot(col,luma));
+          vec3 bounce=min(around/(.12+lit),vec3(1.6));
+          col+=room*shade*(.006+.018*min(lit,1.))*bounce;
+          col*=1.+room*shade*.24*(1.-smoothstep(.13,.64,lit));
+          // Soften shimmer from sub-pixel speculars while preserving glints.
+          col=mix(col,min(col,vec3(3.2)+around*3.),room*.48);
+          float spread=smoothstep(.85,3.6,lit);
+          col+=spread*room*vec3(.045,.034,.019);
+        }
+        col+=spill*.28;
         float sun=smoothstep(.10,.9,dot(col,luma));
-        col*=mix(vec3(.91,.972,1.06),vec3(1.032,1.,.958),sun);
+        col*=mix(vec3(.954,1.,1.083),vec3(1.032,1.,.958),sun);
         col=mix(vec3(dot(col,luma)),col,1.046);
       }
       gl_FragColor=vec4(max(col,vec3(0.)),1.);
@@ -167,9 +197,23 @@ export function createOptics(renderer){
   }
   function render(scene,camera,dt,settings,tag,nearby,frame){
     const cut=temporal.begin(camera,frame,settings,tag);
+    const day=!settings.wet&&settings.quality>=2;
+    const paint=frame.models?.[0]?.userData.coat;
+    if(paint){
+      paint.roadRadiance.value=day&&collected?field.texture:null;
+      paint.localCoat.value=day&&collected&&!cut?1:0;
+    }
     renderer.setRenderTarget(hdr);
     renderer.render(scene,camera);
     const picture=temporal.finish(camera,renderer,quad,view);
+    if(day){
+      collect.uniforms.sceneImage.value=picture.texture;
+      quad.material=collect;
+      renderer.setRenderTarget(field);
+      renderer.render(quad,view);
+    }
+    collected=day;
+    mat.uniforms.dayField.value=day?field.texture:null;
     quad.material=blur;
     for(let i=0;i<glow.length;i++){
       const target=glow[i];

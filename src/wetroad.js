@@ -81,15 +81,17 @@ export function drySurface(asphalt,wetRoad){
       float groove=(1.-smoothstep(.57,.93,vColor.r+.15*(streak.b-.5)))*(1.-edge);
       float polish=clamp(.68*groove+.84*deposited,0.,1.);
       float toolMarks=(roadStone.a-.5+.68*(streak.g-.5))*textureFade;
-      float variation=.836+.26*patchWear+.34*toolMarks-.14*groove;
+      float ramp=texture2D(film,lane*vec2(.028,.012)).r;
+      float variation=.805+.27*patchWear+.29*toolMarks-.19*groove+.105*ramp;
+      float compact=polish*smoothstep(.17,.89,ramp+.25*streak.b);
       diffuseColor.rgb*=variation*(1.-.65*deposited);
       diffuseColor.rgb*=mix(vec3(.994,1.,1.012),vec3(1.12,1.084,1.033),exposed);
-      roughnessFactor=clamp(.74+.15*exposed+.22*toolMarks-.33*polish,.46,.93);
+      roughnessFactor=clamp(.79+.13*exposed+.18*toolMarks-.22*polish-.13*compact,.435,.94);
     `).replace('#include <opaque_fragment>',`
       // At grazing angles, polished binder picks up more of the actual sky
       // probe. Keep direct highlights in the shadowed microfacet lighting.
       float grazing=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
-      outgoingLight+=reflectedLight.indirectSpecular*(grazing*grazing*polish*.48);
+      outgoingLight+=reflectedLight.indirectSpecular*(grazing*grazing*(.08+.35*polish+.32*compact));
       #include <opaque_fragment>
     `)
   }

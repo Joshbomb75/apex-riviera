@@ -80,9 +80,14 @@ export function mirrorGlass(side){
 // from the car's local vertical, so adjacent parts meet without UV seams.
 export function enamel(material){
   const wet={value:0};
+  // A small linear-light image of the previous frame complements the
+  // static sky probe with actual roadside colours scrolling over the lacquer.
+  const local={roadRadiance:{value:null},localCoat:{value:0}};
+  if(material.isMeshPhysicalMaterial)material.userData.local=local;
   material.customProgramCacheKey=()=> 'ax-resin';
   material.onBeforeCompile=shader=>{
     shader.uniforms.beadLevel=wet;
+    Object.assign(shader.uniforms,local);
     shader.uniforms.beadField={value:water()};
     shader.vertexShader='varying vec3 vDeck;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>',
@@ -91,6 +96,10 @@ export function enamel(material){
       varying vec3 vDeck;
       uniform sampler2D beadField;
       uniform float beadLevel;
+      #ifdef USE_CLEARCOAT
+        uniform sampler2D roadRadiance;
+        uniform float localCoat;
+      #endif
     `+shader.fragmentShader.replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
       vec3 bead=texture2D(beadField,vDeck.xy*vec2(5.2,4.2)).rgb;
@@ -107,6 +116,23 @@ export function enamel(material){
       #ifdef USE_CLEARCOAT
         clearcoatNormal=normalize(clearcoatNormal+bend);
       #endif
+    `).replace('#include <opaque_fragment>',`
+      #ifdef USE_CLEARCOAT
+      if(localCoat>0.){
+        vec3 eye=normalize(vViewPosition);
+        vec3 r=reflect(-eye,clearcoatNormal);
+        // Use two peripheral bands, with no feedback from the cockpit.
+        // The PMREM remains the source behind and beneath the camera.
+        vec2 uv=vec2(.5+.47*r.x,.54+.4*r.y);
+        float edge=1.-clamp(dot(eye,clearcoatNormal),0.,1.);
+        float f=pow(edge,4.);
+        float weight=smoothstep(-.32,.20,r.y)*smoothstep(.06,.44,abs(r.x));
+        vec3 sceneLight=textureLod(roadRadiance,uv,.7).rgb;
+        outgoingLight+=localCoat*weight*(min(vec3(3.),sceneLight)*(.08+.6*f)
+                      -reflectedLight.indirectSpecular*.28);
+      }
+      #endif
+      #include <opaque_fragment>
     `);
   };
   return value=>{wet.value=+value};

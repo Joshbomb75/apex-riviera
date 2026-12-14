@@ -1,8 +1,14 @@
-# APEX · Riviera Grand Prix 1.1
+# APEX · Riviera Grand Prix 1.2
 
 Take flight through two gates above the canyon and race back across the suspension bridge. On the road, race the streets of Port Azur, climb into the mountains at Col du Vent and slipstream down the long straight at Sirocco Park. Championship spans full weekends, with saved grids, live title positions and a race archive. The game runs offline.
 
-**[Download APEX Riviera 1.1 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v1.1.0/Apex-Riviera-1.1.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v1.1.0)
+**[Download APEX Riviera 1.2 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v1.2.0/Apex-Riviera-1.2.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v1.2.0)
+
+**1.2 · Daylight and wing clarity** Wing lettering stays sharp as the panels swing out and pivot in flight. Temporal AA and shutter blur now follow each panel. High and Ultra pick up local colour on the bodywork, and all three road circuits gain softer skylight, shade and more varied dry asphalt. The six-run comparison now identifies the highest GPU p95 and shows render scale.
+
+![Canyon wing comparison](media/wing-motion-12.jpg)
+
+Matched chase views of deployment and flight. Top row 1.1, bottom row 1.2. [Port Azur](media/azur-12.jpg) · [Col du Vent](media/summit-12.jpg) · [Sirocco Park](media/dune-12.jpg)
 
 Use the [road-only 1.0 release](https://github.com/Joshbomb75/apex-riviera/releases/tag/v1.0.0) for comparison. Keep the two builds in separate folders.
 
@@ -57,7 +63,7 @@ Choose **Championship → Start season → Race weekend**. The default six-round
 - Practice freely, try a single flying qualifying lap or start at the back. A qualifying retry replaces the previous attempt, even if you invalidate the new lap.
 - **Live title** shows your projected championship rank and points from the current running order. Your result saves at the flag, before the finish film.
 - Review the grid, final order, times, pit stops and penalties in **Round results**. **Standings** tracks points, wins, podiums and poles. If you leave a race early you can restart that weekend's race from the saved grid.
-- **Riviera Cup** remains a separate sprint series. Versions 0.8 through 1.1 share road progress. First launch reads your previous preferences, wheel calibration, Cup results, standalone qualifying grids and lap records when available. Keep 0.7 in a separate folder if you want to return to it.
+- **Riviera Cup** remains a separate sprint series. Versions 0.8 through 1.2 share road progress. First launch reads your previous preferences, wheel calibration, Cup results, standalone qualifying grids and lap records when available. Keep 0.7 in a separate folder if you want to return to it.
 
 ![The six-round mixed-weather calendar](media/championship-08.jpg)
 
@@ -121,7 +127,7 @@ Place the official Electron 45.7.0 x64 runtime archive in runtime/ beside SHASUM
 ```sh
 curl -fL https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-win32-x64.zip -o runtime/electron-v45.7.0-win32-x64.zip
 npm run package
-unzip -tq Apex-Riviera-1.1.0-Windows-x64.zip
+unzip -tq Apex-Riviera-1.2.0-Windows-x64.zip
 ```
 
 The portable build uses an unmodified runtime executable with a new filename. The game itself is unsigned. The Linux desktop and benchmark smoke tests in tests/ are optional. They expect the matching Electron Linux x64 archive extracted under runtime/linux/ and the unpacked app directory from npm run package.

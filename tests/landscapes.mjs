@@ -65,6 +65,7 @@ try{
       ['night',{view:1,s:alpine?194:339,wet:true,clock:5.3}],
       ['low',{view:3,s:alpine?1500:1650,level:0,clock:7.1}]
     ]){
+      if(process.env.SHOT_TYPES&&!process.env.SHOT_TYPES.split(',').includes(title))continue;
       const {image,error,trainX,calls,triangles}=await page.evaluate(o=>window.take(o),options);
       console.log(venue,title,calls,'calls',triangles,'triangles',trainX??'');
       assert.deepEqual(errors,[]);

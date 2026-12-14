@@ -15,7 +15,7 @@ const V=T.Vector3, Y=new V(0,1,0);
 // Keep the sun bearing consistent with the baked terrain shadows. The
 // environment probe, visible sky and shadow camera share the same elevation.
 const sunlight = {
-  azur:   {height:.36,sky:0xd9ebff,ground:0xb3948c,direct:0xffe1ba,fog:0xffebd6,density:.00115,power:3.1},
+  azur:   {height:.36,sky:0xbcdcff,ground:0xd6a38a,direct:0xffe1ba,fog:0xffebd6,density:.00115,power:3.1},
   summit: {height:.56,sky:0xc6dfff,ground:0x959883,direct:0xfff0d7,fog:0xd1e2f3,density:.00084,power:3.2},
   dune:   {height:.29,sky:0xc8dcff,ground:0xe6a66e,direct:0xffd496,fog:0xffddb7,density:.00098,power:3.74}
 };
@@ -99,7 +99,20 @@ export function atmosphere(scene,renderer,venue){
           float dust=exp(-10.*y)*(.6+.44*mu);
           c+=vec3(.36,.15,.06)*dust*(.75+.5*wisps);
         #endif
-        c=mix(c,mix(vec3(1.45,1.34,1.18),vec3(.53,.59,.73),smoothstep(.59,.89,n)),cloud);
+        if(!night){
+          // Layer the cloud tops, with sun-facing rims, self-shadow and
+          // high, trailing cirrus. Keep a clear gap at the desert horizon.
+          float bank=noise(p*.87+wind*.0008);
+          float density=n+.19*(bank-.49)+.1*(wisps-.5);
+          float top=smoothstep(.51,.655,density)*smoothstep(.04,.22,y);
+          #if DESERT
+            top*=.24;
+          #endif
+          float silver=(1.-smoothstep(.535,.69,density))*(.31+1.3*pow(mu,6.));
+          vec3 cloudLight=mix(vec3(1.36,1.44,1.53),vec3(.39,.5,.68),smoothstep(.59,.82,density));
+          c=mix(c,cloudLight+silver*sunlight,max(cloud,top));
+          c*=1.-.13*smoothstep(.22,.88,y)*(1.-top);
+        }
         c+=sunlight*(.12*pow(mu,4.)+.047/(.007+dist*dist)+8.*exp(-dist*38.)+42.*(1.-smoothstep(.012,.016,dist)));
         c=mix(vec3(.14,.16,.19),c,smoothstep(-.16,.02,d.y));
         if(night){
@@ -166,13 +179,13 @@ export function atmosphere(scene,renderer,venue){
       if(maps.size===2)pmrem.dispose();
     }
     scene.environment=maps.get(wet).texture;
-    scene.environmentIntensity=wet?.96:.49;
+    scene.environmentIntensity=wet?.96:.62;
     scene.environmentRotation.set(0,0,0,'YXZ');
     scene.fog.color.set(wet?0x172744:climate.fog);
     scene.fog.density=wet?.0023:climate.density;
     hemi.color.set(wet?0xc1d6f1:climate.sky);
     hemi.groundColor.set(wet?0x66748c:climate.ground);
-    hemi.intensity=wet?1.28:1.28;
+    hemi.intensity=wet?1.28:1.42;
     light.color.set(wet?0xd8e7ff:climate.direct);
     light.intensity=wet?1.78:climate.power*1.18;
     for(const lamp of lamps){

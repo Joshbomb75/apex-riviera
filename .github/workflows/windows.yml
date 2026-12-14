@@ -1,8 +1,7 @@
 name: Windows game
 on:
   push:
-    branches: [release-0.9, release-1.0, release-1.1]
-    tags: ['v0.9.0', 'v1.0.0', 'v1.1.0']
+    tags: ['v1.2.*', 'v1.3.*', 'v1.4.*', 'v1.5.*', 'v1.6.*']
 permissions:
   contents: read
 

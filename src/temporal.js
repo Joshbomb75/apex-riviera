@@ -8,7 +8,8 @@ const sequence=[
 ];
 const maxCars=7;
 const matrices=()=>Array.from({length:maxCars},()=>new T.Matrix4());
-const centres=()=>Array.from({length:maxCars},()=>new T.Vector3());
+const centres=()=>Array.from({length:maxCars},()=>new T.Vector4());
+const wingStride=6*4;
 
 // Recover the visible surface using linear eye depth. For a static point,
 // the previous pose of the camera defines its velocity. Inside each car's
@@ -19,7 +20,50 @@ export const motionShader=`
   uniform vec4 ray;
   uniform vec2 jitter, nearFar;
   uniform mat4 reproject, eyeToBody[7], oldProjection[7];
-  uniform vec3 carEye[7];
+  uniform vec4 carEye[7];
+  uniform vec4 kit[84]; // current and previous 6 vec4 poses, up to 7 cars
+  // Project a point into a hinge's rotating frame. The opposite wing is a
+  // mirror image, so both sides share the same six uniforms per pose.
+  vec3 panelPoint(vec3 point,vec4 axis,float z){
+    vec2 d=point.xy-axis.xy;
+    return vec3(dot(d,axis.zw),dot(d,vec2(-axis.w,axis.z)),point.z-z);
+  }
+  bool wingMotion(int i,inout vec4 local){
+    if(abs(local.x)<.50||abs(local.x)>4.82||local.y<.13||local.y>3.5||
+       local.z<-.59||local.z>2.3)return false;
+    int k=i*12;
+    float side=sign(local.x);
+    vec3 p=vec3(abs(local.x),local.yz);
+    vec4 z=kit[k+3],reach=kit[k+5];
+    vec3 inner=panelPoint(p,kit[k],z.x);
+    vec3 outer=panelPoint(p,kit[k+1],z.y);
+    vec3 tip=panelPoint(p,kit[k+2],z.z);
+    // Reject gaps between panels, the air below them and distant scenery.
+    // In a partial fold, use the nearer panel plane where volumes overlap.
+    vec3 q;
+    int part;
+    if(tip.x>-.025&&tip.x<.46&&abs(tip.y+z.w)<.063&&tip.z>-.315&&tip.z<.46){
+      part=2;q=tip;
+    }else{
+      bool socket=inner.x>-.21&&inner.x<reach.x+.04&&abs(inner.y)<.159&&abs(inner.z-reach.z*inner.x)<.761;
+      bool spar=outer.x>-.06&&outer.x<reach.y+.05&&abs(outer.y)<.176&&abs(outer.z-reach.w*outer.x)<.672;
+      if(!socket&&!spar)return false;
+      if(spar&&(!socket||abs(outer.y)<abs(inner.y))){part=1;q=outer;}
+      else{part=0;q=inner;}
+      // Sleeves telescope along the swept spar. Use the overlap stops to
+      // assign the point to the exposed skin, then undo its slide.
+      vec4 offsets=kit[k+4],change=kit[k+10]-offsets;
+      float slide=part==0?(q.x>.715?(q.x>offsets.x+.691?change.y:change.x):0.):
+        (q.x>.658?(q.x>offsets.z+.632?change.w:change.z):0.);
+      q.x+=slide;
+      q.z+=slide*(part==0?reach.z:reach.w);
+    }
+    vec4 prev=kit[k+6+part];
+    local.xy=prev.xy+mat2(prev.z,prev.w,-prev.w,prev.z)*q.xy;
+    local.x*=side;
+    local.z=q.z+kit[k+9][part];
+    return true;
+  }
   uniform int bodies;
   float eyeDepth(float z){
     return nearFar.x/max(nearFar.y,(1.-z)+z*nearFar.y);
@@ -31,12 +75,14 @@ export const motionShader=`
     onCar=false;
     for(int i=0;i<7;i++){
       if(i>=bodies)break;
-      vec3 d=eye.xyz-carEye[i];
-      if(dot(d,d)>10.4)continue;
+      vec3 d=eye.xyz-carEye[i].xyz;
+      if(dot(d,d)>carEye[i].w)continue;
       vec4 local=eyeToBody[i]*eye;
       // Exclude the road under the wheels. The allowance for suspension
       // travel follows the floor and inclines across both axles.
-      if(local.y>.027&&local.y<1.43&&abs(local.x)<1.08&&abs(local.z)<2.78){
+      bool body=local.y>.027&&local.y<1.43&&abs(local.x)<1.08&&abs(local.z)<2.78;
+      if(carEye[i].w>11.&&wingMotion(i,local))body=true;
+      if(body){
         prior=oldProjection[i]*local;
         onCar=true;
         break;
@@ -102,7 +148,8 @@ export function createTemporal(src,pass){
   const motion={
     nearFar:{value:new T.Vector2()},ray:{value:new T.Vector4()},jitter:{value:new T.Vector2()},
     bodies:{value:0},reproject:{value:new T.Matrix4()},eyeToBody:{value:matrices()},
-    oldProjection:{value:matrices()},carEye:{value:centres()}
+    oldProjection:{value:matrices()},carEye:{value:centres()},
+    kit:{value:new Float32Array(maxCars*wingStride*2)}
   };
   const resolve=pass({
     ...motion,src:{value:src.texture},depth:{value:src.depthTexture},
@@ -110,6 +157,8 @@ export function createTemporal(src,pass){
   },resolveShader);
   const buffers=Array.from({length:2},()=>new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false}));
   const previousPose=matrices();
+  const priorWing=Array.from({length:maxCars},()=>new Float32Array(wingStride));
+  const deployed=Array(maxCars).fill(false);
   const prevCamera=new T.Matrix4(),viewProjection=new T.Matrix4(),bodyWorld=new T.Matrix4();
   const prevPos=new T.Vector3(),prevRot=new T.Quaternion(),savedProjection=new T.Matrix4();
   let phase=0,index=0,lastRace=null,lastTag=null,lastTime=0,accumulating=false;
@@ -134,14 +183,23 @@ export function createTemporal(src,pass){
     let n=0;
     for(let i=0;i<Math.min(maxCars,models.length);i++){
       const model=models[i];
-      if(!model.visible)continue;
+      if(!model.visible){deployed[i]=false;continue}
+      const wing=model.userData.wingMotion;
       bodyWorld.compose(model.position,model.quaternion,model.scale);
       const eye=motion.carEye.value[n].copy(model.position).applyMatrix4(camera.matrixWorldInverse);
-      if(eye.z<3.2&&eye.z>-200){
+      if(eye.z<(wing?5.5:3.2)&&eye.z>-200){
+        eye.w=wing?29:10.4;
+        if(wing){
+          const base=2*wingStride*n;
+          motion.kit.value.set(wing,base);
+          motion.kit.value.set(deployed[i]&&!cut?priorWing[i]:wing,base+wingStride);
+        }
         motion.eyeToBody.value[n].copy(bodyWorld).invert().multiply(camera.matrixWorld);
         motion.oldProjection.value[n].copy(previousPose[i]);
         n++;
       }
+      if(wing)priorWing[i].set(wing);
+      deployed[i]=!!wing;
       previousPose[i].multiplyMatrices(viewProjection,bodyWorld);
     }
     motion.bodies.value=n;
