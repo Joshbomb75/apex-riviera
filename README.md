@@ -1,6 +1,22 @@
 # APEX · Riviera Grand Prix 0.3
 
-An offline formula racing game for Windows x64. See PLAY.txt for controls and PLAN.md for design and performance goals.
+Race six rivals through Port Azur in a three-lap Grand Prix or chase your best time in a solo time trial. Choose sunny weather or a night race in the rain. Both modes run offline.
+
+**[Download APEX Riviera 0.3 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v0.3.0/Apex-Riviera-0.3-Play-Windows.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v0.3.0)
+
+### Play on Windows
+
+1. Download the Windows ZIP above. GitHub’s green **Code** button downloads the source files, which omit the executable.
+2. Right-click the ZIP in File Explorer and choose **Extract All**. Use a new folder.
+3. Open **Apex Riviera.exe** in the extracted folder. If extensions are hidden, look for **Apex Riviera** with type **Application**. Keep the other files next to it.
+
+The app is unsigned. Windows may display a publisher warning. No separate installation or developer tools are needed.
+
+Use **W A S D** or a standard gamepad to drive. Press **C** to change cameras, **T** for tyre data and **Esc** to pause. See [PLAY.txt](PLAY.txt) for all controls and [PLAN.md](PLAN.md) for simulation details, limitations and testing goals.
+
+### Source history
+
+The three game snapshots are tagged [v0.1.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.1.0), [v0.2.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.2.0) and [v0.3.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.3.0).
 
 ### Source build
 
