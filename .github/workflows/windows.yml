@@ -1,12 +1,10 @@
-name: Windows alpha
+name: Windows game
 on:
   push:
-    branches: [alpha-0.4]
-    tags: ['v0.4.0-alpha.1']
+    branches: [release-0.6]
+    tags: ['v0.4.0', 'v0.5.0', 'v0.6.0']
 permissions:
   contents: read
-env:
-  FILE: Apex-Riviera-0.4.0-alpha.1-Windows-x64.zip
 
 jobs:
   package:
@@ -25,6 +23,9 @@ jobs:
           npm test
           runtime=electron-v45.7.0-win32-x64.zip
           curl -fsSL --retry 3 "https://github.com/electron/electron/releases/download/v45.7.0/$runtime" -o "runtime/$runtime"
+          version=$(node -p "require('./package.json').version")
+          if [ "$GITHUB_REF_TYPE" = tag ]; then test "v$version" = "$GITHUB_REF_NAME"; fi
+          FILE="Apex-Riviera-$version-Windows-x64.zip"
           npm run package
           cmp dist/index.html out/Apex-Riviera/resources/app/index.html
           unzip -tq "$FILE"
@@ -32,7 +33,7 @@ jobs:
           sha256sum "$FILE" > "$FILE.sha256"
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-alpha
+          name: windows-game
           path: |
             Apex-Riviera-*-Windows-x64.zip
             Apex-Riviera-*-Windows-x64.zip.sha256
@@ -52,10 +53,11 @@ jobs:
           node-version: 24
       - uses: actions/download-artifact@v4
         with:
-          name: windows-alpha
+          name: windows-game
       - name: Launch the extracted Windows executable
         shell: pwsh
         run: |
+          $env:FILE = (Get-Item "Apex-Riviera-*-Windows-x64.zip").Name
           $expected = (Get-Content "$env:FILE.sha256").Split(' ')[0]
           if ((Get-FileHash $env:FILE).Hash -ne $expected) { throw 'ZIP checksum mismatch' }
           Expand-Archive -Path $env:FILE -DestinationPath windows-check
@@ -63,7 +65,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node tests/windows.mjs
   publish:
-    if: github.ref == 'refs/tags/v0.4.0-alpha.1' && github.repository == 'Joshbomb75/apex-riviera'
+    if: startsWith(github.ref, 'refs/tags/v') && github.repository == 'Joshbomb75/apex-riviera'
     needs: windows
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -75,11 +77,13 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: windows-alpha
-      - name: Publish the tested archive as a prerelease
+          name: windows-game
+      - name: Publish the tested archive as a release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          version=${GITHUB_REF_NAME#v}
+          FILE="Apex-Riviera-$version-Windows-x64.zip"
           sha256sum -c "$FILE.sha256"
-          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --latest=false \
-            --title 'APEX Riviera 0.4 • Alpha 1' --notes-file releases/0.4.0-alpha.1.md "$FILE" "$FILE.sha256"
+          gh release create "$GITHUB_REF_NAME" --verify-tag \
+            --title "APEX Riviera $version for Windows" --notes-file "releases/$version.md" "$FILE" "$FILE.sha256"

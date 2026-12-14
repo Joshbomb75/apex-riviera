@@ -1,5 +1,5 @@
 import {baseline,tuning,setupSheet} from './setup.js';
-import {profiles,activeProfile} from './profile.js';
+import {profiles,activeProfile,applyProfile} from './profile.js';
 import {performanceReport} from './report.js';
 import {Feedback,gripDisplay} from './feedback.js';
 import {Recorder,introLength,finishLength} from './film.js';
@@ -16,7 +16,7 @@ const app=navigator.userAgent.includes('Electron/');
 const prefs='riviera-04';
 const feedback=new Feedback(),tyrePanel=gripDisplay(el('grip'));
 const defaults={...baseline,manual:false,radio:true,helmet:false,dirt:true,hud:true,
-  shadows:-1,mirrors:-1,reflections:-1,taa:true,goal:60,quality:2,profile5060:true,scale:1,seat:0,reach:0,apex:1,abs:true,tc:true,rumble:.5,telemetry:false,deadzone:.08,view:0,motion:1,fov:63,assist:true,halo:0,volume:70,fps:false,wet:true,blur:.65,films:true};
+  preset:2,shadows:-1,mirrors:-1,reflections:-1,taa:true,goal:60,quality:2,profile5060:true,scale:1,seat:0,reach:0,apex:1,abs:true,tc:true,rumble:.5,telemetry:false,deadzone:.08,view:0,motion:1,fov:63,assist:true,halo:0,volume:70,fps:false,wet:true,blur:.65,films:true};
 const settings={...defaults};
 let shift=0,tear=0;
 // Tear-offs belong to the current drive and are excluded from saved settings.
@@ -213,7 +213,7 @@ function settingsMenu(index=0){
     ['Restore defaults',()=>{Object.assign(settings,defaults,{wet:settings.wet});save();g.updateSettings();settingsMenu(6)},'retry'],
     ['Back',back,'back']
   ];
-  panel('settings','Settings','Garage   /   0.4 Alpha 1',items,'','Left / right to adjust   •   Autosaved',index);
+  panel('settings','Settings','Garage   /   0.4',items,'','Left / right to adjust   •   Autosaved',index);
 }
 function option(name,prop,values,labels,after,unit=''){
   const current=values.indexOf(settings[prop]);
@@ -283,11 +283,11 @@ function setup(id,index=0){
     const i=profiles.indexOf(activeProfile(settings));
     items.push(['Preset',dir=>{
       const profile=profiles[(i+dir+profiles.length)%profiles.length];
-      settings.quality=profile.quality;
-      settings.profile5060=profile===profiles[2];
-      Object.assign(settings,{reflections:-1,shadows:-1,mirrors:-1,taa:profile.quality>=2});
+      applyProfile(settings,profile);
       g.updateSettings();save();setup(id,0);
     },null,activeProfile(settings).name]);
+    const p=activeProfile(settings);
+    items[0][4]=p.target?p.name+'   /   Up to '+p.cap*9/16+'p   /   '+(p.target===45?'45–60':p.target)+' FPS target. Requires a compatible display.':'Changing the preset resets effects and the test target.';
     change('Render scale','scale',[.7,.8,.9,1],['70%','80%','90%','100%']);
     if(settings.quality){
       if(settings.quality>=2)change('Temporal anti-aliasing','taa');
@@ -298,7 +298,7 @@ function setup(id,index=0){
       change('Motion blur','blur',[0,.65,1.25],['Off','Subtle','Full']);
     }
     change('Show FPS','fps');
-    change('Test target','goal',[60,90,120],null,' FPS');
+    change('Test target','goal',[45,60,90,120],null,' FPS');
     note=settings.quality?'Changing preset resets effects. Test target scores frame pacing and does not change the display refresh rate.':
       'Low disables real-time shadows, bloom, motion blur and reflected views.';
   }

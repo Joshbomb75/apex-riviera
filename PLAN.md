@@ -1,4 +1,4 @@
-# APEX Riviera 0.4 Alpha 1
+# APEX Riviera 0.4
 
 The design goal is a legible, immersive driver's view at speed. Port Azur is an original circuit with fictional teams, cars and branding. Its night racing and moving cameras were inspired by the [Astra announcement](https://openai.com/index/introducing-gpt-6-3-astra/).
 

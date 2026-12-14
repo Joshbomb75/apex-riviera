@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Benchmark,recommend} from '../src/benchmark.js';
 import {performanceReport} from '../src/report.js';
-import {graphicsBudget,activeProfile,pixelRatio} from '../src/profile.js';
+import {profiles,applyProfile,graphicsBudget,activeProfile,pixelRatio} from '../src/profile.js';
 import {baseline,tuning,setupSheet} from '../src/setup.js';
 import {createTrack} from '../src/track.js';
 import {Session,step} from '../src/session.js';
@@ -105,5 +105,17 @@ test('assisted seven-car field survives both complete races with evolving road a
       assert.ok(car.temps.every(v=>Number.isFinite(v)&&v>0));
       assert.ok(car.wear.every(v=>v>0&&v<1));
     }
+  }
+});
+
+test('preset targets follow resolution ceilings and return to the original default',()=>{
+  const s={scale:1};
+  for(const [name,goal,cap] of [['Performance',120,1920],['Balanced',90,2560],['High',60,2560],['Cinematic',45,2560],['RTX 5060',60,2560]]){
+    applyProfile(s,profiles.find(p=>p.name===name));
+    assert.equal(activeProfile(s).name,name);
+    assert.equal(s.goal,goal);
+    assert.equal(pixelRatio(s,3840,2160,1)*3840,cap);
+    assert.equal(pixelRatio(s,1280,720,1),1);
+    assert.equal(graphicsBudget(s).reflection,activeProfile(s).reflection);
   }
 });

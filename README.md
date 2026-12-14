@@ -1,10 +1,10 @@
-# APEX · Riviera Grand Prix 0.4 Alpha 1
+# APEX · Riviera Grand Prix 0.4
 
 Race six rivals through Port Azur in a three-lap Grand Prix or chase your best time in a solo time trial. Choose sunny weather or a night race in the rain. Both modes run offline.
 
-**[Download APEX Riviera 0.4 Alpha 1 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v0.4.0-alpha.1/Apex-Riviera-0.4.0-alpha.1-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v0.4.0-alpha.1)
+**[Download APEX Riviera 0.4 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v0.4.0/Apex-Riviera-0.4.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v0.4.0)
 
-This branch contains the first 0.4 prerelease. Use the [stable 0.3 release](https://github.com/Joshbomb75/apex-riviera/releases/tag/v0.3.0) for comparison. Keep the two builds in separate folders.
+Use the [stable 0.3 release](https://github.com/Joshbomb75/apex-riviera/releases/tag/v0.3.0) for comparison. Keep the two builds in separate folders.
 
 ### Play on Windows
 
@@ -48,7 +48,7 @@ Place the official Electron 45.7.0 x64 runtime archive in runtime/ beside SHASUM
 ```sh
 curl -fL https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-win32-x64.zip -o runtime/electron-v45.7.0-win32-x64.zip
 npm run package
-unzip -tq Apex-Riviera-0.4.0-alpha.1-Windows-x64.zip
+unzip -tq Apex-Riviera-0.4.0-Windows-x64.zip
 ```
 
 The portable build uses an unmodified runtime executable with a new filename. The game itself is unsigned. The Linux desktop and benchmark smoke tests in tests/ are optional. They expect the matching Electron Linux x64 archive extracted under runtime/linux/ and the unpacked app directory from npm run package.
@@ -58,7 +58,7 @@ node tests/desktop.mjs
 node tests/benchmark.mjs
 ```
 
-On the alpha branch, GitHub Actions packages the game, checks the archive, then launches the extracted executable on a Windows runner using software rendering. Only the v0.4.0-alpha.1 tag can publish the prerelease. You can also extract the Windows ZIP to windows-check and run `node tests/windows.mjs` there from the project root on Windows.
+On release tags, GitHub Actions packages the game, checks the archive, then launches the extracted executable on a Windows runner using software rendering. You can also extract the Windows ZIP to windows-check and run `node tests/windows.mjs` there from the project root on Windows.
 
 ### Where to make changes
 

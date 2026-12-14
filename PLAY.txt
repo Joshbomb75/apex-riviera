@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 0.4.0 Alpha 1 | Offline
+Windows x64 | 0.4.0 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -30,8 +30,8 @@ yourself, and you can keep driving as many laps as you want. In the
 main menu, select Conditions to switch between Night rain and Sunny day.
 Wet tyres have less grip and need more room to brake. Best lap times
 are saved separately for each condition on this PC when storage allows.
-The alpha imports 0.3 preferences where available. Your 0.3 records
-stay separate. Use a different folder for the alpha so you can keep both.
+The game imports 0.3 preferences where available. Your 0.3 records
+stay separate. Use a different folder for 0.4 so you can keep both.
 
 DRIVE
                        Keyboard                    Controller
@@ -114,12 +114,16 @@ the next 20 seconds. Check the graph, average FPS, 1% low (the average
 rate over the slowest 1% of frames) and frames over 33.3 ms. GPU time
 appears when supported by the driver. Frame intervals include the display
 refresh limit and other system load. Resizing restarts the sample.
-Test target can score pacing against 60, 90 or 120 FPS, subject to display
+Test target can score pacing against 45, 60, 90 or 120 FPS, subject to display
 refresh. GPU p95 is the 95th percentile of available GPU time samples.
 
 The RTX preset adds temporal anti-aliasing, higher resolution reflections
 and shadows, plus 40 Hz mirrors. You can change these individually. For
 a lighter profile try Medium. Changing preset resets these four effects.
+
+Performance targets 120 FPS at 1080p. Balanced, High and Cinematic
+target 90, 60 and 45-60 FPS at 1440p. These are goals, and measured
+results depend on hardware and refresh rate.
 
 The RTX 5060 preset targets 60 FPS at up to 2560 x 1440. Actual performance
 depends on your system. If the game stutters, try 90% render scale, then
