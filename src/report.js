@@ -32,3 +32,21 @@ export function performanceReport(stats,settings,canvas,view){
     item('Average GPU time',gpuSamples?ms(gpuMs):'Unavailable')+item('Frames',stats.frames)+'</div><div class="testdetails"><span>'+labels.join('　/　')+'</span><b>'+GPU+'</b></div>';
   return {statsHtml,advice:recommend(stats,settings,width,height)};
 }
+
+export function tourReport(rows,settings,canvas){
+  const goal=settings.goal;
+  const worst=rows.reduce((a,b)=>a.stats.p99>b.stats.p99?a:b);
+  const tr=({venue,wet,stats:s})=>{
+    const name=circuits.find(c=>c.id===venue).name;
+    const data=[name,wet?'Night rain':'Sunny day',s.mean.toFixed(1),s.low.toFixed(1),
+      s.gpu95==null?'—':s.gpu95.toFixed(1)+' ms',s.p99.toFixed(1)+' ms',s.hitches];
+    return '<tr class="'+(s.onTarget>=95?'pass':'check')+'">'+data.map(d=>'<td>'+d+'</td>').join('')+'</tr>';
+  };
+  const meta=[activeProfile(settings).name,canvas.width+' × '+canvas.height,'Cockpit',goal+' FPS target'].join('　/　');
+  const statsHtml='<div class="testmeta">'+meta+'</div><table><thead><tr>'+
+    ['Circuit','Conditions','Avg FPS','1% low','GPU p95','Frame p99','>33 ms'].map(s=>'<th>'+s+'</th>').join('')+
+    '</tr></thead><tbody>'+rows.map(tr).join('')+'</tbody></table>';
+  const advice=rows.some(r=>r.stats.gpu95==null)?'A dash means the driver did not provide GPU timings. Amber marks runs below 95% within budget.':
+    'Slowest p99 at '+circuits.find(c=>c.id===worst.venue).name+' in '+(worst.wet?'rain':'daylight')+'. '+recommend(worst.stats,settings,canvas.width,canvas.height);
+  return {statsHtml,advice};
+}

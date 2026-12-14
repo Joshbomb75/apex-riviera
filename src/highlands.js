@@ -29,9 +29,38 @@ function erosionMap(rand){
   return map
 }
 
+// Project a wind-driven cloud field along the same afternoon sun as the
+// baked terrain mask. Static meshes use world coordinates so crowns, walls
+// and their surroundings share the penumbra, also in the mirrors.
+export function alpineClouds(shader,w){
+  if(!w.alpine)return
+  shader.uniforms.cloudNoise={value:w.erosion}
+  shader.uniforms.cloudTime=w.clock
+  shader.uniforms.cloudNight=w.night
+  shader.uniforms.cloudSlope={value:w.sunSlope}
+  shader.vertexShader='varying vec2 cloudUV; uniform vec2 cloudSlope;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    #include <begin_vertex>
+    cloudUV=(position.xz+cloudSlope*position.y)/2970.;
+  `)
+  shader.fragmentShader=`
+    varying vec2 cloudUV;
+    uniform sampler2D cloudNoise;
+    uniform float cloudTime,cloudNight;
+  `+shader.fragmentShader.replace('#include <lights_fragment_end>',`
+    #include <lights_fragment_end>
+    if(cloudNight<.5){
+      vec3 bank=texture2D(cloudNoise,cloudUV+cloudTime*vec2(.00149,.00044)).rgb;
+      float opacity=smoothstep(.43,.74,dot(bank,vec3(.7,.24,.06)));
+      reflectedLight.directDiffuse*=1.-.66*opacity;
+      reflectedLight.indirectDiffuse*=mix(vec3(1.),vec3(.82,.88,.985),opacity);
+    }
+  `)
+}
+
 // The valley and the base of a cliff should receive identical haze. Air is
 // clearer above the inversion, with a cooler cast towards the high peaks.
 export function landscapeHaze(shader,w){
+  alpineClouds(shader,w)
   shader.uniforms.dusk=w.night
   shader.uniforms.farShadows={value:w.sunMap}
   shader.uniforms.sunSlope={value:w.sunSlope}
@@ -84,8 +113,20 @@ export function landscapeHaze(shader,w){
           lowAir=min(.0011,fogDensity);
         #endif
         float density=mix(lowAir,.00044,highAir);
+        ${w.alpine?'':`
+          // Dust is concentrated below the crests. Keep the near field
+          // clear and bias the colour toward gold looking into the sun.
+          float groundDust=(1.-dusk)*(1.-smoothstep(12.,184.,hillside.y))
+            *smoothstep(96.,640.,vFogDepth);
+          vec3 ray=normalize(hillside-cameraPosition);
+          float forwardDust=pow(max(0.,dot(ray,vec3(-.53,.29,-.797))),5.);
+          density*=1.+groundDust*(.13+.24*forwardDust);
+        `}
         float aerial=1.-exp(-vFogDepth*vFogDepth*density*density);
         vec3 scattering=mix(fogColor,vec3(.54,.708,.91),highAir*(1.-dusk));
+        ${w.alpine?'':`
+          scattering=mix(scattering,mix(vec3(.99,.829,.687),vec3(1.,.744,.487),forwardDust),groundDust*.74);
+        `}
         gl_FragColor.rgb=mix(gl_FragColor.rgb,scattering,aerial);
       #endif
     `)
@@ -99,6 +140,40 @@ const erosion=`
       +weights.y*texture2D(grain,p.xz);
   }
 `
+// A closer scale for the blasted road cuttings and the broken blocks
+// below them. World-projected joints continue across separate facets.
+function alpineRock(w,grain){
+  const mat=w.lit()
+  mat.onBeforeCompile=shader=>{
+    landscapeHaze(shader,w)
+    shader.uniforms.grain={value:grain}
+    shader.uniforms.terrainQuality=w.quality
+    shader.fragmentShader=erosion+shader.fragmentShader.replace('#include <normal_fragment_maps>',`
+      #include <normal_fragment_maps>
+      vec3 p=hillside;
+      vec3 slope=inverseTransformDirection(normal,viewMatrix);
+      vec3 weights=slope*slope;
+      vec4 mass=sampleStone(p*vec3(.036,.023,.036),weights);
+      float h=p.y+.32*p.x-.16*p.z+.88*mass.x+.15*mass.y+.048*mass.b;
+      vec4 bed=texture2D(grain,vec2(.012*(p.x-p.z),h*.043));
+      float crack=1.-smoothstep(.016,.092,abs(.67*bed.y+.33*bed.z-.49));
+      float quartz=smoothstep(.55,.68,bed.x*.62+.38*bed.z);
+      float face=dot(mass-.5,vec4(.37,.29,.22,.16));
+      if(terrainQuality>1.5){
+        vec4 grit=sampleStone(p*.24,weights);
+        face+=dot(grit-.5,vec4(.18,.19,.19,.15));
+      }
+      vec3 rock=mix(vec3(.119,.137,.15),vec3(.396,.372,.324),quartz);
+      float moss=smoothstep(.29,.81,slope.y+.51*face)*smoothstep(.31,.74,mass.r);
+      rock=mix(rock,vec3(.14,.167,.059),moss);
+      diffuseColor.rgb*=rock*max(.21,.99+1.48*face-.46*crack);
+      normal=normalize(normal+mat3(viewMatrix)*vec3(face,bed.y-.5,mass.a-.5)*.39);
+    `)
+  }
+  w.rock=mat
+  w.update.push((t,wet)=>mat.color.setScalar(wet?.43:1))
+}
+
 const granite=`
   vec3 p=hillside;
   vec3 slope=inverseTransformDirection(normal,viewMatrix);
@@ -119,14 +194,23 @@ const granite=`
   // rock and wind-scoured ridges. Fingers of ice reach lower into gullies.
   float aspect=dot(slope,vec3(-.55,0.,-.83));
   float altitude=p.y+73.*sin(.008*p.x+.007*p.z)+41.*sin(.024*p.z-.013*p.x);
-  float sheltered=.55*slope.y-.065*aspect+.19*(1.-vColor.r);
+  float sheltered=.54*slope.y-.105*aspect+.22*(1.-vColor.r);
+  float fluting=smoothstep(.17,.76,cliff.r*.32+cracks.b*.21+cracks.r*.47);
+  sheltered+=(fluting-.5)*.22-.18*smoothstep(.6,1.,abs(aspect));
   float frost=(altitude-411.)*.00129+sheltered+1.22*roughness+.29*(detritus-.5)-.23*fissure;
-  float snow=smoothstep(.21,.329,frost)*smoothstep(172.,327.,altitude);
-  vec3 ice=mix(vec3(.49,.67,.87),vec3(1.24,1.36,1.53),smoothstep(.23,.65,frost));
+  // A narrow darker band of saturated moraine below the ice, broken
+  // by ledges and igneous seams. Filter fine snow fingers in the distance.
+  float edge=.041+min(.078,fwidth(frost)*.64);
+  float snow=smoothstep(.29-edge,.29+edge,frost)*smoothstep(158.,345.,altitude);
+  float thaw=smoothstep(.06,.31,frost)*(1.-snow)*smoothstep(120.,285.,altitude);
+  vec3 ice=mix(vec3(.43,.60,.81),vec3(1.26,1.37,1.5),
+    smoothstep(.24,.72,frost+.13*(bed.r-.5)));
+  ice*=1.-.18*fissure*(1.-smoothstep(.26,.55,frost));
   vec3 granite=mix(vec3(.067,.091,.126),vec3(.32,.31,.278),detritus);
   float lichen=(1.-smoothstep(145.,311.,altitude))*smoothstep(.18,.74,slope.y+.52*roughness);
   granite=mix(granite,vec3(.071,.126,.052),lichen);
   granite*=max(.19,.98+1.85*roughness-.3*fissure);
+  granite*=mix(vec3(1.),vec3(.56,.65,.74),thaw);
   diffuseColor.rgb*=mix(granite,ice*(1.+.41*roughness),snow);
   normal=normalize(normal+mat3(viewMatrix)*vec3(roughness,detritus-.5,cliff.a-.5)*(.67-.42*snow));
 `
@@ -202,6 +286,9 @@ function alps(w,mat,noise){
   surface.setIndex(new T.BufferAttribute(indices,1))
   surface.computeVertexNormals()
   w.shade(vertices,indices)
+  // Sample trees directly on the first mountain shelf. Using the valley
+  // height here leaves trunks suspended over ravines or hidden in rock.
+  w.shelf={vertices,indices,rows,cols}
   const length=indices.length/sectors,p=v(0,0,0)
   for(let i=0;i<sectors;i++){
     const g=new T.BufferGeometry(),box=new T.Box3()
@@ -331,7 +418,10 @@ function bakeTerrain(w){
 
 export function highlands(w,noise,random){
   bakeTerrain(w)
+  w.shade(w.groundOccluder.attributes.position.array,w.groundOccluder.index.array)
   const mat=w.lit(),grain=erosionMap(random(43518))
+  w.erosion=grain
+  if(w.alpine)alpineRock(w,grain)
   mat.customProgramCacheKey=()=>w.alpine?'glacialRange':'desertRange'
   mat.onBeforeCompile=shader=>{
     landscapeHaze(shader,w)

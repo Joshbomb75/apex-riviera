@@ -1,6 +1,7 @@
 // Col du Vent. The railway and cuttings use the same dressed stone. The
 // independent seed keeps vegetation, chalets and track lighting repeatable.
 import * as T from 'three'
+import {alpineClouds} from './highlands.js'
 
 const V=(...v)=>new T.Vector3(...v)
 const {sin,cos,PI,floor,abs,min,max}=Math
@@ -53,6 +54,7 @@ function stonework(w){
   })
   const stone=new T.MeshPhongMaterial({map,bumpMap:map,bumpScale:.042,
     color:0xfffcf3,specular:0x171813,shininess:8,vertexColors:true,side:T.DoubleSide})
+  stone.onBeforeCompile=shader=>alpineClouds(shader,w)
   w.update.push((time,wet)=>{
     stone.color.setScalar(wet?.53:1)
     stone.bumpScale=(w.quality?.value??2)>1?.042:.012
@@ -226,6 +228,38 @@ function train(w){
   })
 }
 
+// Irregular rock benches exposed behind the catch fences. Each profile
+// starts under the wall cap and terminates below the backfill. Preserve the
+// stone wall, the rockfall space, and the view over the ends of the run.
+function rockFace(w,run){
+  const first=run[0]
+  const b=w.batch(first.bay.x,first.bay.z,w.rock,480)
+  let previous
+  for(let j=0;j<=2*(run.length-1);j++){
+    const left=run[floor(j/2)],right=run[Math.ceil(j/2)]
+    const distance=left.s+(j%2)*2.5
+    const taper=T.MathUtils.smoothstep(min(j,2*run.length-2-j),0,6)
+    const at=(d,y)=>left.at(d,left.h+y).lerp(right.at(d,right.h+y),.5)
+    const ridge=2.4+1.93*sin(first.s*.067)+2.3*cos(distance*.086)+1.2*sin(distance*.49)
+    const top=taper*max(.72,ridge+2.36)
+    const cut=.62*sin(distance*.68)+.45*cos(distance*.21)
+    const lip=.6+.39*sin(distance*.35)
+    const seam=top*(.56+.12*cos(distance*.13))
+    const profile=[at(17.02,-1.46),at(18.47+cut,-.04),at(19.57+cut,seam-.25),
+      at(19.57+cut-lip,seam),at(20.49+cut,seam+.25),
+      at(22.16+cut,top),at(23.45+cut,top-.17),left.far.clone().lerp(right.far,.5)]
+    if(previous){
+      for(let k=0;k<profile.length-1;k++){
+        const tone=[.44,.85,.41,.97,.86,1.12,.83][k]*(.89+.14*cos(distance*.37+k))
+        const col=tint(0xfffcf4,tone)
+        b.tri(previous[k],profile[k],profile[k+1],col)
+        b.tri(previous[k],profile[k+1],previous[k+1],col)
+      }
+    }
+    previous=profile
+  }
+}
+
 // Surveyed uphill edges. Each 5 m bay is set out perpendicular to the
 // track and rejected if its face or backfill would run through a building.
 function cuttings(w,stone){
@@ -278,6 +312,7 @@ function cuttings(w,stone){
         const tip=at(15.39,h+.25+2.18*rise)
         Object.assign(node,{far,near,top,post,tip,h})
       }
+      rockFace(w,run)
       for(let k=0;k<count-1;k++){
         const a=run[k],d=run[k+1]
         const b=w.batch(a.bay.x,a.bay.z)

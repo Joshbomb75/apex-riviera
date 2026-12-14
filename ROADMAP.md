@@ -1,6 +1,6 @@
 # APEX Riviera roadmap
 
-The 0.8 championship carries progress across full race weekends. Next comes a dedicated graphics update for the road circuits, with priority on Col du Vent and Sirocco Park. Canyon Flight follows the 1.0 release as an optional event.
+The 0.9 circuit graphics update covers the three road circuits. Performance test now includes a six-run comparison. Canyon Flight follows the 1.0 release as an optional event.
 
 | Version | Focus | Scope |
 | --- | --- | --- |
@@ -13,15 +13,15 @@ The 0.8 championship carries progress across full race weekends. Next comes a de
 | 1.0 | Road racing release | Handling, opponent behaviour, performance, usability and reliability across the full game |
 | 1.1 | Canyon Flight | A new circuit combining racing on the ground and piloted flight over a canyon |
 
-Future version numbers describe the intended order. The 0.9 and 1.1 numbers are provisional.
+Future version numbers describe the intended order.
 
 ## Circuit graphics
 
 **In 0.8** the Alpine valley has glacial ridges, forest stands, a working railway viaduct, retaining walls and rockfall nets. The desert has weathered sandstone, date palms, a terraced resort and shaded hospitality areas. Each venue has its own daylight, haze and indirect lighting. Both still use the original racing lines and braking distances.
 
-**For 0.9** the priority is what a driver sees while approaching, turning and accelerating out of a corner. Check the same locations from the cockpit, the mirrors and the replay cameras.
+**In 0.9** the priority is what a driver sees while approaching, turning and accelerating out of a corner. Check the same locations from the cockpit, the mirrors and the replay cameras.
 
-| Area | Planned work | Check in the car |
+| Area | Graphics changes | Check in the car |
 | --- | --- | --- |
 | Col du Vent | Refine near rock faces, snow transitions, distant tree coverage and local cloud shadows | Keep the crest, hairpin exits and downhill braking boards legible against the peaks |
 | Sirocco Park | Refine dune ripples, sandy runoff, glass reflections, horizon haze and localized heat shimmer on dry straights | Check that shimmering never obscures apexes or cars and disappears in the rain |
@@ -29,6 +29,10 @@ Future version numbers describe the intended order. The 0.9 and 1.1 numbers are 
 | All three venues | Tune detail levels, shadows, mirrors and reflection cost with matched test runs | Compare GPU p95, 1% lows and hitches at 1440p in both weather settings |
 
 A 20-second Ultra run in 0.6 at Port Azur in night rain reported 59.9 FPS average, 58.8 FPS 1% low and 8.1 ms GPU p95. Repeat this on all circuits before raising preset costs. The 60 FPS cap limits what can be inferred from that run.
+
+## Daylight follow-up
+
+Compare matched sunny and rainy views at each venue. After the first 0.9 contrast and contact shading pass, prioritize outdoor exposure, local bounce light, reflective paint and the shape of distant clouds. Preserve kerb visibility under the sun and check cockpit instruments in deep shade.
 
 ## Canyon Flight
 

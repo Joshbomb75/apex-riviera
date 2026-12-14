@@ -25,7 +25,7 @@ const clamp=T.MathUtils.clamp;
 const damp=T.MathUtils.damp;
 const MAX_DIST=4500;
 
-function atmosphere(scene,renderer,venue){
+export function atmosphere(scene,renderer,venue){
   const climate=sunlight[venue]||sunlight.azur;
   const direction=new V(-.52,climate.height,-.78).normalize();
   scene.fog=new T.FogExp2(0xffebd6,.00115);
@@ -166,15 +166,15 @@ function atmosphere(scene,renderer,venue){
       if(maps.size===2)pmrem.dispose();
     }
     scene.environment=maps.get(wet).texture;
-    scene.environmentIntensity=wet?.96:.59;
+    scene.environmentIntensity=wet?.96:.49;
     scene.environmentRotation.set(0,0,0,'YXZ');
     scene.fog.color.set(wet?0x172744:climate.fog);
     scene.fog.density=wet?.0023:climate.density;
     hemi.color.set(wet?0xc1d6f1:climate.sky);
     hemi.groundColor.set(wet?0x66748c:climate.ground);
-    hemi.intensity=wet?1.28:1.65;
+    hemi.intensity=wet?1.28:1.28;
     light.color.set(wet?0xd8e7ff:climate.direct);
-    light.intensity=wet?1.78:climate.power;
+    light.intensity=wet?1.78:climate.power*1.18;
     for(const lamp of lamps){
       lamp.color.set(0xf4f8ff);
       lamp.distance=23;
@@ -205,7 +205,7 @@ function atmosphere(scene,renderer,venue){
   return {light,lightCar,switchSky,wind:skyU.wind,direction};
 }
 
-function rearView(car){
+export function rearView(car){
   // A single wide rear camera. Each wing mirror samples its own overlapping
   // half of the image, so a rival directly behind is visible in both.
   const camera=new T.PerspectiveCamera(19,5,.25,280);
@@ -483,10 +483,15 @@ export function createGraphics(canvas,settings){
     wasMenu=menu;
     camera.updateMatrixWorld();
     const frame={dt,t,camera,models,race,quality,cockpit,menu,behind,post:!!optics&&quality>0};
+    // Only allow refraction when looking down a long dry straight.
+    if(!wet&&quality>=2&&track.id==='dune'&&!menu&&!behind&&!movingCam&&view!==4){
+      const bend=Math.max(...[0,45,90].map(d=>Math.abs(track.curvature(p.s+d))));
+      frame.heat=clamp((.004-bend)*320,0,1);
+    }
     if(wet){
       lightCar(p,track);
       rain.visible=false;
-      if(settings.profile5060||settings.preset===5||settings.preset===6)limitDistance(camera.position,240);
+      if(profile.reflection>0)limitDistance(camera.position,profile.reflection>.6?370:240);
       if(profile.reflection>0)reflect.render(camera,p.s,quality);
       restoreDistance();
       rain.update(frame);
@@ -508,7 +513,7 @@ export function createGraphics(canvas,settings){
       rear.camera.up.copy(camera.up);
       rear.camera.lookAt(world(look,0,.86,5));
       renderer.setRenderTarget(rear.rt);
-      if(settings.profile5060||settings.preset===5||settings.preset===6)limitDistance(rear.camera.position,175);
+      limitDistance(rear.camera.position,profile.mirrorWidth>960?275:175);
       renderer.render(scene,rear.camera);
       restoreDistance();
       renderer.setRenderTarget(null);

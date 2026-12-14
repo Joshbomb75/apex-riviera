@@ -1,4 +1,4 @@
-// Real WebGL views along the two longer circuits. Render the same grid at
+// Real WebGL views along the three circuits. Render the same grid at
 // specified route distances so that screenshots can be compared by version.
 import {build} from 'esbuild';
 import {chromium} from 'playwright-core';
@@ -45,7 +45,7 @@ const {outputFiles}=await build({stdin:{resolveDir:process.cwd(),contents:`
 const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',
   args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-dev-shm-usage']});
 try{
-  for(const venue of (process.env.VENUES||'summit,dune').split(',')){
+  for(const venue of (process.env.VENUES||'azur,summit,dune').split(',')){
     const width=Number(process.env.WIDTH)||1152;
     const page=await browser.newPage({viewport:{width,height:Math.round(width*9/16)}});
     const errors=[];
@@ -61,8 +61,8 @@ try{
       ['cockpit',{view:0,s:alpine?175:202}],
       ['chase',{view:1,s:alpine?194:339,clock:5.3}],
       ['flyover',{view:-1,s:0,clock:6.2}],
-      ['rain',{view:0,s:alpine?156:311,wet:true,clock:4.4}],
-      ['night',{view:1,s:alpine?197:205,wet:true,clock:5.6}],
+      ['rain',{view:0,s:alpine?175:202,wet:true}],
+      ['night',{view:1,s:alpine?194:339,wet:true,clock:5.3}],
       ['low',{view:3,s:alpine?1500:1650,level:0,clock:7.1}]
     ]){
       const {image,error,trainX,calls,triangles}=await page.evaluate(o=>window.take(o),options);

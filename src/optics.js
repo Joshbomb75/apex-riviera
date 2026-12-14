@@ -45,12 +45,12 @@ export function createOptics(renderer){
     wideBloom:{value:glow[2].texture},haze:{value:glow[3].texture},
     shutter:{value:0},rain:{value:1},
     wet:{value:true},aspect:{value:1},high:{value:true},
-    maxTaps:{value:7}
+    maxTaps:{value:7},heat:{value:0},time:{value:0}
   },`
     varying vec2 v;
     uniform sampler2D src,depth,closeBloom,midBloom,wideBloom,haze;
     ${motionShader}
-    uniform float shutter,aspect,rain;
+    uniform float shutter,aspect,rain,heat,time;
     uniform bool wet,high;
     uniform int maxTaps;
 
@@ -58,6 +58,14 @@ export function createOptics(renderer){
     vec3 streak(float h){
       vec2 dx=vec2(h/aspect,0.);
       return texture2D(midBloom,v+dx).rgb+texture2D(midBloom,v-dx).rgb;
+    }
+    // Paired depth differences cancel the slope of a flat surface. Only
+    // count concave edges within a small world-space neighbourhood.
+    float crease(vec2 offset,float dist,float radius){
+      float a=dist-eyeDepth(texture2D(depth,v-offset).r);
+      float b=dist-eyeDepth(texture2D(depth,v+offset).r);
+      float reject=smoothstep(radius*.52,radius,max(abs(a),abs(b)));
+      return smoothstep(.025,.45,(a+b)/radius)*(1.-reject);
     }
     void main(){
       vec3 col=texture2D(src,v).rgb;
@@ -107,16 +115,36 @@ export function createOptics(renderer){
         col*=mix(vec3(1.),vec3(1.1,.946,.968),warm);
         col=mix(vec3(dot(col,luma)),col,1.022);
       }else{
-        col+=spill*.22;
-        float sun=smoothstep(.12,.91,dot(col,luma));
-        col*=mix(vec3(.977,1.,1.025),vec3(1.016,1.,.966),sun);
+        if(high&&dist<39.){
+          float r=clamp(dist*.10,.044,.78);
+          vec2 d=vec2(1./aspect,1.)*min(.012,.14*r/dist);
+          float shade=crease(vec2(d.x,0.),dist,r)+crease(vec2(0.,d.y),dist,r)
+                    +crease(d*.48,dist,r*.55)+crease(d*vec2(.48,-.48),dist,r*.55);
+          col*=1.-.084*shade*(1.-smoothstep(22.,39.,dist));
+        }
+        // Distant desert air. Restrict to scenery on either side of the
+        // racing line. Both original and refracted depths must be distant.
+        if(heat>0.&&dist>145.&&abs(v.y-.5)<.18&&abs(v.x-.5)>.06){
+          bool body;
+          motionAt(v,dist,body);
+          vec2 p=v*vec2(119.,325.);
+          float wave=sin(p.x+p.y+time*3.1)+.6*sin(p.y*1.6-time*4.3+cos(p.x*2.));
+          vec2 uv=v+vec2(.00034*cos(p.y+time),.00089*wave);
+          float mask=smoothstep(145.,245.,min(dist,eyeDepth(texture2D(depth,uv).r)))
+                    *(1.-smoothstep(.05,.18,abs(v.y-.5)))*smoothstep(.06,.13,abs(v.x-.5));
+          if(!body)col=mix(col,texture2D(src,uv).rgb,heat*mask);
+        }
+        col+=spill*.245;
+        float sun=smoothstep(.10,.9,dot(col,luma));
+        col*=mix(vec3(.91,.972,1.06),vec3(1.032,1.,.958),sun);
+        col=mix(vec3(dot(col,luma)),col,1.046);
       }
       gl_FragColor=vec4(max(col,vec3(0.)),1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       // Gentle film contrast with a soft toe to retain carbon fibre detail.
       vec3 film=gl_FragColor.rgb;
-      gl_FragColor.rgb+=film*(1.-film)*(film-.40)*(wet?.24:.155);
+      gl_FragColor.rgb+=film*(1.-film)*(film-.40)*(wet?.24:.32);
       gl_FragColor.rgb+=vec3(.004,.006,.01)*(1.-smoothstep(.0,.28,dot(film,luma)));
       gl_FragColor.rgb+=grain*.008;
     }`);
@@ -156,6 +184,8 @@ export function createOptics(renderer){
     u.rain.value=frame.race.surface?.rain??1;
     u.shutter.value=!cut&&dt>0 ? Math.min(.92,.012/dt)*settings.blur : 0;
     u.aspect.value=camera.aspect;
+    u.time.value=frame.t;
+    u.heat.value=frame.heat||0;
     u.wet.value=settings.wet;
     u.high.value=settings.quality>=2;
     quad.material=mat;

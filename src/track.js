@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { rainSurface, drySurface, lampBloom, mistBanks, wetEnamel } from './wetroad.js'
+import { rainSurface, drySurface, lampBloom, mistBanks, wetEnamel, signFinish } from './wetroad.js'
 
 import {circuits, elevation} from './circuits.js'
 
@@ -268,6 +268,26 @@ function edgeAtlas(detail){
   })
 }
 
+// A tyre leaves a short fan of tapering marks at axle height, with small
+// breaks where the vinyl is puckered. Keep each fan inside its atlas row.
+function scrape(c,x,y,width,scale,detail){
+  c.save()
+  c.translate(x,y)
+  c.scale(width,scale)
+  c.rotate((detail()-.5)*.038)
+  for(let i=0;i<32;i++){
+    const a=.37*detail(), b=.45+.55*detail(), h=(detail()-.5)*.054
+    c.fillStyle=i%5?'#110e0b40':'#eae2cc48'
+    c.beginPath()
+    c.moveTo(a,h)
+    c.lineTo(a+.08,h-.002)
+    c.lineTo(b,h+.008)
+    c.lineTo(a+.12,h+.001+detail()*.004)
+    c.fill()
+  }
+  c.restore()
+}
+
 function wallTexture(detail){
   return texture(512,512,(c,w,h)=>{
     c.fillStyle='#e5e4dc'; c.fillRect(0,0,w,h)
@@ -294,6 +314,15 @@ function wallTexture(detail){
     c.fillStyle='#252723';c.fillRect(0,0,3,h)
     c.fillStyle='#686661';c.fillRect(3,0,3,h)
     c.fillStyle='#faf8ea';c.fillRect(w-3,0,2,h)
+    // Small spalls collect near the joint and reveal the aggregate.
+    for(let i=0;i<148;i++){
+      const x=detail()**3*76, y=24+detail()*454, r=1+detail()**3*12
+      c.fillStyle='#fff8dc88'
+      c.fillRect(x,y,r,r*.7)
+      c.fillStyle=i%4?'#60584e59':'#26282b5c'
+      c.fillRect(x,y-1.5,r,r*.7)
+    }
+    scrape(c,102,284,270,368,detail)
   })
 }
 
@@ -319,6 +348,9 @@ function billboardFinish(c,w,detail){
     c.fillStyle=detail()<.69?'#0b151d15':'#c2cbcf19'
     c.fillRect(detail()*w,106+detail()*144,detail()**4*482+3,detail()*1.9+.3)
   }
+  const x=60+detail()*890
+  scrape(c,x,175+detail()*33,430+detail()*440,265,detail)
+  scrape(c,x+129,195+detail()*32,375,214,detail)
 }
 
 // At a distance the sub-array LEDs merge into one emitter. The narrower
@@ -506,7 +538,9 @@ function buildCircuit(scene,track) {
   const atlas=billboardAtlas(detail,circuit)
   const edges=wetEnamel(new THREE.MeshLambertMaterial({...opts,map:edgeAtlas(detail)}),wetMat)
   const concreteMat=new THREE.MeshLambertMaterial({...opts,map:wallTexture(detail)})
-  const signMat = new THREE.MeshLambertMaterial({...opts,map:atlas,emissiveMap:atlas,emissiveIntensity:0,emissive:0xffffff})
+  const signMat = signFinish(new THREE.MeshLambertMaterial({
+    ...opts,map:atlas,emissiveMap:atlas,emissiveIntensity:0,emissive:0xffffff
+  }),wetMat)
   const wireMat = new THREE.MeshLambertMaterial({...opts,map:wireMesh(),transparent:true,opacity:.68,depthWrite:false,forceSinglePass:true})
   const {length,sample,curvature,turns}=track
   const paintMat=wetEnamel(new THREE.MeshLambertMaterial({
@@ -648,6 +682,7 @@ function buildCircuit(scene,track) {
   for(let from=0;from<n;from+=chunk) {
     const road=batch(track.road,roadMat,'Asphalt')
     const trim=batch(track.road,edges,'Edge lines & kerbs')
+    const edgeProfile=[]
     const walls=batch(scene,concreteMat,'Retaining walls & fence posts',true)
     const decals=batch(scene,signMat,'Trackside sponsors')
     const wires=batch(scene,wireMat,'Catch fencing')
@@ -666,16 +701,30 @@ function buildCircuit(scene,track) {
         const pit=side===1 && ((s>length-105 && s<length-51) || (s>69 && s<127))
         const straight = s<200 || s>length-122
         const kerb = abs(curvature(s))>.001 || abs(curvature(s+8))>.002 || abs(curvature(s-6))>.002
-        const strip=(mesh,x,y,x2,y2,col,u=0,u2=1) => mesh.quad(p(x*side,y),p(x2*side,y2),q(x2*side,y2),q(x*side,y),col,u,0,u2,1)
+        const strip=(mesh,x,y,x2,y2,col,u=0,u2=1,drift=0) => {
+          mesh.quad(p(x*side,y),p(x2*side,y2),q(x2*side,y2),q(x*side,y),col,u,0,u2,1)
+          if(mesh===trim){
+            const s0=i*unit, s1=s0+unit
+            // Dust, station and clearance to the retaining wall. Keep the
+            // pit merges out of the contact darkening under the toe.
+            const d0=pit?1:9-x, d1=pit?1:9-x2
+            edgeProfile.push(0,s0,d0, drift,s0,d1, drift,s1,d1, 0,s1,d0)
+          }
+        }
+        // Wind-blown sand reaches further in from the toe of open sections.
+        // Keep the racing surface, drains and pit entries entirely clear.
+        const drift=track.id==='dune'&&!pit
+          ? smooth((min(s,length-s)-148)/84)*(.77+.24*cos(.046*s+side)+.14*sin(.17*s))
+          : 0
         strip(trim,7,0,7.14,.002,white,.79,.874)
         if(kerb){
           const c=i%2===0?circuit.kerb:0xfbf8ee
           strip(trim,7.14,.002,7.39,.044,c,.004,.094)
           strip(trim,7.39,.044,7.96,.041,c,.094,.326)
           strip(trim,7.96,.041,8.06,.01,c,.326,.38)
-          strip(trim,8.06,.01,8.72,0,[circuit.verge,circuit.edge,circuit.edge,circuit.verge],.41,.76)
+          strip(trim,8.06,.01,8.72,0,[circuit.verge,circuit.edge,circuit.edge,circuit.verge],.41,.76,drift)
         } else {
-          strip(trim,7.14,.002,8.72,0,[0x686c70,0x444b50,0x444b50,0x686c70],.41,.76)
+          strip(trim,7.14,.002,8.72,0,[0x686c70,0x444b50,0x444b50,0x686c70],.41,.76,drift)
         }
         if(pit){
           strip(trim,8.72,0,9,0,0x57595e,.41,.76)
@@ -735,7 +784,7 @@ function buildCircuit(scene,track) {
     section.geometry.attributes.normal.array.set(normals)
     section.geometry.setAttribute('laneRight',new THREE.Float32BufferAttribute(rights,3))
     pavement.push(section)
-    trim.finish()
+    trim.finish().geometry.setAttribute('edgeProfile',new THREE.Float32BufferAttribute(edgeProfile,3))
     walls.finish()
     decals.finish()
     wires.finish()
@@ -793,7 +842,7 @@ function buildCircuit(scene,track) {
     arm(sample(s),[9.35,.18,0],[9.35,2.95,0],.046)
     limitSign.quad(pitP(9,1.36,s-.07),pitP(10,1.36,s-.07),pitP(10,2.86,s-.07),pitP(9,2.86,s-.07))
   }
-  limitSign.finish()
+  signFinish(limitSign.finish().material,wetMat)
   buildCrew(scene,track)
   // Front-facing braking distance boards sit on the outside of each bend.
   const board=batch(scene,new THREE.MeshLambertMaterial({...opts,map:texture(512,1024,(c,w,h)=>{
@@ -825,7 +874,7 @@ function buildCircuit(scene,track) {
       board.quad(p(-1.28,1.22),p(1.28,1.22),p(1.28,2.5),p(-1.28,2.5),0xffffff,0,.002,1,.248)
     }
   }
-  const boardMat=board.finish().material
+  const boardMat=signFinish(board.finish().material,wetMat)
   boardMat.emissiveMap=boardMat.map
   boardMat.emissive.set(0xffffff)
   boardMat.emissiveIntensity=0
@@ -886,6 +935,7 @@ function buildCircuit(scene,track) {
   floodlights.add(lampBloom(centres),mistBanks(centres,aim,wetMat))
   track.setWet=wet=>{
     floodlights.visible=wet
+    wetMat.userData.road.wetLighting.value=wet
     for(const mesh of pavement)mesh.material=wet?wetMat:roadMat
     signMat.emissiveIntensity=wet?.46:0
     boardMat.emissiveIntensity=wet?.81:0

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {alpineClouds} from './highlands.js'
 
 const {PI, abs, cos, floor, max, min, pow, sin, sqrt} = Math
 const tau = PI*2
@@ -216,19 +217,23 @@ export function plantLandscape(w,random,noise){
   // Use a soft crown normal so adjacent branch cards do not alternate
   // between black and brightly lit as the camera passes the trunk.
   foliage.onBeforeCompile=shader=>{
+    alpineClouds(shader,w)
     shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',`
       #include <normal_fragment_begin>
       normal=normalize(normal*.46+viewMatrix[1].xyz);
     `)
   }
-  function crown(x,z,h,width,species,near=true,lean=0){
-    const b=batch(x,z,foliage,292,near)
-    const y=ground(x,z)-.08*h-.08
+  function crown(x,z,h,width,species,near=true,lean=0,shelfY){
+    const distant=shelfY!==undefined
+    const b=batch(x,z,foliage,distant?592:292,near)
+    const y=(shelfY??ground(x,z))-.08*h-.08
     const angle=rand()*PI
     const dx=lean*cos(angle),dz=lean*sin(angle)
     const light=.76+rand()*.55
     const color=tint(alpine?[0xe0eff7,0xe2e6ee,0xfff4d0,0xf2ffe9][floor(rand()*4)]:
       [0xf9eecc,0xf1ffd4,0xe8f8ef][floor(rand()*3)],light)
+    // A denser, cooler understory anchors the lower half of the stand.
+    const base=alpine?color.clone().multiply(tint(0x98acaa)):color
     const planes=near&&h>5?3:2
     const u=(species%4)*.25+.002,v=species>3?.004:.504
     for(let j=0;j<planes;j++){
@@ -236,10 +241,14 @@ export function plantLandscape(w,random,noise){
       const rx=cos(a)*width*.5,rz=sin(a)*width*.5
       const H=y+h*(.975+.05*rand())
       const U=j===1?u+.246:u
-      b.quad(V(x-rx,y,z-rz),V(x+rx,y,z+rz),
-        V(x+rx+dx,H,z+rz+dz),V(x-rx+dx,H,z-rz+dz),color,U,v,2*u+.246-U,v+.492)
+      const endU=2*u+.246-U,k=b.p.length/3
+      b.point(V(x-rx,y,z-rz),base,U,v)
+      b.point(V(x+rx,y,z+rz),base,endU,v)
+      b.point(V(x+rx+dx,H,z+rz+dz),color,endU,v+.492)
+      b.point(V(x-rx+dx,H,z-rz+dz),color,U,v+.492)
+      b.i.push(k,k+1,k+2,k,k+2,k+3)
     }
-    shade(x,z,width*.56,h)
+    if(!distant)shade(x,z,width*.56,h)
   }
   // Keep trunk spacing independent of the large groves' irregular outlines.
   const planted=new Map()
@@ -306,9 +315,9 @@ export function plantLandscape(w,random,noise){
 
   function stone(x,z,r){
     if(!free(x,z,r*1.3))return
-    const b=batch(x,z),y=ground(x,z)
+    const b=batch(x,z,alpine?w.rock:w.block,alpine?480:297),y=ground(x,z)
     const h=r*(.53+.82*rand()),squeeze=.61+.46*rand()
-    const col=tint(alpine?0x89867c:0xb3754e,.68+.55*rand())
+    const col=tint(alpine?0xfff5e1:0xb3754e,.68+.55*rand())
     const cap=V(x-.18*r,y+h,z+.15*r),ring=[]
     const n=5+floor(rand()*3)
     for(let j=0;j<n;j++){
@@ -391,6 +400,32 @@ export function plantLandscape(w,random,noise){
         const a=rand()*tau
         stone(x+cos(a)*size*1.24,z+sin(a)*size*1.24,size*(.18+rand()*.46))
         groundcover(x+cos(a)*size*2.5,z+sin(a)*size*2.5,.79+rand()*1.23,false)
+      }
+    }
+  }
+  if(alpine){
+    // Follow the true triangles of the near shelf. Thin the stands on
+    // steep scree, keep the high passes open, and cluster in the gullies.
+    const {vertices,indices,cols,rows}=w.shelf
+    const a=V(),b=V(),c=V(),p=V(),slope=V()
+    for(let col=0;col<cols;col++){
+      for(let row=3;row<19;row++){
+        for(let face=0;face<2;face++){
+          const i=6*(col*rows+row)+face*3
+          a.fromArray(vertices,3*indices[i])
+          b.fromArray(vertices,3*indices[i+1]).sub(a)
+          c.fromArray(vertices,3*indices[i+2]).sub(a)
+          if(slope.crossVectors(b,c).normalize().y<.69||a.y>280)continue
+          const cover=noise(a.x*.006,a.z*.0051)+.37*noise(a.z*.019,a.x*.016)
+          if(cover<-.23)continue
+          for(let n=0;n<2+3*cover;n++){
+            const u=sqrt(rand()),v=rand()*u
+            p.copy(a).addScaledVector(b,u-v).addScaledVector(c,v)
+            if(p.y>187+rand()*66||p.y<ground(p.x,p.z)||clearance(p.x,p.z)<100)continue
+            const h=(10+rand()*13)*(1.-.38*T.MathUtils.smoothstep(p.y,119,211))
+            crown(p.x,p.z,h,h*(.42+.17*rand()),floor(rand()*6),false,0,p.y)
+          }
+        }
       }
     }
   }

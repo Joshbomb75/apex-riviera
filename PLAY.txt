@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 0.8.0 | Offline
+Windows x64 | 0.9.0 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -109,9 +109,8 @@ yourself, and you can keep driving as many laps as you want. In the
 main menu, select Conditions to switch between Night rain and Sunny day.
 Wet tyres have less grip and need more room to brake. Best lap times
 are saved separately for each condition on this PC when storage allows.
-On first launch the game reads settings, records, qualifying grids and Cup
-standings from 0.7 or 0.6 if available. The older save stays separate. Keep the
-two versions in different folders.
+This build shares settings and progress with 0.8. At first launch it can
+also import older 0.7 or 0.6 data. Extract each version in its own folder.
 
 DRIVE
                        Keyboard                    Controller
@@ -223,6 +222,10 @@ appears when supported by the driver. Frame intervals include the display
 refresh limit and other system load. Resizing restarts the sample.
 Test target can score pacing against 45, 60, 90 or 120 FPS, subject to display
 refresh. GPU p95 is the 95th percentile of available GPU time samples.
+
+Select All circuits on the results screen for six cockpit runs at the same
+settings. Allow about three minutes. Resizing restarts the series. Esc
+cancels. Your original circuit, conditions and camera are restored.
 
 The RTX preset adds temporal anti-aliasing, higher resolution reflections
 and shadows, plus 40 Hz mirrors. You can change these individually. For

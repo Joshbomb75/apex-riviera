@@ -7,6 +7,67 @@ const stone=0xffedd2,bronze=0xc37942,steel=0x334553,shade=0x452d33
 const light=(hex,n)=>new T.Color(hex).multiplyScalar(n)
 const gold=light(0xffb761,2.35),aqua=light(0x56fbea,2.09)
 
+// Reuse the sky probe baked for the car. World-space reflection rays keep
+// the sun in place even when passing lighting rigs rotate the paint probe.
+// Keep the mullions, blinds and marquee out of the glass.
+export function siroccoGlass(w,map,emissiveMap,resort=false){
+  const glass=w.lit({map,emissiveMap})
+  const probe={value:null}
+  glass.customProgramCacheKey=()=>resort?'sirocco-terrace':'sirocco-tower'
+  glass.onBeforeCompile=shader=>{
+    shader.uniforms.dusk=w.night
+    shader.uniforms.time=w.clock
+    shader.uniforms.skyProbe=probe
+    const image=w.scene.environment?.image
+    const sample=image?`
+      #define ENVMAP_TYPE_CUBE_UV
+      #define CUBEUV_TEXEL_WIDTH ${1/image.width}
+      #define CUBEUV_TEXEL_HEIGHT ${1/image.height}
+      #define CUBEUV_MAX_MIP ${Math.log2(image.height/4).toFixed(1)}
+      #include <cube_uv_reflection_fragment>
+      vec3 reflection(vec3 dir){return textureCubeUV(skyProbe,dir,.105).rgb;}
+    `:`
+      vec3 reflection(vec3 dir){
+        return mix(vec3(1.2,.72,.48),vec3(.06,.21,.46),smoothstep(-.08,.54,dir.y));
+      }
+    `
+    shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`
+      #include <common>
+      uniform float dusk,time;
+      uniform sampler2D skyProbe;
+      ${sample}
+    `).replace('#include <emissivemap_fragment>',`
+      #include <emissivemap_fragment>
+      if(${resort?'vMapUv.y < .625':'true'}) {
+        vec3 eye=normalize(vViewPosition);
+        vec3 ray=inverseTransformDirection(reflect(-eye,normal),viewMatrix);
+        float viewAngle=clamp(abs(dot(normal,eye)),0.,1.);
+        float fres=.21+.59*pow(1.-viewAngle,5.);
+        // Reflected light is stronger on the blue-green film of each pane.
+        float pane=smoothstep(.025,.128,sampledDiffuseColor.b-sampledDiffuseColor.r);
+        if(dusk<.5){
+          vec3 sky=reflection(ray)*vec3(.51,.82,.98);
+          vec3 sand=vec3(.48,.26,.135);
+          sky=mix(sand,sky,smoothstep(-.08,.025,ray.y));
+          diffuseColor.rgb*=1.-fres*pane;
+          totalEmissiveRadiance+=pane*fres*min(sky,vec3(8.,5.,3.));
+        }else{
+          totalEmissiveRadiance+=pane*fres*vec3(.014,.068,.146);
+        }
+      } else {
+        float sweep=fract(.098*time)*1.6-.3;
+        totalEmissiveRadiance+=vec3(1.,.7,.36)*diffuseColor.rgb*(1.-smoothstep(.0,.21,abs(vMapUv.x-sweep)));
+      }
+    `)
+  }
+  w.update.push((t,night)=>{
+    probe.value=w.scene.environment
+    glass.emissive.setScalar(night?(resort?1.62:1.26):0)
+    glass.color.setScalar(night?(resort?.13:.19):1)
+  })
+  return glass
+}
+
 // One atlas for recessed glazing, softly lit rooms and the resort marquee.
 // The two maps share the same mullions so the windows line up at dusk.
 function curtainWall(w){
@@ -42,28 +103,7 @@ function curtainWall(w){
     c.fillStyle='#fff5cb';c.font='italic 900 122px sans-serif'
     c.textAlign='center';c.fillText('S I R O C C O',605,141,756)
   })
-  const glass=w.lit({map:atlas(false),emissiveMap:atlas(true)})
-  glass.onBeforeCompile=shader=>{
-    shader.uniforms.dusk=w.night
-    shader.uniforms.time=w.clock
-    shader.fragmentShader='uniform float dusk,time;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',`
-      #include <emissivemap_fragment>
-      if(vMapUv.y < .625) {
-        vec3 ray=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
-        float glint=pow(max(0.,dot(ray,normalize(vec3(-.52,.36,-.78)))),90.);
-        vec3 sky=mix(vec3(.42,.22,.15),vec3(.11,.47,.81),smoothstep(-.08,.14,ray.y));
-        totalEmissiveRadiance+=(1.-dusk)*(.32*sky+glint*vec3(3.,1.9,.89));
-      } else {
-        float sweep=fract(.098*time)*1.6-.3;
-        totalEmissiveRadiance+=vec3(1.,.7,.36)*diffuseColor.rgb*(1.-smoothstep(.0,.21,abs(vMapUv.x-sweep)));
-      }
-    `)
-  }
-  w.update.push((t,night)=>{
-    glass.emissive.setScalar(night?1.62:0)
-    glass.color.setScalar(night?.13:1)
-  })
-  return glass
+  return siroccoGlass(w,atlas(false),atlas(true),true)
 }
 
 // Test a rotated footprint in small cells so a long building can run parallel
@@ -118,6 +158,16 @@ function resort(w,glass){
       b.pole(facade(i,low),facade(i,4.62),.33,bronze)
       b.pole(facade(i,3.62),facade(n,3.62),.21,stone)
       led.pole(facade(i,3.21),facade(n,3.21),.096,gold)
+      // A cantilevered entrance runs around the corner below the sign.
+      // Stay inside the reserved footprint, even beside the main straight.
+      if(i>=-10&&i<=-2){
+        const lip=(k,h=0)=>at(k,0,7.26,3.08+h)
+        b.quad(facade(i,3.74),facade(n,3.74),lip(n),lip(i),i%3?stone:0xd79347)
+        b.quad(lip(i),lip(n),lip(n,-.36),lip(i,-.36),bronze)
+        b.pole(facade(i,4.52),lip(i),.061,steel)
+        led.pole(lip(i,-.39),lip(n,-.39),.067,gold)
+        if(i%2===0)b.pole(lip(i,-.34),lip(i,low-3.08),.126,stone)
+      }
     }
     for(let f=1;f<=levels;f++){
       const edge=(j,h,r=3.08)=>at(j,f,r,h)

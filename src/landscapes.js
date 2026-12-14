@@ -1,7 +1,7 @@
 import {plantLandscape} from './vegetation.js'
 import {highlands,landscapeHaze} from './highlands.js'
 import {alpineDetail} from './alpine.js'
-import {siroccoDetail} from './sirocco.js'
+import {siroccoDetail,siroccoGlass} from './sirocco.js'
 import * as T from 'three'
 
 const {PI,sin,cos,abs,max,min,hypot,floor,pow,sqrt}=Math
@@ -84,15 +84,17 @@ function terrain(w){
     for(let j=0;j<512;j++)for(let i=0;i<512;i++){
       const m=4*(i+512*j)
       const p=noise(i/23,j/18)*.77+noise(i/9,j/7)*.23
-      const wave=sin(tau*(16*i+8*j)/512+4*p)
-      const grade=alpine?212+41*p+59*(randomGrain()-.5):223+9*wave+12*p+31*(randomGrain()-.5)
+      const grade=alpine?212+41*p+59*(randomGrain()-.5):225+15*p+43*(randomGrain()-.5)
       pixels.data[m]=grade+7;pixels.data[m+1]=grade+2
       pixels.data[m+2]=grade;pixels.data[m+3]=255
     }
     c.putImageData(pixels,0,0)
   })
   const material=lit({map:gravel})
+  material.customProgramCacheKey=()=>alpine?'meadow':'windward'
   material.onBeforeCompile=shader=>{
+    shader.uniforms.soil={value:w.erosion}
+    shader.fragmentShader='uniform sampler2D soil;\n'+shader.fragmentShader
     landscapeHaze(shader,w)
     // The vegetation pass paints its contact shadows after the terrain is built.
     if(w.vegetationAO){
@@ -103,7 +105,37 @@ function terrain(w){
         diffuseColor.rgb*=mix(.26,1.,texture2D(plantShade,clamp(treeUV,0.,1.)).r);
       `)
     }
-    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+    // Wind aligned ripples have a shallow windward side, a sharper lee
+    // and small breaks in their crests. Fade each octave before aliasing.
+    const sediment=alpine?`
+      vec3 slope=inverseTransformDirection(normal,viewMatrix);
+      vec3 soilNoise=texture2D(soil,hillside.xz*.0029).rgb;
+      float meadow=dot(soilNoise-.5,vec3(.6,.34,.2));
+      float shale=smoothstep(.39,.61,1.-slope.y+.8*meadow+.25*detail.r);
+      diffuseColor.rgb=mix(diffuseColor.rgb*max(.62,1.+meadow),
+        diffuse*vec3(.173,.16,.147)*(.58+detail.r),shale);
+    `:`
+      vec2 wind=mat2(.89,-.456,.456,.89)*hillside.xz;
+      vec4 eddy=texture2D(soil,.0037*wind).rgba;
+      float arc=wind.x+3.85*eddy.x+1.96*eddy.y+.59*eddy.z;
+      float phase=arc*4.08+1.12*eddy.a;
+      float visible=1.-smoothstep(.84,3.8,fwidth(phase));
+      float crest=sin(phase)+.29*sin(phase*2.+.77);
+      float curl=cos(phase)+.53*cos(phase*2.+.77);
+      float small=0.;
+      if(hillDetail>1.5){
+        float ripples=phase*4.77+2.23*eddy.y+.76*eddy.a;
+        small=cos(ripples)*(1.-smoothstep(.72,3.1,fwidth(ripples)));
+      }
+      float bank=smoothstep(.12,.66,.67*eddy.z+.33*eddy.x);
+      float fan=dot(eddy-.5,vec4(.23,.18,.12,.09));
+      float drift=bank*(visible*curl+.49*small)*(1.-.4*dusk);
+      normal=normalize(normal+mat3(viewMatrix)*vec3(.193,0.,.099)*drift);
+      diffuseColor.rgb*=1.+fan+.073*visible*bank*crest+.043*small;
+      diffuseColor.rgb*=mix(vec3(.96,.89,.78),vec3(1.05,1.09,1.14),eddy.y);
+    `
+    shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',
+      '#include <normal_fragment_maps>\n'+sediment).replace('#include <map_fragment>',`
       #include <map_fragment>
       vec3 detail=texture2D(map,mat2(.16,.21,-.21,.16)*vMapUv).rgb;
       diffuseColor.rgb*=.58+.55*detail;
@@ -143,6 +175,7 @@ function terrain(w){
   for(const [key,values,size] of [['position',b.p,3],['color',b.c,3],['uv',b.uv,2]])
     data.setAttribute(key,new T.Float32BufferAttribute(values,size))
   data.setIndex(b.i); data.computeVertexNormals()
+  w.groundOccluder=data
   // Use the same split diagonal as the drawn grid so that close foliage is
   // bedded in the slope even on the coarser triangles outside the circuit.
   function cell(points,x){
@@ -160,6 +193,22 @@ function terrain(w){
     const u=sat((x-xs[i])/(xs[i+1]-xs[i])),v=sat((z-zs[j])/(zs[j+1]-zs[j]))
     return heights.getY(k)*(1-max(u,v))+heights.getY(k+n+1)*min(u,v)
       +heights.getY(k+(u>v?1:n))*abs(u-v)
+  }
+  // Broad valleys receive less bounce light than exposed crests. Bake
+  // into the existing colours once without another lookup during racing.
+  const colors=data.attributes.color
+  const directions=[[2,0],[-2,0],[0,2],[0,-2]]
+  for(let j=1;j<zs.length-1;j++)for(let i=1;i<n-1;i++){
+    const k=i+n*j,h=heights.getY(k)
+    let occlusion=0
+    for(const [dx,dz] of directions){
+      const x=i+dx,z=j+dz
+      if(x<0||x>=n||z<0||z>=zs.length)continue
+      const distance=abs(xs[x]-xs[i])+abs(zs[z]-zs[j])
+      occlusion+=sat((heights.getY(x+n*z)-h)/distance)
+    }
+    const gain=1.-.084*occlusion
+    colors.setXYZ(k,colors.getX(k)*gain,colors.getY(k)*gain,colors.getZ(k)*gain)
   }
   const v=V()
   for(const index of region.values()){
@@ -241,30 +290,13 @@ const warm=tint(0xffc277,2.37),ice=tint(0xb1e1ff,2.62),white=0xeef2f4
 const rust=0xb54921,steel=0x546677,slate=0x19293b,timber=0x775036
 
 function paddock(w){
-  const {alpine,track,scene,rand,lit,canvasMap,clock,block,Batch,batch,glow,luminous:led}=w
+  const {alpine,track,scene,rand,lit,canvasMap,clock,Batch,batch,glow,luminous:led}=w
   const accent=alpine?0xc51b28:0xfa6722
   const stripe=alpine?0x174273:0x690f3b
   const tone=alpine?ice:warm
   const ai=alpine?0xe1cdab:0xfce7c1
   const service=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,map:w.interiorsMap()})
-  const guests=lit({map:w.spectators(),alphaTest:.33})
-  guests.emissiveMap=guests.map
-  guests.onBeforeCompile=s=>{
-    s.uniforms.clock=clock
-    s.vertexShader='uniform float clock;\n'+s.vertexShader.replace('#include <begin_vertex>',`
-      #include <begin_vertex>
-      float side=fract(uv.x*16.)-.5;
-      float h=fract(uv.y*8.);
-      vec3 lateral=cross(vec3(0.,1.,0.),normal);
-      vec3 origin=position-lateral*side;
-      vec3 view=cameraPosition-origin;
-      float phase=origin.z*1.64+origin.x*6.7;
-      float angle=.93*clamp(dot(view,lateral)/max(8.,abs(dot(view,normal))),-1.,1.);
-      transformed+=side*(lateral*(cos(angle)-1.)-normal*sin(angle))+
-        lateral*.042*h*sin(clock*1.9+phase);
-      transformed.y+=(.059+.06*sin(origin.z*.062+clock*2.76))*h*sin(clock*4.1+phase);
-    `)
-  }
+  const guests=w.spectators(lit,clock)
   const panelMap=canvasMap(1024,128,c=>{
     const {ink,accent}=track.circuit
     c.fillStyle=ink;c.fillRect(0,0,1024,128)
@@ -344,6 +376,20 @@ function paddock(w){
       m.pole(P(rear,roof-.8,z),P(u,roof,z),.15,alpine?timber:white)
       m.pole(P(rear,roof+1.13,z),P(u+.36,roof,z),.044,steel)
       m.pole(P(near,base,z),P(near,base+1.24,z),.056,white)
+      // A deep fascia and soffit shade the top row.
+      m.quad(P(u,roof,z),P(u,roof,n),P(u,roof-.29,n),P(u,roof-.29,z),stripe)
+      m.quad(P(u,roof-.29,z),P(u,roof-.29,n),P(u+.88,roof-.19,n),P(u+.88,roof-.19,z),steel)
+      m.pole(P(u+.7,roof-.17,z),P(u+.7,roof-.17,n),.084,white)
+      m.pole(P(near-.045,base+.66,z),P(near-.045,base+.66,n),.038,steel)
+      // Match the exposed support trusses at both ends of the stand.
+      if(j===0||j===bays-1){
+        const outer=j===0?z:n
+        m.pole(P(u,roof-.24,outer),P(rear,roof-1.42,outer),.1,white)
+        for(let k=0;k<8;k++){
+          const node=i=>P(mix(u,rear,i/8),roof-1.09*i/8-(i%2?.52:0),outer)
+          m.pole(node(k),node(k+1),.07,steel)
+        }
+      }
       if(alpine){
         m.quad(P(u,roof,z),P(u,roof,n),P(rear,roof-.8,n),P(rear,roof-.8,z),slate)
         m.quad(P(u,roof,z),P(u,roof,n),P(u,roof+.46,n),P(u,roof+.46,z),accent)
@@ -358,6 +404,8 @@ function paddock(w){
       if(j%2===0)pennant(P(rear,roof,z),j,m)
     }
     m.pole(P(near,base+1.24,-half),P(near,base+1.24,half),.063,white)
+    face(near-.03,base,near-.03,base+.49,stripe)
+    face(near-.06,base+.41,near-.06,base+.5,ai)
     face(near-1.09,top+3.12,near-1.09,top+3.27,tone,led)
     face(near-.04,base-.1,near-.04,base+.04,tone,led)
   }
@@ -370,6 +418,15 @@ function paddock(w){
   }
   const garages=batch(24,0),bay=new Batch()
   const front=18.9
+  const terrace=batch(17,0,guests,372,false)
+  // The pit suites overhang the garages. Keep all supports attached to
+  // the building, leaving the service apron and the pit lane unobstructed.
+  garages.box(17.63,8.77,0,2.67,.33,224,alpine?timber:ai)
+  garages.box(16.31,8.75,0,.16,.44,224,stripe)
+  garages.box(16.35,10.05,0,.12,.094,224,ai)
+  garages.box(16.35,9.42,0,.074,.063,224,steel)
+  garages.box(17.43,13.27,0,2.09,.22,224,alpine?timber:steel)
+  garages.box(16.36,13.31,0,.24,.41,224,accent)
   garages.box(29,6.2,0,20,5.4,224,slate)
   garages.box(28,3.82,0,21,.38,225,0xb6b3af)
   garages.box(29,11,0,19.85,4.6,224,alpine?timber:slate)
@@ -393,6 +450,20 @@ function paddock(w){
     garages.box(18.66,6.11,z-4,.39,4.68,.41,steel)
     garages.box(18.66,11.13,z-4,.59,4.66,.48,alpine?timber:ai)
     garages.box(18.5,13.28,z,.56,.51,7.96,stripe)
+    garages.box(16.35,9.48,z,.084,1.1,.084,steel)
+    garages.box(16.37,11.04,z-4,.19,4.34,.17,alpine?timber:ai)
+    garages.pole(V(18.63,7.03,z-4),V(16.38,8.67,z-4),.107,steel)
+    garages.pole(V(16.38,13.31,z-4),V(19.16,14.33,z-4),.069,steel)
+    garages.box(16.2,8.8,z,.08,.23,7.58,palettes[team])
+    led.box(16.28,13.04,z,.08,.11,7.78,tone)
+    for(let k=0;k<9;k++){
+      if((j*7+k*11)%8<3)continue
+      const id=(j*13+k*19)%64,u=(id%16+.02)/16,v=(floor(id/16)+.016)/8
+      const x=16.99+.23*cos(k*4+j),q=z-3.25+k*.81
+      const h=10.86+.08*sin(k*3+j)
+      terrace.quad(V(x,8.93,q-.49),V(x,8.93,q+.49),V(x,h,q+.49),V(x,h,q-.49),
+        white,u,v,u+.96/16,v+.968/8)
+    }
     glow(V(18.28,8.26,z+2.3),col,3.59)
   }
   for(let j=0;j<14;j++){
@@ -584,6 +655,10 @@ function desertGate(w){
       q(1.8,-1.28,1.28,i%3===0?0xc87248:copper)
       q(-1.8,-1.28,1.28,pearl)
       for(const radial of [-1.28,1.28])b.quad(point(a,-1.8,radial),point(c,-1.8,radial),point(c,1.8,radial),point(a,1.8,radial),radial<0?0x6f4040:pearl)
+      // Recessed enamel channels remain visible between the illuminated
+      // inlays when the night lighting switches off.
+      q(1.84,-1.09,-.46,k%2?0x882745:0x166267)
+      q(1.84,.54,.92,0xf7c376)
       q(1.87,-.93,-.55,tone,led);q(1.87,.63,.77,warm,led)
       q(-1.87,-.19,.07,tone,led)
       if(i%3===1)glow(point(a,2.1,-.73),tone,5.3)
@@ -670,6 +745,26 @@ function chalets(w){
       m.tri(V(x-a,ridge,overhang),V(x+a,ridge,overhang),V(x,peak,overhang),timber)
       m.box(e,ridge-.39,z,.19,.36,depth+2,0x593425)
       if(near){
+        // Projecting heads, reveals and lintels break up the timber walls.
+        const face=overhang+sign*.09
+        const gable=(u,h)=>V(x+u,ridge+h,face)
+        const fanWidth=min(a*.32,1.86)
+        m.tri(gable(-fanWidth,.21),gable(fanWidth,.21),gable(0,fanWidth+.21),0x183341)
+        m.box(x,ridge+.12,face,fanWidth*2.34,.18,.24,0xd6b387)
+        for(let j=-3;j<=3;j++){
+          const h=(1-abs(j)*.25)*fanWidth
+          m.box(x+fanWidth*j*.25,ridge+.21+h*.5,face+sign*.07,.087,h,.084,0xcba979)
+        }
+        const doorZ=overhang-sign*.114
+        m.box(x,y+1.31,doorZ,1.66,2.83,.17,0x36231e)
+        m.box(x,y+2.77,doorZ+sign*.21,2.18,.24,.71,timber)
+        for(const side of [-1,1]){
+          const ox=x+side*a*.53
+          m.box(ox,y+1.7,doorZ,2.2,1.61,.21,0x193847)
+          m.box(ox,y+1.7,doorZ+sign*.14,.12,1.67,.12,0xe1d8bb)
+          m.box(ox,y+.89,doorZ+sign*.14,2.49,.17,.28,timber)
+          m.pole(V(ox,y+2.23,doorZ),V(ox,y+3.23,face+sign*.91),.12,timber)
+        }
         for(let k=0;k<floorCount;k++){
           const h=y+3.27+k*3.18,fz=overhang+sign*1.06
           m.box(x,h,overhang+sign*.44,width+.96,.24,1.26,0x75442a)
@@ -739,7 +834,7 @@ function chalets(w){
 // Staggered office floors and shaded recessed glass. Keep one draw per city
 // district even though individual towers twist, taper or open to roof decks.
 function skyline(w){
-  const {rand,ground,batch,free,reserve,lit,canvasMap,luminous:led,glow,night}=w
+  const {rand,ground,batch,free,reserve,canvasMap,luminous:led,glow}=w
   const windows=canvasMap(1024,1024,c=>{
     for(let i=0;i<16;i++)for(let j=0;j<16;j++){
       const x=i*64,y=j*64
@@ -769,20 +864,7 @@ function skyline(w){
     }
     c.globalAlpha=1
   })
-  const glass=lit({map:windows,emissiveMap:lightMap})
-  glass.onBeforeCompile=shader=>{
-    shader.uniforms.night=night
-    shader.fragmentShader='uniform float night;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',`
-      #include <emissivemap_fragment>
-      vec3 eyeDir=normalize(vViewPosition);
-      vec3 ray=inverseTransformDirection(reflect(-eyeDir,normal),viewMatrix);
-      float angle=clamp(abs(dot(normal,eyeDir)),0.,1.);
-      float fres=.114+.49*pow(1.-angle,4.);
-      vec3 sky=mix(vec3(.59,.46,.34),vec3(.12,.5,.76),smoothstep(.0,.42,ray.y));
-      sky+=vec3(2.24,1.52,.92)*pow(max(0.,dot(normalize(vec3(-.52,.36,-.78)),ray)),75.);
-      totalEmissiveRadiance+=fres*mix(sky,vec3(.014,.068,.146),night);
-    `)
-  }
+  const glass=siroccoGlass(w,windows,lightMap)
   const amber=tint(0xffaa45,2.56),mint=tint(0x21ffcf,2.1)
   function tower(x,z,r,storeys,index){
     if(!free(x,z,1.4*r))return
@@ -810,6 +892,11 @@ function skyline(w){
           b.quad(at(i,a,.44),at(i+.05,a,.44),at(i+.05,c,.44),at(i,c,.44),0xf9d79d)
           led.quad(at(i,a,.49),at(i+.025,a,.49),at(i+.025,c,.49),at(i,c,.49),tone)
         }
+        if((style===1||style===3)&&j%2===0){
+          // Recessed shadow bands below the projecting terrace lips.
+          b.quad(at(i,c,.07),at(i+1,c,.07),at(i+1,c,1.16),at(i,c,1.16),slate)
+          b.quad(at(i,c,1.16),at(i+1,c,1.16),at(i+1,c+.59/height,1.16),at(i,c+.59/height,1.16),col)
+        }
         if(style===2||j===sections-1){
           b.quad(at(i,c-.77/height,.79),at(i+1,c-.77/height,.79),at(i+1,c,.79),at(i,c,.79),white)
           led.quad(at(i,c-.54/height,.83),at(i+1,c-.54/height,.83),at(i+1,c,.83),at(i,c,.83),tone)
@@ -830,8 +917,4 @@ function skyline(w){
       tower(x+rand()*237-117,z+rand()*187-92,12+rand()*13,13+floor(rand()*31),i)
     }
   }
-  w.update.push((t,wet)=>{
-    glass.color.setScalar(wet?.19:1)
-    glass.emissive.setScalar(wet?1.26:0)
-  })
 }

@@ -6,7 +6,7 @@ import {chassis,liveries,getChassis,getLivery} from './constructor.js';
 import {standings,racePoints,WeekendSession,qualifyingGrid,validGrid} from './weekend.js';
 import {baseline,tuning,setupSheet} from './setup.js';
 import {profiles,activeProfile,applyProfile} from './profile.js';
-import {performanceReport} from './report.js';
+import {performanceReport,tourReport} from './report.js';
 import {Feedback,gripDisplay} from './feedback.js';
 import {Recorder,introLength,finishLength} from './film.js';
 import {Benchmark} from './benchmark.js';
@@ -32,7 +32,7 @@ const conditions=()=>settings.wet?'Night rain':'Sunny day';
 const records={},qualifications={};
 let history=[],venueIndex=0,season=null;
 const surface=()=>settings.venue+'-'+(settings.wet?'wet':'dry');
-let best=null,benchmark=null;
+let best=null,benchmark=null,tour=null;
 const stageName=()=>({qualifying:'Qualifying',practice:'Practice',cup:'Riviera Cup'})[session.stage]||(session.solo?'Time trial':'Grand Prix');
 try {
   const stored=JSON.parse(localStorage.getItem(prefs)||localStorage.getItem('riviera-07')||localStorage.getItem('riviera-06')||'{}');
@@ -50,6 +50,7 @@ try {
 }catch{}
 let saveFailed=false;
 function save(){
+  if(tour)return; // Temporary test conditions never change the player's save.
   records[surface()]=best;
   try{localStorage.setItem(prefs,JSON.stringify({settings,records,qualifications,cup:history,season}));saveFailed=false}
   catch{saveFailed=true}
@@ -311,7 +312,7 @@ function pause(){
   }
   if(mode!=='drive')return;
   keys.clear();
-  if(benchmark){home();return}
+  if(benchmark){if(tour)endTour(false);else home();return}
   pauseMenu();
 }
 function pauseMenu(){
@@ -325,14 +326,58 @@ function pauseMenu(){
     ...(recording.end>.3?[linkReplay]:[]),linkSettings,linkHelp,linkHome
   ],stats);
 }
+// Group conditions by circuit to avoid building each venue twice.
+function startTour(){
+  const {venue,wet,view}=settings;
+  const schedule=venues.flatMap(venue=>[false,true].map(wet=>({venue,wet})));
+  tour={original:{venue,wet,view},schedule,results:[]};
+  settings.view=0;
+  nextTest();
+}
+function nextTest(){
+  const {venue,wet}=tour.schedule[tour.results.length];
+  settings.wet=wet;
+  visit(venue,()=>{
+    g.updateSettings();
+    audio.setWet(wet);
+    best=records[surface()];
+    testPerformance();
+  });
+}
+function endTour(completed){
+  const {original,results}=tour;
+  benchmark?.dispose();
+  benchmark=null;
+  settings.wet=original.wet;
+  settings.view=original.view;
+  visit(original.venue,()=>{
+    tour=null;
+    g.updateSettings();
+    best=records[surface()];
+    home();
+    if(completed){
+      lastReport={...tourReport(results,settings,g.renderer.domElement),tour:true,goal:settings.goal};
+      previousReport(0);
+    }
+  });
+}
 function testPerformance(){
   start(false,true);
   benchmark=new Benchmark(g.renderer.getContext(),settings.goal);
+  session.player.manual=false;
   session.countdown=0;
   el('hud').hidden=false;
 }
 function report(){
   const stats=benchmark.result();
+  if(tour){
+    benchmark.dispose();
+    benchmark=null;
+    tour.results.push({...tour.schedule[tour.results.length],stats});
+    if(tour.results.length===tour.schedule.length)endTour(true);
+    else nextTest();
+    return;
+  }
   const {statsHtml,advice}=performanceReport(stats,settings,g.renderer.domElement,cameras[settings.view]);
   benchmark.dispose();
   benchmark=null;
@@ -341,11 +386,13 @@ function report(){
 }
 let lastReport;
 function previousReport(index=1){
-  const {statsHtml,advice}=lastReport;
-  panel('finish','Performance','20 second sample   /   '+lastReport.goal+' FPS target',[
-    ['Run again',testPerformance,'retry'],['Graphics',()=>{prev='report';setup('display')},'display'],linkHome
+  const {statsHtml,advice,tour:multi}=lastReport;
+  prev='report';
+  panel('finish',multi?'Circuit comparison':'Performance',(multi?'6 × 20 second samples':'20 second sample')+'   /   '+lastReport.goal+' FPS target',[
+    ['Run again',multi?startTour:testPerformance,'retry'],['Graphics',()=>setup('display'),'display'],
+    ...(multi?[]:[['All circuits',startTour,'race',undefined,'Test six cockpit runs, day and night. Allow about 3 minutes. Esc cancels.']]),linkHome
   ],statsHtml,advice,index);
-  el('panel').classList.add('benchmark');
+  el('panel').classList.add('benchmark',multi?'comparison':'single');
 }
 // Store the race as soon as the flag drops, before any optional finish film.
 // Returning from a replay or viewing the results twice cannot advance a round.
@@ -405,7 +452,7 @@ function settingsMenu(index=0){
     ['Restore defaults',()=>{Object.assign(settings,defaults,{wet:settings.wet,venue:settings.venue,chassis:settings.chassis,livery:settings.livery});wheel.connect();save();g.updateSettings();settingsMenu(7)},'retry'],
     ['Back',back,'back']
   ];
-  panel('settings','Settings','Garage   /   0.8',items,'','Left / right to adjust   •   Autosaved',index);
+  panel('settings','Settings','Garage   /   0.9',items,'','Left / right to adjust   •   Autosaved',index);
 }
 function option(name,prop,values,labels,after,unit=''){
   const current=values.indexOf(settings[prop]);
@@ -594,7 +641,7 @@ function resized(){
   // Avoid combining frame times at different render sizes in one report.
   if(benchmark){
     benchmark.dispose();
-    testPerformance();
+    if(tour){tour.results=[];nextTest()}else testPerformance();
   }
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden){wheel.stop(true);pause()}});
@@ -755,8 +802,8 @@ function loop(now){
     if(benchmark){
       const done=benchmark.update(delta);
       el('toast').hidden=false;
-      el('toast').textContent='Auto test   /   '+Math.max(0,Math.ceil(22-benchmark.elapsed))+' s';
-      if(done)report();
+      el('toast').textContent=(tour?(tour.results.length+1)+' / 6   '+g.track.name+'   '+conditions():'Auto test')+'   /   '+Math.max(0,Math.ceil(22-benchmark.elapsed))+' s';
+      if(done){report();requestAnimationFrame(loop);return}
     }else if(session.finishTime!==null){
       scoreSeason(session);
       if(settings.films&&!session.solo)playFilm('finish');

@@ -385,26 +385,9 @@ export function buildScenery(scene,track) {
   const beacon=breakwater()
 
   // Separate people and steps give the grandstands parallax during a fly-by.
-  const audience=spectators(),fans=lambert({map:audience,alphaTest:.3})
-  const flags=lambert()
   const clock=water.uniforms.t
-  fans.onBeforeCompile=shader=>{
-    shader.uniforms.clock=clock
-    shader.vertexShader='uniform float clock;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
-      #include <begin_vertex>
-      float side=fract(uv.x*16.)-.5;
-      float h=fract(uv.y*8.);
-      vec3 lateral=cross(vec3(0.,1.,0.),normal);
-      vec3 origin=position-lateral*side;
-      vec3 view=cameraPosition-origin;
-      float phase=origin.z*1.64+origin.x*6.7;
-      float angle=.93*clamp(dot(view,lateral)/max(8.,abs(dot(view,normal))),-1.,1.);
-      float cheer=pow(max(0.,sin(clock*1.3+origin.z*.061+origin.x*.048)),7.);
-      transformed+=side*(lateral*(cos(angle)-1.)-normal*sin(angle))+
-        lateral*.039*h*sin(clock*1.9+phase);
-      transformed.y+=(.061+.118*cheer)*h*sin(clock*4.1+phase);
-    `)
-  }
+  const fans=spectators(lambert,clock)
+  const flags=lambert()
   flags.onBeforeCompile=shader=>{
     shader.uniforms.clock=clock
     shader.vertexShader='uniform float clock;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
@@ -1111,7 +1094,6 @@ export function buildScenery(scene,track) {
   fronds.emissiveMap=fronds.map
   canopy.emissiveMap=canopy.map
   branding.emissiveMap=branding.map
-  fans.emissiveMap=fans.map
   let last
   function update(t,wet=false){
     water.uniforms.t.value=t
@@ -1244,17 +1226,50 @@ function sea(scene,rnd,nocturnal){
   sea.rotation.x=-PI/2;scene.add(sea)
   return mat
 }
-// Each 64 × 128 tile stores a different pose, shirt, cap and gesture. Faces
-// remain only a few pixels tall from the track, so exaggerate rim lighting,
-// garment folds and the contrast against the seats.
-function spectators(){
+// Four arm poses for each of 64 spectators. The indexed quad ID is the
+// same across all four vertices, even on raked rows and in the mirrors.
+function spectators(lit,clock){
+  const map=spectatorAtlas()
+  const fans=lit({map,emissiveMap:map,alphaTest:.31})
+  fans.onBeforeCompile=shader=>{
+    shader.uniforms.clock=clock
+    shader.vertexShader='uniform float clock;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      float side=(fract(uv.x*16.)-.5)*(.98/.96);
+      float h=fract(uv.y*8.);
+      vec3 lateral=cross(vec3(0.,1.,0.),normal);
+      vec3 origin=position-lateral*side;
+      vec3 view=cameraPosition-origin;
+      float facing=dot(view,normal);
+      float angle=.90*atan(dot(view,lateral),max(6.,abs(facing)))*clamp(.4*facing,-1.,1.);
+      float id=float(gl_VertexID/4);
+      float seed=fract(id*.618034+floor(uv.y*8.)*.73);
+      float phase=seed*6.283185;
+      float wave=sin(clock*1.49+origin.z*.082+origin.x*.072);
+      float cheer=smoothstep(.08,.94,wave);
+      float beat=sin(clock*(5.6+seed*3.2)+phase);
+      float jump=max(0.,beat)*(.021+.16*cheer);
+      transformed+=side*(lateral*(cos(angle)-1.)-normal*sin(angle))+
+        lateral*(.05+.06*cheer)*h*sin(clock*2.4+phase);
+      transformed.y+=jump+.04*h*beat;
+      float gesture=clamp(.25+.46*beat+.36*cheer,0.,1.);
+      float frame=floor(gesture*3.+.5);
+      vec2 offset=vec2(mod(frame,2.),floor(frame*.5));
+      vMapUv=vec2(uv.x*.5,mod(uv.y,.5))+offset*.5;
+      vEmissiveMapUv=vMapUv;
+    `)
+  }
+  return fans
+}
+
+function spectatorAtlas(){
   let seed=8755
   const rand=()=>((seed=seed*16807%2147483647)/2147483647)
   const choose=a=>a[floor(rand()*a.length)]
   const shirts=['#efeff8','#d03726','#f05420','#cc241e','#ff8623','#dfedf2','#253456',
     '#19335e','#262b37','#2668af','#293750','#1fc3bb','#e5c74b','#ecefe9','#a4b8c4']
   const skinTones=['#d18c62','#ffcb98','#8b523b','#e2ac7c','#9a6344','#bc875e']
-  return canvasMap(1024,1024,c=>{
+  return canvasMap(2048,1024,c=>{
     const path=(color,w,...pts)=>{
       c.lineWidth=w;c.strokeStyle=color;c.beginPath();c.moveTo(pts[0],pts[1])
       for(let i=2;i<pts.length;i+=2)c.lineTo(pts[i],pts[i+1])
@@ -1263,9 +1278,12 @@ function spectators(){
     const oval=(color,x,y,w,h)=>{
       c.fillStyle=color;c.beginPath();c.ellipse(x,y,w,h,0,0,2*PI);c.fill()
     }
-    for(let k=0;k<128;k++){
+    for(let k=0;k<64;k++)for(let frame=0;frame<4;frame++){
+      // Reset the pose seed so clothing, head, legs and wrists stay matched.
+      seed=8755+k*90217
+      const reach=frame/3
       c.save()
-      c.translate(32+k%16*64,128*floor(k/16))
+      c.translate(32+k%16*64+(frame%2)*1024,128*floor(k/16)+(1-floor(frame/2))*512)
       c.beginPath();c.rect(-31,1,62,126);c.clip()
       c.lineCap=c.lineJoin='round'
       c.translate(0,rand()*6)
@@ -1299,10 +1317,12 @@ function spectators(){
       oval('#130e1888',0,34,6,4)
       path(skin,5,0,29,0,34)
       for(const side of [-1,1]){
-        const up=stance>.8||side===1&&stance>.54
-        const elbowX=side*(up?18+rand()*6:15),elbowY=up?22+rand()*5:52
-        const handX=side*(up?12+rand()*14:stance>.27?6:16)
-        const handY=up?6+rand()*7:stance>.27?45:68
+        const up=stance>.83||side===1&&stance>.51
+        const clap=stance>.19&&stance<=.51
+        const elbowX=side*(up?17+rand()*3+reach*3:15),elbowY=up?37+rand()*4-reach*15:52
+        // Raise a fist, applaud or hold a phone for a photograph.
+        const handX=side*(up?17+rand()*5-5*reach:clap?13-reach*11:16)
+        const handY=up?20+rand()*5-reach*13:clap?43-4*reach:68
         path(skin,4.7,elbowX,elbowY,handX,handY)
         path('#2e1e1b44',2,elbowX-1,elbowY,handX-1,handY)
         oval(skin,handX,handY,2.9,3.8)

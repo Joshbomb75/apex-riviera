@@ -1,12 +1,14 @@
-# APEX · Riviera Grand Prix 0.8
+# APEX · Riviera Grand Prix 0.9
 
-Race the streets of Port Azur, climb into the mountains at Col du Vent and slipstream down the long straight at Sirocco Park. The new Championship spans full weekends, with saved grids, live title positions and a race archive. The game runs offline.
+Race the streets of Port Azur, climb into the mountains at Col du Vent and slipstream down the long straight at Sirocco Park. Championship spans full weekends, with saved grids, live title positions and a race archive. The game runs offline.
 
-**[Download APEX Riviera 0.8 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v0.8.0/Apex-Riviera-0.8.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v0.8.0)
+**[Download APEX Riviera 0.9 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v0.9.0/Apex-Riviera-0.9.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v0.9.0)
 
-Use the [previous 0.7 release](https://github.com/Joshbomb75/apex-riviera/releases/tag/v0.7.0) for comparison. Keep the two builds in separate folders.
+Use the [previous 0.8 release](https://github.com/Joshbomb75/apex-riviera/releases/tag/v0.8.0) for comparison. Keep the two builds in separate folders.
 
-![The Col du Vent express crossing the track during a race](media/col-du-vent-08.jpg)
+![Cockpit at Port Azur in afternoon sun](media/port-azur-09.jpg)
+
+**Compare the three circuits.** Choose **Performance test → All circuits** on the results page. Allow about three minutes. The game runs each circuit from the cockpit in daylight and in night rain at your current graphics settings. The report compares average FPS, 1% lows, GPU p95 when available, frame p99 and hitches. Esc cancels and restores the original conditions. A resize restarts the series.
 
 [Download the 0.7 and 0.8 comparison viewer](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/Riviera-08-Circuit-Comparison.zip). Extract the ZIP and open the HTML file in a browser. Drag the divider or use the arrow keys. All eight pairs of screenshots were captured from matched positions with the same car, weather, camera and Ultra preset. This offline viewer uses stills and requires no game installation.
 
@@ -27,7 +29,7 @@ Choose **Championship → Start season → Race weekend**. The default six-round
 - Practice freely, try a single flying qualifying lap or start at the back. A qualifying retry replaces the previous attempt, even if you invalidate the new lap.
 - **Live title** shows your projected championship rank and points from the current running order. Your result saves at the flag, before the finish film.
 - Review the grid, final order, times, pit stops and penalties in **Round results**. **Standings** tracks points, wins, podiums and poles. If you leave a race early you can restart that weekend's race from the saved grid.
-- **Riviera Cup** remains a separate sprint series. The first 0.8 launch reads your previous preferences, wheel calibration, Cup results, standalone qualifying grids and lap records when available. Keep 0.7 in a separate folder if you want to return to it.
+- **Riviera Cup** remains a separate sprint series. The 0.8 and 0.9 builds share their save format. First launch reads your previous preferences, wheel calibration, Cup results, standalone qualifying grids and lap records when available. Keep 0.7 in a separate folder if you want to return to it.
 
 ![The six-round mixed-weather calendar](media/championship-08.jpg)
 
@@ -51,7 +53,7 @@ Use **Circuit & car → Circuit** to preview each layout, then select **Load cir
 | Col du Vent | 4.60 km | 13 | Higher-downforce RX-8 Manta in Sunny day |
 | Sirocco Park | 5.96 km | 15 | Low-drag VX-12 Kestrel in Sunny day |
 
-At Col du Vent, look for the red train crossing the viaduct below the gondolas and the glacial peaks. At Sirocco Park, drive through the illuminated arches toward the new terraced resort. See the [circuit graphics roadmap](ROADMAP.md#circuit-graphics) for the next set of refinements.
+At Col du Vent, look for the red train crossing the viaduct below the gondolas and the glacial peaks. At Sirocco Park, drive through the illuminated arches toward the new terraced resort. See the [circuit graphics roadmap](ROADMAP.md#circuit-graphics) for the details.
 
 ![Driving toward the Sirocco resort in the rain](media/sirocco-park-08.jpg)
 
@@ -82,7 +84,7 @@ npm run build
 
 Open dist/index.html in a WebGL 2 browser to play locally. On systems with Chromium installed, set CHROME to the browser executable path and run npm run test:play for an optional headless software-rendering test. This can take several minutes. The default browser executable is /usr/bin/chromium. Run npm run test:render for deterministic race, camera and quality checks and JPEG output under /tmp/.
 
-`npm test` covers driving physics, race timing, recording, suspension, head movement, visor simulation, gamepad feedback, profile scaling and benchmark measurements. Set WIDTH=1600 for larger render captures. Run `node tests/paddock.mjs` after building to check the selector, live car changes, session flow, pit stops and venue switching in Chromium. Run `npm run test:wheel` after building for simulated device, menu and disconnect tests. Run `npm run test:season` to drive the real season menus and sessions in Chromium with rendering stubbed out. Run `npm run test:landscapes` for twelve WebGL captures under dist/views including both weather settings, motion and low quality. These tests do not measure RTX 5060 performance.
+`npm test` covers driving physics, race timing, recording, suspension, head movement, visor simulation, gamepad feedback, profile scaling and benchmark measurements. Set WIDTH=1600 for larger render captures. Run `node tests/paddock.mjs` after building to check the selector, live car changes, session flow, pit stops and venue switching in Chromium. Run `npm run test:wheel` after building for simulated device, menu and disconnect tests. Run `npm run test:season` to drive the real season menus and sessions in Chromium with rendering stubbed out. Run `npm run test:landscapes` for eighteen WebGL captures under dist/views including both weather settings, motion and low quality. These tests do not measure RTX 5060 performance.
 
 ### Windows packaging
 
@@ -91,7 +93,7 @@ Place the official Electron 45.7.0 x64 runtime archive in runtime/ beside SHASUM
 ```sh
 curl -fL https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-win32-x64.zip -o runtime/electron-v45.7.0-win32-x64.zip
 npm run package
-unzip -tq Apex-Riviera-0.8.0-Windows-x64.zip
+unzip -tq Apex-Riviera-0.9.0-Windows-x64.zip
 ```
 
 The portable build uses an unmodified runtime executable with a new filename. The game itself is unsigned. The Linux desktop and benchmark smoke tests in tests/ are optional. They expect the matching Electron Linux x64 archive extracted under runtime/linux/ and the unpacked app directory from npm run package.

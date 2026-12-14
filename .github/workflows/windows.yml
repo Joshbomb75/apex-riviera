@@ -1,8 +1,8 @@
 name: Windows game
 on:
   push:
-    branches: [release-0.8]
-    tags: ['v0.8.0']
+    branches: [release-0.9, release-1.0, release-1.1]
+    tags: ['v0.9.0', 'v1.0.0', 'v1.1.0']
 permissions:
   contents: read
 
@@ -28,6 +28,7 @@ jobs:
           npm run build
           CHROME=$(which google-chrome) npm run test:wheel
           CHROME=$(which google-chrome) npm run test:season
+          CHROME=$(which google-chrome) node tests/tour.mjs
           runtime=electron-v45.7.0-win32-x64.zip
           curl -fsSL --retry 3 "https://github.com/electron/electron/releases/download/v45.7.0/$runtime" -o "runtime/$runtime"
           version=$(node -p "require('./package.json').version")
