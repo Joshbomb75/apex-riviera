@@ -1,15 +1,28 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | Offline | First playable build 0.1
+Windows x64 | Night race update 0.2 | Offline
 
 START
-Extract the entire ZIP to a normal folder. Run "Apex Riviera.exe" inside.
-Keep the other files and folders beside the executable. No installer,
-network connection or additional tools are required. This independent
-build has no publisher signature. Only use a copy from a trusted source.
+Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
+the Apex-Riviera folder. Keep the other files beside the executable.
+No installation or internet connection is needed. This build has no
+publisher signature. Only run a download from a source you trust.
 
-The app opens full screen. Press F11 to play in a window.
-Use arrows and Enter or click a menu item. Esc goes back.
-A standard Xbox-style controller can use the D-pad and A / B.
+Press F11 to switch between full screen and a window. Navigate with
+arrows and Enter, click a menu item, or use a standard Xbox-style
+controller's D-pad and A / B buttons.
+
+FIRST RACE
+Grand Prix starts with a short flyover. Press Enter or A to skip it.
+Start seventh and race six rivals for three laps. Hold W or RT while
+the five lights come on. When they go out, you're off. The race clock
+starts at lights out, the lap clock at the line under the first gantry.
+Red arrows at the edges of the screen warn about nearby cars.
+
+For an easier first lap, try Time trial. You'll have the road to
+yourself, and you can keep driving as many laps as you want. In the
+main menu, select Conditions to switch between Night rain and Sunny day.
+Wet tyres have less grip and need more room to brake. Best lap times
+are saved separately for each condition on this PC when storage allows.
 
 DRIVE
                        Keyboard                    Controller
@@ -19,37 +32,51 @@ Steer                  A D / Left Right            Left stick
 Change camera          C                           Y
 Look behind            Hold Space                  Hold LB
 Recover to track       R                           X
+Toggle driving HUD     H
 Pause                  Esc                         Start / Menu
 
-Start with Time Trial to learn the course. Hold the accelerator during
-the five lights. The car moves when the lights go out. The lap timer
-starts when you cross the line under the gantry. Esc pauses your run.
-Best laps and settings are saved on this PC when storage is available.
+Start in the cockpit. Press C once for low chase, then again for T-cam,
+high chase, and back to the cockpit. Camera, assists, audio, graphics
+and cinematics are adjustable in Settings. Settings are saved locally.
 
-Grand Prix starts you seventh against six rivals. Complete three laps.
-The race clock starts at lights out. The lap clock starts at the line.
-Red side arrows warn about nearby cars. Ride in a rival's slipstream on
-the straights, then pull alongside before braking. R costs you speed.
+Shifting is automatic. With assist on, the car will help you brake and
+stabilize your steering. You still need to turn. Tap the keys for small
+corrections. To drive unassisted, try a gamepad, brake before turning,
+then squeeze the throttle as you unwind the wheel. Watch the 150, 100
+and 50 metre boards. Use the slipstream on straights. Recovery costs
+speed. This game has no racing-wheel or force-feedback support.
 
-Handling is an accessible racing model. Automatic gears and speed-sensitive
-steering are always enabled. With assist on, the car helps you slow down for
-bends and stabilizes the steering. You still need to steer. Tap the keys for
-small corrections. For more control try a gamepad, switch assist off in
-Settings, brake before turn-in, and feed the throttle back in as you unwind
-the steering. There is no racing-wheel or force feedback integration.
+INSTANT REPLAY
+Drive for at least a second, then select Instant replay from Pause or
+the race results. It loops up to 30 seconds of your most recent driving.
+The live race stays frozen while you watch. Replay isn't saved on exit.
+
+                       Keyboard                    Controller
+Play / pause           Space                       X
+Seek 3 seconds         Left / Right                D-pad left / right
+Normal / half speed    Enter                       A
+Next camera            C                           Y
+Hide / show overlay    H
+Back                   Esc                         B
+
+Replay starts in Director view, with a moving camera. Cycle through the
+driving cameras to find Trackside, then cycle again for Director.
 
 GRAPHICS
-Start on High. Performance Test drives the car for you, warming up for
-two seconds and measuring the next 20. It reports average FPS and the
-average rate over the slowest 1% of frames. These are frame intervals
-reported by the app, affected by display refresh rate and system load.
-Try Medium if High isn't smooth. You can also enable Show FPS in Settings.
-Low removes dynamic shadows. Medium, High and Ultra cap render width at
-1920, 2560 and 4096 pixels respectively, subject to display resolution.
-The game requires working hardware acceleration and WebGL 2.
-On a hybrid GPU laptop select the high-performance GPU for Apex Riviera.exe
-in Windows Settings > System > Display > Graphics.
+Start on High. Performance test drives for you, warms up for two seconds
+and measures the next 20 seconds. It reports average FPS and the average
+rate over the slowest 1% of frames. Frame intervals include display limits
+and other system load. Try Medium if High isn't smooth. You can enable
+Show FPS in Settings. To compare results, keep the same camera, weather
+and display resolution. On hybrid graphics laptops, select the high
+performance GPU in Windows Settings > System > Display > Graphics.
 
-This is an original fictional circuit and open-wheel car. No official
-teams or commercial game assets are included. Third-party engine, library
-and font notices are included in this folder.
+Low uses simpler road highlights and disables real-time shadows, bloom,
+full scene reflections and motion blur. Medium, High and Ultra cap render
+width at 1920, 2560 and 4096 pixels respectively, subject to display size.
+The game needs hardware acceleration and WebGL 2. HDR rendering effects
+also need a floating-point color buffer. A standard display is fine.
+
+The track, teams, car and race are fictional. All models, lights, track
+surfaces and audio are generated locally. See GAME-LICENSES.txt and the
+included runtime notices for third-party libraries and fonts.

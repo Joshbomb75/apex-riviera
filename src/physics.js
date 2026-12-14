@@ -6,20 +6,31 @@ const clamp = (x, lo = 0, hi = 1) => max(lo, min(hi, x))
 const ease = (from, to, dt, rate) => from + (to - from) * (1 - exp(-dt * rate))
 const gearSpeeds = [0, 31, 44, 55, 65, 74, 82, 89, 97]
 const wheelbase = 3.56
-const lateralGrip = v => 18.8 + .0055 * v * v
-const peakBraking = v => 20 + .0058 * v * v
-const steeringLock = v => min(.127, 1.24 * lateralGrip(v) / max(1, v * v))
+
+// The same force limits drive the tyres, speed-sensitive steering and the
+// braking preview used by the opponents and driver aids. Water reduces the
+// available friction on both the static load and the aerodynamic load.
+function tyreModel(wet) {
+  const friction = wet ? .74 : 1
+  const staticGrip = 18.8 * friction
+  const aeroGrip = .0055 * friction
+  const lateralGrip = v => staticGrip + aeroGrip * v * v
+  const peakBraking = v => (20 + .0058 * v * v) * friction
+  const steeringLock = v => min(.127, 1.24 * lateralGrip(v) / max(1, v * v))
+  return { staticGrip, aeroGrip, lateralGrip, peakBraking, steeringLock }
+}
 
 // Solve the cornering limit v²/R = mu*g + downforce(v)/m, then propagate
 // braking requirements backwards around the circuit, including across s=0.
-function brakingProfile(track) {
+function brakingProfile(track, tyres) {
+  const { staticGrip, aeroGrip, lateralGrip, peakBraking } = tyres
   const count = Math.ceil(track.length / 2)
   const ds = track.length / count
   const speeds = new Float32Array(count)
   const reserve = .88
   for (let i = 0; i < count; i++) {
     const k = abs(track.curvature(ds * i))
-    speeds[i] = min(106, sqrt(18.8 * reserve / max(.001, k - .0055 * reserve)))
+    speeds[i] = min(106, sqrt(staticGrip * reserve / max(.001, k - aeroGrip * reserve)))
   }
   for (let i = count * 2 - 1; i >= 0; i--) {
     const next = speeds[(i + 1) % count]
@@ -48,10 +59,12 @@ function gridCar(id) {
 }
 
 export class Race {
-  constructor(track, n = 6) {
+  constructor(track, n = 6, wet = false) {
     this.track = track
     this.cars = Array.from({ length: n + 1 }, (_, i) => gridCar(i))
-    this.speedLimit = brakingProfile(track)
+    this.wet = wet
+    this.tyres = tyreModel(wet)
+    this.speedLimit = brakingProfile(track, this.tyres)
     this.time = 0
     this.wall = track.width * .5 + 1
   }
@@ -82,7 +95,9 @@ export class Race {
     const k = this.track.curvature
     const side = car.id % 2 ? -1 : 1
     const line = 2.7 * tanh(110 * k(s + 9)) - 1.9 * tanh(110 * k(s + 49))
-    const edge = this.track.width * .5 - 1.3
+    // Leave a wider margin to the slippery kerbs and make lane changes
+    // more progressive when there is less grip available for passing.
+    const edge = this.track.width * .5 - (this.wet ? 1.8 : 1.3)
     let lane = s < 100 ? 2.5 * side : line + .32 * side
     let lo = -edge, hi = edge, stopped = null
     let ahead = null, dist = 22 + 1.2 * v
@@ -115,19 +130,21 @@ export class Race {
       else hi = min(hi, stopped.x - 3.5)
     }
     lane = lo > hi ? clamp((lo + hi) * .5, -edge, edge) : clamp(lane, lo, hi)
-    car.lane += clamp(lane - car.lane, -6 * dt, 6 * dt)
+    const shift = (this.wet ? 4 : 6) * dt
+    car.lane += clamp(lane - car.lane, -shift, shift)
 
     // Feed forward the road curvature, with damping based on the angle of
     // travel, so that changing lane doesn't require moving the car sideways.
-    const look = max(10, .33 * v)
+    const look = max(10, (this.wet ? .42 : .33) * v)
     const turn = k(s + v * .105)
     const correction = 2 * (car.lane - x) / (look * look) - 2.2 * car.heading / look
     const command = turn / (1 - x * turn) + correction
-    return clamp(command / steeringLock(v), -1, 1)
+    return clamp(command / this.tyres.steeringLock(v), -1, 1)
   }
 
   controls(car, dt, input) {
     const v = car.speed
+    const { peakBraking, steeringLock } = this.tyres
     const bot = car.id !== 0
     let throttle = bot ? 1 : clamp(input.throttle)
     let brake = bot ? 0 : clamp(input.brake)
@@ -149,7 +166,8 @@ export class Race {
     car.draft = ease(car.draft, draft, dt, 5)
     const target = this.speedLimit(car.s) * car.pace
     car.targetSpeed = target
-    const drag = .00104 * v * v * (1 - .115 * car.draft) + .32
+    const waterDrag = this.wet ? .00013 * v * v + .08 : 0
+    const drag = .00104 * v * v * (1 - .115 * car.draft) + .32 + waterDrag
     const power = min(12.2 + .0032 * v * v, 900 / max(v, 1))
     if (bot || input.assist) {
       const preview = this.speedLimit(car.s + 3) * car.pace
@@ -191,20 +209,24 @@ export class Race {
 
   integrate(car, dt, demand) {
     const v = car.speed
+    const { lateralGrip, peakBraking } = this.tyres
     const edge = abs(car.x) - this.track.width * .5
     car.curb = clamp(1 - abs(edge) / 1.25) * clamp(v / 14)
     const runoff = clamp(edge + .4)
-    const surface = 1 - .32 * runoff - .04 * car.curb
+    const surface = 1 - .32 * runoff - (this.wet ? .16 : .04) * car.curb
     // Friction ellipse. Under load the tyres need time to build lateral
     // force. Braking deep into a corner leaves less grip for steering.
     const maxLat = lateralGrip(v) * surface
     const wantLat = v * v * tan(car.steer) / wheelbase
     const braking = clamp(-demand / (peakBraking(v) * surface))
     const capacity = maxLat * sqrt(1 - .82 * braking * braking)
-    car.lateral = ease(car.lateral, clamp(wantLat, -capacity, capacity), dt, 19)
+    car.lateral = ease(car.lateral, clamp(wantLat, -capacity, capacity), dt, this.wet ? 16 : 19)
     const saturation = clamp(abs(car.lateral) / maxLat)
     const traction = sqrt(1 - .86 * saturation * saturation) * surface
-    const accel = clamp(demand, -peakBraking(v) * traction, 20 * traction) - runoff * v * .36
+    // Only the rear tyres can deliver power. On a wet launch the available
+    // drive force grows as the rear wing loads up, then falls off at turn-in.
+    const rearGrip = this.wet ? .72 * this.tyres.staticGrip + .56 * this.tyres.aeroGrip * v * v : 20
+    const accel = clamp(demand, -peakBraking(v) * traction, rearGrip * traction) - runoff * v * .36
     const scrub = clamp((abs(wantLat) / max(.1, capacity) - .78) * 2.25)
     car.slip = ease(car.slip, scrub * clamp(v / 16), dt, 9)
     car.speed = clamp(v + dt * (accel - .035 * abs(car.lateral) - scrub * 1.3), 0, 97)

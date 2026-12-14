@@ -54,6 +54,36 @@ function makeNoise(ctx) {
   return buffer
 }
 
+// Diffuse rain behind individual impacts on the visor and bodywork. A drop
+// has a short noisy attack and a damped pitched tail. Wrap the tails so
+// the loop has the same impact density across the seam.
+function rainfall(ctx) {
+  const frequency = 24000
+  const buffer = ctx.createBuffer(2, 7 * frequency, frequency)
+  const left = buffer.getChannelData(0), right = buffer.getChannelData(1)
+  for (const channel of [left, right]) {
+    let patter = 0
+    for (let i = 0; i < channel.length; i++) {
+      patter = patter * .82 + .09 * noise()
+      channel[i] = patter + .07 * noise()
+    }
+  }
+  for (let i = 0; i < 2100; i++) {
+    const start = Math.floor(Math.random() * buffer.length)
+    const size = Math.random() ** 2
+    const pan = Math.random()
+    const pitch = TAU * (3300 - size * 2450 + 400 * noise()) / frequency
+    const decay = Math.exp(-1 / (frequency * (.0015 + .0023 * size)))
+    for (let j = 0, amp = .15 + size * .53; amp > .002; j++, amp *= decay) {
+      const at = (start + j) % buffer.length
+      const v = amp * (.8 * noise() + .33 * Math.sin(j * pitch))
+      left[at] += (1 - pan) * v
+      right[at] += pan * v
+    }
+  }
+  return buffer
+}
+
 // Mechanically coupled sounds: gearbox knock, chassis impact, and repeated
 // hits from raised kerb blocks. Pitch and spacing scale with vehicle speed.
 function thump(ctx, kerb) {
@@ -78,6 +108,7 @@ export class RaceAudio {
     this.gear = 1
     this.lastImpact = 0
     this.cutUntil = 0
+    this.wet = false
   }
 
   start() {
@@ -111,7 +142,7 @@ export class RaceAudio {
     }
 
     this.exhaust = motor(ctx, true)
-    const hiss = makeNoise(ctx)
+    const hiss = this.hiss = makeNoise(ctx)
     this.hit = thump(ctx, false)
     this.intake = this.loop(motor(ctx, false), 'lowpass', 1250)
     this.power = this.loop(this.exhaust, 'lowpass', 2300, 0, 0, this.bus)
@@ -121,7 +152,25 @@ export class RaceAudio {
     this.wind = this.loop(hiss, 'lowpass', 1200, .1, 1.1)
     this.scrub = this.loop(hiss, 'bandpass', 1280, 4, .7)
     this.kerb = this.loop(thump(ctx, true), 'lowpass', 1450)
+    this.setWet(this.wet)
     this.setVolume(this.volume)
+  }
+
+  setWet(wet) {
+    this.wet = !!wet
+    if (!this.ctx) return
+    if (this.wet && !this.weather) {
+      const bus = this.weather = this.ctx.createGain()
+      bus.gain.value = 0
+      bus.connect(this.mix)
+      this.rain = this.loop(rainfall(this.ctx), 'lowpass', 4200, 0, 0, bus)
+      this.rain.gain.gain.setValueAtTime(.15, this.ctx.currentTime)
+      this.water = this.loop(this.hiss, 'bandpass', 1200, .68, .03, bus)
+      this.sprayPan = this.ctx.createStereoPanner()
+      this.sprayPan.connect(bus)
+      this.spray = this.loop(this.hiss, 'bandpass', 2600, 1, 2.34, this.sprayPan)
+    }
+    this.weather?.gain.setTargetAtTime(Number(this.wet), this.ctx.currentTime, .075)
   }
 
   loop(buffer, type, frequency, q = 0, offset = 0, destination = this.mix) {
@@ -197,13 +246,13 @@ export class RaceAudio {
     drive(this.intake, .13 + .11 * rpm + .045 * brake, rate, 710 + 835 * rpm)
     drive(this.power, firing * (.05 + .27 * load + .055 * rpm), rate, 1100 + 3700 * load, .014)
     drive(this.turbo, .16 * rpm * load + .06 * brake, 1, 1410 + 1360 * rpm, .19)
-    drive(this.wind, .42 * v ** 1.55 * (1 - .26 * draft), 1, 465 + v * 1300, .14)
+    drive(this.wind, (this.wet ? .36 : .42) * v ** 1.55 * (1 - .26 * draft), 1, 465 + v * 1300, .14)
     drive(this.road, .32 * Math.sqrt(v), .85 + .32 * v, 145 + 300 * v)
     drive(this.scrub, (.043 * Math.abs(latG) + .67 * slip) * clip(speed / 12), 1, 840 + 430 * slip + 280 * v)
     drive(this.kerb, .79 * curb * clip(speed / 14), .25 + 1.42 * v, 1200 + v * 870, .012)
 
     // Each rival has an independent phase, revs, Doppler shift and bearing.
-    let count = 0
+    let count = 0, spray = 0, bearing = 0
     for (const car of cars) {
       if (car === player) continue
       if (!this.traffic[count]) {
@@ -223,7 +272,22 @@ export class RaceAudio {
       const power = .095 + .08 * car.throttle + .075 * car.rpm
       drive(voice, power * proximity, pitch, 900 + 3000 * proximity)
       set(pan.pan, dx / dist)
+      if (this.wet && dist < 40) {
+        // Passing tyres hiss at either side. A car ahead also leaves a
+        // widening plume that strikes the visor as we enter its wake.
+        const wake = ds > 0 ? clip(1 - Math.abs(dx) / (2 + .07 * ds)) : 0
+        const water = clip(car.speed / 64) * (1 - dist / 40) * (.75 * proximity + wake)
+        spray += water
+        bearing += water * dx / dist
+      }
     }
     for (; count < this.traffic.length; count++) set(this.traffic[count].voice.gain.gain, 0)
+    if (this.wet) {
+      const plume = clip(spray)
+      drive(this.rain, .15 + .06 * v + .09 * plume, .94 + .33 * v, 4200 + 1900 * v, .12)
+      drive(this.water, Math.sqrt(v) * (.14 + .06 * slip), .8 + .41 * v, 830 + 1600 * v, .09)
+      drive(this.spray, .18 * plume, 1 + .16 * plume, 1700 + 1800 * plume, .055)
+      set(this.sprayPan.pan, bearing / Math.max(.1, spray), .05)
+    }
   }
 }

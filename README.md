@@ -12,7 +12,7 @@ npm test
 npm run build
 ```
 
-Open dist/index.html in a WebGL 2 browser to play locally. On systems with Chromium installed, set CHROME to the browser executable path and run npm run test:play for an optional headless software-rendering test. This can take several minutes. The default browser executable is /usr/bin/chromium.
+Open dist/index.html in a WebGL 2 browser to play locally. On systems with Chromium installed, set CHROME to the browser executable path and run npm run test:play for an optional headless software-rendering test. This can take several minutes. The default browser executable is /usr/bin/chromium. Run npm run test:render for deterministic race, camera and quality checks and JPEG output under /tmp/.
 
 ### Windows packaging
 
@@ -21,7 +21,7 @@ Place the official Electron 45.7.0 x64 runtime archive in runtime/ beside SHASUM
 ```sh
 curl -fL https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-win32-x64.zip -o runtime/electron-v45.7.0-win32-x64.zip
 npm run package
-unzip -tq Apex-Riviera-Windows-x64.zip
+unzip -tq Apex-Riviera-0.2-Windows-x64.zip
 ```
 
 The portable build uses an unmodified runtime executable with a new filename. The game itself is unsigned. The Linux desktop and benchmark smoke tests in tests/ are optional. They expect the matching Electron Linux x64 archive extracted under runtime/linux/ and the unpacked app directory from npm run package.
@@ -31,6 +31,8 @@ The portable build uses an unmodified runtime executable with a new filename. Th
 - src/physics.js contains the driving model, traffic and contact logic.
 - src/session.js handles start lights, timing and race classification.
 - src/graphics.js handles rendering, lighting, cameras and quality presets.
+- src/film.js stores the last 30 seconds and provides director camera paths. src/finish.js generates the celebration.
+- src/reflection.js, src/wetroad.js, src/rain.js and src/optics.js handle road reflections, precipitation, spray, tone mapping and speed blur.
 - src/track.js and src/scenery.js create the circuit and surroundings.
 - src/car.js and src/wheel.js build the car, driver and instruments.
 - src/audio.js synthesizes sounds using Web Audio.

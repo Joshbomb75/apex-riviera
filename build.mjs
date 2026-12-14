@@ -32,10 +32,10 @@ if(process.argv.includes('--win')){
   execFileSync('unzip',['-qo','runtime/'+zip,'locales/en-US.pak','-d',root]);
   fs.renameSync(root+'/electron.exe',root+'/Apex Riviera.exe');
   fs.mkdirSync(app,{recursive:true});
-  fs.writeFileSync(app+'/package.json',JSON.stringify({name:'apex-riviera',version:'0.1.0',main:'desktop.cjs'}));
+  fs.writeFileSync(app+'/package.json',JSON.stringify({name:'apex-riviera',version:JSON.parse(fs.readFileSync('package.json','utf8')).version,main:'desktop.cjs'}));
   for(const file of ['desktop.cjs','icon.png'])fs.copyFileSync(file,app+'/'+file);
   fs.copyFileSync(out+'/index.html',app+'/index.html');
   fs.writeFileSync(root+'/GAME-LICENSES.txt',licenses);
   fs.copyFileSync('PLAY.txt',root+'/PLAY.txt');
-  execFileSync('zip',['-q','-r','-3','../Apex-Riviera-Windows-x64.zip',base],{cwd:'out'});
+  execFileSync('zip',['-q','-r','-3','../Apex-Riviera-0.2-Windows-x64.zip',base],{cwd:'out'});
 }

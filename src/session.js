@@ -10,9 +10,9 @@ export const duration = sec => {
 };
 
 export class Session {
-  constructor(track,solo=false) {
+  constructor(track,solo=false,wet=false) {
     this.solo=solo;
-    this.race=new Race(track,solo?0:6);
+    this.race=new Race(track,solo?0:6,wet);
     this.player=this.race.cars[0];
     this.track=track;
     this.laps=[];

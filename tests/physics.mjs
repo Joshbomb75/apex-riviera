@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createTrack } from '../src/track.js'
 import { Race } from '../src/physics.js'
+import { Benchmark } from '../src/benchmark.js'
 
 const track = createTrack()
 const dt = 1 / 120
@@ -80,4 +81,48 @@ test('braking assist alone does not steer the player around the circuit', () => 
     assert.ok(Math.abs(race.cars[0].x) <= race.wall)
   }
   assert.ok(impact > .5)
+})
+
+test('rain limits launch, braking and cornering without assists, and lowers the assisted speed target', () => {
+  function measure(wet) {
+    const launchRace = new Race(track, 0, wet)
+    for (let i = 0; i < 4 * 120; i++) launchRace.step(dt, launch)
+    const brakeRace = new Race(track, 0, wet)
+    const p = brakeRace.cars[0]
+    p.speed = 200 / 3.6
+    const stop = { ...launch, throttle: 0, brake: 1 }
+    for (let i = 0; i < 5 * 120 && p.speed; i++) brakeRace.step(dt, stop)
+    assert.equal(p.speed, 0)
+    const turnRace = new Race(track, 0, wet)
+    const turn = { ...launch, steer: 1, throttle: 0, digital: false }
+    turnRace.cars[0].speed = 150 / 3.6
+    for (let i = 0; i < 36; i++) turnRace.step(dt, turn)
+    const first = track.turns[0]
+    return {
+      speed: launchRace.cars[0].speed,
+      distance: p.s,
+      lateralG: turnRace.cars[0].latG,
+      corner: brakeRace.speedLimit((first.start + first.end) / 2)
+    }
+  }
+  const dry = measure(false), wet = measure(true)
+  assert.ok(wet.speed < .9 * dry.speed && wet.speed > .75 * dry.speed)
+  assert.ok(wet.distance > 1.25 * dry.distance && wet.distance < 1.5 * dry.distance)
+  assert.ok(wet.lateralG < .8 * dry.lateralG && wet.lateralG > .65 * dry.lateralG)
+  assert.ok(wet.corner < .85 * dry.corner && wet.corner > .7 * dry.corner)
+})
+
+test('wet race is finishable with assisted keyboard inputs and all six opponents', () => {
+  const race = new Race(track, 6, true)
+  const player = race.cars[0]
+  const auto = new Benchmark()
+  const finish = 85 + 3 * track.length
+  for (let i = 0; i < 230 * 120 && race.cars.some(c => c.s < finish); i++) {
+    race.step(dt, auto.control({ track, player }))
+    for (const c of race.cars) {
+      assert.ok(Math.abs(c.x) <= race.wall && c.speed >= 0 && c.speed <= 97)
+    }
+  }
+  assert.ok(race.cars.every(c => c.s >= finish))
+  assert.ok(race.time < 230)
 })

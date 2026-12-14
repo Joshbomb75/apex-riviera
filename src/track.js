@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { rainSurface, lampBloom } from './wetroad.js'
 
 // Horizontal control polygon, right hand coordinates, metres (X, Z, fillet radius).
 // The grid sits on the waterfront and the winding back section climbs into the hills.
@@ -80,7 +81,9 @@ export function createTrack(scene) {
     const right = a.right.clone().lerp(b.right,t).normalize()
     return {pos,forward,right,up:right.clone().cross(forward)}
   }
-  const track = {length,width:14,curvature,sample,turns}
+  // Space the paired banks clear of the four timing bridges.
+  const lampSpacing = length / 153
+  const track = {length,width:14,curvature,sample,turns,lampSpacing,lampOffset:lampSpacing*.19}
   if (scene) buildCircuit(scene,track)
   return track
 }
@@ -286,10 +289,16 @@ function buildCircuit(scene,track) {
   const plain = new THREE.MeshLambertMaterial(opts)
   const asphalt = asphaltTexture(rand)
   const roadMat = new THREE.MeshStandardMaterial({...opts,map:asphalt,roughness:.84,bumpMap:asphalt,bumpScale:.006})
-  const signMat = new THREE.MeshLambertMaterial({...opts,map:billboardAtlas()})
+  const wetMat = rainSurface(track,asphalt)
+  track.road = new THREE.Group()
+  track.road.name = 'Road surface and paint'
+  scene.add(track.road)
+  const pavement=[]
+  const atlas=billboardAtlas()
+  const signMat = new THREE.MeshLambertMaterial({...opts,map:atlas,emissiveMap:atlas,emissiveIntensity:0,emissive:0xffffff})
   const wireMat = new THREE.MeshLambertMaterial({...opts,map:wireMesh(),transparent:true,opacity:.68,depthWrite:false,forceSinglePass:true})
   const {length,sample,curvature,turns}=track
-  const paint=batch(scene,new THREE.MeshLambertMaterial({...opts,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}),'Grid markings')
+  const paint=batch(track.road,new THREE.MeshLambertMaterial({...opts,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}),'Grid markings')
   const beams=batch(scene,plain,'Trusses & timing gates',true)
   const signs=batch(scene,signMat,'Circuit signage',true)
   const white=0xe3e5dd
@@ -318,7 +327,7 @@ function buildCircuit(scene,track) {
 
   // Paired trails into braking zones, occasional lockups and shorter launch
   // marks. A multiply pass preserves the stone grain and light on the asphalt.
-  const marks=batch(scene,new THREE.MeshBasicMaterial({
+  const marks=batch(track.road,new THREE.MeshBasicMaterial({
     ...opts,depthWrite:false,transparent:true,forceSinglePass:true,
     blending:THREE.MultiplyBlending,premultipliedAlpha:true,toneMapped:false,fog:false,
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1
@@ -376,7 +385,7 @@ function buildCircuit(scene,track) {
   // Split by sector for shadow and frustum culling.
   const chunk=176
   for(let from=0;from<n;from+=chunk) {
-    const road=batch(scene,roadMat,'Asphalt')
+    const road=batch(track.road,roadMat,'Asphalt')
     const trim=batch(scene,plain,'Edge lines & kerbs')
     const walls=batch(scene,plain,'Retaining walls & fence posts',true)
     const decals=batch(scene,signMat,'Trackside sponsors')
@@ -436,14 +445,23 @@ function buildCircuit(scene,track) {
         }
       }
     }
-    road.finish()
+    const section=road.finish()
+    // Road vertices are independent quads. Pass each pair's local tangent
+    // so the reflected lamp spacing follows the banking around bends.
+    const rights=[]
+    for(let i=from;i<min(n,from+chunk);i++){
+      const a=slices[i].frame.right.toArray(), b=slices[i+1].frame.right.toArray()
+      for(let j=0;j<14;j++)rights.push(...a,...a,...b,...b)
+    }
+    section.geometry.setAttribute('laneRight',new THREE.Float32BufferAttribute(rights,3))
+    pavement.push(section)
     trim.finish()
     walls.finish()
     decals.finish()
     wires.finish()
   }
 
-  function arm(f,a,b,r,col=steel) {
+  function arm(f,a,b,r,col=steel,target=beams) {
     const start=location(f,...a), end=location(f,...b)
     const axis=end.clone().sub(start).normalize()
     const u=axis.clone().cross(abs(axis.dot(f.up))>.9?f.forward:f.up).normalize().multiplyScalar(r)
@@ -451,7 +469,7 @@ function buildCircuit(scene,track) {
     const corners=[u.clone().add(v),v.clone().sub(u),u.clone().add(v).negate(),u.clone().sub(v)]
     for(let i=0;i<4;i++){
       const x=corners[i],y=corners[(i+1)%4]
-      beams.quad(start.clone().add(x),end.clone().add(x),end.clone().add(y),start.clone().add(y),col)
+      target.quad(start.clone().add(x),end.clone().add(x),end.clone().add(y),start.clone().add(y),col)
     }
   }
   for(const [s,brand] of [[85,7],[632,0],[1335,1],[2064,3]]) {
@@ -506,7 +524,10 @@ function buildCircuit(scene,track) {
       board.quad(p(-1.28,1.22),p(1.28,1.22),p(1.28,2.5),p(-1.28,2.5),0xffffff,0,.002,1,.248)
     }
   }
-  board.finish()
+  const boardMat=board.finish().material
+  boardMat.emissiveMap=boardMat.map
+  boardMat.emissive.set(0xffffff)
+  boardMat.emissiveIntensity=0
   const at=sample(85)
   const panel=(x,y)=>location(at,x,y,-.75)
   beams.quad(panel(-2.03,5.02),panel(2.03,5.02),panel(2.03,6.64),panel(-2.03,6.64),0x14181a)
@@ -524,4 +545,44 @@ function buildCircuit(scene,track) {
   track.setLights=n=>lamps.forEach((m,i)=>m.color.set(i<n?0xff1717:0x321012))
   beams.finish()
   signs.finish()
+
+  // Cantilevered light banks above the road. Only three draws for the whole
+  // circuit, including their brackets, LED panels and halos in the rain.
+  const floodlights = new THREE.Group()
+  floodlights.name='Floodlights'
+  scene.add(floodlights)
+  const poles=batch(floodlights,plain,'Floodlight brackets')
+  const panelMat=new THREE.MeshBasicMaterial({color:new THREE.Color(11,12.5,14),side:THREE.DoubleSide})
+  const emitters=batch(floodlights,panelMat,'Floodlight panels')
+  const centres=[]
+  for(let s=track.lampOffset;s<length;s+=track.lampSpacing){
+    const f=sample(s)
+    for(const side of [-1,1]){
+      const metal=0x637587
+      const pole=(a,b,r)=>arm(f,a,b,r,metal,poles)
+      pole([side*9.6,-1,0],[side*9.6,8.98,0],.092)
+      pole([side*9.6,8.9,0],[side*5.35,8.9,0],.078)
+      pole([side*9.6,6.85,0],[side*7.58,8.9,0],.042)
+      pole([side*5.35,8.9,0],[side*5.35,8.64,0],.085)
+      // The inboard edge sits slightly higher and the front slope shows the
+      // panel face to approaching cars. Thin gaps divide the three LED arrays.
+      const point=(x,z,y=0)=>location(f,(5.35+x)*side,8.6-.21*x-.47*z+y,z)
+      poles.quad(point(-1.32,-.66,.035),point(1.32,-.66,.035),
+        point(1.32,.66,.035),point(-1.32,.66,.035),0x142035)
+      for(const x of [-.84,0,.84])emitters.quad(point(x-.39,-.61),point(x+.39,-.61),
+        point(x+.39,.61),point(x-.39,.61))
+      centres.push(point(0,0))
+    }
+  }
+  poles.finish()
+  emitters.finish()
+  floodlights.add(lampBloom(centres))
+  track.setWet=wet=>{
+    floodlights.visible=wet
+    for(const mesh of pavement)mesh.material=wet?wetMat:roadMat
+    signMat.emissiveIntensity=wet?.61:0
+    boardMat.emissiveIntensity=wet?.81:0
+    if(!wet) track.setReflection(null)
+  }
+  track.setWet(false)
 }

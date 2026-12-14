@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const TAU = Math.PI * 2;
 const ink = 0x10151e, rubber = 0x1d222a, turquoise = 0x05e5c6;
-const silver = 0xb1b7bd, white = 0xeefffc;
+const silver = 0xb1b7bd, white = 0xeefffc, orange = 0xff5d0a;
 
 function canvas(w, h) {
   const c = document.createElement('canvas');
@@ -166,15 +166,19 @@ function gloveMap() {
     }
   }
   path([[0, 760], [0, 280], [205, 118], [455, 395], [550, 768]], '#233549', '#060e17', 9);
-  path([[0, 464], [105, 380], [185, 412], [385, 294], [432, 372], [203, 544], [105, 499], [0, 564]], '#00b698');
-  path([[0, 586], [105, 529], [199, 575], [446, 388]], null, '#84ffef', 10);
+  path([[0, 464], [105, 380], [185, 412], [385, 294], [432, 372], [203, 544], [105, 499], [0, 564]], '#ff5809');
+  path([[0, 586], [105, 529], [199, 575], [446, 388]], null, '#ffefcb', 10);
   path([[0, 680], [182, 690], [255, 723], [488, 673]], null, '#0e1822', 18);
   path([[0, 682], [182, 692], [255, 725], [488, 675]], null, '#3d5364', 5);
-  path([[0, 260], [185, 110], [376, 265], [472, 228]], null, '#00ffdc', 18);
+  path([[0, 260], [185, 110], [376, 265], [472, 228]], null, '#ff5d0a', 18);
   path([[440, 0], [385, 286], [490, 490], [660, 495], [815, 0]], '#131f2a', '#51727c', 8);
   for (let i = 0; i < 3; ++i) {
     path([[130 + 43 * i, 358], [199 + 43 * i, 222], [231 + 43 * i, 222], [163 + 43 * i, 358]], '#f3fcff');
   }
+  ctx.setLineDash([12,8]);
+  path([[0, 298], [186, 141], [376, 293], [472, 260]], null, '#a3afbf', 5);
+  path([[0, 623], [105, 557], [199, 609], [472, 416]], null, '#a3afbf', 5);
+  ctx.setLineDash([]);
   // Subtle knitted surface.
   ctx.fillStyle = 'rgba(225,248,255,.075)';
   for (let y = 0; y < 768; y += 5) {
@@ -218,10 +222,10 @@ function sleeveGeometry() {
   // the elbow. Vary the fold height around the arm to break up circular seams.
   const rings = [
     [0,32,ink], [12,36,ink], [14,37,rubber], [17,37,rubber],
-    [18,37,turquoise], [23,37,turquoise], [24,37,ink], [30,38,ink], [31,39,0x213246],
+    [18,37,orange], [23,37,orange], [24,37,ink], [30,38,ink], [31,39,0x213246],
     [43,41,0x1d3544], [44,42,ink], [49,43,ink], [51,41,0x101624],
     [52,42,white], [56,43,white], [57,43,0x0b1320], [61,43,0x0e1d2c],
-    [62,42,0x122636], [72,39,0x0e1d2c], [83,45,0x1b3146], [89,46,0x213548],
+    [62,42,0x122636], [72,39,0x0e1d2c], [75,40,orange], [83,45,orange], [89,46,0x213548],
     [98,44,0x102536], [103,42,0x0e1d29], [112,46,0x1f3444], [117,46,0x122435],
     [126,44,0x142537], [144,47,0x132336], [154,48,0x1b2b3c], [168,45,0x16283b],
     [190,50,0x132336], [240,52,0x132336], [280,54,0x132336],
@@ -312,12 +316,24 @@ export function createWheel() {
   const pos = plate.attributes.position;
   for (let i = 0; i < pos.count; i++)
     plate.attributes.uv.setXY(i, pos.getX(i) / 340 + 0.5, pos.getY(i) / 180 + 0.5);
+  const face = faceTexture(controls, knobs);
   const panel = new THREE.Mesh(plate, new THREE.MeshStandardMaterial({
-    map: faceTexture(controls, knobs), metalness: 0.1, roughness: 0.6, emissive: 0x080a0c,
+    map: face, metalness: 0.1, roughness: 0.6, emissive: 0x717b88, emissiveMap: face,
   }));
   panel.position.z = 18.2;
   rotor.add(panel);
   part(new THREE.BoxGeometry(134, 96, 2).translate(0, 30, 19.2), 0x040506);
+  for (const s of [-1,1]) {
+    part(new THREE.BoxGeometry(132, .75, 1).translate(0, 30+s*47, 20), 0x536579, alloy);
+    part(new THREE.BoxGeometry(.75, 94, 1).translate(s*66, 30, 20), 0x536579, alloy);
+    // Fine grooves on the thumb wheels beneath the driver's hands.
+    disk(s*92,-37,21,8,5,ink);
+    disk(s*92,-37,24,7,3,0x485265,alloy);
+    for (let i=0;i<12;i++) {
+      const a=i*TAU/12;
+      part(new THREE.BoxGeometry(1.3,4,1).rotateZ(a).translate(s*92-4*Math.sin(a),-37+4*Math.cos(a),26), i===1 ? orange : ink);
+    }
+  }
   disk(0, 0, -35, 54, 46, ink);
   disk(0, 0, -58, 46, 22, silver, alloy);
   disk(0, 0, -132, 26, 148, ink);
@@ -350,7 +366,7 @@ export function createWheel() {
     const handPath = arr => arr.map(([x,y,z]) => [x * side,y,z]);
     tube(handPath([[97,60,0], [133,64,0], [149,52,0], [153,0,2], [147,-40,0], [130,-55,0], [88,-46,0]]),
       16, rubber, casing, 36);
-    tube(handPath([[97,66,14], [131,69,14], [149,53,14], [151,26,14]]), 2.4, turquoise, buttons);
+    tube(handPath([[97,66,14], [131,69,14], [149,53,14], [151,26,14]]), 2.4, orange, buttons);
     part(new THREE.BoxGeometry(98, 25, 6).rotateZ(0.12 * side).translate(side * 91,33,-39), 0x485059, alloy);
 
     const hand = new THREE.Mesh(glove, skin);
@@ -367,7 +383,7 @@ export function createWheel() {
     tube(thumb, 13.4, 0x243d51, cloth);
     pad(thumb[0], [18,19,16], 0x142134);
     pad(thumb[4], [13.2,13.2,13.2], 0x1b2a39);
-    tube(handPath([[146,5,51], [136,12,48], [127,21,44], [120,29,39], [117,39,32], [123,45,18]]), 1.9, turquoise, cloth);
+    tube(handPath([[146,5,51], [136,12,48], [127,21,44], [120,29,39], [117,39,32], [123,45,18]]), 1.9, orange, cloth);
     tube(handPath([[151,-13,52], [134,-3,46], [122,8,40], [113,22,34], [108,32,22]]), 1.6, 0x556575, cloth);
     tube(handPath([[136,36,19], [135,30,30], [136,23,37], [139,16,41]]), 1.35, ink, cloth);
     pad([side*169, -21, 75], [34,35,29], ink);

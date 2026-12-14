@@ -1,12 +1,13 @@
 {
   "name": "apex-riviera",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "private": true,
   "scripts": {
     "build": "node build.mjs",
     "package": "node build.mjs --win",
-    "test": "node --test tests/physics.mjs tests/session.mjs",
+    "test": "node --test tests/physics.mjs tests/session.mjs tests/film.mjs",
+    "test:render": "node tests/render.mjs",
     "test:play": "node tests/play.mjs"
   },
   "dependencies": {
