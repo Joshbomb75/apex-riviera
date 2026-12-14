@@ -8,6 +8,8 @@ Use the [previous 0.7 release](https://github.com/Joshbomb75/apex-riviera/releas
 
 ![The Col du Vent express crossing the track during a race](media/col-du-vent-08.jpg)
 
+[Download the 0.7 and 0.8 comparison viewer](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/Riviera-08-Circuit-Comparison.zip). Extract the ZIP and open the HTML file in a browser. Drag the divider or use the arrow keys. All eight pairs of screenshots were captured from matched positions with the same car, weather, camera and Ultra preset. This offline viewer uses stills and requires no game installation.
+
 ### Play on Windows
 
 1. Download the Windows ZIP above. GitHub’s green **Code** button downloads the source files, which omit the executable.
