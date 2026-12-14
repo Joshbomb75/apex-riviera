@@ -32,6 +32,10 @@ Select **Canyon Flight → Start event**. Hold **W** or **RT**. The wings extend
 | ![Alpine daylight](media/summit-day.jpg) | ![Desert daylight](media/dune-day.jpg) |
 | ![Alpine night rain](media/summit-night.jpg) | ![Desert night rain](media/dune-night.jpg) |
 
+[Compare daylight in 0.8 and 1.1](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/Riviera-11-Daylight.zip) · [See the proposed 1.2–1.5 roadmap](ROADMAP.md#proposed-next-stages)
+
+Extract the comparison ZIP and open the HTML file. Drag the divider across each cockpit or chase view to compare the same corner in the two releases. It runs offline. The two directories passed to `node scripts/daylight.mjs BEFORE AFTER` should contain the three circuits' cockpit and chase JPEGs produced by `WIDTH=1280 VENUES=azur,summit,dune npm run test:landscapes` in the respective checkouts.
+
 **Compare the three circuits.** Choose **Performance test → All circuits** on the results page. Allow about three minutes. The game runs each circuit from the cockpit in daylight and in night rain at your current graphics settings. The report compares average FPS, 1% lows, GPU p95 when available, frame p99 and hitches. Esc cancels and restores the original conditions. A resize restarts the series.
 
 [Download the 0.7 and 0.8 comparison viewer](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/Riviera-08-Circuit-Comparison.zip). Extract the ZIP and open the HTML file in a browser. Drag the divider or use the arrow keys. All eight pairs of screenshots were captured from matched positions with the same car, weather, camera and Ultra preset. This offline viewer uses stills and requires no game installation.
