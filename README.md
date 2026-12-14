@@ -1,18 +1,22 @@
-# APEX · Riviera Grand Prix 2.6
+# APEX · Riviera Grand Prix 2.7
 
 Race through the streets of Port Azur, climb Col du Vent and slipstream down the long straight at Sirocco Park. Fly over a canyon or a glacier, then take a jet-powered car into orbit. Dive beneath Arctic ice at Borealis Sound. Seven original courses, playable offline.
 
-**[Download APEX Riviera 2.6 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v2.6.0/Apex-Riviera-2.6.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v2.6.0)
+**[Download APEX Riviera 2.7 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v2.7.0/Apex-Riviera-2.7.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v2.7.0)
 
 Extract the **entire ZIP** into a fresh folder, then open **Apex Riviera.exe**. The Windows build is unsigned. GitHub’s source archives omit the executable.
 
 [Graphics and simulation roadmap](ROADMAP.md#graphics-and-simulation) · [Windows releases](https://github.com/Joshbomb75/apex-riviera/releases)
 
+**2.7 · Race fixes** Pit strategy now shows the next available stop or tells you when the window is closed. The crew checks for a car alongside even on a slow entry and for cars moving towards the exit lane.
+
+Riviera Cup saves at the flag, before the finish film. A controller disconnect pauses play and a held button on reconnection cannot resume it. Road replays cut across recoveries without sliding through other cars. In standalone flight, orbital and diving events the clock and pause screen flag a recovery that rules out a record. World Tour points are unaffected.
+
 ![Earthrise above the Mediterranean as the five-car field approaches gate two](media/ultra/earthrise.jpg)
 
 [View the in-game screenshots](PLAYTEST.md) · [Download the offline comparison viewer](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/Riviera-Ultra-Comparison.zip)
 
-The viewer compares **2.1 Ultra** with **Ultra+** in 16 matched views across all seven circuits. Extract the viewer ZIP and open its HTML file to drag between the two versions. The separate Windows game download above includes all five updates.
+The viewer compares **2.1 Ultra** with **Ultra+** in 16 matched views across all seven circuits. Extract the viewer ZIP and open its HTML file to drag between the two versions. These comparisons cover versions 2.1 to 2.6.
 
 **2.6 · Into the Abyss** Start with **Settings → Graphics → Preset → Ultra+**, then **Borealis Sound → Start event**. Choose Assisted and hold **W** or **RT**. Try the shallow Ice Slot first. On your next lap, tap **Q** between the splash and gate one to dive to 50 metres in the Current Channel. Switch to chase view with **C** to see the jets at work.
 
@@ -190,7 +194,7 @@ Choose **Championship → Start season → Race weekend**. The default six-round
 - Practice freely, try a single flying qualifying lap or start at the back. A qualifying retry replaces the previous attempt, even if you invalidate the new lap.
 - **Live title** shows your projected championship rank and points from the current running order. Your result saves at the flag, before the finish film.
 - Review the grid, final order, times, pit stops and penalties in **Round results**. **Standings** tracks points, wins, podiums and poles. If you leave a race early you can restart that weekend's race from the saved grid.
-- **Riviera Cup** remains a separate sprint series. Versions 0.8 through 2.6 share road progress. First launch reads your previous preferences, wheel calibration, Cup results, standalone qualifying grids and lap records when available. Keep 0.7 in a separate folder if you want to return to it.
+- **Riviera Cup** remains a separate sprint series. Versions 0.8 through 2.7 share road progress. First launch reads your previous preferences, wheel calibration, Cup results, standalone qualifying grids and lap records when available. Keep 0.7 in a separate folder if you want to return to it.
 
 ![The six-round mixed-weather calendar](media/championship-08.jpg)
 
@@ -258,7 +262,7 @@ Place the official Electron 45.7.0 x64 runtime archive in runtime/ beside SHASUM
 ```sh
 curl -fL https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-win32-x64.zip -o runtime/electron-v45.7.0-win32-x64.zip
 npm run package
-unzip -tq Apex-Riviera-2.6.0-Windows-x64.zip
+unzip -tq Apex-Riviera-2.7.0-Windows-x64.zip
 ```
 
 The portable build uses an unmodified runtime executable with a new filename. The game itself is unsigned. The Linux desktop and benchmark smoke tests in tests/ are optional. They expect the matching Electron Linux x64 archive extracted under runtime/linux/ and the unpacked app directory from npm run package.

@@ -38,6 +38,7 @@ export function diveHud(){
     const mode=p.air&&s<merge?(deep?'Current Channel':'Ice Slot'):assist
     put(place.children[1],r.cars.length===1?'Solo':'P'+r.position+' / '+r.cars.length)
     put(place.children[2],'Lap '+r.lap+' / '+r.totalLaps)
+    put(timer.firstElementChild,p.resets&&!r.tourRound?'No record · Recovery':'Event time')
     put(timer.lastElementChild,duration(r.time))
     progress.lastElementChild.style.left=pct(s)
     hud.style.setProperty('--info',deep&&p.air?'#ffbb69':'#77ffed')

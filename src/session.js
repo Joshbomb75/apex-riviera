@@ -66,6 +66,7 @@ export class Session {
       return false;
     }
     this.recoverAfter=this.race.time+1;
+    this.race.recoveryTime=this.race.time;
     this.invalidateLap();
     if(!this.solo)p.penalty+=5;
     this.notify(this.solo?'Recovery   /   Lap invalid':'Recovery   /   +5 s penalty',2.5);

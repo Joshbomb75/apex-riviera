@@ -176,10 +176,13 @@ export class OrbitRace {
   }
 
   recover(){
-    if(!this.countdown&&this.finishTime===null)this.reset(this.player,'Back on track')
+    if(this.countdown||this.finishTime!==null||this.time<(this.retryAfter??0))return false
+    this.reset(this.player,'Back on track')
+    return true
   }
 
   reset(c,message){
+    if(c===this.player)this.retryAfter=this.time+1
     const p=distance(c.s)
     // A retry cannot skip space, earn extra velocity, or advance a lap.
     // Restart before either shell moves so a cut never skips the seal.

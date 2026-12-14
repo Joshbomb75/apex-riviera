@@ -70,6 +70,7 @@ export function orbitHud(){
     const mode=r.assist?'Guided':'Direct'
     set(place.children[1],r.cars.length===1?'Solo':'P'+r.position+' / '+r.cars.length)
     set(place.children[2],'Lap '+r.lap+' / '+r.totalLaps)
+    set(timer.firstElementChild,p.resets&&!r.tourRound?'No record · Recovery':'Event time')
     set(timer.lastElementChild,duration(r.time))
     progress.lastElementChild.style.left=100*s/length+'%'
 

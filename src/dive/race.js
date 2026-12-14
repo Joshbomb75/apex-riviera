@@ -194,6 +194,7 @@ export class DiveRace {
   // Retry at the last clear sector with a collision grace period. No
   // checkpoint advances progress, clears the lap clock or awards speed.
   reset(c,message){
+    if(c===this.player)this.retryAfter=this.time+1
     const p=distance(c.s),passed=c.gates
     let checkpoint=p,route=c.route,gates=passed
     if(c.air||p>seal&&p<landing){
@@ -218,7 +219,9 @@ export class DiveRace {
   }
 
   recover(){
-    if(!this.countdown&&this.finishTime===null)this.reset(this.player,'Back on course')
+    if(this.countdown||this.finishTime!==null||this.time<(this.retryAfter??0))return false
+    this.reset(this.player,'Back on course')
+    return true
   }
 
   // Faster cars choose the following current if the inside line is

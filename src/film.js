@@ -22,6 +22,7 @@ export class Recorder {
     this.interval=(fields.length+4*channels.length)*race.cars.length;
     this.frames=new Float32Array(capacity*this.interval);
     this.times=new Float64Array(capacity);
+    this.cuts=new Float64Array(capacity);
     this.length=this.tick=0;
     this.surfaces=[];
     this.lastSecond=-1;
@@ -31,6 +32,7 @@ export class Recorder {
     if(this.tick++%stride && !final)return;
     const slot=this.length++%capacity;
     this.times[slot]=race.time;
+    this.cuts[slot]=race.recoveryTime??-1;
     // Track conditions evolve much more slowly than the contact patches.
     // Keep one snapshot per second, independent of display frame cadence.
     const second=Math.floor(race.time+1e-6);
@@ -54,14 +56,22 @@ export class Recorder {
     a=Math.max(a,this.length-capacity);
     const b=Math.min(this.length-1,a+1)%capacity;
     a%=capacity;
-    const mix=a===b?0:Math.min(1,Math.max(0,(t-this.times[a])/(this.times[b]-this.times[a])));
+    const blend=a===b?0:Math.min(1,Math.max(0,(t-this.times[a])/(this.times[b]-this.times[a])));
+    // A manual reset can teleport the player across several lanes in
+    // one physics tick. Never sweep through traffic between samples.
+    const cut=this.cuts[b],snap=cut!==this.cuts[a];
+    this.replay.recoveryTime=t>=cut?cut:this.cuts[a];
     let i=a*this.interval,j=b*this.interval;
     for(const c of this.replay.cars){
+      const jump=snap&&c.id===0;
+      const mix=jump?Number(t>=cut):blend;
       for(const key of fields){
         const x=this.frames[i++],y=this.frames[j++];
         let diff=y-x;
         // Keep the wheel speed recorded at each corner, including full
         // revolutions, a stopped front wheel and a spinning driven tyre.
+        if(jump){c[key]=mix?y:x;continue}
+        if(key==='heading'||key==='beta')diff-=Math.round(diff/circle)*circle;
         if(key.startsWith('spin')){
           const omega=key==='spin'?c.speed/.36:c['omega'+key.slice(4)];
           diff+=Math.round((omega*(this.times[b]-this.times[a])-diff)/circle)*circle;

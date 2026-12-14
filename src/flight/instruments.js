@@ -36,6 +36,7 @@ export function instruments(){
     const climb=Math.round(p.vertical);
     set(place.children[1],solo?'Solo':'P'+r.position+' / '+r.cars.length);
     set(place.children[2],'Lap '+r.lap+' / '+r.totalLaps);
+    set(timer.firstElementChild,p.resets&&!r.tourRound?'No record · Recovery':'Event time');
     set(timer.lastElementChild,duration(r.time));
     const wind=Math.round(Math.abs(p.wind));
     const flow=p.wake>.28?'Wake':wind?'Wind '+(p.wind>0?'→ ':'← ')+wind+' m/s':'Airspeed';

@@ -22,6 +22,7 @@ import {Session,duration,drivers,step} from './session.js';
 import {createHud} from './hud.js';
 import {wingReport} from './wingReport.js';
 import {wingTime} from './damage.js';
+import {nextPitLap} from './stewards.js';
 
 const el=id=>document.getElementById(id);
 const app=navigator.userAgent.includes('Electron/');
@@ -351,9 +352,18 @@ function qualifyingResults(){
 }
 function pitMenu(index=0){
   const s=session,p=s.player;
+  const lap=nextPitLap(s);
+  if(!p.pitRequested&&lap===null){
+    panel('strategy','Pit strategy',g.track.name+'   /   Lap '+s.lap+' of '+s.totalLaps,
+      [['Back',pauseMenu,'back']],row('On the car',p.compound)+row('Stops',p.stops)+
+      row('Time penalty','+'+p.penalty+' s'),'Pit window closed. Finish this race on the current set.');
+    return;
+  }
   const items=[[p.pitRequested?'Cancel stop':'Request stop',()=>{s.requestPit();drive()},'race']];
   if(!settings.wet)items.push(['Next tyres',d=>{s.cycleCompound(d);pitMenu(1)},null,s.nextCompound]);
-  const assessment=s.race.damageEnabled?wingReport(s,row):'';
+  const assessment=(s.race.damageEnabled?wingReport(s,row):'');
+  items[0][4]=p.pitRequested?'Box on lap '+p.pitLap+'   /   '+s.nextCompound+'. Select to cancel.':
+    lap>s.lap?'Entry line passed. A request now books lap '+lap+'.':'Box on lap '+lap+'   /   '+s.nextCompound+'   /   60 km/h pit limiter.';
   if(p.wingDamage){
     const slot=items.length;
     items.push(['Front wing',()=>{p.repairWing=!p.repairWing;pitMenu(slot)},null,
@@ -484,6 +494,11 @@ function previousReport(index=1){
 // Returning from a replay or viewing the results twice cannot advance a round.
 function scoreSeason(s){
   if(s.stage==='world'){world.roadResult(s);return}
+  if(s.stage==='cup'&&!s.scored&&g.track.id===venues[history.length]){
+    history.push(s.order.map(c=>c.id));
+    s.scored=true;
+    save();
+  }
   if(s.round==null||s.scored||s.stage!=='race')return;
   s.scored=classify(season,s.round,s);
   if(s.scored)save();
@@ -492,11 +507,6 @@ function results(){
   const s=session;
   if(s.stage==='qualifying'){qualifyingResults();return}
   scoreSeason(s);
-  if(s.stage==='cup'&&!s.scored&&g.track.id===venues[history.length]){
-    history.push(s.order.map(c=>c.id));
-    s.scored=true;
-    save();
-  }
   const finish=s.order.map((c,i)=>{
     const t=s.results.get(c);
     return row(i+1+'　'+drivers[c.id]+(c.penalty?'  +'+c.penalty+'s':''),t!=null?duration(t):'On track',!c.id);
@@ -553,7 +563,7 @@ function settingsMenu(index=0){
     ['Restore defaults',()=>{keyboard.clear();Object.assign(settings,defaults,{wet:settings.wet,golden:settings.golden,venue:settings.venue,chassis:settings.chassis,livery:settings.livery});wheel.connect();save();g.updateSettings();settingsMenu(8)},'retry'],
     ['Back',back,'back']
   ];
-  panel('settings','Settings','Garage   /   2.6',items,'','Left / right to adjust   •   Autosaved',index);
+  panel('settings','Settings','Garage   /   2.7',items,'','Left / right to adjust   •   Autosaved',index);
 }
 function option(name,prop,values,labels,after,unit=''){
   const current=values.indexOf(settings[prop]);
@@ -707,6 +717,7 @@ function start(solo,short=false,stage,round=null){
   if(settings.damage&&!solo)session.race.enableDamage();
   session.player.manual=settings.manual;
   lab.start(session);
+  shift=0;
   recording=new Recorder(session.race);
   g.track.setLights(0);
   drive();
@@ -782,14 +793,25 @@ function resized(){
   }
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden){wheel.stop(true);pause()}});
+let padRearmed=true;
 function readPad(){
   const previous=pad;
   pad=Array.from(navigator.getGamepads?.()||[]).find(g=>g?.mapping==='standard');
-  if(!pad){
-    if(previous){padState=[];padUsed=false;footer();pause()}
+  if(previous && (!pad||previous.index!==pad.index||previous.id!==pad.id)){
+    // A different controller may already have A or Start held. Do not
+    // activate Resume or drive the car until the next deliberate press.
+    padState=pad?pad.buttons.map(b=>b.pressed):[];
+    padRearmed=false;
+    padUsed=false;footer();pause();
     return;
   }
+  if(!pad)return;
   const buttons=pad.buttons.map(b=>b.pressed);
+  if(!padRearmed){
+    padRearmed=true;
+    padState=buttons;
+    return;
+  }
   if(!padUsed && (buttons.some(Boolean)||Math.abs(pad.axes[0])>.24)){
     padUsed=true;footer();
   }

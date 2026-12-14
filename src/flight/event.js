@@ -200,6 +200,7 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
   }
   function restart(){
     race=new Race(config);
+    race.tourRound=!!round;
     trace=dive?new DiveGhost(race,!!round):null;
     clip=new FlightReplay();
     clip.record(race);
@@ -237,7 +238,8 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
       ['Resume',resume,'go'],['Restart',restart,'retry'],
       ...(clip.end-clip.start>.25?[['Instant replay',watch,'film']]:[]),
       [round?'World Tour':'Leave event',exit,'back']
-    ],row('Lap',race.lap+' / '+race.totalLaps)+row('Time',duration(race.time)),hint());
+    ],row('Lap',race.lap+' / '+race.totalLaps)+row('Time',duration(race.time))+
+      (round?'':row('Event record',race.player.resets?'Ineligible after recovery':'Eligible')),hint());
   }
   function finish(){
     trace?.save();
@@ -256,7 +258,7 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
   function results(){
     hud.hide();sound.mute();keys.clear();
     const headline=config.solo?'Event complete':'P'+race.position+'  /  '+race.cars.length;
-    const status=!saved?'Storage unavailable. This time is kept in memory.':race.player.resets?'Recovered '+race.player.resets+' times. Complete a clean event to set a record.':
+    const status=!saved?'Storage unavailable. This time is kept in memory.':race.player.resets?'Recovered '+race.player.resets+(race.player.resets===1?' time':' times')+'. Complete a clean event to set a record.':
       record?'New personal best for this field, distance, weather and guidance level.':'All gates cleared on every lap.';
     const replayButton=['Watch replay',watch,'film'];
     const buttons=round?[['World Tour',exit,'trophy'],replayButton]:

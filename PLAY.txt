@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 2.6.0 | Offline
+Windows x64 | 2.7.0 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -10,6 +10,13 @@ publisher signature. Only run a download from a source you trust.
 Press F11 to switch between full screen and a window. Navigate with
 arrows and Enter, click a menu item, or use a standard Xbox-style
 controller's D-pad and A / B buttons.
+
+RACE FIXES
+Pause > Pit strategy shows when the crew can take your car. A request
+after the entry line books the next available stop. The last approach
+closes the pit window. A recovery in a standalone special event rules
+out a new event record. You can still finish and earn World Tour points
+in a tour race. Wait one second between manual recoveries.
 
 ULTRA+
 Choose Settings > Graphics > Preset > Ultra+ for two sun shadow maps,

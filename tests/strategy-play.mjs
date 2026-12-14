@@ -13,6 +13,11 @@ function createGraphics(el,settings){
 `);
 const timing=`
 import {strikeWing} from './damage.js';
+window.lastLap=()=>{session.player.s=session.track.length*(session.totalLaps-1)+200;session.lap=session.totalLaps};
+window.cupFlag=()=>{
+  session.stage='cup';session.finishTime=123;settings.films=true;
+  scoreSeason(session);playFilm('finish')
+};
 window.contact=()=>strikeWing(session.player,11,.9,session.race.time);
 window.inspect=()=>({mode,settings,damage:session.race.damageEnabled,next:session.nextCompound,stage:session.stage,weather:session.weather});
 `;
@@ -73,6 +78,18 @@ try{
   await page.waitForSelector('#hud');
   assert.equal(await page.locator('#weather').isVisible(),false);
   assert.equal(await page.locator('#wingHealth').isVisible(),false);
+  await page.evaluate(()=>lastLap());
+  await page.keyboard.press('Escape');
+  await click('Pit strategy');
+  assert.match(await page.locator('#note').textContent(),/window closed/);
+  assert.deepEqual(await page.locator('#choices button').allTextContents(),['Back']);
+  await click('Back');
+  await click('Resume');
+  await page.evaluate(()=>cupFlag());
+  const count=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('riviera-08')).cup.length);
+  assert.equal(await count(),1);
+  await page.keyboard.press('Enter');
+  assert.equal(await count(),1);
   assert.deepEqual(errors,[]);
   console.log('Race weekend, changing skies, forecast, strategy selection and return to fixed conditions passed.');
 }finally{await browser.close()}

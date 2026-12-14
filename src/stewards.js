@@ -36,6 +36,15 @@ export function prepareOfficials(session){
 
 // A request made after the commitment point stays active for the next lap
 // if there is one. The pits close before the final run to the chequered flag.
+export function nextPitLap(s){
+  const c=s.player
+  if(s.solo||s.finishTime!==null||c.pitting)return null
+  let lap=max(1,Math.ceil((c.s-gate)/s.track.length))
+  // Coming back across the commitment line must not open a second entry.
+  if(c.pitBase===lap*s.track.length)lap++
+  return lap<s.totalLaps?lap:null
+}
+
 export function requestPit(s){
   const c=s.player
   if(s.solo||s.finishTime!==null||c.pitting)return false
@@ -44,8 +53,8 @@ export function requestPit(s){
     s.notify('Pit stop cancelled')
     return false
   }
-  const lap=max(1,Math.ceil((c.s-gate)/s.track.length))
-  if(lap>=s.totalLaps){
+  const lap=nextPitLap(s)
+  if(lap===null){
     s.notify('Pit window closed')
     return false
   }
@@ -114,9 +123,12 @@ function entryConflict(c,race){
     const velocity=q.speed*cos(q.heading)
     const lateral=q.speed*sin(q.heading)
     for(let t=0;t<2.5;t+=.06){
-      const d=max(0,c.speed-.5*c.pitDecel*t)*t
+      // Continue checking after reaching the limiter. Cars making a
+      // slow approach used to skip every check, even when side by side.
+      const braking=min(t,max(0,(c.speed-limit)/c.pitDecel))
+      const d=(c.speed-.5*c.pitDecel*braking)*braking+min(limit,c.speed)*(t-braking)
       const z=c.pitStart+d
-      if(z> -83||c.speed-c.pitDecel*t<limit)break
+      if(z> -83)break
       if(abs(gap+(velocity+2*t)*t-d)>6.1)continue
       if(abs(q.x+clamp(lateral*t,-1.5,1.5)-path(c,z))<2.3)return true
     }
@@ -190,7 +202,9 @@ function path(c,z){
 function mergeConflict(c,race,z){
   const eta=(sqrt(c.speed*c.speed+12*(121-z))-c.speed)/6
   for(const q of race.cars){
-    if(q===c||q.pitting||q.x<1.4)continue
+    if(q===c||q.pitting)continue
+    const exitX=q.x+clamp(q.speed*sin(q.heading)*eta,-4,4)
+    if(max(q.x,exitX)<1.4)continue
     const gap=race.gap(c,q)
     const relative=gap+q.speed*cos(q.heading)*eta-(121-z)
     if(abs(relative)<12+.52*q.speed)return true

@@ -152,6 +152,9 @@ try{
   await key('r');
   state=await advance(.125);
   assert.ok(state.p.resets===1 && state.p.s<150);
+  assert.match(await text('#flightTime'),/No record/);
+  await key('r');
+  assert.equal((await advance()).p.resets,1);
   await advance(75);await page.keyboard.up('j');await mode('skyResults');
   assert.match(await text('#note'),/Recovered/);
   assert.deepEqual((await save()).records,dry.records);

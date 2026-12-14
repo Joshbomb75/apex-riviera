@@ -150,6 +150,7 @@ export class CanyonRace {
   }
 
   reset(c, reason) {
+    if(c===this.player)this.retryAfter=this.time+1
     const {distance,landing}=this.route
     const p = distance(c.s)
     // A failed flight always returns to the approach, never across the gap.
@@ -169,8 +170,10 @@ export class CanyonRace {
     this.notify(c,reason,2.5)
   }
 
-  recover() {
-    if (!this.countdown && this.finishTime===null) this.reset(this.player,'Back on track')
+  recover(){
+    if(this.countdown||this.finishTime!==null||this.time<(this.retryAfter??0))return false
+    this.reset(this.player,'Back on track')
+    return true
   }
 
   // Corner speed comes from the same static and aero grip curves as the

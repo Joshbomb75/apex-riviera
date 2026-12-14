@@ -413,6 +413,7 @@ export function createGraphics(canvas,settings){
   };
   updateSettings();
   addEventListener('resize',updateSettings);
+  let lastRecovery=-1,lastFrameTime=-1;
   function draw(dt,t,race,lap,menu,behind,film=null){
     renderer.info.reset();
     wind.value=t;
@@ -430,7 +431,11 @@ export function createGraphics(canvas,settings){
     const {quality}=settings;
     track.updatePit?.(race.cars,t);
     const p=race.cars[0],speed=p.speed;
-    if(lastRace!==race){driver.reset();mirrorTime=latG=longG=camAngle=headRoll=signal=0;lastRace=race}
+    const recovery=race.recoveryTime??-1;
+    if(lastRace!==race||lastRecovery!==recovery||t<lastFrameTime||t-lastFrameTime>.2){
+      driver.reset();mirrorTime=latG=longG=camAngle=headRoll=signal=0;lastRace=race;
+    }
+    lastRecovery=recovery;lastFrameTime=t;
     rear.vibrate(t,p,settings.motion);
     ghost.update(!film&&!menu?race.ghost:null);
     models.forEach((m,i)=>{
@@ -601,7 +606,7 @@ export function createGraphics(canvas,settings){
       rain.update(frame);
       rain.visible=true;
     }
-    const tag=menu?'home':behind?'rear':(film?.kind||'drive')+view+(helmetCam?'helmet':'');
+    const tag=menu?'home':behind?'rear':(film?.kind||'drive')+view+(helmetCam?'helmet':'')+'/'+recovery;
     if(optics&&quality>0)optics.render(scene,camera,dt,settings,tag,cockpit?2.4:view===3?5.9:4.4,frame);
     else renderer.render(scene,camera);
     rain.visible=false;
