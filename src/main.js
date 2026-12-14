@@ -1,3 +1,4 @@
+import {lapLab} from './lab/lab.js';
 import {flightEvent,flightInput} from './flight/event.js';
 import {seasonMenus} from './seasonMenu.js';
 import {loadSave} from './saves.js';
@@ -127,6 +128,7 @@ function panel(id,title,sub,options,extra='',note='',which=0){
   focus(which);
   footer();
 }
+const lab=lapLab({panel,settings,back:pauseMenu});
 const linkSettings=['Settings',()=>settingsMenu(),'tune'];
 const linkHelp=['Controls',()=>help(),'help'];
 const linkHome=['Main menu',()=>home(),'back'];
@@ -137,6 +139,7 @@ function weather(){
   save();g.updateSettings();home(2);
 }
 function home(which=0){
+  lab.start(null);
   session=new Session(g.track,false,settings.wet);
   recording=null;
   audio.setWet(settings.wet);
@@ -155,7 +158,7 @@ function updateDescription(){
     el('note').dataset.index=String(selected);
     el('note').textContent=[
     '3 laps   /   7 drivers   /   Standing start',
-    'Solo   /   Best lap   '+duration(best),
+    'Ghost & lap analysis   /   Best   '+duration(best),
     settings.wet?'Wet tyres   /   Reduced grip':'Slick tyres   /   Full grip',
     'Practice   /   Qualifying   /   Race strategy',
     g.track.name+'   /   '+getChassis(settings.chassis).code+'   /   '+getLivery(settings.livery).name,
@@ -335,6 +338,7 @@ function pauseMenu(){
   const stats=row('Current lap',s.lap)+row('Best lap',duration(best))+row('Last lap',duration(s.laps.at(-1)));
   panel('pause','Paused',(s.round!=null?'Round '+(s.round+1)+'   /   ':'')+stageName()+(s.solo?'':'   /   P'+s.position),[
     ['Resume',()=>drive(),'go'],['Restart',()=>start(s.solo,true,s.stage,s.round),'retry'],
+    ...lab.options(s),
     ...(!s.solo&&!s.player.pitting?[['Pit strategy',()=>pitMenu(),'race']]:[]),
     ...(s.round!=null?[['Race weekend',()=>championship.round(s.stage==='practice'?1:2),'race'],['Championship',()=>championship.hub(),'trophy']]:s.stage==='cup'?[['Riviera Cup',()=>cup(),'go']]:s.stage?[['Race weekend',()=>weekend(s.stage==='practice'?1:2),'time']]:[]),
     ...(recording.end>.3?[linkReplay]:[]),linkSettings,linkHelp,linkHome
@@ -441,6 +445,7 @@ function back(){
   else if(mode==='skyResults')flight.exit();
   else if(mode==='drive')pause();
   else if(mode==='pause')drive();
+  else if(mode==='lab')pauseMenu();
   else if(mode==='keyboard')settingsMenu(7);
   else if(mode==='wheel')settingsMenu(6);
   else if(mode==='calibrate')wheelUI.menu(1);
@@ -472,7 +477,7 @@ function settingsMenu(index=0){
     ['Restore defaults',()=>{keyboard.clear();Object.assign(settings,defaults,{wet:settings.wet,venue:settings.venue,chassis:settings.chassis,livery:settings.livery});wheel.connect();save();g.updateSettings();settingsMenu(8)},'retry'],
     ['Back',back,'back']
   ];
-  panel('settings','Settings','Garage   /   1.3',items,'','Left / right to adjust   •   Autosaved',index);
+  panel('settings','Settings','Garage   /   1.4',items,'','Left / right to adjust   •   Autosaved',index);
 }
 function option(name,prop,values,labels,after,unit=''){
   const current=values.indexOf(settings[prop]);
@@ -599,6 +604,7 @@ function drive(){
   mode='drive';acc=0;last=performance.now();
   el('film').hidden=true;
   hud(session,settings,padUsed,best);
+  lab.hud(session);
   el('hud').hidden=!settings.hud&&!benchmark;el('panel').hidden=true;
   el('radio').hidden=true;
   el('grip').hidden=true;
@@ -618,6 +624,7 @@ function start(solo,short=false,stage,round=null){
   if(stage==='cup')session.stage='cup';
   if(stage==='race'||stage==='cup')session.setCompound(settings.startingTyre);
   session.player.manual=settings.manual;
+  lab.start(session);
   recording=new Recorder(session.race);
   g.track.setLights(0);
   drive();
@@ -835,6 +842,7 @@ function loop(now){
     while(acc>=step){
       const moving=session.countdown<=0;
       session.tick(benchmark?benchmark.control(session):input,audio);
+      lab.tick(session);
       // A button edge is consumed by exactly one simulation step, even at
       // 144 Hz where some displayed frames have no new physics sample.
       shift=input.shift=0;
@@ -855,6 +863,7 @@ function loop(now){
     el('radio').hidden=!caption;
     if(caption&&el('transcript').textContent!==caption)el('transcript').textContent=caption;
     hud(session,settings,padUsed,best);
+    lab.hud(session);
     tyrePanel(session.player,settings.telemetry&&!benchmark,now,session.race.surface);
     wheel.updateForce(!benchmark && input.wheel && session.countdown<=0 && session.finishTime===null && document.hasFocus()?session.player:null,delta);
     if(!benchmark)feedback.update(pad,session.player,now,settings.rumble);

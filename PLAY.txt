@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 1.3.0 | Offline
+Windows x64 | 1.4.0 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -10,6 +10,14 @@ publisher signature. Only run a download from a source you trust.
 Press F11 to switch between full screen and a window. Navigate with
 arrows and Enter, click a menu item, or use a standard Xbox-style
 controller's D-pad and A / B buttons.
+
+LAP ANALYSIS
+In Time trial, cross the line and complete a clean lap to record a ghost.
+Press Esc > Lap analysis. Section selects the full lap, sectors or turns.
+Drag the graph or use Inspect to step in 10 m increments. Mint shows your
+last clean lap and amber shows your prior best. Times, ghost and setup
+data are local to this circuit, chassis and weather. Ghost and Live delta
+can be switched off separately. Invalid laps leave the reference intact.
 
 CHANGING SKIES
 Race weekend > Race weather > Changing. Practice and qualifying stay dry.

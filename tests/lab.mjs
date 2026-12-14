@@ -1,0 +1,174 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {Scene} from 'three';
+import {createTrack} from '../src/track.js';
+import {Session,step,duration} from '../src/session.js';
+import {baseline} from '../src/setup.js';
+import {Benchmark} from '../src/benchmark.js';
+import {Trace,Trial,trialKey,LapBook} from '../src/lab/trace.js';
+import {createGhost} from '../src/lab/ghost.js';
+import {analysis,sectionsFor} from '../src/lab/analysis.js';
+
+const track=createTrack();
+const settings={...baseline,chassis:0,assist:true,manual:false,abs:true,tc:true};
+function store(){
+  const data=new Map();
+  return {getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)};
+}
+function session(book,frontWing=3){
+  const s=new Session(track,true),driver=new Benchmark(),setup={...settings,frontWing};
+  const trial=new Trial(s,setup,book);
+  s.countdown=0;
+  function until(done){
+    for(let i=0;i<100/step&&!done();i++){
+      const input=driver.control(s);
+      input.setup=setup;
+      s.tick(input);
+      trial.tick();
+    }
+    assert.ok(done());
+  }
+  return {s,trial,until};
+}
+
+test('same turn with two real setups, official sector totals and persistent fastest ghost',()=>{
+  const db=store();
+  let {s,trial,until}=session(new LapBook(db));
+  assert.equal(trial.ghost(),null);
+  const parts=sectionsFor(trial);
+  assert.equal(parts.length,4+track.turns.length);
+  assert.match(analysis(trial,0,parts[0]).html,/Set a clean lap/);
+  until(()=>s.laps.length===1);
+  assert.equal(s.lapValid[0],true);
+  const first=trial.pair.last;
+  assert.equal(first.time,s.laps[0]);
+  assert.equal(first,trial.pair.best);
+  assert.equal(trial.pair.reference,null);
+  assert.equal(first.atDistance(0).time,0);
+  assert.equal(first.atTime(first.time).s,track.length);
+  assert.ok(first.samples.some(v=>v.throttle>.8));
+  assert.ok(first.samples.some(v=>v.brake>.2));
+  assert.ok(first.samples.some(v=>Math.abs(v.steer)>.03));
+  ({s,trial,until}=session(new LapBook(db),8));
+  assert.equal(trial.pair.best.time,first.time);
+  until(()=>s.start!==null);
+  assert.equal(trial.ghost(),null,'ghost fades through the driver at the start');
+  const t=parts[4];
+  until(()=>trial.distance>=t.entry);
+  const compare=first.atDistance(trial.distance);
+  assert.ok(Math.abs(trial.delta-(s.elapsed-compare.time))<.001);
+  const orig=s.player.s;
+  s.player.s-=20;
+  const ghost=trial.ghost();
+  assert.ok(ghost.alpha>.95);
+  assert.ok(Math.abs(ghost.s-85-first.atTime(s.elapsed).s)<.001);
+  assert.equal(s.race.cars.length,1);
+  s.player.s=orig;
+  until(()=>trial.splits.length===1);
+  assert.equal(trial.marker.sector,1);
+  assert.ok(Math.abs(trial.marker.delta-(trial.splits[0]-first.sectors[0]))<1e-7);
+  until(()=>s.laps.length===1);
+  assert.equal(s.lapValid[0],true);
+  const {last,reference}=trial.pair;
+  assert.equal(trial.marker.sector,3);
+  assert.ok(Math.abs(last.sectors.reduce((a,b)=>a+b)-s.laps[0])<1e-9);
+  assert.equal(last.setup.frontWing,8);
+  assert.equal(reference.setup.frontWing,3);
+  assert.equal(last.mixed,false);
+  const {at,html}=analysis(trial,4,t);
+  assert.ok(at>=t.start&&at<=t.end);
+  assert.ok(html.includes(duration(s.laps[0]))&&html.includes(duration(first.time)));
+  assert.match(html,/Exit speed/);
+  assert.doesNotMatch(html,/NaN|Infinity|undefined/);
+  const restored=new LapBook(db).read(trial.key,track.length);
+  assert.equal(restored.best.time,Math.min(first.time,last.time));
+  assert.equal(restored.last.time,last.time);
+  assert.equal(restored.reference.time,first.time);
+  assert.deepEqual(restored.last.setup,last.setup);
+  assert.deepEqual(restored.last.sectors,last.sectors);
+  // Even a slower third clean lap should compare to the existing best.
+  const slow=first.time>last.time?first:last;
+  trial.book.save(trial.key,slow);
+  assert.equal(trial.pair.best.time,restored.best.time);
+  assert.equal(trial.pair.reference.time,restored.best.time);
+  until(()=>s.elapsed>1);
+  assert.ok(s.recover());
+  assert.equal(trial.ghost(),null);
+  const saved=db.getItem(trial.key);
+  until(()=>s.laps.length===2);
+  assert.equal(trial.invalid,true);
+  assert.equal(db.getItem(trial.key),saved);
+});
+
+const pose=(time,s,yaw=0)=>({time,s,yaw,x:1.5,steer:.05,throttle:.83,brake:0,speed:30,pitch:0,roll:0});
+test('after a spin use first passage for comparison and the actual timeline for the ghost',()=>{
+  const trace=new Trace([pose(0,0),pose(1,50,3.13),pose(2,35,-3.13),pose(3,60),pose(4,100)],settings,[.9,3.2]);
+  assert.equal(trace.atDistance(40).time,.8);
+  assert.equal(trace.atDistance(55).time,2.8);
+  assert.equal(trace.atTime(2).s,35);
+  assert.ok(Math.abs(trace.atTime(1.5).yaw-Math.PI)<1e-5);
+});
+
+test('trial records isolate circuit, weather and car, reject bad saves and work offline without storage',()=>{
+  const s=new Session(track,true);
+  const key=trialKey(s,settings);
+  assert.notEqual(key,trialKey(s,{...settings,chassis:1}));
+  assert.notEqual(key,trialKey({...s,track:{id:'summit'}},settings));
+  assert.notEqual(key,trialKey({...s,race:{wet:true}},settings));
+  const db=store(),lap=new Trace([pose(0,0),pose(50,track.length)],settings,[17,33]);
+  const book=new LapBook(db);
+  book.save(key,lap);
+  const packed=JSON.parse(db.getItem(key));
+  assert.equal(new LapBook(db).read(key,track.length+1).last,null);
+  for(const patch of [{time:NaN},{data:'bad'},{splits:[5,3]},{setup:{...settings,pressure:'<script>'}}]){
+    db.setItem(key,JSON.stringify({...packed,last:{...packed.last,...patch}}));
+    assert.equal(new LapBook(db).read(key,track.length).best,null);
+  }
+  const memoryOnly=new LapBook({getItem(){throw Error('blocked')},setItem(){throw Error('quota')}});
+  memoryOnly.save(key,lap);
+  assert.equal(memoryOnly.read(key,track.length).best,lap);
+  assert.equal(memoryOnly.read(key,track.length).persisted,false);
+});
+
+test('even a very slow trial has bounded storage, precise splits and a mid-lap setup warning',()=>{
+  const db=store();
+  const {s,trial}=session(new LapBook(db));
+  s.start=step;s.race.time=step;s.player.s=85;
+  trial.tick();
+  trial.settings.frontWing=9;
+  const time=480;
+  for(let i=1;i<=time/step;i++){
+    s.race.time=step*(i+1);
+    s.player.s=85+track.length*i*step/time;
+    if(i===time/step){
+      s.start=s.race.time;
+      s.laps.push(time);
+      s.lapValid.push(true);
+    }
+    trial.tick();
+  }
+  const {last}=trial.pair;
+  assert.ok(last.mixed);
+  assert.ok(last.samples.length<=1800);
+  assert.ok(last.sectors.every(v=>Math.abs(v-160)<1e-8));
+  trial.book.save(trial.key,last);
+  assert.ok(db.getItem(trial.key).length<100000);
+  assert.equal(new LapBook(db).read(trial.key,track.length).best.time,time);
+});
+
+test('ghost geometry follows all three cars and cleans up between views',()=>{
+  const scene=new Scene();
+  const ghost=createGhost(scene,track);
+  for(const chassis of [0,1,2]){
+    ghost.update({...pose(3,480),chassis,alpha:.67});
+    const [m]=scene.children;
+    assert.equal(scene.children.length,1);
+    assert.ok(m.geometry.attributes.position.array.every(Number.isFinite));
+    assert.ok(m.geometry.attributes.normal.array.every(Number.isFinite));
+    assert.ok(m.visible&&m.material.transparent&&!m.material.depthWrite);
+    assert.equal(m.material.uniforms.opacity.value,.67);
+    assert.ok(Math.abs(m.position.distanceTo(track.sample(480).pos)-1.5)<.001);
+  }
+  ghost.update(null);
+  assert.equal(scene.children[0].visible,false);
+});

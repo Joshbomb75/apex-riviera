@@ -1,6 +1,7 @@
 import {graphicsBudget,pixelRatio} from './profile.js';
 import {HelmetMotion} from './suspension.js';
 import {createOptics} from './optics.js';
+import {createGhost} from './lab/ghost.js';
 import {createReflection} from './reflection.js';
 import {createRain} from './rain.js';
 import {createCelebration} from './finish.js';
@@ -302,6 +303,7 @@ export function createGraphics(canvas,settings){
   const optics=createOptics(renderer);
   const rain=createRain(scene);
   const celebration=createCelebration(scene);
+  const ghost=createGhost(scene,track);
   const models=colors.map((color,i)=>createCar(color,i===0,i,settings.chassis,settings.livery));
   scene.add(...models);
   let car=models[0], wheel=createWheel(settings.livery);
@@ -367,6 +369,7 @@ export function createGraphics(canvas,settings){
     const p=race.cars[0],speed=p.speed;
     if(lastRace!==race){driver.reset();mirrorTime=latG=longG=camAngle=headRoll=signal=0;lastRace=race}
     rear.vibrate(t,p,settings.motion);
+    ghost.update(!film&&!menu?race.ghost:null);
     models.forEach((m,i)=>{
       const c=race.cars[i];
       m.visible=!!c && (!menu || !i);
