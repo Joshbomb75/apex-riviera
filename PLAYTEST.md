@@ -8,6 +8,35 @@ To compare the underwater routes, choose **Borealis Sound → Distance → 3 lap
 | --- | --- |
 | ![Instrument display at 50 m in the Current Channel](media/current-20.jpg) | ![The braking zone on the exit ramp](media/surface-20.jpg) |
 
+## Racing beneath the ice
+
+[Watch a five-car dive with audio](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/Borealis-Sound.mp4). This 12-second gameplay edit cuts between the external and cockpit cameras. It uses the Low preset on a software renderer before the final lighting and sign adjustments. The stills below use the 2.1 release code at 1280 × 720 on Ultra.
+
+| Starting grid | Jet deployment |
+| --- | --- |
+| ![Five cars on the station straight](media/arctic-grid-21.jpg) | ![A waterjet pivots out of each sidepod](media/arctic-extend-21.jpg) |
+| **The fork** | **Ice Slot** |
+| ![The beacons split into two routes](media/arctic-fork-21.jpg) | ![Two rivals ahead at the Ice Slot gate](media/arctic-cockpit-21.jpg) |
+
+![The wheels take over on the wet exit ramp](media/arctic-surface-21.jpg)
+
+### Which line pays off?
+
+We repeated the three-lap Aurora race with the same standing start, Assisted controls and full throttle. Only the route choices changed. We tried all eight combinations. The first pass mattered most. The shallow line took 13.770 s from split to merge behind traffic, compared with 13.264 s in the current. In a separate solo run the shallow passage took 13.242 s.
+
+| Laps 1, 2 and 3 | Total time | Finish |
+| --- | ---: | ---: |
+| Current, Ice, Ice | 205.037 s | P1 |
+| Current, Ice, Current | 205.102 s | P1 |
+| Current, Current, Ice | 205.102 s | P1 |
+| Current, Current, Current | 205.164 s | P1 |
+| Ice, Ice, Ice | 205.555 s | P2 |
+| Ice, Ice, Current | 205.621 s | P2 |
+| Ice, Current, Ice | 205.621 s | P2 |
+| Ice, Current, Current | 205.686 s | P2 |
+
+These are simulated race times. They depend on the traffic at the split. To reproduce the route selection, set pitch to −1 from release until the first gate on each Current lap. Leave pitch and steering neutral otherwise.
+
 ## What we tested
 
 | Version | Test | Result |
@@ -22,7 +51,11 @@ The simulation tests advance a fixed 120 Hz physics clock. The menu tests use Ch
 
 ### Motion clarity
 
-In a development capture of First Dive at 1024 × 576, Ultra and 65% shutter, a moving view retained 91% of still-image contrast on the extending mechanism and 96% underwater. The check samples visible opaque surfaces against the same pose, excluding transparent glass, bubbles and water. The background must still show motion. Run `node tests/dive-clarity.mjs` to repeat it.
+In the final 2.1 check at 1024 × 576, Ultra and 65% shutter, moving parts retained 85.6% of the still image’s local edge contrast during jet deployment and 94.0% underwater. The check samples visible opaque surfaces against the same pose, excluding transparent glass, bubbles and water. The background must still show motion. Run `node tests/dive-clarity.mjs` to repeat it.
+
+### Final checks
+
+All 251 automated tests passed. The tour test compared uninterrupted standings with a season reloaded after every race. A separate browser test loaded the complete offline bundle, checked menu boundaries and switched from the road renderer to the Arctic grid. We inspected the [pit crew carrying the front wing](media/repair-21.jpg) after moving the fitters apart at the start of the animation.
 
 ### Repeating the checks
 

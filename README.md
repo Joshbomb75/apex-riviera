@@ -14,9 +14,11 @@ A clean underwater run now leaves a ghost from the slipway to the merge. Compare
 
 To try the Arctic circuit right away, choose **Borealis Sound → Start event**. Hold **W** or **RT** in Assisted. After the waterjets deploy, tap **Q** underwater before the first gate to take the deeper route.
 
-[Watch the car transform](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/v1.9.0/media/Borealis-Transformation.mp4) · [Final round](media/tour-21.jpg) · [Tour results](media/champion-21.jpg) · [Playtest notes](PLAYTEST.md)
+[Watch the five-car dive with sound](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/Borealis-Sound.mp4) · [Watch the car transform](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/v1.9.0/media/Borealis-Transformation.mp4) · [Final round](media/tour-21.jpg) · [Tour results](media/champion-21.jpg) · [Playtest notes](PLAYTEST.md)
 
-![Riviera World Tour calendar at the start of a season](media/calendar-21.jpg)
+![The Ice Slot from the cockpit at 18 metres in the five-car race](media/arctic-cockpit-21.jpg)
+
+[Tour calendar](media/calendar-21.jpg) · [Waterjets unfolding](media/arctic-extend-21.jpg) · [Underwater fork](media/arctic-fork-21.jpg) · [Surfacing in traffic](media/arctic-surface-21.jpg)
 
 **2.0 · Arctic Grand Prix** Choose **Borealis Sound → Field → 5 cars** for the Arctic Grand Prix. Set **Distance** to three laps and **Conditions** to Aurora to race at night. Rivals react to traffic at the underwater fork. Watch for a car coming up from below as you merge.
 
