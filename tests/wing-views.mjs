@@ -6,6 +6,7 @@ import {build} from 'esbuild';
 import {mkdirSync,writeFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 const width=Number(process.env.WIDTH)||1024;
+const profile=Number(process.env.PROFILE||4);
 const out=process.env.SHOTS||'dist/wing-views';
 mkdirSync(out,{recursive:true});
 const {outputFiles}=await build({bundle:true,write:false,stdin:{resolveDir:process.cwd(),contents:`
@@ -14,7 +15,7 @@ const {outputFiles}=await build({bundle:true,write:false,stdin:{resolveDir:proce
   import {CanyonRace} from './src/flight/race.js';
   import {applyProfile,profiles} from './src/profile.js';
   const settings={wet:false,scale:1,halo:0,motion:1,fov:63,blur:.65,tear:0,dirt:true,chassis:0,livery:0};
-  applyProfile(settings,profiles[4]);
+  applyProfile(settings,profiles[${profile}]);
   const canvas=document.querySelector('canvas');
   const {renderer,scene,camera,draw}=createFlightGraphics(canvas,settings);
   const gl=renderer.getContext(), race=new CanyonRace({assist:true,solo:true});
@@ -62,7 +63,7 @@ const {outputFiles}=await build({bundle:true,write:false,stdin:{resolveDir:proce
         base[wing]+=Math.abs(still[c+4]-still[c])+Math.abs(still[c+4*w]-still[c]);
       }
     }
-    return {image:img,gl:gl.getError(),deploy:race.player.deploy,air:race.player.air,
+    return {w,h,image:img,gl:gl.getError(),deploy:race.player.deploy,air:race.player.air,
       wings:pixelsIn[1],error:diff[1]/(3*pixelsIn[1]),background:diff[0]/(3*pixelsIn[0]),detail:contrast[1]/base[1]};
   };
 `}});
@@ -87,7 +88,9 @@ try{
     assert.ok(result.wings>500&&result.background>.15);
     // At 1024 px the old scenery velocities lost half the spatial contrast
     // and displaced markings by 26–36 RGB levels. Allow driver variation.
-    if(width===1024){
+    if(width===1024||(width===2560&&profile===8)){
+      assert.equal(result.w,width);
+      assert.equal(result.h,Math.round(width*9/16));
       assert.ok(result.error<21,'wing markings shifted too far from the sharp reference');
       assert.ok(result.detail>.62,'wing markings lost too much local contrast');
     }

@@ -14,7 +14,7 @@ All five milestones are included in **2.6**. The same offline game and save file
 
 The RTX 5060 development targets are 120 FPS at 1080p on Performance, 90 FPS at 1440p on Balanced, 60 FPS at 1440p on High, Ultra and Ultra+, and 45–60 FPS at 1440p on Cinematic. The 1.1 comparison below predates these changes. Collect new timings on the target hardware before judging the headroom.
 
-## Next five releases
+## Previous milestones from 1.7 through 2.1
 
 The five milestones below are included in 2.1. See the [driving checks and release downloads](PLAYTEST.md) for results. The diagram shows the original concept for the seventh circuit. In the game, amber beacons mark the deep route.
 

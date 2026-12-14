@@ -4,6 +4,12 @@
 
 ![Banking above the Mediterranean and approaching the second orbital gate](media/ultra/earthrise.jpg)
 
+### Ultra+ at 2560 × 1440
+
+Open an unscaled 2.6 game capture to inspect the fine details at full resolution.
+
+[Port Azur at golden hour](media/ultra/1440/golden.jpg) · [Canyon gate](media/ultra/1440/canyon.jpg) · [Orbital sunrise](media/ultra/1440/sunrise.jpg) · [Above the Mediterranean](media/ultra/1440/earthrise.jpg) · [Under the ice](media/ultra/1440/channel.jpg)
+
 ## Five drives to try
 
 Choose **Settings → Graphics → Preset → Ultra+**. If you already have a save, the game keeps your previous preset until you change it.
@@ -56,7 +62,20 @@ The 2.6 build passed 276 Node tests. The Chromium World Tour test drove all 21 l
 
 The times are regression checks for the scripted driver. Physical steering-wheel feedback and frame pacing need a real device. The Windows workflow tests the executable and the DirectInput helper with software graphics.
 
-## Earlier playtests
+## Checking moving parts at 1440p
+
+The motion tests compare moving hardware with a still frame at the same pose, with a separate check that the scenery still blurs. We compared neighbouring pixels inside the visible wing or dive equipment. Edge contrast shows how much of the still frame’s local detail survived motion. The colour difference is the mean absolute change per channel on a scale of 0–255.
+
+| Part | Edge contrast retained | Colour difference |
+| --- | ---: | ---: |
+| Wings opening | 75.8% | 8.0 |
+| Wings in flight | 74.5% | 11.2 |
+| Dive equipment deploying | 94.8% | 3.6 |
+| Dive equipment underwater | 95.0% | 2.8 |
+
+The tests used Ultra+, temporal anti-aliasing, a 65% shutter and three consecutive frames at a simulated 60 Hz on SwiftShader. They measure a single pose per row. To repeat them in a source checkout, set the environment variables `PROFILE=8` and `WIDTH=2560`, then run `node tests/wing-views.mjs` and `node tests/dive-clarity.mjs`. The default remains Ultra at 1024 × 576 for historical comparisons.
+
+---
 
 ## APEX Riviera 2.1 playtest
 

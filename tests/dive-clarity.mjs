@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import {mkdirSync,writeFileSync} from 'node:fs';
 
 const width=Number(process.env.WIDTH)||1024;
+const profile=Number(process.env.PROFILE||4);
 const out=process.env.SHOTS||'dist/dive-clarity';
 mkdirSync(out,{recursive:true});
 const {outputFiles}=await build({bundle:true,write:false,stdin:{resolveDir:process.cwd(),contents:`
@@ -15,7 +16,7 @@ const {outputFiles}=await build({bundle:true,write:false,stdin:{resolveDir:proce
   import {DiveRace} from './src/dive/race.js';
   import {applyProfile,profiles} from './src/profile.js';
   const settings={wet:false,scale:1,halo:0,motion:1,fov:63,blur:.65,tear:0,dirt:false,chassis:0,livery:0};
-  applyProfile(settings,profiles[4]);
+  applyProfile(settings,profiles[${profile}]);
   const canvas=document.querySelector('canvas');
   const {renderer,scene,camera,draw}=createDiveGraphics(canvas,settings);
   const gl=renderer.getContext(),race=new DiveRace({assist:true,solo:true});
@@ -69,7 +70,7 @@ const {outputFiles}=await build({bundle:true,write:false,stdin:{resolveDir:proce
         ref+=Math.abs(still[j+4]-still[j])+Math.abs(still[j+w*4]-still[j]);
       }
     }
-    return {image,gl:gl.getError(),jets:race.player.jets,air:race.player.air,
+    return {w,h,image,gl:gl.getError(),jets:race.player.jets,air:race.player.air,
       samples,error:delta/(samples*3),detail:detail/ref,background:background/(w*h*3)};
   };
 `}});
@@ -92,6 +93,10 @@ try{
     assert.equal(r.air,name==='dive');
     assert.ok(r.air?r.jets===1:r.jets>.25&&r.jets<.85);
     assert.ok(r.samples>300&&r.background>.1);
-    if(width===1024)assert.ok(r.error<20&&r.detail>.66);
+    if(width===1024||(width===2560&&profile===8)){
+      assert.equal(r.w,width);
+      assert.equal(r.h,Math.round(width*9/16));
+      assert.ok(r.error<20&&r.detail>.66);
+    }
   }
 }finally{await browser.close()}
