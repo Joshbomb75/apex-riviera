@@ -163,6 +163,12 @@ function alpineRock(w,grain){
         vec4 grit=sampleStone(p*.24,weights);
         face+=dot(grit-.5,vec4(.18,.19,.19,.15));
       }
+      // Mineral seams follow the tilted bed. Damp gullies darken
+      // shaded fractures and leave thin pale edges on the higher face.
+      float lip=abs(.67*bed.y+.33*bed.z-.49);
+      float rim=smoothstep(.042,.11,lip)*(1.-smoothstep(.11,.182,lip));
+      float runoff=smoothstep(.52,.83,mass.y*.65+mass.r*.12+bed.a*.23);
+      face+=.079*rim-.16*runoff*(1.-smoothstep(.0,.78,slope.y));
       vec3 rock=mix(vec3(.119,.137,.15),vec3(.396,.372,.324),quartz);
       float moss=smoothstep(.29,.81,slope.y+.51*face)*smoothstep(.31,.74,mass.r);
       rock=mix(rock,vec3(.14,.167,.059),moss);
@@ -209,7 +215,9 @@ const granite=`
   vec3 granite=mix(vec3(.067,.091,.126),vec3(.32,.31,.278),detritus);
   float lichen=(1.-smoothstep(145.,311.,altitude))*smoothstep(.18,.74,slope.y+.52*roughness);
   granite=mix(granite,vec3(.071,.126,.052),lichen);
-  granite*=max(.19,.98+1.85*roughness-.3*fissure);
+  float glint=dot(slope,vec3(-.475,.482,-.734));
+  ice*=1.+.17*glint;
+  granite*=max(.19,.99+2.13*roughness-.46*fissure+.11*glint);
   granite*=mix(vec3(1.),vec3(.56,.65,.74),thaw);
   diffuseColor.rgb*=mix(granite,ice*(1.+.41*roughness),snow);
   normal=normalize(normal+mat3(viewMatrix)*vec3(roughness,detritus-.5,cliff.a-.5)*(.67-.42*snow));
@@ -233,10 +241,21 @@ const sandstone=`
   float surface=dot(grit-.5,vec4(.25,.28,.23,.18))+.14*(layers.b-.5);
   float fault=1.-smoothstep(.012,.086,abs(cliff.y+.29*grit.x-.66));
   if(terrainQuality>1.5)surface+=dot(sampleStone(p*.083,weights)-.5,vec4(.17,.18,.17,.12));
+  // Thin ochre and gypsum bands have distinct profiles, independent
+  // of the geometric rings. Filter before they become subpixel lines.
+  float cycle=h*.92+.54*layers.x+.97*seam.a;
+  float filterBand=1.-smoothstep(.18,.58,fwidth(cycle));
+  float vein=fract(cycle);
+  float ledge=smoothstep(.51,.82,vein)*(1.-smoothstep(.82,1.,vein));
+  float bedrock=sin(.99*h+layers.r+2.1*cliff.r)+sin(2.73*h+layers.b);
+  float striation=filterBand*(ledge*.17+.082*bedrock);
+  float streak=smoothstep(.41,.78,cliff.y+.18*(grit.r-.5));
+  rock=mix(rock,vec3(.34,.106,.042),.23*streak);
+  rock*=1.+striation-.31*fault;
   float wear=smoothstep(.46,.91,slope.y+.27*surface);
   vec3 dust=mix(vec3(.59,.243,.112),vec3(.98,.608,.297),.37*grit.x+.63*cliff.x);
   diffuseColor.rgb*=mix(rock,dust,wear)*max(.29,.87+1.23*surface+.26*cliff.b-.21*fault);
-  normal=normalize(normal+mat3(viewMatrix)*vec3(surface,cliff.y-.5,grit.z-.5)*.31);
+  normal=normalize(normal+mat3(viewMatrix)*vec3(surface,cliff.y-.5+striation,grit.z-.5)*.48);
 `
 
 // A single shared grid winds all the way around the valley. Each chunk uses
@@ -326,13 +345,14 @@ function badlands(w,mat,rand){
       const [t,scale]=levels[j]
       for(let i=0;i<n;i++){
         const [a,d]=shape[i],u=groove[i]
-        const weather=.73+.28*u+.039*cos(i*3+t*12)+.029*sin(4*i+33*t)
+        const gullies=abs(sin(11*a+5*d+1.46*t+u))
+        const weather=.71+.28*u+.047*cos(i*3+t*12)+.036*sin(4*i+33*t)+.076*gullies
         const r=scale*weather*(1+t*(crown-1))
-        const py=t+smooth(t*2)*(tilt*d+.028*(u-.5)+notch*a)
+        const py=t+smooth(t*2)*(tilt*d+.043*(u-.5)+notch*a+.015*cos(7*d+1.17*a))
         const px=x+wid*(r*a+t*lean),pz=z+depth*r*d
         const y=j?base+h*py:min(base,w.surface(px,pz)-15-wid*.19)
         const undercut=j>0&&levels[j-1][1]<scale?.16:0
-        const shade=tone*(.7+.3*u-undercut)*(.63+.37*smooth(t*2.5))
+        const shade=tone*(.57+.29*u+.16*gullies-undercut)*(.63+.37*smooth(t*2.5))
         b.point(v(px,y,pz),new T.Color(shade,shade*.93,shade*.86),0,0)
         if(!j)continue
         const k=start+j*n+i,l=start+j*n+(i+1)%n

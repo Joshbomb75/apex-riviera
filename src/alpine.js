@@ -54,7 +54,22 @@ function stonework(w){
   })
   const stone=new T.MeshPhongMaterial({map,bumpMap:map,bumpScale:.042,
     color:0xfffcf3,specular:0x171813,shininess:8,vertexColors:true,side:T.DoubleSide})
-  stone.onBeforeCompile=shader=>alpineClouds(shader,w)
+  stone.onBeforeCompile=shader=>{
+    alpineClouds(shader,w)
+    // Drainage stains and moss extend down multiple courses of masonry.
+    // Use world coordinates so they cross the keystones and the buttresses.
+    shader.vertexShader='varying vec3 masonry;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nmasonry=position;')
+    shader.uniforms.patina={value:w.erosion}
+    shader.fragmentShader='varying vec3 masonry; uniform sampler2D patina;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      vec2 surface=vec2(masonry.x+.77*masonry.z,masonry.y);
+      vec3 stains=texture2D(patina,surface*vec2(.022,.004)).rgb;
+      float wash=smoothstep(.46,.82,dot(stains,vec3(.46,.38,.16)));
+      float moss=wash*(1.-smoothstep(6.,23.,masonry.y));
+      diffuseColor.rgb*=mix(vec3(1.),vec3(.57,.6,.64),wash)*mix(vec3(1.),vec3(.72,.94,.46),moss);
+    `)
+  }
   w.update.push((time,wet)=>{
     stone.color.setScalar(wet?.53:1)
     stone.bumpScale=(w.quality?.value??2)>1?.042:.012
@@ -105,6 +120,16 @@ function viaduct(w,stone){
         b.quad(a,c,q,p,0x6a6151)
         b.quad(m,n,point(st,s*3,h),point(en,s*3,h),granite)
         b.quad(p,n,point(st,s*3,h),a,0x746456)
+        // A second band follows the arch. A recessed joint separates
+        // the alternating stones and traces the curve round the keystone.
+        const lintel=s*3.12
+        b.quad(point(st,lintel,h+.05),point(en,lintel,h+.05),
+          point(en,lintel,h+.35),point(st,lintel,h+.35),i%3?0x6c5643:0x89735c)
+        if(key){
+          const crest=(x,y,d=3.44)=>V(cx+x,spring+rise+y,z+s*d)
+          b.quad(crest(-.6,.22),crest(.6,.22),crest(.6,1.33),crest(-.6,1.33),iron)
+          b.tri(crest(-.51,.42,3.47),crest(.07,1.19,3.47),crest(.51,.42,3.47),ivory)
+        }
       }
     }
   }
@@ -182,6 +207,11 @@ function train(w){
         const u=k*1.94
         glass.quad(P(u-.856,2.03),P(u+.856,2.03),P(u+.856,3.49),P(u-.856,3.49),k%3?0xd9e9ff:0xe0c797)
         cars.box(x+u,3.28,s*1.535,1.72,.045,.041,black)
+        if((i+2*k)%3!==0){
+          const a=u+.29*sin(x-k),coat=k%2?0x263647:0x322e3a
+          cars.quad(P(a-.23,2.04,1.53),P(a+.23,2.04,1.53),P(a+.14,2.44,1.53),P(a-.14,2.44,1.53),coat)
+          cars.pole(P(a,2.39,1.53),P(a,2.63,1.53),.105,coat,5,.093)
+        }
       }
       for(const d of [-1,1]){
         cars.box(x+d*7.59,2.3,s*1.54,1.49,2.93,.067,0xf13732)

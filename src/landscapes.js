@@ -584,21 +584,54 @@ function cableway(w){
       b.pole(u,v,.039,steel)
     }
   }
-  const shell=new Batch(),leds=new Batch()
-  shell.pole(V(0,0,0),V(-.32,-1.55,.33),.106,steel)
-  shell.box(0,-.15,0,1.2,.34,.48,slate)
-  shell.box(0,-1.52,0,4.25,.33,3.53,white)
-  shell.box(0,-2.85,0,4.01,2.48,3.34,0xd3291d)
-  shell.box(0,-2.56,0,4.08,1.45,3.43,0x1c4160)
-  shell.box(0,-4.16,0,3.94,.18,3.27,slate)
-  for(const side of [-1,1]){
-    shell.box(0,-2.58,side*1.74,.14,1.57,.12,slate)
-    shell.box(0,-3.56,side*1.67,4.02,.13,.11,white)
-    for(const k of [-1,1]){
-      shell.box(k*2,-2.58,side*1.68,.13,1.55,.13,white)
-      const z=side*1.736,x=k*.97,col=tint(0xffca81,1.46)
-      leds.quad(V(x-.85,-3.19,z),V(x+.85,-3.19,z),V(x+.85,-1.92,z),V(x-.85,-1.92,z),col)
+  // Bent panoramic glazing and tapered undersides share a single shell.
+  // Grip, hangers and skirt move on the same pivot as the passenger cabin.
+  const shell=new Batch(),panes=new Batch()
+  const ring=(i,y,scale=1)=>{
+    const a=i*tau/20
+    const square=t=>Math.sign(t)*pow(abs(t),.49)
+    return V(2.17*scale*square(sin(a)),y,1.89*scale*square(cos(a)))
+  }
+  const trim=0xd5dce3,body=0xe93621
+  for(let j=0;j<20;j++){
+    const section=(h0,r0,h1,r1,color,b=shell)=>{
+      b.quad(ring(j,h0,r0),ring(j+1,h0,r0),ring(j+1,h1,r1),ring(j,h1,r1),color)
     }
+    section(-4.18,.74,-3.91,.91,slate)
+    section(-3.91,.91,-3.57,.985,body)
+    section(-3.57,.985,-3.44,1.003,trim)
+    section(-3.44,1.003,-3.27,1.01,body)
+    section(-3.27,1.01,-1.8,.973,white,panes)
+    section(-1.8,.973,-1.71,.99,slate)
+    section(-1.71,.99,-1.52,1,trim)
+    section(-1.52,1,-1.43,.81,steel)
+    shell.tri(V(0,-4.18,0),ring(j,-4.18,.74),ring(j+1,-4.18,.74),0x151d2b)
+    shell.tri(V(0,-1.43,0),ring(j,-1.43,.81),ring(j+1,-1.43,.81),slate)
+    if(j%5===0||j%5===2||j%5===3)
+      shell.pole(ring(j,-3.47,1.011),ring(j,-1.71,.973),.057,j%5?trim:slate)
+  }
+  for(const side of [-1,1]){
+    shell.pole(V(.16*side,0,0),V(.85*side,-1.57,.07),.088,steel,5)
+    shell.box(.85*side,-1.45,0,.37,.14,1.98,white)
+    shell.pole(V(.41*side,-.09,-.22),V(.41*side,-.09,.22),.214,slate,8)
+    for(let j=-2;j<3;j++)shell.box(j*.47,-4.205,.47*side,.12,.083,.83,steel)
+  }
+  shell.box(0,-.15,0,1.2,.34,.48,slate)
+  shell.box(0,-4.23,0,.91,.13,.39,0x191c23)
+  const glass=lit()
+  glass.onBeforeCompile=shader=>{
+    shader.uniforms.darkness=w.night
+    shader.fragmentShader='uniform float darkness;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',`
+      #include <emissivemap_fragment>
+      vec3 skyRay=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
+      vec3 pane=mix(vec3(.024,.054,.079),vec3(.39,.73,1.),smoothstep(.07,.58,skyRay.y));
+      vec3 glow=vec3(1.55,.82,.35)*(.7+.6*cabinHeight);
+      totalEmissiveRadiance+=mix(.45*pane,glow,darkness);
+      diffuseColor.rgb*=vec3(.035,.074,.132);
+    `)
+    shader.fragmentShader='varying float cabinHeight;\n'+shader.fragmentShader
+    shader.vertexShader='varying float cabinHeight;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\ncabinHeight=uv.y;')
   }
   const count=15,pose=new T.Matrix4()
   const instances=(b,material)=>{
@@ -610,9 +643,12 @@ function cableway(w){
     scene.add(cars)
     return cars
   }
-  const cars=instances(shell,lit()),windows=instances(leds,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}))
+  const cars=instances(shell,lit()),windows=instances(panes,glass)
+  cars.name='Col du Vent gondolas'
+  cars.userData.moving=windows.userData.moving=true
+  const roll=new T.Matrix4()
   w.update.push((t,wet)=>{
-    windows.visible=wet
+    cars.material.color.setScalar(wet?.54:1)
     for(let i=0;i<count;i++){
       const d=(i/count*2*total+5.37*t)%(2*total)
       const travel=min(d,2*total-d)
@@ -620,13 +656,14 @@ function cableway(w){
       while(j<length.length-2&&length[j+1]<travel)j++
       const u=(travel-length[j])/(length[j+1]-length[j])
       const p=at(j,u,d<total?1:-1)
-      pose.makeRotationY(.186)
+      const sway=.022*sin(1.64*t+i*1.59)+.013*sin(.57*t+p.x*.017)
+      pose.makeRotationY(.186).multiply(roll.makeRotationX(sway))
       pose.setPosition(p)
       cars.setMatrixAt(i,pose)
       windows.setMatrixAt(i,pose)
     }
     cars.instanceMatrix.needsUpdate=true
-    if(wet)windows.instanceMatrix.needsUpdate=true
+    windows.instanceMatrix.needsUpdate=true
   })
 }
 
@@ -635,9 +672,30 @@ function cableway(w){
 function desertGate(w){
   const {batch,luminous:led,glow,reserve}=w
   const copper=0xe59a65,pearl=0xffe3b8
+  const cladding=new T.MeshPhongMaterial({vertexColors:true,side:T.DoubleSide,
+    shininess:63,specular:0xe8b989})
+  // A coarse satin finish catches the low sun on the outer face.
+  // Project vertically so the seams follow the panels around the bend.
+  cladding.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec3 copperPos;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\ncopperPos=position;')
+    shader.uniforms.gateGrain={value:w.erosion}
+    shader.fragmentShader='varying vec3 copperPos; uniform sampler2D gateGrain;\n'+shader.fragmentShader
+      .replace('#include <color_fragment>',`
+        #include <color_fragment>
+        vec2 brush=vec2(copperPos.x+copperPos.z*.4,copperPos.y);
+        vec3 dust=texture2D(gateGrain,brush*vec2(.042,.008)).rgb;
+        float oxide=smoothstep(.44,.91,dot(dust,vec3(.51,.33,.16)));
+        diffuseColor.rgb*=mix(vec3(1.),vec3(.58,.79,.83),oxide);
+      `)
+  }
+  w.update.push((t,wet)=>{
+    cladding.color.setScalar(wet?.49:1)
+    cladding.specular.setHex(wet?0x615987:0xe8b989)
+  })
   const cyan=tint(0x22ffef,2.84),rose=tint(0xff286d,2.66)
   for(let k=0;k<5;k++){
-    const z=-248-k*24,b=batch(0,z),r=24+.92*abs(k-2)
+    const z=-248-k*24,b=batch(0,z,cladding,520),r=24+.92*abs(k-2)
     const tone=k%2?rose:cyan
     function point(t,depth=0,radial=0){
       const a=t*PI
@@ -648,6 +706,17 @@ function desertGate(w){
       b.box(side*r,1.39,z,6.36,10,8.12,0x764451)
       b.box(side*r,5.33,z,7.05,.69,8.93,pearl)
       glow(V(side*(r-3.14),5.21,z+4.65),tone,5.7)
+      // Glazed tilework, fluted uprights and tall sculpted bases.
+      for(let i=-3;i<=3;i++){
+        const u=side*(r+i*.55)
+        b.box(u,5.01,z+4.11,.36,2.66,.18,i%2?copper:pearl)
+      }
+      b.box(side*r,6.25,z+4.03,5.97,.38,.57,0x4b3037)
+      const high=side===1?.103:.897
+      for(const dx of [-1,1]){
+        b.pole(V(side*r+dx*2.6,6.39,z+3.56),point(high,.42,dx*side*.92),.18,copper,6,.11)
+        b.pole(V(side*r+dx*2.6,6.39,z-3.56),point(high,-1.59,dx*side*.92),.18,pearl,6,.11)
+      }
     }
     for(let i=0;i<36;i++){
       const a=i/36,c=(i+1)/36
@@ -664,9 +733,32 @@ function desertGate(w){
       if(i%3===1)glow(point(a,2.1,-.73),tone,5.3)
       for(const direction of [-1,1])b.pole(point(a,1.95,direction*.56),point(c,1.95,-direction*.56),.087,pearl)
       b.pole(point(a,1.89,1.23),point(c,1.89,1.23),.15,pearl)
-      if(k>0&&i%4===0){
-        const from=point(a,1,0),to=point(a,21.7,0)
-        b.pole(from,to,.126,0x906456)
+      // Offset inner ribs and brass rosettes at each bolted segment.
+      b.pole(point(a,-1.88,-1.28),point(c,-1.88,-1.28),.096,0xd99a60,5)
+      b.pole(point(a,-1.73,-1.29),point(a,1.77,-1.29),.094,pearl,5)
+      if(i%2===1)b.pole(point(a,1.82,0),point(a,2.15,0),.185,0xf4c274,7,.14)
+      if(k>0){
+        // Connect to the exact radius of the preceding hoop. Stretch
+        // textile shades between the two shoulders, above the fencing.
+        const dr=.92*(abs(k-3)-abs(k-2))
+        const previous=t=>{
+          const p=point(t,22.24,0)
+          p.x+=dr*cos(t*PI)
+          return p
+        }
+        if(i%4===0)b.pole(point(a,1,0),previous(a),.126,0x906456,6)
+        if((i>=4&&i<11)||(i>=25&&i<32)){
+          const sa=point(a,1.64),sb=point(c,1.64),pa=previous(a),pb=previous(c)
+          const shade=(i+k)%3?0xf2c997:0xb46841
+          const midA=sa.clone().lerp(pa,.5),midB=sb.clone().lerp(pb,.5)
+          midA.y-=i%2?.39:1.46;midB.y-=i%2?1.46:.39
+          b.tri(sa,sb,midB,shade)
+          b.tri(sa,midB,midA,shade)
+          b.tri(midA,midB,pb,shade)
+          b.tri(midA,pb,pa,shade)
+          b.pole(sa,midA,.075,pearl)
+          b.pole(midA,pa,.075,pearl)
+        }
       }
     }
   }

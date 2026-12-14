@@ -1,3 +1,4 @@
+import {foliageLight,palmSkirt} from './roadside.js'
 import * as T from 'three'
 import {alpineClouds} from './highlands.js'
 
@@ -218,10 +219,7 @@ export function plantLandscape(w,random,noise){
   // between black and brightly lit as the camera passes the trunk.
   foliage.onBeforeCompile=shader=>{
     alpineClouds(shader,w)
-    shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',`
-      #include <normal_fragment_begin>
-      normal=normalize(normal*.46+viewMatrix[1].xyz);
-    `)
+    foliageLight(shader,w.scene.userData.solar,w.night)
   }
   function crown(x,z,h,width,species,near=true,lean=0,shelfY){
     const distant=shelfY!==undefined
@@ -242,11 +240,38 @@ export function plantLandscape(w,random,noise){
       const H=y+h*(.975+.05*rand())
       const U=j===1?u+.246:u
       const endU=2*u+.246-U,k=b.p.length/3
-      b.point(V(x-rx,y,z-rz),base,U,v)
-      b.point(V(x+rx,y,z+rz),base,endU,v)
-      b.point(V(x+rx+dx,H,z+rz+dz),color,endU,v+.492)
-      b.point(V(x-rx+dx,H,z-rz+dz),color,U,v+.492)
-      b.i.push(k,k+1,k+2,k,k+2,k+3)
+      if(near&&alpine&&h>6){
+        // Fold the nearer crowns at the trunk, separating overlapping
+        // branches when viewed along the road. Keep UVs continuous.
+        const bend=.19*width*(j%2?1:-1)
+        const shade=color.clone().multiplyScalar(.73)
+        for(let n=-1;n<=1;n++){
+          const X=x+rx*n-sin(a)*bend*abs(n),Z=z+rz*n+cos(a)*bend*abs(n)
+          const tex=U+(endU-U)*(n+1)*.5
+          b.point(V(X,y,Z),base,tex,v)
+          b.point(V(X+dx,H,Z+dz),n===0?shade:color,tex,v+.492)
+          if(n>-1){
+            const m=k+n*2
+            b.i.push(m,m+2,m+3,m,m+3,m+1)
+          }
+        }
+      }else{
+        b.point(V(x-rx,y,z-rz),base,U,v)
+        b.point(V(x+rx,y,z+rz),base,endU,v)
+        b.point(V(x+rx+dx,H,z+rz+dz),color,endU,v+.492)
+        b.point(V(x-rx+dx,H,z-rz+dz),color,U,v+.492)
+        b.i.push(k,k+1,k+2,k,k+2,k+3)
+      }
+    }
+    if(near&&alpine&&h>6&&clearance(x,z)<39){
+      const wood=batch(x,z)
+      const trunk=t=>V(x+dx*t,y+t*h,z+dz*t)
+      wood.pole(trunk(0),trunk(.52),.014*h,0x624635,6,.008*h)
+      for(let i=0;i<6;i++){
+        const a=angle+i*2.4,top=trunk(.23+i*.053)
+        const reach=width*(.11+.09*sin(a))
+        wood.pole(top,V(top.x+reach*cos(a),top.y+.033*h,top.z+reach*sin(a)),.003*h,0x493828,3,.001*h)
+      }
     }
     if(!distant)shade(x,z,width*.56,h)
   }
@@ -282,6 +307,7 @@ export function plantLandscape(w,random,noise){
         tint(i<7?0x986548:0x71532d,.72+.52*rand()),7,.226-.064*t)
     }
     b.pole(stem(.89),p.clone().add(V(0,.27,0)),.22,0x76602f,7,.45)
+    palmSkirt(b,p,angle0)
     // Leaflets sag away from the rachis. The oldest, lower fronds hang
     // close to the trunk while the bright central spears reach upwards.
     for(let j=0;j<22;j++){
@@ -291,12 +317,12 @@ export function plantLandscape(w,random,noise){
       const droop=2.52*(1-u)+.79
       const spread=.46+.39*rand(),twist=rand()*.8-.4
       function at(t,side){
-        const r=span*t,wx=spread*side
+        const r=span*t,wx=spread*side*(1+.13*sin(a*8.43))
         return V(p.x+r*cos(a)+wx*sin(a),p.y+rise*t-droop*t*t
           +twist*wx*t-.38*abs(wx)*sin(t*PI),p.z+r*sin(a)-wx*cos(a))
       }
       const color=tint(j<4?0xd69a50:j<11?0xc9d798:0xeef5b7,.69+.63*rand())
-      const segments=4
+      const segments=6
       for(let k=0;k<segments;k++){
         const a=k/segments,b=(k+1)/segments
         for(const side of [-1,1])leaves.quad(at(a,0),at(b,0),at(b,side),at(a,side),color,a,.5,b,.5+.5*side)

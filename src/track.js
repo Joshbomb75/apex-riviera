@@ -343,6 +343,18 @@ function wallTexture(detail){
       c.fillRect(x,y-1.5,r,r*.7)
     }
     scrape(c,102,284,270,368,detail)
+    // Iron oxide washes down the casting below each fixing. Keep it in
+    // the wall map so highlights and fouling survive the mirror pass.
+    for(const x of [48,464]){
+      const wash=c.createLinearGradient(0,50,0,308)
+      wash.addColorStop(0,'#81421c69');wash.addColorStop(1,'#98522700')
+      c.fillStyle=wash
+      c.beginPath();c.moveTo(x-6,51);c.lineTo(x-3,217)
+      c.lineTo(x+2,310);c.lineTo(x+8,51);c.fill()
+      c.fillStyle='#1f22234f';c.fillRect(x-7,52,14,3)
+    }
+    c.fillStyle='#33291f33';c.fillRect(0,362,w,3)
+    c.fillStyle='#ffffff55';c.fillRect(0,365,w,2)
   })
 }
 
@@ -383,6 +395,17 @@ function billboardFinish(c,w,detail){
   const x=60+detail()*890
   scrape(c,x,175+detail()*33,430+detail()*440,265,detail)
   scrape(c,x+129,195+detail()*32,375,214,detail)
+  for(let u=0;u<w;u+=512){
+    // Sun-bleached edges on upper folds and rubber pickup at wheel height.
+    c.fillStyle='#ffffff59';c.fillRect(u,2,510,2)
+    c.fillStyle='#14233157';c.fillRect(u,5,510,2)
+    c.fillStyle='#071e387a';c.fillRect(u,244,512,5)
+    for(let j=0;j<30;j++){
+      const v=(j*7+u/16)%83
+      c.fillStyle=j%3?'#27242228':'#ffe5b951'
+      c.fillRect(u+(j*59+u/32)%476,147+v,12+j%11*6,.57+j%5*.46)
+    }
+  }
 }
 
 // At a distance the sub-array LEDs merge into one emitter. The narrower
@@ -767,7 +790,10 @@ function buildCircuit(scene,track) {
         else strip(trim,8.72,0,8.93,0,0x434447,.46,.69)
         strip(trim,8.93,0,9,.04,0x777675,.46,.54)
         const top=coast?.76:1.21
-        const concrete= i%6===0?0x979c9b:0xbac1c1
+        // Glaze, dust and hand-painted repairs vary by exposed panel.
+        const age=.5+.25*sin(i*.463+side)+.25*sin(i*.742+4*side)
+        const concrete=new THREE.Color(circuit.id==='dune'?0xd0b99b:circuit.id==='summit'?0xacb6c2:0xc3c4bf)
+          .multiplyScalar(.79+.28*age)
         walls.quad(p(side*9,-.2),q(side*9,-.2),q(side*9,top),p(side*9,top),
           [0x858688,0x858688,concrete,concrete])
         strip(walls,9,top,9.4,top,0xc6c9c6)
@@ -779,9 +805,16 @@ function buildCircuit(scene,track) {
           const row = sponsor
           decals.quad(p(side*8.983,.115),q(side*8.983,.115),q(side*8.983,top-.06),p(side*8.983,top-.06),
             [0xd3d1ce,0xd3d1ce,0xffffff,0xffffff],u,1-(row+.983)/8,u-side*.25,1-(row+.017)/8)
-        } else if(i%2===0){
-          strip(walls,8.98,.02,8.98,top-.025,0xe62734)
+        }else if(i%2===0){
+          const paint=new THREE.Color(circuit.id==='azur'?0xd83831:circuit.kerb).multiplyScalar(.78+.33*age)
+          // Preserve the casting orientation on the painted portions too.
+          walls.quad(p(side*8.98,.02),q(side*8.98,.02),q(side*8.98,top-.025),p(side*8.98,top-.025),paint)
         }
+        // Recessed base channel and replaceable aluminium coping. The
+        // undersides sit in shade even when the sun leaves the shadow map.
+        const trimTone=i%4===0?0x787d7c:0xb2b5ae
+        strip(walls,8.969,top-.062,8.977,top+.005,[0x414448,trimTone,trimTone,0x414448],.34,.41)
+        strip(walls,8.969,.046,8.978,.113,[0x252728,0x52505a,0x52505a,0x252728],.34,.41)
         // Lip and reflector at the foot of every fourth fence post. The
         // end cap is angled towards the approaching car. All three faces
         // reuse the existing sector mesh, so they cull with its barrier.
@@ -803,12 +836,18 @@ function buildCircuit(scene,track) {
           walls.quad(p(9.155*side,1.58),q(9.155*side,1.58),q(9.155*side,1.6),p(9.155*side,1.6),steel)
           if(i%2===0) {
             const f=(dx,y,dz)=>location(a.frame,dx*side,y,dz)
-            walls.quad(f(9.103,1.22,-.066),f(9.103,1.22,.066),f(9.103,1.45,.066),f(9.103,1.45,-.066),0xadb0ad)
+            walls.quad(f(9.103,1.22,-.086),f(9.103,1.22,.086),f(9.103,1.47,.086),f(9.103,1.47,-.086),0xadb0ad)
             walls.quad(f(9.12,1.2,-.045),f(9.12,1.2,.045),f(9.12,h,.045),f(9.12,h,-.045),0x5a6065)
-            walls.quad(f(9.103,1.22,-.066),f(9.103,1.22,.066),f(9.103,1.45,.066),f(9.103,1.45,-.066),0xadb0ad)
+            // Painted collars, mounting shoes and the rolled-over mesh at
+            // the top of the fence share the original sector draws.
+            if(i%8===0){
+              const collar=(y,col)=>walls.quad(f(9.10,y,-.067),f(9.10,y,.067),f(9.10,y+.102,.067),f(9.10,y+.102,-.067),col)
+              collar(h-.32,circuit.kerb);collar(h-.202,white)
+            }
             walls.quad(f(9.12,1.2,-.045),f(9.23,1.2,-.045),f(9.23,h,-.045),f(9.12,h,-.045),steel)
             walls.quad(f(9.12,h,-.045),f(9.23,h,-.045),f(8.79,h+.43,-.045),f(8.68,h+.43,-.045),steel)
           }
+          wires.quad(p(9.18*side,h),q(9.18*side,h2),q(8.75*side,h2+.43),p(8.75*side,h+.43),0xffffff,0,0,1.95,.644)
           walls.quad(p(8.75*side,h+.43),q(8.75*side,h2+.43),q(8.75*side,h2+.45),p(8.75*side,h+.45),0x53585b)
         }
       }

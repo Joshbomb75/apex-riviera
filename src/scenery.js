@@ -1,3 +1,4 @@
+import {roadsideNursery,roadsideTree,foliageLight,palmSkirt} from './roadside.js'
 import * as THREE from 'three'
 import {buildLandscape} from './landscapes.js'
 
@@ -222,7 +223,6 @@ export function buildScenery(scene,track) {
       }
       hull(-1,2.5,2.4,3.4,9,11,i%3?white:blue)
       hull(2.5,2.9,3.4,3.5,11,11.1,white)
-      for(let k=0;k<6;k++)box(3.11,1.56,-8+2.7*k,.31,.42,1.67,i%3?blue:steel)
       for(let k=0;k<10;k++)b.pole(point(3.33,2.85,-11+2.21*k),point(3.33,3.64,-11+2.21*k),.038,steel)
       b.pole(point(3.33,3.64,-11),point(3.33,3.64,8.9),.048,white)
       b.pole(point(3.33,3.64,8.9),point(0,3.64,14),.048,white)
@@ -243,6 +243,20 @@ export function buildScenery(scene,track) {
       b.pole(point(0,9.5,-4),point(0,12.65,-4),.06,steel)
       // Foredeck guard rails, navigation radar, bimini and mooring lines.
       const teak=0xad896a
+      // Slatted teak decks, chrome handrails, framed hull ports.
+      for(let j=0;j<15;j++){
+        const u=-2.1+.3*j
+        box(u,7.05,1.69,.286,.078,1.91,j%3?0xc29367:teak)
+      }
+      for(const k of [-1,1]){
+        b.pole(point(k*2.18,6.89,2.58),point(k*2.18,7.65,2.58),.048,steel,6)
+        b.pole(point(k*2.18,7.65,2.58),point(k*2.18,7.65,-3.45),.04,white,6)
+        for(let j=0;j<5;j++){
+          const z=j*2.13-5.66
+          box(k*3.24,1.94,z,.21,.55,1.41,steel)
+          box(k*3.351,1.94,z,.08,.42,1.24,0x1a3e56)
+        }
+      }
       box(0,2.98,9.23,4.4,.12,2.59,teak)
       box(0,3.17,9.21,3.9,.29,2.03,0xe6e9e9)
       box(0,6.98,-1,3.7,.13,6.27,teak)
@@ -298,6 +312,14 @@ export function buildScenery(scene,track) {
       }
       b.box(-15.67,4.8,z-19.5,.07,.06,39,white)
       b.box(-15.67,4.3,z-19.5,.04,.045,39,steel)
+      // Quayside safety floats and striped brass mooring bollards.
+      const hoop=t=>V(-15.54,4.49+.392*sin(t),z-6.5+.392*cos(t))
+      for(let j=0;j<16;j++)b.pole(hoop(j*PI/8),hoop((j+1)*PI/8),.099,j%4?0xff5522:white,6)
+      for(let j=0;j<3;j++){
+        const q=y=>V(-14.77,y,z-3.25-j*13)
+        b.pole(q(3.8),q(4.27),.206,0x25333a,7,.154)
+        b.pole(q(4.22),q(4.39),.229,0xe5a035,7)
+      }
       for(let j=0;j<=5;j++){
         const x=-20-11*j
         b.box(x,1,z,.28,1.1,.28,blue)
@@ -658,6 +680,16 @@ export function buildScenery(scene,track) {
       grad.addColorStop(0,'#3e5768');grad.addColorStop(.23,glass)
       grad.addColorStop(.79,'#172836');grad.addColorStop(1,'#111f2e')
       c.fillStyle=grad;c.fillRect(x+5,y+9,54,42)
+      // Reflected rooms, a distant wall and the occasional table lamp.
+      c.fillStyle='#a4c4dc29';c.fillRect(x+8,y+13,46,2)
+      c.fillStyle='#030c1894';c.fillRect(x+8,y+32,47,6)
+      if((i*3+j)%5===0){
+        const a=(i+j)%2?14:43
+        c.fillStyle='#f6c3808c'
+        c.fillRect(x+a+3.5,y+28,1,5)
+        c.beginPath();c.moveTo(x+a,y+28);c.lineTo(x+a+2,y+22)
+        c.lineTo(x+a+6,y+22);c.lineTo(x+a+8,y+28);c.fill()
+      }
       if(drape){
         c.fillStyle='#cebfa8';c.fillRect(x+5,y+9,drape,41)
         for(let k=6;k<drape+4;k+=3){
@@ -863,6 +895,26 @@ export function buildScenery(scene,track) {
       b.quad(V(xOut,h,zOut),V(x+w*.5,h,zOut),V(x+w*.5,h+.23,zOut),V(xOut,h+.23,zOut),white)
       b.quad(V(xOut,h,z-d*.5),V(edgeX,h,z-d*.5),V(edgeX,h,zOut),V(xOut,h,zOut),trim)
       b.quad(V(edgeX,h,zOut),V(x+w*.5,h,zOut),V(x+w*.5,h,edgeZ),V(edgeX,h,edgeZ),trim)
+      if(range<71&&j<stories-1){
+        // Projecting privacy fins and striped retractable awnings break up
+        // repeated glazing. Keep them on the lower, track-facing balconies.
+        const shade=[0x177679,0xb54c32,0x315986,0xcf8442][style]
+        for(let k=0;k<4;k++){
+          const a=x+w*(k*.25-.5)
+          b.quad(V(a,h,edgeZ),V(a,h,zOut),V(a,h+2.24,zOut),V(a,h+2.24,edgeZ),trim)
+          if(j<stories-8||(k*13+j*7+style)%5>1)continue
+          const cover=(u,height,out)=>V(a+w*.25*u,h+height,edgeZ+out)
+          for(let q=0;q<7;q++){
+            const u=q/7,v=(q+1)/7,tone=q%2?0xffefd4:shade
+            b.quad(cover(u,2.96,.08),cover(v,2.96,.08),cover(v,2.33,1.53),cover(u,2.33,1.53),tone)
+            b.quad(cover(u,2.33,1.53),cover(v,2.33,1.53),cover(v,2.14,1.53),cover(u,2.14,1.53),tone)
+          }
+          const center=a+w*.125
+          b.box(center,h+.46,zOut-.11,w*.196,.39,.34,0xac643f)
+          b.box(center,h+.78,zOut-.11,w*.203,.31,.46,0x547141)
+          for(let t=-1;t<=1;t++)b.box(center+t*w*.058,h+.91,zOut+.11,.22,.19,.19,t?0xf46e56:white)
+        }
+      }
       if((j+style)%3!==0)continue
       b.box(xOut,h+1.11,z,.11,.08,d+.6,steel)
       b.box(x,h+1.11,zOut,w+1.1,.08,.11,steel)
@@ -1018,7 +1070,7 @@ export function buildScenery(scene,track) {
     const b=batch(x,z),f=batch(x,z,fronds)
     const dx=between(-.68,.68),dz=between(-.55,.55)
     // Rings left by the old fronds, with more exposed fibre near the crown.
-    const trunk=t=>V(x+dx*t,y+h*t,z+dz*t)
+    const trunk=t=>V(x+dx*t*t,y+h*t,z+dz*t*t)
     const count=Math.round(h*1.9)
     for(let i=-2;i<count;i++){
       const t=i/count,radius=.34-.15*t
@@ -1028,18 +1080,19 @@ export function buildScenery(scene,track) {
     if(x<21){
       for(let k=0;k<7;k++){
         const t=(2.35+k*.31)/h
-        const p=V(x+dx*t,y+t*h,z+dz*t)
+        const p=trunk(t)
         const size=.357-.147*t
         lights.pole(p,p.clone().add(V(0,.072,0)),size,k%3?amber:mint,5)
       }
       glow(V(x+.27,y+3.66,z),amber,4.91)
     }
     b.pole(V(x+dx,y+h-1.1,z+dz),V(x+dx,y+h+.16,z+dz),.36,0x5a5425,7,.26)
+    palmSkirt(b,trunk(1),z)
     for(let j=0;j<16;j++){
       const u=j/15,angle=j*2.4+sin(z*42),l=between(2.95,4.28)*(.42+.64*sin(PI*u))
       const lift=6.7*u-.82,spread=.61+.18*sin(angle*3)
       function point(t,side){
-        const r=l*t+.08,w=side*spread
+        const r=l*t+.08,w=side*spread*(1+.18*sin(angle*6.1))
         const drop=t*(lift-(3.04-.83*u)*t)-abs(w)*.48*sin(t*PI)+w*cos(angle)*t*.53
         return V(x+dx+cos(angle)*r+sin(angle)*w,y+h+drop,z+dz+sin(angle)*r-cos(angle)*w)
       }
@@ -1058,45 +1111,19 @@ export function buildScenery(scene,track) {
     if(clear(p.x,p.z,1)&&rnd()<.55)palm(p.x,p.y-1,p.z,between(7,11))
   }
 
-  // Generate evergreen silhouettes once. Cross the cards at each trunk, vary
-  // species, size and color to break up the cluster repetition on the ridges.
-  const canopy=lambert({map:canvasMap(1024,512,c=>{
-    function limb(x,y,X,Y,w) {
-      c.strokeStyle='#584434';c.lineWidth=w;c.beginPath();c.moveTo(x,y);c.lineTo(X,Y);c.stroke()
-    }
-    for(let j=0;j<2;j++) {
-      const x=256+j*512,h=j?350:232
-      limb(x,512,x,91,j?16:24)
-      const clumps=[]
-      for(let i=0;i<103;i++){
-        const t=rnd(),r=j?46*pow(t,.43):177*sqrt(1-(t*2-1)**2)
-        const X=x+between(-r,r),Y=55+h*t
-        limb(x,min(458,Y+115),X,Y,between(3,11))
-        clumps.push([X,Y])
-      }
-      clumps.sort((a,b)=>b[1]-a[1])
-      for(const [X,Y] of clumps)for(let i=0;i<105;i++){
-        const phi=rnd()*PI*2,r=sqrt(rnd())
-        const dx=cos(phi)*r*(j?21:56),dy=sin(phi)*r*38
-        const k=between(.55,1.22)*(1.08-.004*Y*.3-.012*dy)
-        c.fillStyle='rgb('+floor(81*k)+','+floor(109*k)+','+floor(56*k)+')'
-        c.beginPath();c.ellipse(X+dx,Y+dy,between(1.2,10),between(2,8),phi,0,PI*2);c.fill()
-      }
-    }
-  }),alphaTest:.41})
-  function tree(x,z,y,h,kind){
-    const b=batch(x,z,canopy,300),angle=rnd()*PI,w=h*(kind?.5:.48),col=tint(pick([0xe8edc7,0xd1deae,0xd6e9c3,0xffffff]),between(.75,1.3))
-    for(let i=0;i<2;i++){
-      const a=angle+i*PI/2,dx=cos(a)*w,dz=sin(a)*w
-      b.quad(V(x-dx,y,z-dz),V(x+dx,y,z+dz),V(x+dx,y+h,z+dz),V(x-dx,y+h,z-dz),col,kind*.5,0,kind*.5+.5,1)
-    }
+  const canopy=lambert({map:canvasMap(1024,1024,roadsideNursery),alphaTest:.35})
+  canopy.onBeforeCompile=shader=>foliageLight(shader,scene.userData.solar,nocturnal)
+  function tree(x,z,y,h,kind,near=false){
+    const b=batch(x,z,canopy,300),angle=rnd()*PI
+    const col=tint(pick([0xe8edc7,0xd1deae,0xd6e9c3,0xffffff]),between(.78,1.26))
+    roadsideTree(near?batch(x,z):null,b,x,y,z,h,kind,angle,col,near)
   }
   for(let i=0;i<3900;i++){
     const x=between(-90,955),z=between(-680,660),d=distance(x,z)
     if(d<16||!clear(x,z,1))continue
     const y=ground(x,z,d)
     if(y<1)continue
-    tree(x,z,y-1.55,between(6,19),rnd()<.66?0:1)
+    tree(x,z,y-1.55,between(6,19),rnd()<.66?0:1,d<41)
   }
   for(let i=0;i<1190;i++){
     const x=roll()*970-53,z=roll()*1260-608
@@ -1109,7 +1136,7 @@ export function buildScenery(scene,track) {
   for(let s=260;s<track.length-240;s+=4.1) {
     const {pos,right}=track.sample(s)
     const p=pos.addScaledVector(right,(rnd()<.5?-1:1)*between(16,26))
-    if(clear(p.x,p.z,1)&&distance(p.x,p.z)>15)tree(p.x,p.z,p.y-1.9,between(5,14),rnd()<.6?1:0)
+    if(clear(p.x,p.z,1)&&distance(p.x,p.z)>15)tree(p.x,p.z,p.y-1.9,between(5,14),rnd()<.6?1:0,true)
   }
   for(const {b,material,cast} of groups.values())b.mesh(scene,material,cast)
   const luminous=lights.mesh(scene,new THREE.MeshBasicMaterial({side:THREE.DoubleSide,vertexColors:true}),false)
@@ -1346,6 +1373,15 @@ function spectatorAtlas(){
         path(accent,1,-5,47,5,47)
         if(rand()<.5)path(accent,3,-11,68,10,68)
       }
+      // Stable garment details across all four animation frames.
+      if(k%5===0){
+        path('#fceccd',2,-9,36,-3,42,3,42,9,36)
+        path('#162a3c',3,0,47,0,64)
+        path(accent,3,-6,51,-3,51)
+      }else if(k%3===2){
+        path(accent,3,-7,51,6,51)
+        path(accent,2,-7,55,6,55)
+      }
       oval('#130e1888',0,34,6,4)
       path(skin,5,0,29,0,34)
       for(const side of [-1,1]){
@@ -1361,7 +1397,11 @@ function spectatorAtlas(){
         path(shirt,7,side*10,38,elbowX,elbowY)
         path('#f3fbff55',1.4,side*11,35,elbowX+2,elbowY-2)
         path('#0f1a2c55',2.5,side*10,41,elbowX-2,elbowY)
-        if(up&&rand()<.16)path('#151824',5,handX,handY-4,handX+1,handY+2)
+        if(up&&rand()<.16){
+          path('#151824',6,handX,handY-4,handX+1,handY+2)
+          path('#93d8e9',3,handX,handY-3,handX+1,handY+1)
+        }
+        if(up&&side===1&&k%5===1)path('#e7eeed',5,handX+.2,handY+3,handX+.3,handY+5)
       }
       oval(hair,0,24,6.8,8)
       oval(skin,1,26,5.9,7)
