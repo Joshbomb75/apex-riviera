@@ -6,6 +6,8 @@ Race through the streets of Port Azur, climb Col du Vent and slipstream down the
 
 Extract the **entire ZIP** into a fresh folder, then open **Apex Riviera.exe**. All five updates are included. The Windows build is unsigned. GitHub’s source archives omit the executable.
 
+[Explore the proposed 1.7–2.1 roadmap and the Borealis Sound underwater circuit concept](ROADMAP.md#next-five-releases)
+
 **1.6 · Earthrise** Choose **Earthrise → Start event**. Leave **Assisted** on, hold **W** or **RT**, and keep steering and pitch neutral for a guided lap. Watch the canopy close, fly through three gates and match the rotating deck for magnetic capture. Press **C** to see the jets in chase view. In **Direct**, steer under power, coast between burns and brake for a 187 km/h approach. The new **Test flight** option measures a five-car launch in any of the three flight events without touching records.
 
 [Watch the launch and orbital turn with game audio](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/v1.6.0/media/Earthrise-16.mp4) · [View the cockpit](media/cockpit-16.jpg) · [Magnetic capture](media/capture-16.jpg) · [Playtest results](PLAYTEST.md)
@@ -71,7 +73,7 @@ Select **Canyon Flight → Start event**. Hold **W** or **RT**. The wings extend
 | ![Alpine daylight](media/summit-day.jpg) | ![Desert daylight](media/dune-day.jpg) |
 | ![Alpine night rain](media/summit-night.jpg) | ![Desert night rain](media/dune-night.jpg) |
 
-[Compare daylight in 0.8 and 1.1](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/Riviera-11-Daylight.zip) · [See the 1.2–1.6 roadmap](ROADMAP.md#release-sequence) · [Earthrise design and testing](ROADMAP.md#16-earthrise)
+[Compare daylight in 0.8 and 1.1](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/Riviera-11-Daylight.zip) · [1.2–1.6 release history](ROADMAP.md#release-sequence) · [Earthrise design and testing](ROADMAP.md#16-earthrise)
 
 Extract the comparison ZIP and open the HTML file. Drag the divider across each cockpit or chase view to compare the same corner in the two releases. It runs offline. The two directories passed to `node scripts/daylight.mjs BEFORE AFTER` should contain the three circuits' cockpit and chase JPEGs produced by `WIDTH=1280 VENUES=azur,summit,dune npm run test:landscapes` in the respective checkouts.
 

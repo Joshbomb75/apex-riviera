@@ -1,0 +1,171 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1440 840" width="1440" height="840" role="img" aria-labelledby="title desc">
+  <title id="title">Borealis Sound · proposed Arctic dive sector</title>
+  <desc id="desc">Cross-section of the proposed 2.0 circuit. A racing car seals itself as it drives down a slipway. Under the ice it can take a narrow shallow line or follow the current through a deeper passing lane. The routes merge before an uphill ramp back onto wet tarmac. Three drawings show the canopy, wheel covers, waterjets and fins deploying.</desc>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#041120"/><stop offset=".53" stop-color="#0c2942"/><stop offset="1" stop-color="#4d8ea2"/>
+    </linearGradient>
+    <linearGradient id="water" x2="0" y2="1">
+      <stop stop-color="#14859a"/><stop offset=".37" stop-color="#0c4666"/><stop offset="1" stop-color="#041527"/>
+    </linearGradient>
+    <linearGradient id="ice" x2=".18" y2="1">
+      <stop stop-color="#c1faff"/><stop offset=".38" stop-color="#68d3e7"/><stop offset="1" stop-color="#167a9d"/>
+    </linearGradient>
+    <linearGradient id="aurora" x2=".12" y2="1">
+      <stop stop-color="#4593ea" stop-opacity="0"/><stop offset=".57" stop-color="#39dbce" stop-opacity=".2"/><stop offset="1" stop-color="#6dffbf" stop-opacity=".75"/>
+    </linearGradient>
+    <linearGradient id="ray" x2="0" y2="1">
+      <stop stop-color="#a1ffff" stop-opacity=".28"/><stop offset="1" stop-color="#5ab9d2" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="bloom">
+      <stop stop-color="#c7fffa" stop-opacity=".66"/><stop offset=".26" stop-color="#82ffef" stop-opacity=".17"/><stop offset="1" stop-color="#98ffef" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="hull" x2="0" y2="1">
+      <stop stop-color="#ffbb43"/><stop offset=".34" stop-color="#ff782e"/><stop offset="1" stop-color="#d64012"/>
+    </linearGradient>
+    <linearGradient id="glass" x2=".7" y2="1">
+      <stop stop-color="#c9ffff"/><stop offset=".56" stop-color="#2f779d"/><stop offset="1" stop-color="#0b263b"/>
+    </linearGradient>
+    <pattern id="stars" width="279" height="120" patternUnits="userSpaceOnUse">
+      <path stroke="#bafaff" stroke-width="1.5" opacity=".55" d="M15 18h2m64 28h1m92 31h2m66-26h2M39 90h2m14-40h1m80-19h2m94 60h1m-90 15h2m61-92h2"/>
+      <circle cx="108" cy="72" r="1.5" fill="white" opacity=".65"/>
+    </pattern>
+    <pattern id="plankton" width="145" height="78" patternUnits="userSpaceOnUse">
+      <path stroke="#8bdff3" opacity=".32" stroke-linecap="round" stroke-width="2" d="M47 37h1m60-11h1M22 13h2m45 53h2m55-15h1M4 70h.5"/>
+    </pattern>
+    <pattern id="rail" width="50" height="18" patternUnits="userSpaceOnUse">
+      <path fill="#19384d" d="M0 0h50v18H0z"/><path stroke="#89dbff" stroke-width="2" d="M0 2h50M0 16h50M2 0v18"/>
+      <path stroke="#ffe199" stroke-width="4" d="M8 8h24"/>
+    </pattern>
+    <g id="lamp">
+      <path d="M0 0v-33h12" fill="none" stroke="#122d45" stroke-width="4"/>
+      <path fill="#ddffff" d="M4-35h11v5H4z"/><circle cx="11" cy="-32" r="26" fill="url(#bloom)"/>
+    </g>
+    <g id="wheel">
+      <circle r="14.5" fill="#070f1a" stroke="#8196a5" stroke-width="1.5"/>
+      <circle r="10.5" fill="#283e52" stroke="#ffc15a" stroke-width="1.5"/>
+      <circle r="7" fill="#0b1e2c"/><circle r="3" fill="#a0c1d0"/>
+    </g>
+    <g id="car">
+      <path fill="#4b7082" d="M-80-17h16l13 23h-13zM-66 8H74l-5 5H-66z"/>
+      <path fill="url(#hull)" d="M-72-16h15l22-10h8l17 15 28 2 49 10 12 7-134 2-9-12z"/>
+      <path fill="#0f2334" d="M-41-5h43l-12 10h-32zM-65 10h127l-5 3h-121z"/>
+      <path fill="#ff8c34" d="M-83-25h21l4 11h-23zM62 5h18l2 6H59z"/>
+      <path d="M-14-12l-6-9q19-4 33 3l3 10" stroke="#b5dce5" stroke-width="3" fill="none"/>
+      <path fill="#ffbb36" d="M-12-13a7 7 0 0 1 14 0z"/>
+      <path stroke="#fff1bd" stroke-width="2" d="M-33-10h23M25-4l35 7"/>
+      <use xlink:href="#wheel" x="-50"/><use xlink:href="#wheel" x="48"/>
+    </g>
+    <g id="sealed">
+      <use xlink:href="#car"/>
+      <path fill="url(#glass)" stroke="#b1ffff" stroke-width="1.8" d="M-29-13Q-12-50 29-8L0-10z"/>
+      <path stroke="#dbffff" stroke-width="2" fill="none" d="M-20-21q10-9 26-1"/>
+      <path fill="#214056" stroke="#7bc1de" d="M-69 0q18-35 38 0v8h-38zM29 0q18-35 38 0v8H29z"/>
+    </g>
+    <g id="sub">
+      <use xlink:href="#sealed"/>
+      <path fill="#ff792e" stroke="#ffb455" d="M-57-6l-15-26h13l22 26zM-57 4l-18 16h14l26-16z"/>
+      <rect x="-79" y="-10" width="50" height="19" rx="8" fill="#19334b" stroke="#89cee1" stroke-width="1.6"/>
+      <path stroke="#fff" stroke-width="3" d="M-65-5h24"/><path stroke="#4cffe0" stroke-width="5" d="M-77-7V6"/>
+      <path fill="url(#hull)" d="M22-5h44l14 9-16 7H26z"/><path stroke="#9dfffa" stroke-width="3" d="M55-1h14"/>
+      <path fill="#051623" d="M-28 7h49l-7 5h-37z"/>
+      <path stroke="#6df1ff" stroke-linecap="round" d="M-85-5h-15m9 5h-20m27 4h-12" stroke-width="2"/>
+    </g>
+    <g id="current" stroke="#9fefff" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M0 0h34l-7-6m7 6-7 6M-8-7H9M-14 6H5"/>
+    </g>
+    <path id="approach" d="M0 278H185Q237 278 295 312"/>
+    <path id="exit" d="M1145 312Q1203 278 1255 278H1440"/>
+    <path id="short" d="M295 312C385 366 374 483 501 483H939C1066 483 1055 366 1145 312"/>
+    <path id="deep" d="M501 483C570 483 547 603 674 603H766C893 603 870 483 939 483"/>
+    <style>
+      text{font-family:Arial,"Liberation Sans",sans-serif;font-weight:bold;fill:#f4fbff}
+      .title{font-size:70px;font-style:italic;letter-spacing:-2px}
+      .kicker{font-size:18px;letter-spacing:3px;fill:#55fadd}
+      .head{font-size:23px;letter-spacing:1px}
+      .note{font-size:20px;fill:#c2dde9;font-weight:normal}
+      .mint{fill:#55fadd}
+      .amber{fill:#ffae56}
+      .label{font-size:17px;letter-spacing:2px;fill:#a4cada}
+    </style>
+  </defs>
+
+  <!-- The horizon and station -->
+  <path fill="url(#sky)" d="M0 0h1440v320H0z"/>
+  <path fill="url(#stars)" d="M0 0h1440v240H0z"/>
+  <path fill="url(#aurora)" d="M462 206C785 228 798 27 1030 97S1226 147 1480 12V-180H700z"/>
+  <path fill="url(#aurora)" opacity=".55" d="M658 204Q764 48 906 113T1207 75L1263-99H828z"/>
+  <circle cx="1190" cy="111" r="135" fill="url(#bloom)"/>
+  <circle cx="1190" cy="111" r="38" fill="#cef4ff"/>
+  <path fill="#427594" d="M0 174l101 39 97-46 75 38 216-76 168 73 116-34 96 31 121-92 90 74 85 26 94-37 74 27 107-75v187H0z"/>
+  <path fill="#d3edfa" d="M811 183l179-76 90 74-84-41-27 15 13-30-80 51 19-15zM287 194l202-65 142 62-136-40-14 21-22-11-71 29 14-19z"/>
+  <path fill="#193c59" d="M0 176l114 33 65-14 89 26 87-21 83-24 132 51 95-18 74-31 153 63 113-66 94 34 96 12 96-83 89 33 61-66v208H0z"/>
+  <path fill="#95bbd1" d="M327 208l111-32 132 51-120-29-27 12 9-22zM1195 221l96-83 89 33-90-12-18 35 2-25zM1301 177l139-72v31l-32 26-3-15z"/>
+  <path fill="#417496" d="M0 255h1440v64H0z"/>
+  <path fill="#e1fcff" d="M0 250l149-4 120 33 51 32H0zM1440 250l-149-4-120 33-51 32h320z"/>
+  <path fill="#102b3d" d="M0 217h107v43H0zM15 203h52v22H15zM1351 207h89v51h-89zM1377 190h63v20h-63z"/>
+  <path fill="#ffcb79" d="M0 224h53v6H0zM75 224h22v6H75zM1362 216h54v8h-54z"/>
+  <path d="M39 202v-41m-14 16h29m-24 10h18m23 26v-26m1323 4v-43m-14 17h28" stroke="#1b3a51" stroke-width="4"/>
+  <circle cx="39" cy="162" r="4" fill="#ff994a"/><circle cx="1394" cy="149" r="4" fill="#ff994a"/>
+  <use xlink:href="#lamp" x="136" y="259"/><use xlink:href="#lamp" x="1322" y="259"/>
+  <path fill="url(#rail)" d="M0 251h204v20H0zM1236 251h204v20h-204z"/>
+  <text x="58" y="60" class="kicker">APEX RIVIERA   /   2.0 CIRCUIT CONCEPT</text>
+  <text x="53" y="131" class="title">BOREALIS SOUND</text>
+  <text x="1384" y="52" text-anchor="end" class="label">DIVE SECTOR   /   SIDE VIEW</text>
+
+  <!-- A dive below the ice shelf, seen in section -->
+  <path fill="url(#water)" d="M0 310h1440v398H0z"/>
+  <path fill="url(#ray)" d="M403 310h76L248 675H112zM354 310h30L110 689H0zM1000 310h47l238 388h-121zM1062 310h20l331 351h-51z"/>
+  <path fill="url(#plankton)" d="M0 310h1440v398H0z"/>
+  <path fill="#0a243b" d="M0 276h188l110 38-34 71 15 38-43 45-12 88-81 38-7 65 66 49H0zM1440 276h-188l-110 38 34 71-15 38 43 45 12 88 81 38 7 65-66 49h202z"/>
+  <path fill="#215475" d="M210 289l88 25-34 71 15 38-43 45-12 88-81 38 60-79 13-75 28-29-20-32zM1230 289l-88 25 34 71-15 38 43 45 12 88 81 38-60-79-13-75-28-29 20-32z"/>
+  <path fill="#73b7d2" d="M0 281h175l89 37-121-17-31 5-52-12-60 10zM1440 281h-175l-89 37 121-17 31 5 52-12 60 10z"/>
+  <path d="M274 311H1166" stroke="#b9f8ff" stroke-width="4"/>
+  <path fill="url(#ice)" d="M432 312l23-38 72-9 36-26 58 13 44-14 104 8 53-20 63 25 49-4 68 27 11 38-33 45-58-3-27 33-73-5-34 19-31 27-37-17-31-32-36-4-36 23-45-37-57-9z"/>
+  <path fill="#ebfcff" d="M432 312l23-38 72-9 36-26 58 13 44-14 104 8 53-20 63 25 49-4 68 27 11 38-91-33-49 15-71-35-54 23-37-20-103 14-59-18-31 34-64-2z"/>
+  <path fill="#c5faff" opacity=".47" d="M455 290l62 2 8 60-53-11zM549 258l59 18-1 99-41 18zM711 262l37 20-9 115-41-18zM822 226l51 68-51 88-20-123zM922 279l80 33-43 45-37-3z"/>
+  <path fill="#0a4774" opacity=".44" d="M432 312l93 40 37 9 45 37-42-30-61-8zM662 318l26 61 33 32 37 17-12-30-26-28zM873 294l49-15-4 80-22 28-74-5z"/>
+  <path stroke="#5ee2ed" opacity=".9" stroke-width="2.5" d="M432 311h581M300 323h63m25 0h30m616 0h64"/>
+  <path fill="#081c31" d="M0 645l140-8 92-32 66-1 45 27 65-31 95-11 43 55 44 6 38 36 51-16 105 10 58-8 61-44 84-48 61 14 76 45 105-21 93 22 118-17v92H0z"/>
+  <path fill="#040f1f" d="M0 664l80-23 122-2 18 18 65 9 95-39 42 17 68-38 50 54 110 29 180 8 92-45 73-16 51-31 102 60 107-12 70-13 115 21v60H0z"/>
+  <g stroke-linejoin="round" fill="none">
+    <g stroke="#06182b" stroke-width="22"><use xlink:href="#approach"/><use xlink:href="#exit"/></g>
+    <g stroke="#ffab52" stroke-width="8"><use xlink:href="#approach"/><use xlink:href="#exit"/></g>
+    <g stroke="#031b32" stroke-width="14"><use xlink:href="#short"/><use xlink:href="#deep"/></g>
+    <use xlink:href="#short" stroke="#39f9d1" stroke-width="7"/>
+    <use xlink:href="#deep" stroke="#91dcff" stroke-width="7" stroke-dasharray="16 8"/>
+  </g>
+  <g fill="#072739" stroke="#ccffff" stroke-width="3"><circle cx="295" cy="312" r="10"/><circle cx="1145" cy="312" r="10"/><circle cx="501" cy="483" r="9"/><circle cx="939" cy="483" r="9"/></g>
+  <path fill="#ffcc7c" d="M101 268l20 10-20 10zM1331 268l20 10-20 10z"/>
+  <path fill="white" d="M394 449l15-15 7 22zM845 472l21 11-21 11zM1031 462l-15-15 24-7zM710 592l21 11-21 11z"/>
+  <use xlink:href="#sub" transform="translate(616 483) scale(.94)"/>
+  <g stroke="#bbf9f8" fill="none" opacity=".75">
+    <circle cx="531" cy="458" r="6"/><circle cx="511" cy="432" r="3"/><circle cx="517" cy="471" r="4"/><circle cx="522" cy="440" r="2"/>
+    <circle cx="353" cy="363" r="6"/><circle cx="364" cy="338" r="3"/><circle cx="374" cy="347" r="4"/><circle cx="1100" cy="386" r="5"/>
+  </g>
+  <use xlink:href="#current" transform="translate(654 627) scale(.8)"/>
+  <use xlink:href="#current" transform="translate(780 628) scale(.8)"/>
+  <text x="55" y="380" class="head amber">ENTRY</text>
+  <text x="55" y="410" class="note">Seal the car</text>
+  <text x="1385" y="380" class="head amber" text-anchor="end">EXIT</text>
+  <text x="1385" y="410" class="note" text-anchor="end">Find grip</text>
+  <text x="720" y="530" text-anchor="middle" class="head mint">ICE SLOT</text>
+  <text x="720" y="556" text-anchor="middle" class="note">Short and narrow</text>
+  <text x="720" y="667" class="head" text-anchor="middle">CURRENT CHANNEL</text>
+  <text x="894" y="583" class="note">Room to pass</text>
+
+  <!-- Transformation sequence -->
+  <path fill="#061321" d="M0 704h1440v136H0z"/><path stroke="#2d4a61" stroke-width="2" d="M0 704h1440M472 728v88M946 728v88"/>
+  <use xlink:href="#car" transform="translate(130 779) scale(1.08)"/>
+  <use xlink:href="#sealed" transform="translate(587 779) scale(1.08)"/>
+  <use xlink:href="#sub" transform="translate(1077 779) scale(1.08)"/>
+  <text x="243" y="754" class="head amber">01   APPROACH</text>
+  <text x="243" y="786" class="note">Open wheels</text>
+  <text x="243" y="811" class="note">and cockpit</text>
+  <text x="697" y="754" class="head mint">02   SEAL</text>
+  <text x="697" y="786" class="note">Canopy closes,</text>
+  <text x="697" y="811" class="note">wheel covers fold</text>
+  <text x="1191" y="754" class="head mint">03   DIVE</text>
+  <text x="1191" y="786" class="note">Twin waterjets</text>
+  <text x="1191" y="811" class="note">and fins deploy</text>
+</svg>

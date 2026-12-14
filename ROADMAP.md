@@ -2,6 +2,55 @@
 
 The 1.6 game includes three road venues, Canyon Flight, Frostfjord and Earthrise. The checks below connect the features to repeatable driving tests. On the target computer, use the six-run comparison on the road and Test flight inside each flight event. The original GPU data below applies to 1.1.
 
+## Next five releases
+
+These are proposals following [1.6 Earthrise](PLAYTEST.md). **Borealis Sound** is the working name for the seventh circuit. A solo dive in 1.9 gives us time to tune the controls and sightlines before five cars share the water in 2.0.
+
+### 1.7 · Golden hour
+
+Race from late afternoon into sunset on all three road circuits. Long shadows creep across braking zones, clouds move through the reflections and your view adjusts as the car emerges from deep shade. Keep fixed lighting available for comparable time trials.
+
+**Driving check.** Repeat the run down the Port Azur pit straight into turn one at noon and sunset. Check that the braking boards, rival silhouettes and wheel display stay legible through the transition. Add a full-lap benchmark alongside the launch test so we can measure landings in rain and Earthrise docking separately.
+
+### 1.8 · Damage and pit decisions
+
+Make front-wing damage optional in road races. A clipped endplate costs front grip in fast corners. Feel the car run wide, hear the engineer estimate the time lost per lap and decide whether to stop now or combine a replacement with the next tyre change. Rivals face the same choice.
+
+**Driving check.** Run the same nine-lap forecast with early and late contact. Compare staying out, repairing immediately and waiting for rain tyres. Verify that fitting a fresh wing restores turn-in with the same tyres and setup.
+
+### 1.9 · First dive
+
+Try a solo run from the research station down a flooded slipway. The canopy locks, fairings fold over the wheels and twin waterjets slide out of the sidepods. Fins deploy as the tyres lift off. Stay in the cockpit for the entire transition or watch the mechanism in chase view and replay.
+
+![Side view of Borealis Sound showing the shallow Ice Slot, the deeper Current Channel and three stages of the car’s transformation](media/borealis-sound.svg)
+
+Keep the same steering, throttle and brake controls. In **Assisted**, the car follows the depth profile. In **Direct**, use E/Q, the stick or calibrated paddles to climb and dive. Water drag slows a coasting car, gentle buoyancy pulls it towards the surface and a trail of bubbles reveals the current. The wheel shows depth and vertical speed with the HUD off.
+
+**Driving check.** Enter slowly, at racing speed and off-centre. Test both control modes through resurfacing on keyboard, gamepad and wheel. Compare moving panels against still frames using the [wing clarity test](PLAYTEST.md#canyon-wing-clarity). Check for steering jumps when the tyres regain contact.
+
+### 2.0 · Borealis Sound Grand Prix
+
+Race four rivals past the glowing windows of an Arctic research station, in polar daylight or under the aurora. As the car submerges, tyre noise gives way to the hum of the jets. Light filters through cracks in the ice. Watch the car ahead before choosing a line.
+
+- **Ice Slot** is short, shallow and narrow. Lead into the gap and defend it.
+- **Current Channel** takes a deeper arc. Catch a following current and pull alongside before the routes merge.
+
+The water streams off the canopy on the climb back to shore. The fins and jets retract, the wheels uncover and wet tyres make the first hairpin a second chance to pass.
+
+**Driving check.** Run three laps in traffic on each line. Compare clear-water and blocked runs so the best choice depends on the rival ahead. Check merge priority, recovery on both sides of the waterline and visibility of the first braking board through spray.
+
+### 2.1 · Riviera World Tour
+
+Start a separate seven-round championship across Port Azur, Col du Vent, Sirocco Park, Canyon Flight, Frostfjord, Earthrise and Borealis Sound. Keep the same five drivers and points table throughout. Save standings after every round. Compare ghost times at the underwater split and merge to see where a pass paid off.
+
+**Driving check.** Quit and resume after each round, then compare the final table with an uninterrupted tour. Check ties and restarts. Protect existing road seasons and keep Assisted and Direct records separate.
+
+### Performance targets
+
+The [six-run baseline](#six-run-baseline) covers the 1.1 road circuits. The heaviest sample was sunny Port Azur at 10.2 ms GPU p95. The 60 FPS cap limits what we can infer about spare capacity. The new events still need hardware measurements.
+
+On an RTX 5060 at 2560 × 1440, Ultra, cockpit, record the render scale and hold it constant across three runs. Aim for **60 FPS**, **1% lows above 55 FPS**, **GPU p95 below 14 ms** where available and **zero frames over 33.3 ms** per sample. Report entry, underwater traffic and resurfacing separately. If a segment runs long, scale reflections, light shafts and bubbles first. Preserve cockpit clarity, route cues and physics.
+
 ## 1.2 wing clarity
 
 In 1.1 the velocity pass stopped at the body even when the wings reached 4.6 m on either side. The 1.2 pass tracks the hinge angle and extension of each wing for motion blur and temporal history. Run `node tests/wing-views.mjs` for the moving versus still comparison and a scenery control. [Matched captures](media/wing-motion-12.jpg) show 1.1 above 1.2.
