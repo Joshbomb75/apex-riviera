@@ -1,0 +1,163 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1360 732" width="1360" height="732" role="img" aria-labelledby="title desc">
+  <title id="title">Earthrise · APEX Riviera 1.6 circuit proposal</title>
+  <desc id="desc">An orange road runs clockwise around a station to a launch deck. In space, a car with a clear canopy and twin jets follows a cyan path through three gates above Earth and rejoins the station on the lower deck.</desc>
+  <defs>
+    <radialGradient id="space" cx=".72" cy=".48" r=".85">
+      <stop stop-color="#10283e"/><stop offset=".58" stop-color="#07121f"/><stop offset="1" stop-color="#030810"/>
+    </radialGradient>
+    <radialGradient id="ocean">
+      <stop offset=".54" stop-color="#020b1a"/><stop offset=".8" stop-color="#062a57"/>
+      <stop offset=".93" stop-color="#115092"/><stop offset=".989" stop-color="#269dce"/><stop offset="1" stop-color="#c9fbff"/>
+    </radialGradient>
+    <radialGradient id="air">
+      <stop offset=".85" stop-color="#147bff" stop-opacity="0"/><stop offset=".89" stop-color="#37bbff" stop-opacity=".7"/>
+      <stop offset=".91" stop-color="#1175ff" stop-opacity=".36"/><stop offset="1" stop-color="#1188ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="steel" x2="0" y2="1">
+      <stop stop-color="#7290a7"/><stop offset=".13" stop-color="#334f68"/><stop offset=".32" stop-color="#1c3146"/>
+      <stop offset=".74" stop-color="#142236"/><stop offset="1" stop-color="#47637a"/>
+    </linearGradient>
+    <linearGradient id="glass" x2=".8" y2=".5">
+      <stop stop-color="#fff"/><stop offset=".35" stop-color="#91dfff"/><stop offset="1" stop-color="#13476b"/>
+    </linearGradient>
+    <linearGradient id="jet">
+      <stop stop-color="#45cfff" stop-opacity="0"/><stop offset=".63" stop-color="#2cdfff"/><stop offset="1" stop-color="white"/>
+    </linearGradient>
+    <linearGradient id="shade" x2="0" y2="1">
+      <stop offset=".74" stop-color="#020a15" stop-opacity="0"/><stop offset="1" stop-color="#040e1b" stop-opacity=".92"/>
+    </linearGradient>
+    <clipPath id="earth"><circle cx="1732" cy="230" r="692"/></clipPath>
+    <pattern id="stars" width="351" height="231" patternUnits="userSpaceOnUse">
+      <path stroke="#87b9e5" stroke-width="1.5" d="M5 25h1m62 4h1m27 67h1m58 -68h1m45 75h1m40 -33h1m105 76h1M50 119h1m3 32h1m80 -23h1m12 50h1m174 -2h1m-85 38h1M287 45h1m28 -37h1M106 216h1M234 162h1"/>
+      <circle fill="#e1f5ff" cx="19" cy="189" r="1.25"/><circle fill="#f7feff" cx="270" cy="111" r="1.1"/>
+    </pattern>
+    <pattern id="cells" width="16" height="19" patternUnits="userSpaceOnUse">
+      <rect width="16" height="19" fill="#193450" stroke="#6185a6" stroke-width="1.6"/>
+      <path d="M4 1v17m4 0V1m4 0v17" stroke="#2c547c" stroke-width="1.2"/>
+    </pattern>
+    <g id="gleam" fill="#ebfeff"><path d="M-16 0L-2 -1.5 0 -12 2 -1.5 16 0 2 1.5 0 12 -2 1.5Z"/><circle r="5" opacity=".19"/></g>
+    <g id="array" fill="url(#cells)" stroke="#6482a0">
+      <path d="M0 -5H197M0 5H197" stroke-width="5"/>
+      <rect x="10" y="-50" width="80" height="44"/><rect x="96" y="-50" width="96" height="44"/>
+      <rect x="10" y="6" width="80" height="44"/><rect x="96" y="6" width="96" height="44"/>
+    </g>
+    <g id="beam">
+      <path d="M0 -74V-194" stroke="#3e596f" stroke-width="25"/>
+      <path d="M-9 -74V-194M9 -74V-194M-9 -82L9 -111 -9 -141 9 -171 -9 -193" fill="none" stroke="#0b1c2a" stroke-width="5"/>
+      <rect x="-18" y="-154" width="36" height="40" rx="3" fill="url(#steel)" stroke="#809db1" stroke-width="2"/>
+      <path d="M-10 -142H10M-10 -136H10" stroke="#d6e6ef" stroke-width="3"/>
+    </g>
+    <g id="bay">
+      <rect x="-26" y="-232" width="52" height="35" rx="5" fill="url(#steel)" stroke="#7691ab" stroke-width="2"/>
+      <path d="M-19 -227H19M-19 -205H19" stroke="#071528" stroke-width="4"/>
+      <path d="M-16 -227H-8M-5 -227H3M6 -227H14" stroke="#ffca7e" stroke-width="2"/>
+    </g>
+    <g id="quarter"><use xlink:href="#bay"/><use xlink:href="#bay" transform="rotate(18)"/><use xlink:href="#bay" transform="rotate(36)"/><use xlink:href="#bay" transform="rotate(54)"/><use xlink:href="#bay" transform="rotate(72)"/></g>
+    <g id="deck">
+      <path d="M327 -28H553L571 -39H617V39H571L553 28H327Z" fill="url(#steel)" stroke="#59768c" stroke-width="2"/>
+      <path d="M333 -24H555M333 24H555" stroke="#a7c0d4" stroke-width="5" stroke-dasharray="14 5"/>
+      <path d="M598 -39V39" stroke="#0b1826" stroke-width="14"/>
+      <path d="M598 -42V-16M598 16V42" stroke="#afffff" stroke-width="6"/>
+    </g>
+    <path id="road" d="M598 590H329A185 185 0 0 1 329 220H598"/>
+    <path id="flight" d="M598 220C688 220 719 184 806 184C965 184 1144 221 1144 324C1144 451 1014 414 942 461C866 511 889 590 770 590H598"/>
+    <g id="gate" fill="none">
+      <ellipse rx="15" ry="39" stroke="#0a1723" stroke-width="14"/>
+      <ellipse rx="15" ry="39" stroke="#73ffef" stroke-width="5"/>
+      <ellipse rx="19" ry="44" stroke="#acbed5" stroke-width="2" stroke-dasharray="9 10"/>
+      <path d="M-4 -47H5V-33H-4ZM-4 33H5V47H-4Z" fill="#e4ffff"/>
+    </g>
+    <g id="arrow"><path d="M-8 -10L6 0 -8 10" stroke="#fafafa" stroke-width="5.5" stroke-linecap="round" fill="none"/></g>
+    <g id="pod">
+      <path d="M-22 -15L-136 -21 -27 -27Z" fill="url(#jet)"/>
+      <path d="M-25 -18L-98 -21 -25 -24Z" fill="url(#jet)"/>
+      <path d="M-24 -28H-4L18 -22 31 -23V-19L15 -16 -3 -14H-24Z" fill="url(#steel)" stroke="#c8d7e7" stroke-width="1.5"/>
+      <path d="M-29 -27H-23V-15H-29Z" fill="#dfffff"/>
+      <path d="M-10 -26L5 -23 9 -18H-12Z" fill="#ff802f"/>
+      <rect x="26" y="-22" width="16" height="9" rx="2" fill="#020608" stroke="#48607e"/>
+      <path d="M31 -13L23 -4M39 -13L34 -4M-12 -16L-8 -6" stroke="#a7cbe6" stroke-width="3"/>
+    </g>
+    <g id="vehicle">
+      <use xlink:href="#pod"/><use xlink:href="#pod" transform="scale(1 -1)"/>
+      <path d="M-30 -14L-10 -11 1 -17 23 -13 32 -5 52 -3V3L32 5 23 13 1 17 -10 11 -30 14Z" fill="#fd782f" stroke="#ffd5a2" stroke-width="2"/>
+      <path d="M-22 0Q14 -22 25 0Q14 22 -22 0" fill="url(#glass)" stroke="#0e2236" stroke-width="3"/>
+      <path d="M7 -9Q19 0 7 9M-20 0H-3" stroke="#efffff" stroke-width="2" fill="none"/>
+      <path d="M-31 -15V15M49 -17V17" stroke="#c8d5e1" stroke-width="5"/>
+    </g>
+  </defs>
+  <rect width="1360" height="732" fill="url(#space)"/>
+  <rect width="1360" height="732" fill="url(#stars)"/>
+  <rect width="1360" height="732" fill="url(#stars)" opacity=".46" transform="rotate(180 680 366)"/>
+  <use xlink:href="#gleam" transform="translate(849 74) scale(.8)"/>
+  <use xlink:href="#gleam" transform="translate(101 558) scale(.6)"/>
+  <use xlink:href="#gleam" transform="translate(933 584) scale(.65)"/>
+  <use xlink:href="#gleam" transform="translate(623 331) scale(.5)"/>
+  <circle cx="1732" cy="230" r="782" fill="url(#air)"/>
+  <circle cx="1732" cy="230" r="692" fill="url(#ocean)"/>
+  <g clip-path="url(#earth)">
+    <path fill="#399891" opacity=".5" d="M1247 0L1218 56 1199 68 1211 85 1192 113 1241 123 1249 153 1303 158 1354 187 1372 237V0ZM1370 359L1320 339 1301 315 1288 319 1292 349 1259 362 1268 376 1259 398 1227 412 1245 455 1287 493 1315 487 1347 544 1370 556Z"/>
+    <g fill="none" stroke="#c7f2ff" stroke-linecap="round">
+      <path opacity=".47" stroke-width="7" d="M1068 64Q1150 14 1245 3M1054 121Q1134 40 1332 18M1129 88Q1207 48 1271 45M1045 193Q1124 77 1315 59M1068 435Q1151 259 1376 198M1087 470Q1209 299 1390 277M1156 609Q1217 518 1356 518"/>
+      <path opacity=".33" stroke-width="19" stroke-dasharray="35 8 8 6 55 20" d="M1057 118Q1141 18 1325 2M1042 254Q1075 85 1364 73M1070 464Q1194 270 1380 241M1130 619Q1251 479 1364 540"/>
+      <path opacity=".62" stroke-width="3" d="M1053 160Q1172 44 1284 58M1043 285C1060 183 1198 134 1330 117M1101 481Q1156 366 1338 302M1200 663Q1248 561 1374 572"/>
+    </g>
+    <path fill="#040c21" opacity=".37" d="M1221 -20Q1101 330 1347 745H1380V-20Z"/>
+  </g>
+  <path fill="none" stroke="#a1dcff" stroke-width="2" opacity=".32" d="M1090 -30A720 720 0 0 0 1237 744"/>
+  <rect width="1360" height="732" fill="url(#shade)"/>
+  <g transform="translate(329 405)">
+    <use xlink:href="#array" transform="translate(190 0) scale(1.5 1)"/>
+    <use xlink:href="#array" transform="translate(-190 0) scale(-.55 1)"/>
+    <circle r="186" fill="none" stroke="#203750" stroke-width="63"/>
+    <circle r="184" fill="none" stroke="#617b94" stroke-width="56" stroke-dasharray="3 18"/>
+    <circle r="153" fill="none" stroke="#8fa4b5" stroke-width="4"/>
+    <use xlink:href="#beam"/><use xlink:href="#beam" transform="rotate(45)"/>
+    <use xlink:href="#beam" transform="rotate(90)"/><use xlink:href="#beam" transform="rotate(135)"/>
+    <use xlink:href="#beam" transform="rotate(180)"/><use xlink:href="#beam" transform="rotate(225)"/>
+    <use xlink:href="#beam" transform="rotate(270)"/><use xlink:href="#beam" transform="rotate(315)"/>
+    <use xlink:href="#quarter"/><use xlink:href="#quarter" transform="rotate(90)"/>
+    <use xlink:href="#quarter" transform="rotate(180)"/><use xlink:href="#quarter" transform="rotate(270)"/>
+    <circle r="88" fill="#0b1725" stroke="url(#steel)" stroke-width="14"/>
+    <circle r="75" fill="none" stroke="#66869e" stroke-width="2" stroke-dasharray="3 5"/>
+  </g>
+  <use xlink:href="#deck" transform="translate(0 220)"/><use xlink:href="#deck" transform="translate(0 590)"/>
+  <g fill="none">
+    <use xlink:href="#road" stroke="#9eb2bf" stroke-width="35"/>
+    <use xlink:href="#road" stroke="#09111c" stroke-width="30"/>
+    <use xlink:href="#road" stroke="#ff904b" stroke-width="9"/>
+    <use xlink:href="#flight" stroke="#031529" stroke-width="16"/>
+    <use xlink:href="#flight" stroke="#45f5df" stroke-width="6" stroke-dasharray="15 8"/>
+  </g>
+  <use xlink:href="#gate" transform="translate(806 184)"/>
+  <use xlink:href="#gate" transform="translate(1144 324) rotate(90)"/>
+  <use xlink:href="#gate" transform="translate(942 461) rotate(147)"/>
+  <use xlink:href="#vehicle" transform="translate(992 208) rotate(16) scale(1.29)"/>
+  <use xlink:href="#arrow" transform="translate(144 405) rotate(-90)"/>
+  <use xlink:href="#arrow" transform="translate(416 220)"/>
+  <use xlink:href="#arrow" transform="translate(416 590) rotate(180)"/>
+  <use xlink:href="#arrow" transform="translate(725 199) rotate(-16)"/>
+  <use xlink:href="#arrow" transform="translate(1033 430) rotate(169)"/>
+  <use xlink:href="#arrow" transform="translate(707 590) rotate(180)"/>
+  <g font-family="DejaVu Sans,Arial,sans-serif" fill="#f5fcff" font-weight="bold">
+    <path fill="#41f2d9" d="M56 61L72 34H85L91 61H81L77 42 66 61ZM73 61L78 52 80 61Z"/>
+    <text x="107" y="56" font-size="18" letter-spacing="3" fill="#55f9dc">APEX RIVIERA　 /　 1.6 CONCEPT</text>
+    <text x="50" y="134" font-size="75" font-style="italic" letter-spacing="-3">EARTHRISE</text>
+    <g font-size="20" text-anchor="middle" letter-spacing="1.5">
+      <text x="329" y="399" fill="#ffab67" font-size="16">01</text>
+      <text x="329" y="426">STATION</text>
+      <text x="600" y="136"><tspan fill="#ffab67">02 </tspan> LAUNCH</text>
+      <text x="891" y="327"><tspan fill="#47f9dd">03 </tspan> ZERO-G</text>
+      <text x="598" y="520"><tspan fill="#47f9dd">04 </tspan> DOCK</text>
+    </g>
+    <path d="M598 148V170M598 530V544" fill="none" stroke="#a1b5ce" stroke-width="2"/>
+    <g font-size="16" fill="#c2d1e2" letter-spacing="2">
+      <path d="M55 686H114" stroke="#ff904b" stroke-width="6"/>
+      <text x="132" y="692">STATION ROAD</text>
+      <path d="M345 686H404" stroke="#45f5df" stroke-width="5" stroke-dasharray="12 6"/>
+      <text x="422" y="692">THRUSTER FLIGHT</text>
+      <ellipse cx="704" cy="685" rx="6" ry="14" fill="none" stroke="#45f5df" stroke-width="3"/>
+      <text x="729" y="692">GATE</text>
+      <text x="1302" y="692" text-anchor="end">LOW EARTH ORBIT</text>
+    </g>
+  </g>
+</svg>

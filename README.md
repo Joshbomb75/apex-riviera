@@ -32,7 +32,7 @@ Select **Canyon Flight → Start event**. Hold **W** or **RT**. The wings extend
 | ![Alpine daylight](media/summit-day.jpg) | ![Desert daylight](media/dune-day.jpg) |
 | ![Alpine night rain](media/summit-night.jpg) | ![Desert night rain](media/dune-night.jpg) |
 
-[Compare daylight in 0.8 and 1.1](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/Riviera-11-Daylight.zip) · [See the proposed 1.2–1.5 roadmap](ROADMAP.md#proposed-next-stages)
+[Compare daylight in 0.8 and 1.1](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/Riviera-11-Daylight.zip) · [See the proposed 1.2–1.6 roadmap](ROADMAP.md#proposed-next-stages) · [Earthrise orbital circuit concept](ROADMAP.md#16-earthrise)
 
 Extract the comparison ZIP and open the HTML file. Drag the divider across each cockpit or chase view to compare the same corner in the two releases. It runs offline. The two directories passed to `node scripts/daylight.mjs BEFORE AFTER` should contain the three circuits' cockpit and chase JPEGs produced by `WIDTH=1280 VENUES=azur,summit,dune npm run test:landscapes` in the respective checkouts.
 
