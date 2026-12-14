@@ -1,6 +1,7 @@
 // The ring and its approach decks rotate together. The ground model uses
 // the road car's contact patches and springs. Free flight advances a point
 // mass in an inertial frame before projecting it back onto the course map.
+import {orient,magnet} from './systems.js'
 import {Race} from '../physics.js'
 import {transmission,resetTransmission} from '../transmission.js'
 import {resetTyres,wheelbase,wrap} from '../tyres.js'
@@ -106,15 +107,13 @@ function thrust(c,input,f,limit){
   return {forward:clamp(forward,-30,20),right:clamp(right,-44,44),up:clamp(up,-21,21),drift}
 }
 
-function fly(c,dt,input,limit){
+function fly(c,rates,dt,input,limit){
   const f=sample(c.s)
   const {forward,right,up,drift}=thrust(c,input,f,limit)
   const direct=!c.id&&!c.aided
   const yaw=direct?input.steer*clamp(c.speed*.0032,.12,.32):clamp(right*.006,-.25,.25)
   const pitch=direct?input.pitch*.22:clamp(up*.008,-.18,.18)
-  c.heading+=wrap(drift+yaw-c.heading)*(1-exp(-7*dt))
-  c.pitch=smooth(c.pitch,clamp(c.climb+pitch,-.48,.48),8,dt)
-  c.bank=smooth(c.bank,-right*.011,5,dt)
+  orient(c,rates,drift+yaw,clamp(c.climb+pitch,-.48,.48),-right*.011,dt)
   c.jetX=right/44
   c.jetY=up/21
   c.thrust=clamp(forward/18)
@@ -153,6 +152,8 @@ export class OrbitRace {
       d.x=c.x; d.s=c.s
       return c
     })
+    // Only the resulting pose and firing channels are part of a replay.
+    this.attitude=this.cars.map(()=>({yaw:0,pitch:0,roll:0,rail:0}))
     this.player=this.cars[0]
     this.order=this.cars.slice().reverse()
     this.countdown=3
@@ -188,6 +189,7 @@ export class OrbitRace {
     Object.assign(c,vehicle(c.id),{
       s,speed,lap:c.lap,ghost:2,resets:c.resets+1,gates:retry?0:c.gates
     })
+    Object.assign(this.attitude[c.id],{yaw:0,pitch:0,roll:0,rail:0})
     this.attach(c)
     this.notify(c,message,2.5)
   }
@@ -289,7 +291,7 @@ export class OrbitRace {
 
   freeFlight(c,dt,input){
     const before=distance(c.s),x=c.x,y=c.y
-    fly(c,dt,input,this.traffic(c).limit)
+    fly(c,this.attitude[c.id],dt,input,this.traffic(c).limit)
     const p=distance(c.s)
     const gate=gates[c.gates]
     if(gate&&p>=gate.s){
@@ -314,29 +316,36 @@ export class OrbitRace {
         this.reset(c,'Match deck speed   /   Aim for 187 km/h')
       }else{
         c.capture=true
+        // Latch the nearest guide rail once. A large lateral velocity
+        // cannot make the car oscillate between competing rails.
+        this.attitude[c.id].rail=clamp(Math.round((c.x-.14*c.vx)/4.5),-1,1)*4.5
         this.notify(c,'Docking',.85)
       }
     }
   }
 
   approach(c,dt){
-    // Inside the magnetic capture zone the deck matches the remaining
-    // velocity, eases out drift and sets the tyres down with a small load.
-    const p=distance(c.s)
+    // Bounded electromagnetic braking. Cross-track springs steer each
+    // chassis toward its own rail, not toward a shared point in traffic.
+    const p=distance(c.s),force=magnet(c.s),rates=this.attitude[c.id]
     const v0=c.vz,x0=c.vx
-    c.vz=smooth(v0,dockSpeed,3.8,dt)
-    c.vx=smooth(c.vx,0,6,dt)
-    c.s+=dt*c.vz
-    c.x-=dt*c.vx
+    c.vz+=dt*force*clamp(6.2*(dockSpeed-c.vz),-32,32)
+    c.vx+=dt*force*clamp(27*(c.x-rates.rail)-10.6*c.vx,-37,37)
+    c.s+=dt*(v0+c.vz)*.5
+    c.x-=dt*(x0+c.vx)*.5
     c.speed=hypot(c.vx,c.vz)
-    const descent=clamp(-c.y*c.vz/max(1,touchdown-p),-8,2)
-    c.vertical=smooth(c.vertical,descent,12,dt)
-    c.y=max(0,c.y+dt*c.vertical)
+    // Re-solve the cubic descent from the current height and sink rate
+    // to a gentle closing speed at the wheel locks, even after a fast
+    // approach. Bound acceleration on a marginally accepted arrival.
+    const remaining=Math.max(.032,(touchdown-p)/c.vz)
+    const accel=(-6*c.y/remaining-4*c.vertical+.84)/remaining
+    const dv=dt*clamp(accel,-48,48)
+    c.y=max(0,c.y+dt*(c.vertical+.5*dv))
+    c.vertical+=dv
+    if(c.y===0)c.vertical=max(-.42,c.vertical)
     c.climb=atan2(c.vertical,c.speed)
-    c.heading=smooth(c.heading,0,7,dt)
+    orient(c,rates,0,0,0,dt)
     c.drift=atan2(-c.vx,c.vz)-c.heading
-    c.bank=smooth(c.bank,0,6,dt)
-    c.pitch=smooth(c.pitch,0,6,dt)
     c.latG=(x0-c.vx)/(dt*g)
     c.longG=(c.vz-v0)/(dt*g)
     c.impact*=exp(-dt*6)
@@ -345,6 +354,7 @@ export class OrbitRace {
     c.spin=(c.spin+c.speed*dt/.36)%(2*PI)
     if(distance(c.s)<touchdown)return
     c.capture=c.air=false
+    rates.yaw=rates.pitch=rates.roll=c.alpha=0
     c.y=c.heading=c.bank=c.pitch=c.drift=c.climb=c.vx=c.vz=0
     c.impact=.18+.6*clamp(-c.vertical/8)
     this.attach(c)
@@ -375,7 +385,14 @@ export class OrbitRace {
           a.vx-=impulse*x; b.vx+=impulse*x
           a.vz-=impulse*z; b.vz+=impulse*z
           a.vertical-=impulse*y; b.vertical+=impulse*y
-          a.impact=b.impact=clamp(closing/10)
+          // Off-centre impacts kick the attitude controller as well as
+          // transferring linear momentum to the other chassis.
+          const kick=clamp(closing/10)
+          const yaw=kick*scale*(x*cos(fa.yaw)-z*sin(fa.yaw))
+          this.attitude[a.id].yaw-=yaw; this.attitude[b.id].yaw+=yaw
+          this.attitude[a.id].roll+=yaw*.71; this.attitude[b.id].roll-=yaw*.71
+          this.attitude[a.id].pitch-=kick*y*scale; this.attitude[b.id].pitch+=kick*y*scale
+          a.impact=b.impact=kick
         }else{
           this.road.contact(this.road.cars[a.id],this.road.cars[b.id])
           for(const c of [a,b]){

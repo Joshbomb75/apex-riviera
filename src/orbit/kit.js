@@ -2,6 +2,7 @@
 // then extend on telescoping rails. Pose everything from the recorded car
 // state so the mechanism can also run backwards on a replay seek.
 import * as T from 'three';
+import {ports as manifold} from './systems.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
 const V=(...p)=>new T.Vector3(...p);
@@ -32,7 +33,7 @@ function plume(parent,point,axis,radius,reverse=false){
   // A soft-edged volume aligned to each nozzle. View-space normals fade
   // the rim and let the exhaust be visible even when viewed from behind.
   const mat=new T.ShaderMaterial({
-    uniforms:{time:{value:0},power:{value:0},tint:{value:reverse?V(1,.22,.052):V(.04,.45,1)}},
+    uniforms:{time:{value:0},power:{value:0},tint:{value:reverse?V(1,.12,.018):radius<.08?V(.022,.83,1):V(.085,.186,1)}},
     vertexShader:`varying vec2 vUv;
       varying vec3 eye,axis;
       void main(){
@@ -48,16 +49,24 @@ function plume(parent,point,axis,radius,reverse=false){
       uniform float time,power;
       void main(){
         float f=abs(dot(normalize(eye),normalize(axis)));
-        float pulses=.78+.18*sin(vUv.y*41.-time*7.)+.04*sin(vUv.y*26.+time*9.);
-        float a=sqrt(f)*pow(1.-vUv.y,1.17)*pulses;
-        vec3 emission=1.7*tint+vec3(1.6)*smoothstep(.43,.82,a);
-        gl_FragColor=vec4(emission,power*a*.95);
+        // Two emissive layers across the optical thickness of the plume.
+        // A narrower white core tapers into the lower-density ion stream.
+        float z=vUv.y;
+        float angular=6.2831853*vUv.x;
+        float ion=sin(angular*7.+z*22.-time*19.)*.083+
+          sin(angular*13.+z*14.+time*24.)*.037;
+        float stream=.77+.14*sin(z*44.-time*9.)+.08*sin(z*27.+time*15.);
+        float film=smoothstep(.05,.71,f+ion)*pow(1.-z,1.37);
+        float core=smoothstep(.63,.97,f+.11*sin(z*37.-time*5.)+ion*.45-.21*z);
+        float tail=pow(1.-z,.65)*core;
+        vec3 glow=mix(tint*2.4,vec3(1.28,2.18,2.71),core);
+        gl_FragColor=vec4(glow,power*stream*(film*.71+tail*.89));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
     transparent:true,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide,forceSinglePass:true
   });
-  const geo=new T.CylinderGeometry(.01,1,1,16,1,true).translate(0,.5,0);
+  const geo=new T.CylinderGeometry(.24,1,1,20,1,true).translate(0,.5,0);
   const jet=new T.Mesh(geo,mat);
   jet.position.copy(point);
   jet.quaternion.setFromUnitVectors(up,axis);
@@ -65,8 +74,9 @@ function plume(parent,point,axis,radius,reverse=false){
   return (amount,t)=>{
     jet.visible=amount>.005;
     if(!jet.visible)return;
-    jet.scale.set(radius,radius*(3.6+Math.sqrt(amount)*8.8+sin(t*117)*.24),radius);
-    mat.uniforms.power.value=.35+.65*Math.sqrt(amount);
+    const fire=Math.sqrt(amount);
+    jet.scale.set(radius,radius*(2.7+fire*10.9+sin(t*117)*.37),radius);
+    mat.uniforms.power.value=.12+.88*fire;
     mat.uniforms.time.value=t;
   };
 }
@@ -164,17 +174,31 @@ function pod(kit,side,paint,alloy,ceramic,light){
     add(steel,new T.BoxGeometry(.021,.019,.28).translate(0,.2,.46).rotateX(-.068).rotateZ(a));
     add(ceramic,new T.BoxGeometry(.028,.021,.191).rotateX(-.19).translate(0,.186,.879).rotateZ(a));
   }
+  for(const angle of [-1.05,-.61,.61,1.05]){
+    const tube=new T.CylinderGeometry(.012,.012,.853,8).rotateX(PI/2);
+    add(steel,tube.translate(0,.217,-.104).rotateZ(angle));
+    for(const z of [-.453,-.198,.087,.242]){
+      const clamp=new T.CylinderGeometry(.019,.019,.027,10).rotateX(PI/2);
+      add(ceramic,clamp.translate(0,.217,z).rotateZ(angle));
+    }
+    add(paint,new T.BoxGeometry(.078,.019,.125).translate(0,.2,.87).rotateZ(angle));
+  }
   // Retract the manoeuvring ports below the outer skin until the pods
   // have cleared the wheels. The paired side jets help read the turn.
   const ports=new T.Group(),nozzles=[];
   root.add(ports);
   const outlets=assembly(ports);
-  for(const [axis,z] of [[up,-.425],[down,-.425],[out,-.425],[out,.425]]){
+  for(const [axis,z] of [[up,-.425],[down,-.425],[out,-.425],[out,.425],[up,.425],[down,.425]]){
     const origin=V(0,0,z);
     cone(alloy,origin,axis,.09,.077,.235,outlets.add);
     cone(steel,origin.addScaledVector(axis,.235),axis,.056,.065,.04,outlets.add);
-    cone(light,origin.addScaledVector(axis,.04),axis,.052,.052,.003,outlets.add);
-    nozzles.push(plume(ports,origin,axis,.055));
+    const ignition=new T.MeshBasicMaterial();
+    cone(ignition,origin.addScaledVector(axis,.04),axis,.052,.052,.003,outlets.add);
+    const jet=plume(ports,origin,axis,.055);
+    nozzles.push((power,t)=>{
+      ignition.color.setRGB(.023+power,.14+power*2.4,.34+power*4.);
+      jet(power,t);
+    });
   }
   outlets.finish();
   add(ceramic,new T.BoxGeometry(.085,.045,1.05).translate(0,.2,-.099));
@@ -208,10 +232,8 @@ function pod(kit,side,paint,alloy,ceramic,light){
     rim.color.setRGB(.4+3.55*c.reverse,.043+.72*c.reverse,.012+.13*c.reverse);
     main(burn,t);
     retro(c.reverse,t);
-    nozzles[0](-c.jetY,t);
-    nozzles[1](c.jetY,t);
-    nozzles[2](-side*c.jetX,t);
-    nozzles[3](-side*c.jetX,t+.027);
+    const powerSplit=manifold(c,side);
+    nozzles.forEach((fire,i)=>fire(powerSplit[i],t+.019*i));
   };
 }
 

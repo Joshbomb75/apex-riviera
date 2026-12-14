@@ -40,6 +40,8 @@ const {outputFiles}=await build({bundle:true,write:false,stdin:{resolveDir:proce
   applyProfile(settings,profiles[window.profile]);
   const canvas=document.querySelector('canvas');
   const g=createOrbitGraphics(canvas,settings);
+  const relief=g.scene.getObjectByName('Orbital sky and Earth').material.uniforms.surface.value;
+  window.atlasReady=()=>relief.image?.width===6144;
   const gl=g.renderer.getContext(),race=new OrbitRace({assist:true});
   const tape=new FlightReplay();
   const input={steer:0,pitch:0,digital:true,throttle:1,brake:0};
@@ -101,6 +103,7 @@ try{
   await page.evaluate(options=>Object.assign(window,options),{profile});
   await page.addScriptTag({content:outputFiles[0].text});
   assert.deepEqual(errors,[]);
+  await page.waitForFunction(()=>window.atlasReady());
   assert.equal(await page.evaluate(()=>window.clearance()),null);
   for(const [name,s,view] of [
     ['grid',0,0],['seal',183,3],['extend',287,1],['launch',399,1],['burn',461,1],['air',551,2],

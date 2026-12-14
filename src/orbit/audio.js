@@ -2,6 +2,7 @@
 // coupled to the cabin cross the airlock: feed pumps, steering jets through
 // the frame, navigation tones and magnetic capture.
 import {RaceAudio} from '../audio.js'
+import {ports,magnet,differential} from './systems.js'
 import {length} from './course.js'
 
 const {min,max,abs,hypot,sin,PI}=Math
@@ -53,6 +54,8 @@ export class OrbitAudio {
       pumps:mix.loop(feedPumps(ctx),'lowpass',640,0,0,mix.limiter),
       burn:mix.loop(mix.hiss,'lowpass',240,.45,.23,mix.limiter),
       retro:mix.loop(mix.hiss,'bandpass',620,1.45,.75,mix.limiter),
+      locking:mix.loop(mix.gears.source.buffer,'bandpass',392,2.5,.48,mix.limiter),
+      shell:mix.loop(mix.hiss,'bandpass',99,3.1,.16,mix.limiter),
       trim:mix.loop(mix.hiss,'bandpass',1320,1.16,2.43,pan)
     }
   }
@@ -101,6 +104,10 @@ export class OrbitAudio {
         this.cue(note,.103,.43)
         this.cue(1.5*note,.065,.57,.088)
       }
+      if(this.pressure<99&&differential(p)>=99){
+        this.cue(0,.13,.11)
+        this.cue(1235,.039,.21,.078)
+      }
       if(p.capture&&!this.capture){
         this.cue(660,.09,.43)
         this.cue(440,.11,.54,.105)
@@ -122,6 +129,7 @@ export class OrbitAudio {
     this.air=p.air
     this.capture=p.capture
     this.impact=p.impact
+    this.pressure=differential(p)
   }
 
   update(dt,race,view=0,volume=1){
@@ -143,20 +151,24 @@ export class OrbitAudio {
     }
     const t=mix.ctx.currentTime
     const set=(param,value,response=.04)=>param.setTargetAtTime(value,t,response)
-    const {seal,outside,slide,vents,pumps,burn,retro,trim,pan}=this.cabin
+    const {seal,outside,slide,vents,pumps,burn,retro,trim,pan,shell,locking}=this.cabin
     const closed=p.canopy*(view===0?1:.61)
     set(seal.frequency,18500*.055**closed,.073)
-    set(outside.gain,p.air?0:1-.51*closed,p.air?.029:.067)
+    // Lose the outside mix as the pressure falls in the launch lock.
+    const pressure=this.pressure/101.3
+    const exchange=4*pressure*(1-pressure)
+    set(outside.gain,p.air?0:(1-.51*closed)*(1-pressure),p.air?.029:.067)
     set(slide.gain.gain,.24*this.travel)
     set(slide.source.playbackRate,.27+.24*p.canopy+.13*p.jets)
-    set(vents.gain.gain,.086*p.canopy+.32*this.travel)
+    set(vents.gain.gain,.086*p.canopy+.32*this.travel+.18*exchange)
     set(vents.filter.frequency,630+970*this.travel)
 
     // Coasting should sound different from a powered pass at identical
     // speed. Drive the vibration from the actual burn, including the
     // autopilot's correction pulses and automatic braking before the dock.
     const forward=p.air?p.thrust:0, back=p.air?p.reverse:0
-    const jets=p.air?clamp(hypot(p.jetX,p.jetY)):0
+    const port=Math.max(...ports(p,-1)),starboard=Math.max(...ports(p,1))
+    const jets=clamp(hypot(port,starboard))
     const capture=Number(p.capture)
     const power=clamp(forward+.81*back+.48*jets)
     set(pumps.gain.gain,.081*p.jets+.41*power+.27*capture,.095)
@@ -165,7 +177,15 @@ export class OrbitAudio {
     set(burn.filter.frequency,148+294*forward+64*capture)
     set(retro.gain.gain,.41*back)
     set(retro.filter.frequency,570+680*back)
-    set(pan.pan,-.83*p.jetX,.026)
+    set(pan.pan,.83*(starboard-port),.026)
+    const field=capture*magnet(p.s)
+    // Conduct a low body resonance through the seat. The locking ring
+    // contributes a separate metallic whine with each passing coil.
+    const coils=field*(.77+.23*sin(p.s*PI*.5))
+    set(shell.gain.gain,.31*power+.34*coils,.021)
+    set(shell.filter.frequency,78+63*power+41*coils)
+    set(locking.gain.gain,.28*coils,.021)
+    set(locking.source.playbackRate,.22+.73*field)
     set(trim.gain.gain,.295*jets,.022)
     set(trim.filter.frequency,840+870*abs(p.jetY)+316*jets)
   }

@@ -10,6 +10,7 @@ import {createOptics} from '../optics.js';
 import {sample,curvature,bank,gates} from './course.js';
 import {createOrbitalKit} from './kit.js';
 import {createStation} from './station.js';
+import {orbitalPanel} from './instruments.js';
 import {orbitSky} from './space.js';
 
 const {sin,cos,abs,max}=Math;
@@ -52,7 +53,10 @@ function makeCar(scene,id,settings){
 function setCamera(camera,car,p,view,t,s){
   const world=(out,x,y,z)=>out.set(x,y,z).applyQuaternion(car.quaternion).add(car.position);
   const motion=s.motion??1,zoom=motion*clamp((p.speed-18)*.049,0,4.1);
-  const bob=motion*(.0013*p.rpm*sin(t*102)+.006*p.shock*sin(t*51)+.026*p.impact*sin(t*81));
+  const cabin=p.air?.0021*(p.thrust+.6*p.reverse)*sin(t*136)
+    +.0013*(abs(p.jetX)+abs(p.jetY)+abs(p.alpha))*sin(t*97)
+    +(p.capture?.0032*sin(t*72):0):0;
+  const bob=motion*(cabin+.0013*p.rpm*sin(t*102)+.006*p.shock*sin(t*51)+.026*p.impact*sin(t*81));
   const {yaw}=sample(p.s);
   const inFlight=smoothstep(p.jets,.17,.99);
   const air=p.air?smoothstep(p.y,.01,4):0;
@@ -117,7 +121,7 @@ export function createOrbitGraphics(canvas,settings){
   renderer.toneMapping=T.ACESFilmicToneMapping;
   renderer.toneMappingExposure=1.08;
   renderer.info.autoReset=false;
-  const sky=orbitSky(scene,renderer),direction=sky.direction;
+  const sky=orbitSky(scene,renderer,settings),direction=sky.direction;
   const light=new T.DirectionalLight(0xffeddb,4.85);
   light.position.copy(direction).multiplyScalar(169);
   const fill=new T.HemisphereLight(0xc9dfff,0x7e92c2,1.28);
@@ -134,7 +138,7 @@ export function createOrbitGraphics(canvas,settings){
   Object.assign(light.shadow.camera,{left:-radius,right:radius,top:radius,bottom:-radius});
   light.shadow.camera.updateProjectionMatrix();
 
-  const station=createStation(scene);
+  const station=createStation(scene,settings);
   const optics=quality?createOptics(renderer):null;
   const entries=[],models=[];
   function appendCar(){
@@ -142,7 +146,7 @@ export function createOrbitGraphics(canvas,settings){
     entries.push(entry);models.push(entry.model);
   }
   appendCar();
-  const car=models[0],wheel=createWheel(settings.livery),rear=rearView(car);
+  const car=models[0],wheel=createWheel(settings.livery,orbitalPanel),rear=rearView(car);
   car.add(wheel);
   rear.rt.setSize(budget.mirrorWidth,budget.mirrorWidth/5);
   let mirror=0,lastView;
@@ -172,7 +176,13 @@ export function createOrbitGraphics(canvas,settings){
       }
     }
 
-    sky.update(t);station(t);
+    const {visible,exposure}=sky.update(t);
+    light.intensity=visible*6.21;
+    fill.intensity=.61-.16*visible;
+    scene.environmentIntensity=.56+.19*visible;
+    renderer.toneMappingExposure=exposure;
+    if(!budget.shadow)light.position.copy(direction).multiplyScalar(169);
+    station(t,p);
     wheel.visible=cockpit;
     if(car.userData.haloPost)car.userData.haloPost.opacity=cockpit?[.17,1,0][settings.halo]:1;
     if(cockpit)wheel.userData.update(p.steer,Math.round(p.speed*3.6),p.gear,p.rpm,race.lap,p,t,false,gates.length);

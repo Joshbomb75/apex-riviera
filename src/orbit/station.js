@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {bank,launch,dock,length,ring,sample,reference,gates,width} from './course.js';
+import {bank,distance,launch,dock,length,ring,sample,reference,gates,width} from './course.js';
 
 const {PI,cos,sin,abs}=Math,half=width/2,tau=PI*2;
 const V=(...p)=>new T.Vector3(...p);
@@ -334,6 +334,10 @@ function solarArray(){
     fill.addColorStop(.73,'#31558f');fill.addColorStop(1,'#5d4387');
     c.fillStyle=fill;
     for(let i=0;i<16;i++)for(let j=0;j<32;j++)c.fillRect(32*i+1,32*j+1,30,30);
+    c.fillStyle='#b2ccff40';
+    for(let x=8;x<w;x+=8)c.fillRect(x,0,1,h);
+    c.fillStyle='#edab6344';
+    for(let y=15;y<h;y+=32)c.fillRect(0,y,w,2);
     c.fillStyle='#8f98aa';
     for(let y=0;y<=h;y+=128)c.fillRect(0,y,w,2);
     for(let x=0;x<=w;x+=128)c.fillRect(x,0,2,h);
@@ -416,7 +420,132 @@ function habitat(scene,structure){
   }
 }
 
-function beacons(scene,structure,sign){
+// Maintenance skiffs, service satellites and a pair of cargo ferries.
+// Use rigid instanced assemblies and analytic trajectories so replay
+// scrubbing never leaves a moving craft or its tracking array behind.
+function traffic(scene,quality,ultra){
+  const cell=solarArray();
+  const hull=new T.Group(),rig=framework(hull);
+  const {block,beam}=rig;
+  block(V(0,0,0),3.2,2.9,5.1,blue);
+  for(const side of [-1,1]){
+    for(let i=0;i<4;i++){
+      block(V(1.61*side,0,1.76-i*1.13),.28,2.48,1.06,i===0?amber:ceramic);
+      block(V(1.77*side,-.69,1.76-i*1.13),.05,.61,.67,ink);
+      block(V(1.78*side,-.56,1.76-i*1.13),.06,.14,.37,ice,true);
+    }
+    block(V(2.14*side,.32,0),1.25,.82,.73,steel);
+    block(V(2.84*side,.32,0),.34,1.71,1.69,amber);
+    block(V(1.13*side,1.27,0),.31,.74,5.76,steel);
+    block(V(.91*side,.39,2.65),1.03,1.12,.35,ink);
+    block(V(.91*side,.39,2.91),.67,.69,.18,ice,true);
+    beam(V(.73*side,1.27,2.24),V(1.66*side,2.74,2.96),.072,.08,ceramic);
+    block(V(1.66*side,2.74,2.96),.12,.12,.12,gold,true);
+  }
+  block(V(0,.09,-2.83),2.34,2.32,.66,ceramic);
+  block(V(0,.66,-3.18),2.12,.67,.09,ink);
+  for(let i=-2;i<=2;i++)block(V(.41*i,.62,-3.25),.33,.31,.07,ice,true);
+  const ring=new T.Mesh(new T.TorusGeometry(.63,.11,6,22),std(steel));
+  ring.position.set(0,-.49,-3.18);hull.add(ring);
+  rig.finish(false);
+
+  const panel=new T.Group();
+  for(const side of [-1,1]){
+    const mesh=new T.Mesh(new T.BoxGeometry(8.2,4,.12),cell);
+    mesh.position.set(side*7.3,0,0);panel.add(mesh);
+  }
+  const struts=framework(panel);
+  for(const side of [-1,1]){
+    for(let k=0;k<=4;k++)struts.block(V(side*(3.26+2*k),0,0),.11,4.2,.18,steel);
+    for(const dy of [-2,2])struts.block(V(7.3*side,dy,0),8.3,.13,.19,ceramic);
+    struts.block(V(side*11.39,0,0),.27,.42,.31,side===1?gold:ice,true);
+  }
+  struts.finish(false);
+  // All travel bounds are outside the launch, flight and dock envelopes.
+  const paths=[
+    [-94,42,-308,1.67,.38], [767,49,-179,2.21,-.71],
+    [440,143,-1312,4.32,.64], [240,119,902,3.2,.35],
+    [57,14,33,.71,.28], [571,16,73,.61,-.15],
+    [848,105,-458,2.88,.41], [-371,-58,-788,3.3,-.41],
+    [374,-127,-695,1.76,.29], [903,-92,549,2.63,-1.2]
+  ];
+  const fleet=paths.slice(0,ultra?10:quality>=2?8:4).map(([x,y,z,size,roll],i)=>{
+    const vehicle=hull.clone(),wing=panel.clone();
+    vehicle.name=size<1?'Maintenance skiff':size>3?'Orbital cargo ferry':'Relay satellite';
+    vehicle.scale.setScalar(size);
+    if(size<1){
+      // Articulated inspection arm and a tool head under each service tug.
+      const tool=framework(vehicle);
+      for(const side of [-1,1]){
+        tool.beam(V(side,-1.3,0),V(1.8*side,-3.4,-1.9),.33,.34,amber);
+        tool.beam(V(1.8*side,-3.4,-1.9),V(1.7*side,-1.4,-4.1),.21,.24,steel);
+        tool.block(V(1.75*side,-3.4,-1.9),.61,.68,.59,ceramic);
+        tool.block(V(1.7*side,-1.4,-4.1),.55,.33,.69,ice,true);
+      }
+      tool.finish(false);
+    }else{
+      wing.position.y=.32;vehicle.add(wing);
+      if(size>3){
+        const cargo=framework(vehicle);
+        for(let k=0;k<6;k++){
+          cargo.block(V(0,-.11,3.4+k*1.4),2.7,2.51,1.23,k%3?ceramic:amber);
+          cargo.block(V(0,1.14,3.4+k*1.4),1.93,.09,.72,blue);
+        }
+        const array=panel.clone();array.position.z=9;vehicle.add(array);
+        cargo.finish(false);
+      }
+    }
+    scene.add(vehicle);
+    return t=>{
+      const phase=t*(size<1?.29:.088)+1.78*i;
+      const span=size<1?13:36;
+      vehicle.position.set(x+span*sin(phase),y+span*.53*sin(phase*.79),z+span*cos(phase));
+      vehicle.rotation.set(.19*cos(phase),phase+PI/2,roll+.08*sin(t*.24),'YXZ');
+      wing.rotation.x=sin(.22*t+i)*.66;
+    };
+  });
+  return t=>{for(const f of fleet)f(t)};
+}
+
+// Moving coil banks and telescoping actuators sit beyond the 24 m deck.
+// The attraction wave follows the actual car, including an early arrival.
+function coils(scene,structure){
+  const f=frame(dock),actuators=[],{beam,finish}=structure;
+  const shoe=new T.Group(),piston=framework(shoe);
+  piston.block(V(0,0,0),2,3.6,2.8,steel);
+  piston.block(V(0,0,0),2.1,3.21,2.22,blue);
+  for(let j=-3;j<=3;j++)piston.block(V(0,.37*j,0),2.23,.17,1.64,j%2?gold:ice,true);
+  piston.block(V(2.7,0,0),4.4,.84,.94,ceramic);
+  piston.finish(false);
+  for(const side of [-1,1]){
+    const p=(x,y,z)=>f(x*side,y,z);
+    for(let i=0;i<5;i++){
+      const z=5+i*12;
+      beam(p(19,-3.2,z),p(19,5.3,z),3.3,5,blue);
+      beam(p(19,5.3,z),p(19,5.83,z),3.16,4.86,amber);
+      beam(p(18,5.68,z),p(18,5.97,z),.51,4.1,ice,true);
+      beam(p(18,-2,z+6),p(19,4,z),1.28,1.34,steel);
+      for(const offset of [-2.2,2.2]){
+        beam(p(17.1,0,z+offset),p(17.1,4.9,z+offset),.58,.46,ceramic);
+        beam(p(16.73,1,z+offset),p(16.73,4.72,z+offset),.13,.18,gold,true);
+      }
+      const m=shoe.clone();
+      m.rotation.y=side>0?PI:0;
+      m.position.copy(p(16.63,2.58,z));
+      scene.add(m);actuators.push([m,p,z]);
+    }
+  }
+  finish();
+  return car=>{
+    const s=distance(car.s)-dock;
+    for(const [m,p,z] of actuators){
+      const lock=1-T.MathUtils.smoothstep(abs(s-z),4,38);
+      m.position.copy(p(16.63-2.65*lock,2.58,z));
+    }
+  };
+}
+
+function beacons(scene,structure,sign,quality){
   const {beam,block,finish}=structure;
   const rotating=[],flares=[];
   for(let i=0;i<gates.length;i++){
@@ -438,6 +567,22 @@ function beacons(scene,structure,sign){
       beam(p(a,r+4.2),p(a,r+4.7),1.8,2.24,j%3?ice:gold,true);
       const m=new T.Mesh(new T.TorusGeometry(r+3.27,.16,5,12,tau/16),new T.MeshBasicMaterial({color:ice}));
       m.rotation.z=a;rotor.add(m);
+    }
+    if(quality){
+      // Radial struts, paired service rails and lock indicators. All
+      // steel is outside the calibrated gate radius.
+      for(let j=0;j<72;j++){
+        const a=j*tau/72,b=(j+1)*tau/72;
+        const k=r+3.31;
+        beam(p(a,k,-1.54),p(b,k,-1.54),.15,.19,steel);
+        beam(p(a,k,-1.54),p(b,k,.78),.17,.21,blue);
+        beam(p(a,k,.78),p(b,k,-1.54),.12,.15,ceramic);
+        if(j%3===1)beam(p(a,k,-1.56),p(b,k,-1.56),.21,.26,ice,true);
+        if(j%6===0){
+          beam(p(a,k+.84),p(a,k+1.66),.87,1.79,blue);
+          beam(p(a,k+1.66),p(a,k+1.97),.68,1.37,gold,true);
+        }
+      }
     }
     sign('GATE  0'+(i+1),origin(x,y+r+3.2,-2.85),yaw,20,3.3);
     finish(false);
@@ -469,10 +614,11 @@ function beacons(scene,structure,sign){
   };
 }
 
-export function createStation(scene){
+export function createStation(scene,{quality=2,preset}={}){
   const structure=framework(scene),sign=lettering(scene);
   decks(scene,structure,sign);
   habitat(scene,structure);
-  const navigate=beacons(scene,structure,sign),capture=approach(scene,structure,sign);
-  return t=>{navigate(t);capture(t)};
+  const navigate=beacons(scene,structure,sign,quality),capture=approach(scene,structure,sign);
+  const move=traffic(scene,quality,preset===8),lock=coils(scene,structure);
+  return (t,car)=>{navigate(t);capture(t);move(t);if(car)lock(car)};
 }
