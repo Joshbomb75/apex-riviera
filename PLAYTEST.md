@@ -1,3 +1,66 @@
+# APEX Riviera 3.1 playtest
+
+[Windows x64 game](https://github.com/Joshbomb75/apex-riviera/releases/download/v3.1.0/Apex-Riviera-3.1.0-Windows-x64.zip) · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v3.1.0) · [Controls](PLAY.txt) · [Offline comparison](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/Riviera-Refinement.zip)
+
+## Seven circuits at 1440p
+
+These are in-game captures using **Ultra+**. Open a picture for the full 2560 × 1440 frame. The captures use scripted starting positions to make comparisons repeatable.
+
+[![Follow the grid towards the Ferris wheel at golden hour](media/refinement/port-azur.jpg)](media/refinement/1440/port-azur.jpg)
+
+**Port Azur** is a good first drive. Choose **Golden hour** in Conditions, turn on the cockpit camera and run a Grand Prix. Watch the sunlight slide over the bolts on the cockpit rim as the car turns. Run a wheel along the inside kerb and listen for the impact on that side.
+
+| Col du Vent | Sirocco Park |
+| --- | --- |
+| [![Alpine trees, gondolas and a train on the viaduct](media/refinement/col-du-vent.jpg)](media/refinement/1440/col-du-vent.jpg) | [![Copper arches and fabric shades over the straight](media/refinement/sirocco-park.jpg)](media/refinement/1440/sirocco-park.jpg) |
+| **Canyon Flight** | **Frostfjord** |
+| [![Flying between twin waterfalls](media/refinement/canyon.jpg)](media/refinement/1440/canyon.jpg) | [![Banking through the second gate by night. Open for a daylight pass above the ice](media/refinement/frostfjord.jpg)](media/refinement/1440/frostfjord.jpg) |
+| **Earthrise** | **Borealis Sound** |
+| [![Taking off from the station above city lights](media/refinement/earthrise.jpg)](media/refinement/1440/earthrise.jpg) | [![Deep channel with refracted light and jellyfish at 50 metres](media/refinement/borealis.jpg)](media/refinement/1440/borealis.jpg) |
+
+At Frostfjord the full-size view shows the daylight route. To fly the night approach shown above, select **Canyon Flight → Circuit → Frostfjord** and set **Conditions** to **Night rain**.
+
+## Three details to try
+
+- **Feel the front tyres.** Press **T** on a road circuit. Enter a tight corner a little faster on the next lap and look for the front grip warning. Ease the steering until the car responds again. The front and rear warnings use different motors on compatible controllers.
+- **Watch the transformation.** Start Earthrise in Assisted, hold **W** or **RT**, then pause after launch and select **Instant replay**. Press **Enter** or **A** twice for quarter speed, **C** or **Y** to change camera and **H** or **LB** to hide the overlay. At the end, **Space** or **X** plays it again.
+- **Take the deep route.** At Borealis Sound, use **Assisted**. Tap **Q** on entry before gate one. Follow the amber Current Channel, look up at the ice and watch the water wash off the canopy as you surface.
+
+![Water bending the view of the signs as the car returns to the road](media/refinement/surfacing.jpg)
+
+## Compare 2.6 with 3.1
+
+[![Drag the divider to compare Canyon Flight at gate one](media/refinement/comparison.jpg)](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/Riviera-Refinement.zip)
+
+Extract the [viewer ZIP](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/Riviera-Refinement.zip) and open **Riviera-Refinement.html**. The 15 pairs share the same cameras, conditions, 1024 × 576 capture size and Ultra+ preset. Drag the divider, tap a version or use **1** and **2** to switch. **0** restores the split. **D** zooms in on the detail described below each scene. The viewer works offline.
+
+## Measure your own system
+
+![The performance menu in the offline desktop game](media/refinement/performance.jpg)
+
+Select **Performance test → All seven**. Allow about seven minutes for three road samples and four complete laps. Choose **Export CSV** for seven results and 16 section rows, including takeoff, docking and the dive. A blank GPU time means the driver did not provide that measurement. **Last results** reopens the latest road or comparison report during the current session.
+
+For an RTX 5060 at **2560 × 1440**, try 100% render scale and a 60 FPS target. Look for a 1% low of at least 55 FPS, a GPU p95 below 14 ms and no frames over 33.3 ms. If one section is slow, compare the same run on Ultra and Ultra+ before changing individual options. These are targets. The software renderer used for the images cannot measure performance on your GPU.
+
+## Verification
+
+- The 3.1 suite passed 310 automated checks. A separate scripted run completed all 21 World Tour laps with the real simulation, controlled inputs and substitute renderers. It checked standings, replays, reloads, restarts and saved progress. A cancellation test counted 14 renderer creations with no more than one active at a time.
+- Browser checks covered the six road comparisons, all seven circuits, individual orbital results and CSV downloads. Menu layout checks ran at 800 × 500, 1280 × 720 and 3440 × 1440. The comparison viewer was tested at desktop and phone sizes. A Linux Electron session launched the offline desktop game, ran a quick sample and saved a 27-column CSV.
+- [GitHub’s 3.1 Windows checks](https://github.com/Joshbomb75/apex-riviera/actions/runs/49384912890) run a DirectInput self-test and launch the extracted executable with software WebGL. Steering resistance, controller vibration and RTX 5060 frame times still need a physical device.
+
+<details>
+<summary>Reproduce the matched images</summary>
+
+Use Node 24 and run `npm ci` in separate checkouts of the 2.6 and 3.1 tags. From each checkout, run the same [capture script](scripts/refinement-views.sh) from the main branch, passing a different absolute output folder each time. Set `CHROME` to a Chromium executable if needed. In the main checkout with dependencies installed, run the [viewer generator](scripts/gallery31.mjs) with both folders and an output name.
+
+```sh
+node scripts/gallery31.mjs /path/to/2.6 /path/to/3.1 Riviera-Refinement
+```
+
+</details>
+
+---
+
 # APEX Riviera 2.6 playtest
 
 [Windows x64 download](https://github.com/Joshbomb75/apex-riviera/releases/download/v2.6.0/Apex-Riviera-2.6.0-Windows-x64.zip) · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v2.6.0) · [Controls](PLAY.txt) · [Compare 16 views offline](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/Riviera-Ultra-Comparison.zip)

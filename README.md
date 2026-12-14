@@ -8,6 +8,12 @@ Extract the **entire ZIP** into a fresh folder, then open **Apex Riviera.exe**. 
 
 [Refinement series](ROADMAP.md#refinement-series) · [Windows releases](https://github.com/Joshbomb75/apex-riviera/releases)
 
+[![Cockpit view at golden hour in Port Azur](media/refinement/port-azur.jpg)](PLAYTEST.md)
+
+[Seven 1440p captures](PLAYTEST.md) · [Download the 2.6 and 3.1 comparison viewer](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/Riviera-Refinement.zip)
+
+Extract the comparison ZIP and open **Riviera-Refinement.html**. Drag the divider or press **1** and **2** to switch versions. Both sides use Ultra+. Press **D** to zoom in on a detail.
+
 **3.1 · The refinement series** Select **Performance test → All seven** to drive the full comparison straight from the main menu. Choose **Export CSV** to keep every sample, including the four special circuits’ sector times. **Last results** keeps your most recent road or comparison report until you quit.
 
 Menus remember your place and ask before resetting controls or settings. Replays now share the same speeds, HUD switch and end-of-clip controls. Press **H** or **LB** to hide the overlay, **Enter** or **A** to cycle speeds, and **Space** or **X** to play again at the end.
@@ -34,12 +40,6 @@ Dive through a sheet of water in Borealis Sound. New rock ledges, gravel, wildli
 Look closely at the carbon weave, stitched trim and instrument lights. The driver’s hands turn with the wheel and the helmet picks up fine vibration under load. Listen for kerbs on the correct side, clutch engagement, rivals passing behind you and the cabin sound changing as the canopy seals.
 
 </details>
-
-![Earthrise above the Mediterranean as the five-car field approaches gate two](media/ultra/earthrise.jpg)
-
-[View the in-game screenshots](PLAYTEST.md) · [Download the offline comparison viewer](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/Riviera-Ultra-Comparison.zip)
-
-The viewer compares **2.1 Ultra** with **Ultra+** in 16 matched views across all seven circuits. Extract the viewer ZIP and open its HTML file to drag between the two versions. These comparisons cover versions 2.1 to 2.6.
 
 **2.6 · Into the Abyss** Start with **Settings → Graphics → Preset → Ultra+**, then **Borealis Sound → Start event**. Choose Assisted and hold **W** or **RT**. Try the shallow Ice Slot first. On your next lap, tap **Q** between the splash and gate one to dive to 50 metres in the Current Channel. Switch to chase view with **C** to see the jets at work.
 
