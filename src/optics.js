@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {createTemporal,motionShader} from './temporal.js';
 import {createVisor} from './visor.js';
 
 // Work in linear light until the last pass. Downsample highlights into a
@@ -36,21 +37,23 @@ export function createOptics(renderer){
       c+=.1*(tap(vec2(1.,0.))+tap(vec2(-1.,0.))+tap(vec2(0.,1.))+tap(vec2(0.,-1.)));
       gl_FragColor=vec4(c,1.);
     }`);
+  const temporal=createTemporal(hdr,pass);
   const mat=pass({
+    ...temporal.motion,
     src:{value:hdr.texture},depth:{value:hdr.depthTexture},
     closeBloom:{value:glow[0].texture},midBloom:{value:glow[1].texture},
     wideBloom:{value:glow[2].texture},haze:{value:glow[3].texture},
-    lastFrame:{value:new T.Matrix4()},shutter:{value:0},nearby:{value:3},
-    wet:{value:true},aspect:{value:1},nearFar:{value:new T.Vector2()},high:{value:true},
+    shutter:{value:0},rain:{value:1},
+    wet:{value:true},aspect:{value:1},high:{value:true},
     maxTaps:{value:7}
   },`
     varying vec2 v;
     uniform sampler2D src,depth,closeBloom,midBloom,wideBloom,haze;
-    uniform mat4 lastFrame;
-    uniform float shutter,nearby,aspect;
+    ${motionShader}
+    uniform float shutter,aspect,rain;
     uniform bool wet,high;
     uniform int maxTaps;
-    uniform vec2 nearFar;
+
     const vec3 luma=vec3(.2126,.7152,.0722);
     vec3 streak(float h){
       vec2 dx=vec2(h/aspect,0.);
@@ -59,22 +62,28 @@ export function createOptics(renderer){
     void main(){
       vec3 col=texture2D(src,v).rgb;
       float z=texture2D(depth,v).x;
-      float dist=nearFar.x/max(nearFar.y,1.-z+z*nearFar.y);
+      float dist=eyeDepth(z);
       float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
       if(shutter>0.){
-        vec4 last=lastFrame*vec4(vec3(v,z)*2.-1.,1.);
-        vec2 velocity=(last.xy/max(.01,last.w)*.5+.5-v)*shutter;
-        // Keep the player and near cockpit in focus. Limit smearing at a cut
-        // or after a slow frame and avoid pulling foreground across edges.
-        velocity*=smoothstep(nearby,nearby+1.65,dist);
+        bool onCar;
+        vec3 motion=motionAt(v,dist,onCar);
+        vec2 velocity=motion.xy*shutter;
+        // The scene, the chassis and each rival have distinct velocities.
+        // Limit the shutter for surfaces rotating right beside the driver.
+        if(onCar)velocity*=smoothstep(.85,4.25,dist);
         float amount=length(velocity*vec2(aspect,1.));
-        velocity*=min(1.,.042/max(.0001,amount));
-        if(amount>.00065) {
+        velocity*=min(1.,.031/max(.0001,amount));
+        if(motion.z>0.&&amount>.00055){
           float weight=1.;
-          int taps=min(maxTaps,2+int(min(6.,amount*500.)));
+          int taps=min(maxTaps,2+int(min(8.,amount*600.)));
           for(int i=1;i<=taps;i++){
-            vec2 uv=v+velocity*((float(i)+.52*grain)/float(taps));
-            float w=smoothstep(-.003,-.0004,texture2D(depth,uv).x-z);
+            // Centre-weighted shutter. A small interleaved offset breaks
+            // up separated samples on fences and moving wing end plates.
+            float u=(float(i)-.5+.62*grain)/float(taps);
+            vec2 uv=v+velocity*(u-.34);
+            float other=eyeDepth(texture2D(depth,uv).x);
+            float gap=abs(other-dist)/(.09+dist);
+            float w=(1.-smoothstep(.045,.30,gap))*(1.-.63*abs(u*2.-1.));
             col+=texture2D(src,uv).rgb*w; weight+=w;
           }
           col/=weight;
@@ -89,7 +98,7 @@ export function createOptics(renderer){
         if(high)spill+=(streak(.018)+streak(.04)*.43)*vec3(.006,.008,.011);
         float air=1.-exp(-min(dist,260.)*.009);
         vec3 mist=vec3(.038,.053,.08)+min(broad,vec3(1.5))*.68;
-        col=mix(col,mist,.135*air)+spill;
+        col=mix(col,mist,(.062+.073*rain)*air)+spill*(.90+.10*rain);
         // Cool low tones, keep neutral whites. Strengthen warm midtones
         // before ACES compresses very bright hues into the shoulder.
         float brightness=dot(col,luma);
@@ -111,8 +120,6 @@ export function createOptics(renderer){
       gl_FragColor.rgb+=vec3(.004,.006,.01)*(1.-smoothstep(.0,.28,dot(film,luma)));
       gl_FragColor.rgb+=grain*.008;
     }`);
-  const last=new T.Matrix4(),vp=new T.Matrix4(),prevPos=new T.Vector3();
-  let previous=null;
   function resize(q,w,h,profile5060=false){
     const samples=q>=3?4:q>=2?2:0;
     if(samples!==hdr.samples){
@@ -123,42 +130,38 @@ export function createOptics(renderer){
     // Retain full resolution MSAA edges on the 5060 profile but start
     // bloom at quarter width. This removes ~44% of the bloom pass pixels.
     const balanced=q===2&&profile5060;
-    mat.uniforms.maxTaps.value=balanced?5:q>1?7:4;
+    mat.uniforms.maxTaps.value=balanced?7:q>1?9:4;
     glow.forEach((target,i)=>{
       const scale=(q===1?5:balanced?4:3)*2**i;
       target.setSize(q?Math.max(1,Math.ceil(w/scale)):8,q?Math.max(1,Math.ceil(h/scale)):8);
     });
-    previous=null;
+    temporal.reset();
   }
   function render(scene,camera,dt,settings,tag,nearby,frame){
+    const cut=temporal.begin(camera,frame,settings,tag);
     renderer.setRenderTarget(hdr);
     renderer.render(scene,camera);
+    const picture=temporal.finish(camera,renderer,quad,view);
     quad.material=blur;
     for(let i=0;i<glow.length;i++){
       const target=glow[i];
       blur.uniforms.first.value=i===0;
-      blur.uniforms.src.value=(i?glow[i-1]:hdr).texture;
+      blur.uniforms.src.value=(i?glow[i-1]:picture).texture;
       blur.uniforms.offset.value.set(.54/target.width,.54/target.height);
       renderer.setRenderTarget(target);
       renderer.render(quad,view);
     }
     const u=mat.uniforms;
-    vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
-    u.lastFrame.value.copy(vp).invert().premultiply(last);
-    const cut=previous!==tag||camera.position.distanceTo(prevPos)>Math.max(3,dt*150);
-    prevPos.copy(camera.position);
+    u.src.value=picture.texture;
+    u.rain.value=frame.race.surface?.rain??1;
     u.shutter.value=!cut&&dt>0 ? Math.min(.92,.012/dt)*settings.blur : 0;
-    u.nearby.value=nearby;
     u.aspect.value=camera.aspect;
     u.wet.value=settings.wet;
-    u.nearFar.value.set(camera.near,camera.near/camera.far);
     u.high.value=settings.quality>=2;
-    previous=tag;
-    last.copy(vp);
     quad.material=mat;
     renderer.setRenderTarget(null);
     renderer.render(quad,view);
-    if(settings.wet&&frame?.cockpit&&!frame.menu&&!frame.behind)visor(view,frame);
+    visor(view,frame,settings,picture.texture);
   }
   return {resize,render};
 }

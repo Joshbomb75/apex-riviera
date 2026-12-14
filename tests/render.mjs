@@ -10,11 +10,11 @@ const packageData=await build({
     import {Session} from './src/session.js';
     import {Benchmark} from './src/benchmark.js';
     import {Recorder,finishLength} from './src/film.js';
-    const settings={wet:true,quality:2,scale:1,profile5060:true,view:0,halo:0,motion:1,fov:63,blur:.65};
+    const settings={wet:true,quality:2,scale:1,profile5060:true,view:0,halo:0,motion:1,fov:63,blur:.65,taa:true,tear:0,dirt:true};
     const g=createGraphics(document.querySelector('canvas'),settings);
     let s=new Session(g.track,false,true),rec=new Recorder(s.race),pilot=new Benchmark();
     s.countdown=0;
-    window.take=({time,view,kind,offset=0,wet=true,quality=2,profile=quality===2,seat=0,reach=0})=>{
+    window.take=({time,view,kind,offset=0,wet=true,quality=2,profile=quality===2,seat=0,reach=0,helmet=false,tear=0})=>{
       if(wet!==settings.wet){
         s=new Session(g.track,false,wet);
         s.countdown=0;
@@ -25,7 +25,7 @@ const packageData=await build({
         Object.assign(settings,{wet,quality,profile5060:profile});
         g.updateSettings();
       }
-      Object.assign(settings,{view,seat,reach});
+      Object.assign(settings,{view,seat,reach,helmet,tear});
       const film=kind?{kind,time:offset,view}:null;
       while(s.race.time<time-.000001&&s.finishTime===null){
         s.tick(pilot.control(s),{beep(){}});
@@ -54,7 +54,7 @@ try {
     if(name){
       const jpeg=Buffer.from(url.split(',')[1],'base64');
       assert.ok(jpeg.length>12000);
-      writeFileSync('/tmp/apex03-'+name+'.jpg',jpeg);
+      writeFileSync('/tmp/apex04-'+name+'.jpg',jpeg);
       console.log(name,s,finish);
     }
     assert.deepEqual(errors,[]);
@@ -65,6 +65,7 @@ try {
     await take('grid',{time:0,view:0});
     await take(null,{time:4.8-1/60,view:0});
     await take('cockpit',{time:4.8,view:0});
+    for(let i=1;i<=4;i++)await take(i===4?'temporal':null,{time:4.8+i/60,view:0});
     await take(null,{time:5-1/60,view:1});
     await take('pursuit',{time:5,view:1});
     await take('rear',{time:5.35,view:-1,kind:'replay',offset:5.1});
@@ -75,6 +76,9 @@ try {
     await take('braking',{time:21.5,view:0,profile:false});
     await take('tall',{time:22,view:0,seat:3,reach:6});
     await take('lowseat',{time:22,view:0,seat:-3,reach:-4});
+    await take(null,{time:95,view:0,helmet:true});
+    await take('drying',{time:95.016,view:0,helmet:true});
+    await take('visor',{time:95.033,view:0,helmet:true,tear:1});
     await take('finish',{time:250,view:-1,kind:'finish',offset:5.38});
   }
   for(let i=0;i<3;i++)

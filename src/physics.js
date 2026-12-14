@@ -1,11 +1,14 @@
-import {wheelbase,resetTyres,tyreForces} from './tyres.js'
+import {wheelbase,resetTyres,tyreForces,wrap} from './tyres.js'
+import {prepareCompound} from './compound.js'
+import {resetTransmission,transmission} from './transmission.js'
+import {prepareRide,suspension} from './suspension.js'
 // Distances are metres, velocities m/s, angles radians, +x to the driver's right.
 // The centreline is a coordinate system only. The car's velocity is free to
 // cross it, including while braking or sliding into the edge of the circuit.
 const { abs, atan, cos, exp, max, min, sign, sin, sqrt, tanh } = Math
 const clamp = (x, lo = 0, hi = 1) => max(lo, min(hi, x))
 const ease = (from, to, dt, rate) => from + (to - from) * (1 - exp(-dt * rate))
-const gearSpeeds = [0, 31, 44, 55, 65, 74, 82, 89, 97]
+
 
 // The same force limits drive the tyres, speed-sensitive steering and the
 // braking preview used by the opponents and driver aids. Water reduces the
@@ -39,13 +42,13 @@ function brakingProfile(track, tyres) {
     speeds[i % count] = min(speeds[i % count], sqrt(next * next + 2 * ds * braking))
   }
   return s => {
-    const u = (s + track.length) / ds
+    const u = (s - track.length*Math.floor(s/track.length)) / ds
     const i = Math.floor(u)
     return speeds[i % count] + (u - i) * (speeds[(i + 1) % count] - speeds[i % count])
   }
 }
 
-function gridCar(id) {
+function gridCar(id, wet) {
   const x = id % 2 ? -2.5 : 2.5
   const c = {
     id, x, s: id * 8, speed: 0, spin: 0, steer: 0, yaw: 0, heading: 0,
@@ -56,6 +59,9 @@ function gridCar(id) {
     reaction: [0, .12, .12, .18, .14, .19, .15][id % 7],
     lane: x, passing: null, passSide: 0
   }
+  prepareCompound(c, wet)
+  prepareRide(c)
+  resetTransmission(c)
   resetTyres(c)
   return c
 }
@@ -83,10 +89,19 @@ function roadGrades(track) {
   return slope
 }
 
+function collisionImpulse(c, dv) {
+  const along = c.speed*cos(c.heading)+dv
+  const across = c.speed*sin(c.heading)
+  c.speed = min(97, Math.hypot(along, across))
+  c.heading = Math.atan2(across, along)
+  c.beta = wrap(c.yaw-c.heading)
+}
+
 export class Race {
   constructor(track, n = 6, wet = false) {
     this.track = track
-    this.cars = Array.from({ length: n + 1 }, (_, i) => gridCar(i))
+    this.surface = null
+    this.cars = Array.from({ length: n + 1 }, (_, i) => gridCar(i, wet))
     this.wet = wet
     this.tyres = tyreModel(wet)
     this.speedLimit = brakingProfile(track, this.tyres)
@@ -112,7 +127,8 @@ export class Race {
     p.speed = min(18, p.speed)
     p.steer = p.lock = p.heading = p.yaw = p.lateral = p.impact = p.wallTimer = 0
     resetTyres(p)
-    p.gear = 1
+    resetTransmission(p)
+    prepareRide(p)
   }
 
   // Predict a smooth racing line that starts outside and cuts towards the apex.
@@ -173,6 +189,12 @@ export class Race {
     const v = car.speed
     const { peakBraking, steeringLock } = this.tyres
     const bot = car.id !== 0
+    const setup = bot ? null : input.setup
+    car.frontWing = clamp(setup?.frontWing ?? 5, 1, 9)
+    car.rearWing = clamp(setup?.rearWing ?? 5, 1, 9)
+    car.bias = clamp(setup?.bias ?? 61, 54, 66) / 100
+    car.springs = clamp(setup?.springs ?? 5, 1, 9)
+    car.pressure = clamp(setup?.pressure ?? 23, 20, 26)
     car.stability = bot || input.assist
     car.absEnabled = bot || (input.abs ?? input.assist)
     car.tcEnabled = bot || (input.tc ?? input.assist)
@@ -180,24 +202,29 @@ export class Race {
     let brake = bot ? 0 : clamp(input.brake)
     let steer = bot ? this.planOpponent(car, dt) : clamp(input.steer, -1, 1)
     const k = this.track.curvature(car.s + v * .12)
-    let draft = 0
+    let draft = 0, wash = 0
     let trafficSpeed = Infinity
     for (const q of this.cars) {
       if (car === q) continue
       const d = this.gap(car, q)
       if (d < .1 || d > 90) continue
       const dx = abs(car.x - q.x)
-      draft = max(draft, (1 - d / 90) * clamp(1 - dx / 3.8))
+      const flow = clamp(q.speed / 36) * clamp(v / 36)
+      const wake = flow * clamp(1 - dx / (2.8 + d * .014))
+      draft = max(draft, wake * (1 - d / 90))
+      wash = max(wash, wake * exp(-max(0, d - 5.4) / 32))
       if (bot && dx < 2.4 && d < 8 + v * 1.2) {
         const clearance = d - 7.3
         trafficSpeed = min(trafficSpeed, max(5, q.speed + (clearance > 0 ? 3 + clearance * .85 : clearance * 3)))
       }
     }
     car.draft = ease(car.draft, draft, dt, 5)
+    car.dirtyAir = ease(car.dirtyAir, wash, dt, 6)
     const target = this.speedLimit(car.s) * car.pace
     car.targetSpeed = target
-    const waterDrag = this.wet ? .00013 * v * v + .08 : 0
-    const drag = .00104 * v * v * (1 - .115 * car.draft) + .32 + waterDrag
+    const waterDrag = this.wet ? (.00013 * v * v + .08) * .5 * (car.water[0]+car.water[1]) : 0
+    const wingDrag = 1 + .013 * (car.frontWing - 5) + .027 * (car.rearWing - 5)
+    const drag = .00104 * v * v * (wingDrag - .115 * car.draft) + .32 * (23 / car.pressure) + waterDrag
     const power = min(12.2 + .0032 * v * v, 900 / max(v, 1))
     if (bot || input.assist) {
       const preview = this.speedLimit(car.s + 3) * car.pace
@@ -241,6 +268,7 @@ export class Race {
       car.steer = clamp(car.steer + correction * car.lock * 1.8, -.44, .44)
     }
     car.power = power
+    transmission(car, dt, !bot && !!input.manual, input.shift)
     return drag
   }
 
@@ -250,7 +278,7 @@ export class Race {
     car.curb = clamp(1 - abs(edge) / 1.25) * clamp(v / 14)
     const runoff = clamp(edge + .4)
     this.slope(car)
-    const force = tyreForces(car, this.tyres, this.wet, dt, this.track.curvature(car.s))
+    const force = tyreForces(car, this.tyres, this.wet, dt, this.surface)
     const accel = force - drag - runoff * v * .36 + car.grade * clamp(v)
     car.lateral += car.bank * clamp(v / 6)
     car.speed = clamp(v + dt * accel, 0, 97)
@@ -267,33 +295,34 @@ export class Race {
     const rotation = dt * car.lateral / max(1, v) - k * ds
     car.s += ds
     car.x += dt * car.speed * sin(car.heading + rotation * .5)
-    car.heading = clamp(car.heading + rotation, -1.25, 1.25)
+    // Preserve a continuous body orientation for the cockpit and replays.
+    // Travel can point up-track after a spin. At low speed it settles
+    // onto the wheel direction without visually snapping the chassis.
+    car.yaw += car.turn - k * ds
+    car.heading = wrap(car.yaw - car.beta)
     const side = sign(car.x)
-    const edgeLimit = this.wall - 1.8 * abs(sin(car.heading))
+    const edgeLimit = this.wall - 1.8 * abs(sin(car.yaw))
     if (abs(car.x) > edgeLimit) {
       car.x = edgeLimit * side
       if (side * car.heading > 0) {
         const normalSpeed = car.speed * abs(sin(car.heading))
         car.impact = max(car.impact, clamp(normalSpeed / 14))
-        car.speed *= cos(car.heading) * (car.wallTimer ? 1 - 6 * dt : .77)
-        car.heading = -side * min(.14, .025 + .18 * abs(car.heading))
+        const tangent = cos(car.heading)
+        car.speed *= abs(tangent) * (car.wallTimer ? 1 - 6 * dt : .77)
+        const bounce = min(.14, .025 + .18 * abs(car.heading))
+        car.heading = -side * (tangent < 0 ? Math.PI - bounce : bounce)
         car.lateral *= .25
-        car.beta *= .25
-        car.yawRate *= .25
+        if (car.stability || abs(car.beta) < .15) {
+          car.beta *= .25
+          car.yaw += wrap(car.heading + car.beta - car.yaw)
+          car.yawRate *= .25
+        } else {
+          car.beta = wrap(car.yaw - car.heading)
+          car.yawRate *= .78
+        }
         car.wallTimer = .24
       }
     }
-    car.yaw = car.heading + car.beta
-    car.cut -= dt
-    if (car.speed > gearSpeeds[car.gear] && car.gear < 8) {
-      car.gear++
-      car.cut = .04
-    } else if (car.gear > 1 && car.speed < gearSpeeds[car.gear - 1] - 3.6) {
-      car.gear--
-    }
-    const drivenSpeed = .18 * (car.omegaRL + car.omegaRR)
-    const revs = max(.26 + .38 * car.throttle, max(car.speed, drivenSpeed) / gearSpeeds[car.gear])
-    car.rpm = ease(car.rpm, clamp(revs), dt, 32)
   }
 
   contact(a, b) {
@@ -309,17 +338,26 @@ export class Race {
       a.x = clamp(a.x - correction, -this.wall, this.wall)
       b.x = clamp(b.x + correction, -this.wall, this.wall)
       const closing = max(0, side * (sin(a.heading) * a.speed - sin(b.heading) * b.speed))
-      a.heading = clamp(a.heading - side * closing * .55 / max(a.speed, 10), -1.25, 1.25)
-      b.heading = clamp(b.heading + side * closing * .55 / max(b.speed, 10), -1.25, 1.25)
+      a.heading = wrap(a.heading - side * closing * .55 / max(a.speed, 10))
+      b.heading = wrap(b.heading + side * closing * .55 / max(b.speed, 10))
+      a.beta = wrap(a.yaw - a.heading)
+      b.beta = wrap(b.yaw - b.heading)
       shock = closing / 7
     } else {
       const front = d > 0 ? b : a
       const rear = d > 0 ? a : b
-      const closing = max(0, rear.speed - front.speed)
+      const closing = max(0, rear.speed*cos(rear.heading) - front.speed*cos(front.heading))
       front.s += overlap * .5
       rear.s -= overlap * .5
-      front.speed = min(97, front.speed + closing * .38)
-      rear.speed -= closing * .65
+      // Resolve head-on contact along the track tangent, including when
+      // either car has spun and is travelling against the field.
+      if (cos(front.heading)<0 || cos(rear.heading)<0) {
+        collisionImpulse(front, closing*.53)
+        collisionImpulse(rear, -closing*.53)
+      } else {
+        front.speed = min(97, front.speed + closing * .38)
+        rear.speed = max(0, rear.speed - closing * .65)
+      }
       shock = closing / 14
     }
     a.impact = max(a.impact, clamp(shock))
@@ -332,6 +370,7 @@ export class Race {
     for (const car of this.cars) this.integrate(car, dt, car.drag)
     for (const car of this.cars) {
       for (let j = car.id + 1; j < this.cars.length; j++) this.contact(car, this.cars[j])
+      suspension(car, this.track, dt)
     }
   }
 }

@@ -37,5 +37,12 @@ if(process.argv.includes('--win')){
   fs.copyFileSync(out+'/index.html',app+'/index.html');
   fs.writeFileSync(root+'/GAME-LICENSES.txt',licenses);
   fs.copyFileSync('PLAY.txt',root+'/PLAY.txt');
-  execFileSync('zip',['-q','-r','-3','../Apex-Riviera-0.3-Windows-x64.zip',base],{cwd:'out'});
+  // Keep the executable at the root after Extract All. Build a new archive
+  // on each run so a renamed file from an earlier ZIP cannot be retained.
+  const release='Apex-Riviera-'+JSON.parse(fs.readFileSync('package.json','utf8')).version+'-Windows-x64.zip';
+  const stage=fs.mkdtempSync('out/package-');
+  execFileSync('zip',['-q','-r','-3','../../'+stage+'/'+release,'.'],{cwd:root});
+  fs.renameSync(stage+'/'+release,release);
+  fs.rmdirSync(stage);
+  console.log('Packaged',release);
 }

@@ -1,3 +1,4 @@
+import {baseline,tuning,setupSheet} from './setup.js';
 import {profiles,activeProfile} from './profile.js';
 import {performanceReport} from './report.js';
 import {Feedback,gripDisplay} from './feedback.js';
@@ -10,12 +11,16 @@ import {createHud} from './hud.js';
 
 const el=id=>document.getElementById(id);
 const app=navigator.userAgent.includes('Electron/');
-// Timing and handling changed in 0.3. Migrate preferences, and keep the
+// Timing and handling changed in 0.4. Migrate preferences, and keep the
 // previous build's best laps in their own original storage entry.
-const prefs='riviera-03';
+const prefs='riviera-04';
 const feedback=new Feedback(),tyrePanel=gripDisplay(el('grip'));
-const defaults={quality:2,profile5060:true,scale:1,seat:0,reach:0,apex:1,abs:true,tc:true,rumble:.5,telemetry:false,deadzone:.08,view:0,motion:1,fov:63,assist:true,halo:0,volume:70,fps:false,wet:true,blur:.65,films:true};
+const defaults={...baseline,manual:false,radio:true,helmet:false,dirt:true,hud:true,
+  shadows:-1,mirrors:-1,reflections:-1,taa:true,goal:60,quality:2,profile5060:true,scale:1,seat:0,reach:0,apex:1,abs:true,tc:true,rumble:.5,telemetry:false,deadzone:.08,view:0,motion:1,fov:63,assist:true,halo:0,volume:70,fps:false,wet:true,blur:.65,films:true};
 const settings={...defaults};
+let shift=0,tear=0;
+// Tear-offs belong to the current drive and are excluded from saved settings.
+Object.defineProperty(settings,'tear',{get:()=>tear});
 const cameras=['Cockpit','Low chase','T-cam','High chase'];
 const replayCameras=[...cameras,'Trackside'];
 const conditions=()=>settings.wet?'Night rain':'Sunny day';
@@ -26,8 +31,8 @@ try {
   const stored=JSON.parse(localStorage.getItem(prefs)||'{}');
   if(stored.settings)Object.assign(settings,stored.settings);
   else {
-    const prior=JSON.parse(localStorage.getItem('riviera-v1')||'{}').settings;
-    if(prior)Object.assign(settings,prior,{profile5060:prior.quality===2});
+    const prior=JSON.parse(localStorage.getItem('riviera-03')||'{}').settings;
+    if(prior)Object.assign(settings,prior);
   }
   Object.assign(records,stored.records);
   best=records[surface()];
@@ -37,6 +42,7 @@ function save(){
   try{localStorage.setItem(prefs,JSON.stringify({settings,records}))}catch{}
 }
 const paths={
+  audio:'M3 9H7L12 5V19L7 15H3Z M16 8Q20 12 16 16 M19 5Q26 12 19 19',
   camera:'M3 7H7L9 4H15L17 7H21V20H3Z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
   display:'M2 4H22V17H2Z M12 17V21M7 21H17',
   rain:'M6 15a4 4 0 1 1 .6-8A6 6 0 0 1 18 9a3.3 3.3 0 0 1 .5 6M10 13L7 20M15 13L12 20M19 18L18 21',
@@ -62,7 +68,8 @@ let pad=null,padState=[],padUsed=false,frames=0,frameTime=0;
 function focus(index){
   if(mode==='seating')dirty=true;
   selected=(index+list.length)%list.length;
-  if(mode==='driving'&&list[selected])el('note').textContent=list[selected][4];
+  if(list[selected]?.[4])el('note').textContent=list[selected][4];
+  if(mode==='garage')document.querySelectorAll('#sheet .setting').forEach((n,i)=>n.classList.toggle('focused',i===selected));
   Array.from(commands.children).forEach((btn,i)=>btn.classList.toggle('active',i===selected));
 }
 function footer(){
@@ -72,6 +79,7 @@ function footer(){
     :hint(['Steer','A','D'],['Throttle','W'],['Brake','S'],['Camera','C'],['Select','Enter'],['Back','Esc']);
 }
 function panel(id,title,sub,options,extra='',note='',which=0){
+  shift=0;
   mode=id;
   dirty=true;
   list=options;
@@ -129,7 +137,7 @@ function updateDescription(){
     '3 laps   /   7 drivers   /   Standing start',
     'Solo   /   Best lap   '+duration(best),
     settings.wet?'Wet tyres   /   Reduced grip':'Slick tyres   /   Full grip',
-    'Driving assists, camera, sound and graphics',
+    'Car setup, driving aids, camera, sound and graphics',
     'Keyboard and gamepad bindings','22 seconds   /   Auto drive   /   Esc to exit','Return to Windows'
   ][selected];
   }
@@ -156,21 +164,22 @@ function pauseMenu(){
 }
 function testPerformance(){
   start(false,true);
-  benchmark=new Benchmark(g.renderer.getContext());
+  benchmark=new Benchmark(g.renderer.getContext(),settings.goal);
   session.countdown=0;
+  el('hud').hidden=false;
 }
 function report(){
   const stats=benchmark.result();
   const {statsHtml,advice}=performanceReport(stats,settings,g.renderer.domElement,cameras[settings.view]);
   benchmark.dispose();
   benchmark=null;
-  lastReport={statsHtml,advice};
+  lastReport={statsHtml,advice,goal:settings.goal};
   previousReport(0);
 }
 let lastReport;
 function previousReport(index=1){
   const {statsHtml,advice}=lastReport;
-  panel('finish','Performance','20 second sample   /   60 FPS target',[
+  panel('finish','Performance','20 second sample   /   '+lastReport.goal+' FPS target',[
     ['Run again',testPerformance,'retry'],['Graphics',()=>{prev='report';setup('display')},'display'],linkHome
   ],statsHtml,advice,index);
   el('panel').classList.add('benchmark');
@@ -192,24 +201,25 @@ function back(){
   else if(groups.includes(mode))prev==='report'?previousReport():settingsMenu(groups.indexOf(mode));
   else if(mode==='settings'||mode==='help')prev==='pause'?pauseMenu():home();
 }
-const groups=['driving','seating','display'];
+const groups=['driving','seating','display','garage','sound'];
 function settingsMenu(index=0){
   const items=[
     ['Driving aids',()=>setup('driving'),'gauge'],
     ['Camera & seat',()=>setup('seating'),'camera'],
     ['Graphics',()=>setup('display'),'display'],
-    option('Volume','volume',Array.from({length:11},(_,i)=>10*i),null,() => settingsMenu(3),'%'),
-    option('Race cinematics','films',[false,true],['Off','On'],()=>settingsMenu(4)),
-    ['Restore defaults',()=>{Object.assign(settings,defaults,{wet:settings.wet});save();g.updateSettings();settingsMenu(5)},'retry'],
+    ['Car setup',()=>setup('garage'),'tune'],
+    ['Sound & radio',()=>setup('sound'),'audio'],
+    option('Race cinematics','films',[false,true],['Off','On'],()=>settingsMenu(5)),
+    ['Restore defaults',()=>{Object.assign(settings,defaults,{wet:settings.wet});save();g.updateSettings();settingsMenu(6)},'retry'],
     ['Back',back,'back']
   ];
-  panel('settings','Settings','Garage   /   0.3',items,'','Left / right to adjust   •   Autosaved',index);
+  panel('settings','Settings','Garage   /   0.4 Alpha 1',items,'','Left / right to adjust   •   Autosaved',index);
 }
 function option(name,prop,values,labels,after,unit=''){
   const current=values.indexOf(settings[prop]);
   return [name,dir=>{
     settings[prop]=values[(current+dir+values.length)%values.length];
-    if(prop==='scale')g.updateSettings();
+    if(['scale','reflections','shadows','mirrors','taa'].includes(prop))g.updateSettings();
     save();
     after();
   },null,labels?.[current]??String(settings[prop])+unit];
@@ -222,33 +232,52 @@ function setup(id,index=0){
   };
   let title,note;
   const amount=['Off','Reduced','Full'];
-  if(id==='driving'){
+  if(id==='garage'){
+    title='Car setup';
+    for(const [label,k,values,unit,help] of tuning){
+      change(label,k,values,null,unit);
+      items.at(-1)[4]=help;
+    }
+    items.push(['Standard setup',()=>{Object.assign(settings,baseline);save();setup('garage',5)},'retry',undefined,'Restore all five chassis settings to standard.']);
+    note='Changes apply when you drive. Saved on this device.';
+  }else if(id==='sound'){
+    title='Sound & radio';
+    change('Master volume','volume',Array.from({length:11},(_,i)=>10*i),null,'%');
+    change('Engineer radio','radio');
+    note='Your engineer calls out race events. Radio is silent in replays and performance tests.';
+  }else if(id==='driving'){
     title='Driving aids';
     change('Braking & steering assist','assist');
     change('Anti-lock brakes','abs');
     change('Traction control','tc');
+    change('Gearbox','manual',[false,true],['Automatic','Manual']);
     change('Tyre telemetry','telemetry');
+    change('Driving HUD','hud');
     change('Gamepad vibration','rumble',[0,.5,1],amount);
     change('Stick dead zone','deadzone',[.04,.08,.12,.16,.2],['4%','8%','12%','16%','20%']);
     const notes=['Assists with braking, steering and yaw stability. You still choose the line.',
       'Reduces brake pressure at a tyre about to lock.',
       'Limits torque when a driven tyre loses grip.',
-      'Shows individual loads, grip loss and G-forces. Toggle with T.',
+      'Manual gears use Q / E or B / A. Unsafe downshifts are blocked.',
+      'Check temperatures, wear and grip. Press T to show the panel.',
+      'Press H to hide the screen overlay. The steering wheel stays active.',
       'For gamepads with dual rumble. Reacts to kerbs, slip and contact.',
       'Raise this if the car steers with the stick at rest.',
       'Driving aids are saved on this device.'];
     items.forEach((item,i)=>item[4]=notes[i]);
-    note=notes[index];
+    note=notes.at(-1);
   }else if(id==='seating'){
     title='Camera & seat';
     change('Camera','view',[0,1,2,3],cameras);
+    change('Perspective','helmet',[false,true],['Driver','Helmet']);
     change('Seat height','seat',[-3,-2,-1,0,1,2,3],null,' cm');
     change('Seat position','reach',[-4,-2,0,2,4,6],['4 cm forward','2 cm forward','Centre','2 cm back','4 cm back','6 cm back']);
     change('Field of view','fov',[55,59,63,67,71,75],null,'°');
     change('Halo pillar','halo',[0,1,2],['Faded','Solid','Hidden']);
     change('Head movement','motion',[0,.5,1],amount);
     change('Look into turns','apex',[0,.5,1],amount);
-    note='Move left or right to adjust your driving view.';
+    change('Visor debris','dirt');
+    note='Adjust the cockpit with left / right. Press V or D-pad up to pull a tear-off.';
   }else{
     title='Graphics';
     const i=profiles.indexOf(activeProfile(settings));
@@ -256,17 +285,26 @@ function setup(id,index=0){
       const profile=profiles[(i+dir+profiles.length)%profiles.length];
       settings.quality=profile.quality;
       settings.profile5060=profile===profiles[2];
+      Object.assign(settings,{reflections:-1,shadows:-1,mirrors:-1,taa:profile.quality>=2});
       g.updateSettings();save();setup(id,0);
     },null,activeProfile(settings).name]);
     change('Render scale','scale',[.7,.8,.9,1],['70%','80%','90%','100%']);
-    change('Motion blur','blur',[0,.65,1.25],['Off','Subtle','Full']);
+    if(settings.quality){
+      if(settings.quality>=2)change('Temporal anti-aliasing','taa');
+      const levels=[-1,1,2,3,4];
+      change('Reflections','reflections',[-1,0,1,2,3,4],['Preset','Off','34%','55%','62%','75%']);
+      change('Shadows','shadows',[-1,0,1,2,4],['Preset','Off','1536','3072','4096']);
+      change('Mirror refresh','mirrors',levels,['Preset','20 Hz','40 Hz','50 Hz','60 Hz']);
+      change('Motion blur','blur',[0,.65,1.25],['Off','Subtle','Full']);
+    }
     change('Show FPS','fps');
-    note=settings.profile5060?'RTX 5060 targets 60 FPS at up to 1440p. Run Performance test to check your PC.':
-      settings.quality?'Scale applies to the 3D view. The HUD stays sharp.':'Low disables real-time shadows, bloom, motion blur and reflected views.';
+    change('Test target','goal',[60,90,120],null,' FPS');
+    note=settings.quality?'Changing preset resets effects. Test target scores frame pacing and does not change the display refresh rate.':
+      'Low disables real-time shadows, bloom, motion blur and reflected views.';
   }
-  items.push(['Back',back,'back',undefined,'Driving aids are saved on this device.']);
+  items.push(['Back',back,'back',undefined,note]);
   const canvas=g.renderer.domElement;
-  const extra=id==='display'?row('Render size',canvas.width+' × '+canvas.height,true)+row('Display',screenSize()):'';
+  const extra=id==='display'?row('Render size',canvas.width+' × '+canvas.height,true)+row('Display',screenSize()):id==='garage'?setupSheet(settings):'';
   panel(id,title,'Garage   /   Settings',items,extra,note,index);
 }
 function screenSize(){return Math.round(innerWidth*devicePixelRatio)+' × '+Math.round(innerHeight*devicePixelRatio)}
@@ -274,25 +312,27 @@ function help(){
   const items=[
     ['Steer','A / D or ← / →','Left stick'],['Accelerate','W or ↑','RT'],['Brake','S or ↓','LT'],
     ['Change camera','C','Y'],['Look back','Space','LB'],['Recover car','R','X'],
-    ['Skip intro','Enter','A'],['Toggle HUD / tyres','H / T',''],['Pause','Esc','Start'],['Navigate','Arrows','D-pad'],['Confirm / Back','Enter / Esc','A / B']
+    ['Shift down / up','Q / E','B / A'],['Tear-off','V','D-pad up'],['Skip intro','Enter','A'],['Toggle HUD / tyres','H / T',''],['Pause','Esc','Start'],['Navigate','Arrows','D-pad'],['Confirm / Back','Enter / Esc','A / B']
   ];
   if(app)items.push(['Full screen','F11','']);
   panel('help','Controls','Driving school',[['Back',back,'back']],
     items.map(([action,k,p])=>row(action,k+(p?'   ·   '+p:''))).join(''),
-    'Automatic gears. With assists on, hold the throttle and steer through each bend.');
+    'Choose manual gears in Driving aids. Adjust wings and brake bias in Car setup.');
 }
 function drive(){
   document.body.classList.remove('tuning');
   mode='drive';acc=0;last=performance.now();
   el('film').hidden=true;
   hud(session,settings,padUsed,best);
-  el('hud').hidden=false;el('panel').hidden=true;
+  el('hud').hidden=!settings.hud&&!benchmark;el('panel').hidden=true;
+  el('radio').hidden=true;
   el('grip').hidden=true;
   document.body.classList.add('driving');
   audio.start();audio.setVolume(settings.volume/100);
 }
 function start(solo,short=false){
   session=new Session(g.track,solo,settings.wet);
+  session.player.manual=settings.manual;
   recording=new Recorder(session.race);
   g.track.setLights(0);
   drive();
@@ -310,8 +350,21 @@ function press(code){
   if(mode==='drive'){
     if(benchmark)return;
     if(code==='KeyC')changeView();
-    if(code==='KeyH')el('hud').hidden=!el('hud').hidden;
-    if(code==='KeyT'){settings.telemetry=!settings.telemetry;save()}
+    if(code==='KeyH'){
+      settings.hud=!settings.hud;el('hud').hidden=!settings.hud;save();
+    }
+    if(code==='KeyT'){
+      settings.telemetry=!settings.hud||!settings.telemetry;settings.hud=true;
+      el('hud').hidden=false;save();
+    }
+    if(code==='KeyV'&&settings.view===0&&settings.quality>0){
+      ++tear;
+      if(session.countdown<=0)session.notify('Visor cleared',.7);
+    }
+    if(settings.manual&&session.countdown<=0){
+      if(code==='KeyQ')shift=-1;
+      if(code==='KeyE')shift=1;
+    }
     if(code==='KeyR'&&session.countdown<=0){
       session.race.recover();
       session.notify('Back on track',1);
@@ -355,7 +408,7 @@ function readPad(){
   if(!padUsed && (buttons.some(Boolean)||Math.abs(pad.axes[0])>.24)){
     padUsed=true;footer();
   }
-  const map=mode==='film'?{0:'Enter',1:'Escape',2:'Space',3:'KeyC',9:'Escape',14:'ArrowLeft',15:'ArrowRight'}:mode==='drive'?{2:'KeyR',3:'KeyC',9:'Escape'}:{0:'Enter',1:'Escape',9:'Escape',12:'ArrowUp',13:'ArrowDown',14:'ArrowLeft',15:'ArrowRight'};
+  const map=mode==='film'?{0:'Enter',1:'Escape',2:'Space',3:'KeyC',9:'Escape',14:'ArrowLeft',15:'ArrowRight'}:mode==='drive'?{0:'KeyE',1:'KeyQ',2:'KeyR',3:'KeyC',9:'Escape',12:'KeyV',13:'KeyT',14:'KeyH'}:{0:'Enter',1:'Escape',9:'Escape',12:'ArrowUp',13:'ArrowDown',14:'ArrowLeft',15:'ArrowRight'};
   for(const [n,code] of Object.entries(map))if(buttons[n]&&!padState[n])press(code);
   padState=buttons;
 }
@@ -365,6 +418,7 @@ function controls(){
   const x=pad?.axes[0]||0;
   const axis=Math.sign(x)*Math.max(0,Math.abs(x)-settings.deadzone)/(1-settings.deadzone);
   return {
+    manual:settings.manual,setup:settings,shift,
     steer:kb||axis,throttle:Math.max(key('KeyW','ArrowUp'),pad?.buttons[7]?.value||0),
     brake:Math.max(key('KeyS','ArrowDown'),pad?.buttons[6]?.value||0),
     digital:kb!==0||(axis===0&&!padUsed),assist:settings.assist,abs:settings.abs,tc:settings.tc
@@ -430,7 +484,7 @@ function drawFilm(dt){
   }
   const time=replay?recording.start+film.time:recording.end-(film.length-film.time)*.54;
   const race=intro?session.race:recording.at(time);
-  if(advance>0)audio.update(advance,race.cars[0],race.cars);
+  if(advance>0)audio.update(advance,race.cars[0],race.cars,{race},false,film.view,film.rate);
   el('playhead').style.transform='scaleX('+film.time/film.length+')';
   if(replay)el('filmTime').textContent=duration(film.time).slice(0,6)+'  /  '+duration(film.length).slice(0,6)+'    '+film.rate+'×';
   if(intro)clock+=advance;
@@ -456,7 +510,7 @@ function loop(now){
   }
   const running=mode==='drive';
   const preview=mode==='seating';
-  const menu=mode==='home'||(['settings','help','display','driving'].includes(mode)&&prev==='home');
+  const menu=mode==='home'||(['settings','help','display','driving','garage','sound'].includes(mode)&&prev==='home');
   if(running){
     const input=controls();
     const laps=session.lap;
@@ -464,6 +518,9 @@ function loop(now){
     while(acc>=step){
       const moving=session.countdown<=0;
       session.tick(benchmark?benchmark.control(session):input,audio);
+      // A button edge is consumed by exactly one simulation step, even at
+      // 144 Hz where some displayed frames have no new physics sample.
+      shift=input.shift=0;
       if(moving&&!benchmark)recording.record(session.race,session.finishTime!==null);
       acc-=step;
       if(session.finishTime!==null)break;
@@ -475,9 +532,12 @@ function loop(now){
         session.notify('Personal best   '+duration(best),2.3);
       }
     }
-    audio.update(dt,session.player,session.race.cars);
+    audio.update(dt,session.player,session.race.cars,session,!benchmark&&settings.radio,settings.view);
+    const caption=settings.radio&&!benchmark?audio.caption:'';
+    el('radio').hidden=!caption;
+    if(caption&&el('transcript').textContent!==caption)el('transcript').textContent=caption;
     hud(session,settings,padUsed,best);
-    tyrePanel(session.player,settings.telemetry&&!benchmark,now);
+    tyrePanel(session.player,settings.telemetry&&!benchmark,now,session.race.surface);
     if(!benchmark)feedback.update(pad,session.player,now,settings.rumble);
     if(benchmark){
       const done=benchmark.update(delta);
@@ -493,7 +553,7 @@ function loop(now){
   if(running||menu||preview||dirty){
     clock+=dt;
     const view=selected===0?settings.view:0;
-    if(preview)el('liveView').textContent=cameras[view]+(view===0?'    /    '+settings.fov+'°':'');
+    if(preview)el('liveView').textContent=(view===0&&settings.helmet?'Helmet':cameras[view])+(view===0?'    /    '+(settings.fov+(settings.helmet?3:0))+'°':'');
     benchmark?.beginFrame();
     g.draw(dt,clock,session.race,session.lap,menu,running&&!benchmark&&(keys.has('Space')||padState[4]),
       preview?{view,kind:'setup'}:null);

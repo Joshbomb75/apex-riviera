@@ -1,11 +1,12 @@
 // Geometry matches the AX-27 hub positions. Local +z points aft. Loads are
 // measured at each contact patch by Race. The springs move the chassis and
 // driver, while horizontal tyre forces are solved in the driving model.
-const xs=[-.839,.839,-.801,.801],zs=[-1.63,-1.63,1.855,1.855];
+export const xs=[-.839,.839,-.801,.801],zs=[-1.63,-1.63,1.855,1.855];
 const limit=(v,cap)=>Math.max(-cap,Math.min(v,cap));
 const smooth=x=>(x=Math.max(0,Math.min(1,x)),x*x*(3-2*x));
 export function prepareRide(c){
-  c.ride=c.roll=c.pitch=c.shock=0;
+  c.ride=c.roll=c.pitch=c.shock=c.bottoming=0;
+  c.roadReaction=[0,0,0,0];
   c.travel=[0,0,0,0];
   c.dampers=new Float64Array(8);
 }
@@ -16,7 +17,8 @@ export function suspension(c,track,dt){
   // Semi-implicit integration of one damped spring at each corner. Road
   // heights are sampled in metres, so rear impacts follow the front axle
   // with a delay determined by wheelbase and actual speed.
-  let vibration=0;
+  let vibration=0,contact=0;
+  const stiffness=1+((c.springs??5)-5)*.085;
   for(let i=0;i<4;i++){
     const side=c.x+xs[i]*cs-zs[i]*sn;
     const s=c.s-zs[i]*cs-xs[i]*sn;
@@ -31,9 +33,15 @@ export function suspension(c,track,dt){
     hub[i]=surface;
     const rest=800*9.81*(i<2?.225:.275);
     const load=(c.loads?.[i]??rest)-rest;
-    const springRate=i<2?227000:251000;
-    const target=surface-limit(load/springRate,.027);
-    const omega=i<2?33:31;
+    const springRate=(i<2?227000:251000)*stiffness;
+    const target=surface-limit(load/springRate,.030);
+    const omega=(i<2?33:31)*Math.sqrt(stiffness);
+    // Compression above equilibrium increases the normal load. Keep a
+    // finite rebound even over the tallest kerbs. The solver consumes this
+    // filtered deficit/excess at its next fixed step, one wheel at a time.
+    const bump=limit((target-d[i])*.54*springRate,rest*.74);
+    c.roadReaction[i]+=(bump-c.roadReaction[i])*(1-Math.exp(-dt*55));
+    contact=Math.max(contact,smooth((surface-d[i]-.024)/.013)*fade);
     const accel=omega*omega*(target-d[i])-1.34*omega*d[i+4];
     d[i+4]+=accel*dt;
     d[i]+=d[i+4]*dt;
@@ -43,6 +51,7 @@ export function suspension(c,track,dt){
   c.pitch=(front-rear)/3.485;
   c.roll=((d[1]-d[0])/1.678+(d[3]-d[2])/1.602)*.5;
   c.ride=front-c.pitch*1.63;
+  c.bottoming=Math.max(contact,c.bottoming*Math.exp(-dt*20));
   c.shock=Math.min(1,Math.max(c.shock*Math.exp(-dt*18),vibration/64));
   for(let i=0;i<4;i++)hub[i]=limit(hub[i]-c.ride+zs[i]*c.pitch-xs[i]*c.roll,.062);
 }

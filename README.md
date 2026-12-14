@@ -1,8 +1,10 @@
-# APEX · Riviera Grand Prix 0.3
+# APEX · Riviera Grand Prix 0.4 Alpha 1
 
 Race six rivals through Port Azur in a three-lap Grand Prix or chase your best time in a solo time trial. Choose sunny weather or a night race in the rain. Both modes run offline.
 
-**[Download APEX Riviera 0.3 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v0.3.0/Apex-Riviera-0.3-Play-Windows.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v0.3.0)
+**[Download APEX Riviera 0.4 Alpha 1 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v0.4.0-alpha.1/Apex-Riviera-0.4.0-alpha.1-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v0.4.0-alpha.1)
+
+This branch contains the first 0.4 prerelease. Use the [stable 0.3 release](https://github.com/Joshbomb75/apex-riviera/releases/tag/v0.3.0) for comparison. Keep the two builds in separate folders.
 
 ### Play on Windows
 
@@ -14,9 +16,16 @@ The app is unsigned. Windows may display a publisher warning. No separate instal
 
 Use **W A S D** or a standard gamepad to drive. Press **C** to change cameras, **T** for tyre data and **Esc** to pause. See [PLAY.txt](PLAY.txt) for all controls and [PLAN.md](PLAN.md) for simulation details, limitations and testing goals.
 
+### Try the new driving model
+
+- Start in Night rain. Follow a car and watch the wake and water readings with **T**. Follow the tyre tracks through standing water as rain eases. Your tyres heat up, wear and displace water at the contact patches.
+- In Settings, try **Camera & seat → Perspective → Helmet**. Press **V** to pull a visor tear-off. Listen for the engineer's calls or turn them off in **Sound & radio**.
+- Try manual gears in **Driving aids**. Press **Q / E** or **B / A** to shift down / up. Watch the wheel for shift lights, tyre temperatures and the remaining tread. Use **Car setup** to change brake bias, wings, pressure and springs.
+- The RTX 5060 preset adds temporal anti-aliasing and higher detail for shadows, reflections and mirrors. Run **Performance test** in the same weather and camera view to compare versions.
+
 ### Source history
 
-The three game snapshots are tagged [v0.1.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.1.0), [v0.2.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.2.0) and [v0.3.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.3.0).
+The earlier game snapshots are tagged [v0.1.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.1.0), [v0.2.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.2.0) and [v0.3.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.3.0).
 
 ### Source build
 
@@ -39,7 +48,7 @@ Place the official Electron 45.7.0 x64 runtime archive in runtime/ beside SHASUM
 ```sh
 curl -fL https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-win32-x64.zip -o runtime/electron-v45.7.0-win32-x64.zip
 npm run package
-unzip -tq Apex-Riviera-0.3-Windows-x64.zip
+unzip -tq Apex-Riviera-0.4.0-alpha.1-Windows-x64.zip
 ```
 
 The portable build uses an unmodified runtime executable with a new filename. The game itself is unsigned. The Linux desktop and benchmark smoke tests in tests/ are optional. They expect the matching Electron Linux x64 archive extracted under runtime/linux/ and the unpacked app directory from npm run package.
@@ -49,16 +58,18 @@ node tests/desktop.mjs
 node tests/benchmark.mjs
 ```
 
+On the alpha branch, GitHub Actions packages the game, checks the archive, then launches the extracted executable on a Windows runner using software rendering. Only the v0.4.0-alpha.1 tag can publish the prerelease. You can also extract the Windows ZIP to windows-check and run `node tests/windows.mjs` there from the project root on Windows.
+
 ### Where to make changes
 
-- src/physics.js and src/tyres.js implement the driving model, traffic and contact logic. src/suspension.js handles ride and helmet movement. src/feedback.js provides gamepad vibration and tyre telemetry.
+- src/physics.js, src/tyres.js, src/compound.js and src/transmission.js implement the driving model, traffic and contact logic. src/suspension.js handles ride and helmet movement. src/feedback.js provides gamepad vibration and tyre telemetry.
 - src/session.js handles start lights, timing and race classification.
 - src/graphics.js handles rendering, lighting and cameras. src/profile.js sets pixel budgets and graphics presets.
 - src/film.js stores the last 30 seconds and provides director camera paths. src/finish.js generates the celebration.
 - src/reflection.js, src/wetroad.js, src/rain.js, src/visor.js and src/optics.js handle road reflections, precipitation, spray, visor water, tone mapping and speed blur.
-- src/track.js and src/scenery.js create the circuit and surroundings.
+- src/track.js and src/scenery.js create the circuit and surroundings. src/surface.js tracks water and rubber. src/temporal.js handles motion vectors and temporal filtering.
 - src/car.js and src/wheel.js build the car, driver and instruments.
-- src/audio.js synthesizes sounds using Web Audio.
+- src/audio.js synthesizes sounds using Web Audio. src/engineer.js plays original radio lines generated offline with CMU Flite's AWB voice.
 - src/main.js, src/hud.js, src/style.css and src/index.html provide controls, menus and HUD.
 - src/benchmark.js and src/report.js drive the automatic performance test and present the results.
 - desktop.cjs is the Electron main process. The renderer is sandboxed with Node integration disabled. A hash-based content security policy protects the bundled script.

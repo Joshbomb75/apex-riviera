@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { rainSurface, lampBloom, mistBanks, wetEnamel } from './wetroad.js'
+import { rainSurface, drySurface, lampBloom, mistBanks, wetEnamel } from './wetroad.js'
 
 // Horizontal control polygon, right hand coordinates, metres (X, Z, fillet radius).
 // The grid sits on the waterfront and the winding back section climbs into the hills.
@@ -162,6 +162,37 @@ function asphaltTexture(rand,detail) {
       c.fillStyle=rand()<.91?'#14131291':'#fafafa83'
       c.fillRect(rand()<.5?x:w-x,y,.7+rand()*2,1+rand()*4)
     }
+    // The graining torn off a tyre gathers in small clumps outside the
+    // groove. Bake the irregular silhouette and raised lip into the mip
+    // chain so the smallest fragments disappear gently at driving speed.
+    for(let i=0;i<125;i++){
+      const flank=detail()>.5?1:-1
+      const cx=w*(.5+flank*(.235+.14*Math.sqrt(detail())))
+      const cy=detail()*h
+      for(let j=0;j<10;j++){
+        const y=(cy+detail()*140)%h
+        const x=cx+detail()*39-19
+        const radius=.4+1.7*detail()**1.8
+        c.save()
+        c.translate(x,y)
+        c.rotate(flank*(.18+1.3*detail()**3))
+        c.scale(radius,radius)
+        c.fillStyle='#100e0c49'
+        c.fillRect(-.72,-1,2,3.34)
+        c.fillStyle='#100f0ef0'
+        c.beginPath()
+        c.moveTo(-1,-.74)
+        c.lineTo(-.27,-2.6)
+        c.lineTo(.75,-1.32)
+        c.lineTo(.54,.55)
+        c.lineTo(-.7,2.05)
+        c.closePath()
+        c.fill()
+        c.fillStyle='#cfc6b373'
+        c.fillRect(-.7,-1.4,.4,1.84)
+        c.restore()
+      }
+    }
   },16)
 }
 
@@ -215,6 +246,20 @@ function edgeAtlas(detail){
     c.fillRect(910,0,114,4)
     for(const x of [916,1012])for(let y=22;y<h;y+=128){
       c.beginPath();c.arc(x,y,3,0,PI*2);c.fill()
+    }
+    // The raised kerb shoulders chip along their ridges. Scrubbing on the
+    // painted strip exposes the darker stone under the white edge line.
+    for(const x of [96,331,814,886]){
+      const edge=x<400
+      c.fillStyle=edge?'#251f1d39':'#302e301e'
+      c.fillRect(x-3,0,3,h)
+      c.fillStyle='#fff6e564'
+      c.fillRect(x,0,2,h)
+      for(let j=0;j<135;j++){
+        const k=x+(detail()-.5)*(edge?21:10),y=detail()*h
+        c.fillStyle=detail()<.68?'#19171577':'#8b776f69'
+        c.fillRect(k,y,.7+detail()*2.7,1+detail()**2*12)
+      }
     }
   })
 }
@@ -447,8 +492,8 @@ function buildCircuit(scene,track) {
   let noiseSeed=103
   const detail=()=>((noiseSeed=Math.imul(noiseSeed,16807)>>>0)/4294967296)
   const asphalt = asphaltTexture(rand,detail)
-  const roadMat = new THREE.MeshStandardMaterial({...opts,map:asphalt,roughness:.84,bumpMap:asphalt,bumpScale:.006})
-  const wetMat = rainSurface(track,asphalt)
+  const wetMat=rainSurface(track,asphalt)
+  const roadMat=drySurface(asphalt,wetMat)
   track.road = new THREE.Group()
   track.road.name = 'Road surface and paint'
   scene.add(track.road)

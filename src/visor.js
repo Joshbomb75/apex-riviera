@@ -20,13 +20,13 @@ export class WaterFilm{
   rand(){
     return (this.seed=this.seed*16807%2147483647)/2147483647;
   }
-  reset(aspect,t){
+  reset(aspect,t,rain=1){
     this.aspect=Math.min(5.5,aspect);
     this.count=0;
     this.seed=568929;
     this.pending=0;
     this.last=t;
-    for(let i=0;i<126;i++)this.add(true);
+    for(let i=0;i<Math.ceil(126*rain);i++)this.add(true);
   }
   add(initial,trail){
     const b=this.beads[this.count++];
@@ -49,16 +49,16 @@ export class WaterFilm{
       trail.r=Math.cbrt(trail.r**3-b.r**3);
     }
   }
-  step(dt,t,p,aspect,quality){
+  step(dt,t,p,aspect,quality,rain=1){
     if(this.last===null || t<this.last || t-this.last>.55 || this.aspect!==min(aspect,5.5)){
-      this.reset(aspect,t);
+      this.reset(aspect,t,rain);
     }else if(t===this.last||dt===0)return;
     this.last=t;
     const wind=clamp(p.speed/73)**2, wake=clamp(p.draft||0);
     const limit=[0,130,212,capacity][quality];
-    const target=limit*(.73+.23*wake);
+    const target=limit*(.73*rain+.23*wake);
     dt=min(.10,dt);
-    this.pending+=dt*(21+wind*106+wake*52+max(0,target-this.count)*.52);
+    this.pending+=dt*((21+wind*106)*rain+wake*52+max(0,target-this.count)*.52);
     const added=Math.floor(this.pending);
     this.pending-=added;
     for(let j=0;j<added&&this.count<limit*.9;j++)this.add(false);
@@ -72,7 +72,7 @@ export class WaterFilm{
       b.age+=dt;
       // Small drops stick through surface tension. Larger drops run down
       // under gravity until the flow across the helmet starts to lift them.
-      if(!b.satellite)b.r=min(.014,b.r+dt*.00047*(1+wake));
+      if(!b.satellite)b.r=min(.014,b.r+dt*.00047*(rain+wake));
       const release=b.satellite?0:clamp((b.r-.0049+wind*.003)*235);
       const dx=b.x*(.043+wind*1.24)+.018-lat*.155;
       const dy=-.115+wind*(.77+b.y*.46);
@@ -124,11 +124,128 @@ export class WaterFilm{
   }
 }
 
+// Dirt builds with distance, spray and the wake of the preceding car.
+// State is per race, so playing back a lap cannot dirty the live helmet.
+export class VisorState{
+  constructor(tear=0){
+    this.water=new WaterFilm();
+    this.peel=0;
+    this.grime=0;
+    this.tear=tear;
+    this.epoch=0;
+    this.time=0;
+  }
+  update(frame,settings){
+    const {race,dt,t,camera,quality}=frame;
+    const player=race.cars[0];
+    const rain=settings.wet?(race.surface?.rain??1):0;
+    const clock=race.time??t;
+    const tear=settings.tear??0;
+    const elapsed=clock-this.time;
+    const wake=clamp(player.draft||0);
+    if(tear!==this.tear){
+      this.tear=tear;
+      this.peel=1;
+      this.grime=0;
+      this.epoch=(this.epoch+1)%19;
+      this.water.reset(camera.aspect,t,0);
+    }else{
+      this.peel=max(0,this.peel-dt*3.8);
+      if(elapsed<0||elapsed>.6)this.grime=clamp(player.s/6600)*95;
+      if(!this.peel&&elapsed>0&&elapsed<=.6){
+        const grit=(1+wake*2.7+clamp(player.curb||0)*4)*(1-.32*rain);
+        this.grime=min(160,this.grime+player.speed*elapsed*grit*.019);
+      }
+    }
+    this.time=clock;
+    if(settings.wet&&frame.cockpit)this.water.step(dt,t,player,camera.aspect,quality,rain);
+  }
+}
+
+function dirtyFilm(plane){
+  // One rough flake or tiny stain per quad. Keep the view of the road
+  // centre and instruments relatively clear, including on ultrawides.
+  const geo=new T.InstancedBufferGeometry();
+  geo.index=plane.index;
+  geo.setAttribute('position',plane.attributes.position);
+  let seed=51431;
+  const values=Float32Array.from({length:160*4},()=>(seed=seed*16807%2147483647)/2147483647);
+  geo.setAttribute('seed',new T.InstancedBufferAttribute(values,4));
+  const uniforms={shape:{value:new T.Vector3()}};
+  const flecks=new T.Mesh(geo,new T.ShaderMaterial({
+    uniforms,transparent:true,depthTest:false,depthWrite:false,toneMapped:false,
+    vertexShader:`
+      attribute vec4 seed;
+      uniform vec3 shape;
+      varying vec2 coord;
+      varying vec3 props;
+      void main(){
+        vec2 centre=fract(seed.xy+shape.z*vec2(.237,.496))-.5;
+        float outer=smoothstep(.11,.43,length(centre*vec2(1.1,1.)));
+        float alpha=(.13+.87*outer)*smoothstep(-.43,-.13,centre.y);
+        alpha*=clamp(shape.y-float(gl_InstanceID),0.,1.);
+        vec2 p=position.xy*vec2(.32+seed.z*.68,1.);
+        float a=seed.w*6.28;
+        p=mat2(cos(a),sin(a),-sin(a),cos(a))*p;
+        vec2 offset=(.002+pow(seed.z,5.)*.007)*p/vec2(shape.x,1.);
+        coord=position.xy;
+        props=vec3(alpha,seed.w,seed.z);
+        gl_Position=vec4((centre+offset)*2.,0.,1.);
+      }`,
+    fragmentShader:`
+      varying vec2 coord;
+      varying vec3 props;
+      void main(){
+        vec2 p=coord;
+        p.x+=.18*sin(5.*p.y+props.y*6.);
+        p.y+=.13*sin(p.x*7.+props.z*4.);
+        float r=length(p);
+        float opacity=1.-smoothstep(.28,1.,r);
+        vec3 shade=mix(vec3(.022,.019,.014),vec3(.29,.21,.17),props.y*props.y);
+        float edge=smoothstep(.42,.78,r)*max(0.,p.y);
+        gl_FragColor=vec4(shade+edge*.25,opacity*props.x*(.34+.36*props.z));
+        #include <colorspace_fragment>
+      }`
+  }));
+  const fold=new T.Mesh(plane,new T.ShaderMaterial({
+    transparent:true,depthWrite:false,depthTest:false,toneMapped:false,
+    uniforms:{remaining:{value:0},src:{value:null}},
+    vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader:`
+      varying vec2 v;
+      uniform float remaining;
+      uniform sampler2D src;
+      void main(){
+        float seam=v.x+.29*(v.y-.5)-1.58*remaining+.29+.022*sin(v.y*6.);
+        float ridge=1.-smoothstep(.0,.009,abs(seam));
+        float band=1.-smoothstep(.0,.086,abs(seam));
+        vec3 c=texture2D(src,v+vec2(band*.022,-.014*band)).rgb;
+        c=c/(1.+c)+vec3(.046,.073,.09)+ridge*.48;
+        gl_FragColor=vec4(c,band*.50);
+        #include <colorspace_fragment>
+      }`
+  }));
+  flecks.frustumCulled=fold.frustumCulled=false;
+  return (renderer,view,visor,aspect,texture,dirt)=>{
+    if(visor.grime>0&&dirt){
+      uniforms.shape.value.set(aspect,visor.grime,visor.epoch);
+      geo.instanceCount=Math.ceil(visor.grime);
+      renderer.render(flecks,view);
+    }
+    if(visor.peel>0){
+      fold.material.uniforms.remaining.value=visor.peel;
+      fold.material.uniforms.src.value=texture;
+      renderer.render(fold,view);
+    }
+  };
+}
+
 // One instanced pass on wet cockpits only. Water samples the HDR frame and
 // its light pyramid directly. No screen copies or per-pixel droplet search.
 export function createVisor(renderer,source,glow){
-  const state=new WaterFilm();
+  const states=new WeakMap();
   const plane=new T.PlaneGeometry(2,2);
+  const dirt=dirtyFilm(plane);
   const geo=new T.InstancedBufferGeometry();
   geo.index=plane.index;
   geo.setAttribute('position',plane.attributes.position);
@@ -194,10 +311,18 @@ export function createVisor(renderer,source,glow){
   });
   const mesh=new T.Mesh(geo,material);
   mesh.frustumCulled=false;
-  return (view,frame)=>{
-    const {camera,race,quality,t,dt}=frame;
+  return (view,frame,settings,texture)=>{
+    const {camera,race}=frame;
+    let visor=states.get(race);
+    if(!visor){
+      visor=new VisorState(settings.tear);
+      states.set(race,visor);
+    }
+    visor.update(frame,settings);
+    if(!frame.cockpit||frame.menu||frame.behind)return;
+    const state=visor.water;
+    material.uniforms.sceneColor.value=texture;
     const a=material.uniforms.aspect.value=camera.aspect;
-    state.step(dt,t,race.cars[0],a,quality);
     geo.instanceCount=state.count;
     for(let i=0;i<state.count;i++){
       const b=state.beads[i];
@@ -209,7 +334,8 @@ export function createVisor(renderer,source,glow){
     centre.needsUpdate=flow.needsUpdate=true;
     const autoClear=renderer.autoClear;
     renderer.autoClear=false;
-    renderer.render(mesh,view);
+    if(settings.wet&&state.count)renderer.render(mesh,view);
+    dirt(renderer,view,visor,a,texture,settings.dirt!==false);
     renderer.autoClear=autoClear;
   };
 }

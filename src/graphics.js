@@ -1,4 +1,4 @@
-import {activeProfile,pixelRatio} from './profile.js';
+import {graphicsBudget,pixelRatio} from './profile.js';
 import {HelmetMotion} from './suspension.js';
 import {createOptics} from './optics.js';
 import {createReflection} from './reflection.js';
@@ -179,14 +179,7 @@ function rearView(car){
   rt.texture.colorSpace=T.SRGBColorSpace;
   const shake=[new T.Vector2(),new T.Vector2()];
   car.userData.mirrors.forEach((mat,i)=>{
-    mat.map=rt.texture;
-    mat.color.setScalar(.82);
-    mat.onBeforeCompile=shader=>{
-      shader.uniforms.vibration={value:shake[i]};
-      shader.fragmentShader='uniform vec2 vibration;\n'+shader.fragmentShader.replace('#include <map_fragment>',
-        'diffuseColor *= texture2D(map,vec2('+(i?'0.58':'1.0')+'-vMapUv.x*.58,vMapUv.y)+vibration);');
-    };
-    mat.customProgramCacheKey=()=> 'mirror-'+i;
+    mat.userData.bindGlass(rt.texture,shake[i]);
   });
   function vibrate(t,p,amount){
     const drive=amount*(Math.min(1,(p.speed/73)**2)+p.shock*.72+p.impact);
@@ -220,7 +213,7 @@ export function createGraphics(canvas,settings){
     obj.matrixAutoUpdate=false;
     obj.matrixWorldAutoUpdate=false;
     if(!obj.frustumCulled||obj.geometry.attributes.position.count<150)return;
-    obj.geometry.computeBoundingSphere();
+    if(!obj.geometry.boundingSphere)obj.geometry.computeBoundingSphere();
     const sphere=obj.geometry.boundingSphere.clone().applyMatrix4(obj.matrixWorld);
     if(sphere.radius<235)secondary.push({obj,sphere});
   });
@@ -262,13 +255,13 @@ export function createGraphics(canvas,settings){
       mirrorTime=0;
     }
     const {quality}=settings;
-    profile=activeProfile(settings);
+    profile=graphicsBudget(settings);
     track.setQuality?.(quality);
     renderer.setPixelRatio(pixelRatio(settings,innerWidth,innerHeight,window.devicePixelRatio));
     renderer.setSize(innerWidth,innerHeight,false);
     camera.aspect=innerWidth/innerHeight;
     camera.updateProjectionMatrix();
-    renderer.shadowMap.enabled=quality>0;
+    renderer.shadowMap.enabled=profile.shadow>0;
     const r=profile.radius;
     Object.assign(sun.shadow.camera,{left:-r,right:r,top:r,bottom:-r});
     sun.shadow.camera.updateProjectionMatrix();
@@ -281,7 +274,7 @@ export function createGraphics(canvas,settings){
     renderer.shadowMap.needsUpdate=true;
     reflect.resize(wet?profile.reflection:0,canvas.width,canvas.height);
     optics?.resize(quality,canvas.width,canvas.height,settings.profile5060);
-    const mirrorWidth=quality===3?960:quality===2?720:480;
+    const mirrorWidth=profile.mirrorWidth;
     rear.rt.setSize(mirrorWidth,mirrorWidth/5);
     mirrorTime=0;
   };
@@ -291,6 +284,9 @@ export function createGraphics(canvas,settings){
     renderer.info.reset();
     wind.value=t;
     track.setTime?.(t);
+    track.updateSurface?.(race.surface);
+    // Wet air scatters the lighting increasingly as rain intensifies.
+    if(wet)scene.fog.density=.00176+.00070*(race.surface?.rain??1);
     waves(t,wet);
     celebration(film);
     const movingCam=film?.view===-1;
@@ -315,14 +311,17 @@ export function createGraphics(canvas,settings){
     const cockpit=!menu&&view===0&&!behind;
     wheel.visible=cockpit;
     helmet.visible=!cockpit;
+    helmet.userData.update?.(p,dt);
     if(car.userData.haloPost)car.userData.haloPost.opacity=cockpit?[.17,1,0][settings.halo]:1;
-    if(cockpit)wheel.userData.update(p.steer,Math.round(speed*3.6),p.gear,p.rpm,lap,p);
+    if(cockpit)wheel.userData.update(p.steer,Math.round(speed*3.6),p.gear,p.rpm,lap,p,t,wet);
     const world=(v,x,y,z)=>v.set(x,y,z).applyQuaternion(car.quaternion).add(car.position);
     const fov=(angle)=>{
       camera.fov=angle;
       camera.updateProjectionMatrix();
     };
     camera.up.copy(Y).applyQuaternion(car.quaternion);
+    const helmetCam=cockpit&&settings.helmet;
+    canvas.classList.toggle('helmet',!!helmetCam);
     if(menu){
       const a=t*.19;
       world(camera.position,5.03+.53*Math.sin(a),1.17+.29*Math.sin(.8*a),-6.27+.3*Math.cos(a));
@@ -378,6 +377,7 @@ export function createGraphics(canvas,settings){
       headRoll=damp(headRoll,latG*.006,8,dt);
       signal=damp(signal,p.impact,24,dt);
       const head=driver.update(p,dt);
+      const yawLag=helmetCam?clamp(-p.yawRate*.021,-.05,.05)*settings.motion:0;
       const bob=settings.motion*((.0003+.0014*p.rpm)*Math.sin(t*102)+.006*p.shock*Math.sin(t*51)+.029*signal*Math.sin(t*81));
       const zoom=settings.motion*clamp((speed-18)*.048,0,4);
       if(behind){
@@ -389,10 +389,20 @@ export function createGraphics(canvas,settings){
         const seat=(settings.seat??0)/100, reach=(settings.reach??0)/100;
         world(camera.position,head[0]*settings.motion,1.02+seat+bob+head[1]*settings.motion,.30+reach+head[2]*settings.motion);
         camera.quaternion.copy(car.quaternion);
-        camera.rotateY(-camAngle);
+        // The helmet sits slightly higher and further back. Compensate some
+        // chassis rotation, and lag fast yaw changes at the driver's neck.
+        if(helmetCam){
+          camera.position.addScaledVector(camera.up,.026);
+          camera.position.addScaledVector(pos.set(0,0,1).applyQuaternion(car.quaternion),.038);
+        }
+        camera.rotateY(-camAngle-yawLag);
         camera.rotateX(-.065-.66*seat+.17*reach+longG*.005*settings.motion-p.pitch*.48);
         camera.rotateZ(headRoll*settings.motion-p.roll*.52);
-        fov(settings.fov+zoom);
+        if(helmetCam){
+          camera.rotateX(-.013+settings.motion*(.004*longG-.35*p.pitch));
+          camera.rotateZ(settings.motion*(.008*latG-.25*p.roll));
+        }
+        fov(settings.fov+(helmetCam?3:.0)+zoom);
       } else if(view===1||view===3){
         const low=view===1;
         const load=latG*settings.motion;
@@ -429,12 +439,12 @@ export function createGraphics(canvas,settings){
       lightCar(p,track);
       rain.visible=false;
       if(settings.profile5060)limitDistance(camera.position,240);
-      reflect.render(camera,p.s,quality);
+      if(profile.reflection>0)reflect.render(camera,p.s,quality);
       restoreDistance();
       rain.update(frame);
       rain.visible=true;
     }
-    const tag=menu?'home':behind?'rear':(film?.kind||'drive')+view;
+    const tag=menu?'home':behind?'rear':(film?.kind||'drive')+view+(helmetCam?'helmet':'');
     if(optics&&quality>0)optics.render(scene,camera,dt,settings,tag,cockpit?2.4:view===3?5.9:4.4,frame);
     else renderer.render(scene,camera);
     rain.visible=false;
@@ -442,7 +452,9 @@ export function createGraphics(canvas,settings){
     // Refresh after the main pass so the moving player always casts a shadow.
     mirrorTime-=dt;
     if((cockpit||menu)&&mirrorTime<=0){
-      mirrorTime=menu?1:1/profile.mirror;
+      // Carry the sub-frame remainder, so 40 Hz mirrors on a 60 Hz display
+      // alternate one and two frames rather than being rounded down to 30 Hz.
+      mirrorTime=menu?1:Math.max(0,mirrorTime+1/profile.mirror);
       car.visible=false;
       world(rear.camera.position,0,1.06,.1);
       rear.camera.up.copy(camera.up);

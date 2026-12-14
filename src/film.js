@@ -7,23 +7,35 @@ const fields=['s','x','speed','spin','steer','yaw','rpm','gear','latG','longG',
   'curb','slip','impact','throttle','brake','draft','cut','heading','lateral',
   'omegaFL','omegaFR','omegaRL','omegaRR','spinFL','spinFR','spinRL','spinRR',
   'lockup','wheelspin','understeer','oversteer','beta','yawRate','downforce',
-  'absActive','tcActive','ride','roll','pitch','shock'];
-const channels=['loads','travel'];
+  'absActive','tcActive','ride','roll','pitch','shock','dirtyAir','manual','shiftTime',
+  'shiftDirection','shiftDenied','limiter','engineBrake','bottoming'];
+const channels=['loads','travel','temps','wear','skid','spinSlip'];
+const discrete=new Set(['gear','absActive','tcActive','manual','shiftDirection','limiter']);
 const circle=2*Math.PI;
 export class Recorder {
   constructor(race){
     this.replay=Object.create(race);
-    this.replay.cars=race.cars.map(c=>({...c,loads:[0,0,0,0],travel:[0,0,0,0],dampers:null}));
+    this.replay.cars=race.cars.map(c=>({...c,...Object.fromEntries(channels.map(k=>[k,[0,0,0,0]])),dampers:null}));
     this.interval=(fields.length+4*channels.length)*race.cars.length;
     this.frames=new Float32Array(capacity*this.interval);
     this.times=new Float64Array(capacity);
     this.length=this.tick=0;
+    this.surfaces=[];
+    this.lastSecond=-1;
     this.record(race);
   }
   record(race,final=false){
     if(this.tick++%stride && !final)return;
     const slot=this.length++%capacity;
     this.times[slot]=race.time;
+    // Track conditions evolve much more slowly than the contact patches.
+    // Keep one snapshot per second, independent of display frame cadence.
+    const second=Math.floor(race.time+1e-6);
+    if(race.surface?.snapshot && second!==this.lastSecond){
+      this.lastSecond=second;
+      const index=second%32;
+      this.surfaces[index]=race.surface.snapshot(this.surfaces[index]);
+    }
     let i=slot*this.interval;
     for(const c of race.cars){
       for(const k of fields)this.frames[i++]=c[k]??0;
@@ -50,7 +62,7 @@ export class Recorder {
           const omega=key==='spin'?c.speed/.36:c['omega'+key.slice(4)];
           diff+=Math.round((omega*(this.times[b]-this.times[a])-diff)/circle)*circle;
         }
-        c[key]=key==='gear'||key.endsWith('Active')?(mix<.5?x:y):x+diff*mix;
+        c[key]=discrete.has(key)?(mix<.5?x:y):x+diff*mix;
       }
       for(const k of channels)for(let wheel=0;wheel<4;wheel++){
         const x=this.frames[i++],y=this.frames[j++];
@@ -58,6 +70,8 @@ export class Recorder {
       }
     }
     this.replay.time=t;
+    const surface=this.surfaces[Math.floor(t+1e-6)%32];
+    if(surface)this.replay.surface=surface;
     return this.replay;
   }
 }

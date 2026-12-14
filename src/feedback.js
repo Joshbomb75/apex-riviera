@@ -28,15 +28,16 @@ export class Feedback {
 // This panel is intentionally independent of the simulation rate. Use the
 // same wheel forces that drive the suspension and the tyre contact model.
 export function gripDisplay(root){
-  root.innerHTML='<div class="gripHeader">Wheel loads <span>kN</span></div>'+
+  root.innerHTML='<div class="gripHeader">Tyres <span>kN / °C / wear</span></div>'+
     '<div id="rubber">'+['FL','FR','RL','RR'].map(k=>
-    '<div><small>'+k+'</small><b></b><span></span></div>').join('')+'</div>'+
-    '<div id="handling"></div><div id="loadG"></div><div id="loadAero"></div>';
+    '<div><small>'+k+'</small><b></b><span></span><em></em><i></i></div>').join('')+'</div>'+
+    '<div id="handling"></div><div id="loadG"></div><div id="loadAero"></div><div id="roadReadout"></div>';
   const wheels=root.querySelectorAll('#rubber div');
   const message=root.querySelector('#handling'),forces=root.querySelector('#loadG');
   const aero=root.querySelector('#loadAero');
+  const road=root.querySelector('#roadReadout');
   let last=-1;
-  return (car,enabled,now)=>{
+  return (car,enabled,now,surface)=>{
     if(!enabled){root.hidden=true;return}
     if(!root.hidden&&now-last<50)return;
     last=now;
@@ -45,6 +46,10 @@ export function gripDisplay(root){
       const load=car.loads[i]*.001;
       const state=car.skid[i]>.21?'lock':car.spinSlip[i]>.26?'spin':'';
       wheel.dataset.state=state;
+      const temp=car.temps[i],target=surface.wet?71:94;
+      wheel.children[3].textContent=Math.round(temp)+'°';
+      wheel.children[3].dataset.heat=temp<target-10?'cold':temp>target+15?'hot':'ok';
+      wheel.children[4].textContent=Math.round(car.wear[i]*100)+'%';
       wheel.children[1].textContent=load.toFixed(1);
       wheel.children[2].style.transform='scaleX('+Math.min(1,load/8)+')';
     });
@@ -53,6 +58,8 @@ export function gripDisplay(root){
     message.className=reason?'warn':'';
     message.textContent=reason||(car.absActive?'ABS active':car.tcActive?'Traction control':'Balanced');
     forces.textContent='LAT '+car.latG.toFixed(1)+' G    LONG '+car.longG.toFixed(1)+' G';
+    road.textContent=(surface.wet?'Water '+Math.round(100*surface.waterAt(car.s,car.x))+'%':'Dry')+
+      '    Wake '+Math.round(car.dirtyAir*100)+'%';
     aero.textContent='Downforce   '+(car.downforce*.001).toFixed(1)+' kN';
   };
 }

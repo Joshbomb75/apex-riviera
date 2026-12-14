@@ -1,5 +1,6 @@
 // AX-27. Local +Y is up and -Z is forward. All dimensions are in metres.
 import * as THREE from 'three';
+import { mirrorGlass, enamel, tyreSurface } from './coachwork.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const TAU = 2 * Math.PI;
@@ -509,10 +510,13 @@ export function createCar(color,isPlayer=false,id=0){
     toneMapped:false,depthWrite:false,opacity:.23
   });
   let rain=false;
+  const shells=isPlayer?[enamel(m.paint),enamel(m.twill)]:[];
   car.userData.setWet=wet=>{
     rain=wet;
     m.setWet(wet);
     if(isPlayer){
+      shells.forEach(setWet=>setWet(wet));
+      mirrors.forEach(glass=>glass.userData.setWet(wet));
       m.paint.clearcoat=wet?.81:.54;
       m.paint.clearcoatRoughness=wet?.095:.16;
       m.paint.roughness=wet?.204:.24;
@@ -523,6 +527,21 @@ export function createCar(color,isPlayer=false,id=0){
   const carbon=isPlayer?m.twill:m.metal;
   const weave=isPlayer?0xffffff:dark;
   const mirrors=[], wheels=[];
+  // Transfer-print the chassis data and calibration marks onto the tub.
+  const tag=isPlayer?texture(768,144,ctx=>{
+    ctx.fillStyle='#0a0d12';ctx.fillRect(0,0,768,144);
+    ctx.fillStyle='#ff6216';ctx.fillRect(6,6,16,132);
+    ctx.fillStyle='#f6f6f8';ctx.font='italic 900 77px barlow, Arial';
+    ctx.fillText('AX–27',40,99);
+    ctx.fillStyle='#9dadbd';ctx.font='bold 36px Arial';
+    ctx.fillText('CHASSIS   04',310,62);
+    ctx.fillText('PORT AZUR',310,110);
+    for(let i=0;i<28;i++){
+      ctx.fillStyle=i===0?'#ff6216':'#b6bfd1';
+      ctx.fillRect(586+i*5.7,31,i%3<2?2:5,77);
+    }
+  }):null;
+  const plate=isPlayer?new THREE.MeshStandardMaterial({map:tag,roughness:.36,metalness:.22}):null;
   const shellRes=isPlayer?32:16;
   const haloPost = isPlayer?new THREE.MeshStandardMaterial({color:dark,transparent:true,depthWrite:false,opacity:.18,roughness:.53}):m.metal;
   const shade=(x,z,w,d)=>add(new THREE.PlaneGeometry(w,d).rotateX(-Math.PI/2).translate(x,.018,z),m.shadow);
@@ -586,6 +605,23 @@ export function createCar(color,isPlayer=false,id=0){
         add(rod([x,y+.001,z],[x,y+.0015,z],.003,.003,6),m.matte,dark);
         add(block([x+.005*s,y+.0018,z],[.006,.0005,.0016],0,0,.4),m.paint,color);
       }
+      // A laminated calibration plate on the high point of each bolster.
+      const panel=new THREE.PlaneGeometry(.108,.020);
+      panel.rotateZ(-s*Math.PI*.5).rotateX(-Math.PI*.5).rotateX(.061);
+      panel.translate(s*.326,.830,-.123);
+      add(panel,plate);
+      // Loom following the crown of the inner cockpit wall. The alloy
+      // saddles sit at the tongue of each section of the elbow cushion.
+      const run=[[.239,.815,-.37],[.249,.811,-.25],[.253,.796,-.13],
+        [.249,.782,.01],[.244,.773,.106]];
+      for(let j=0;j<3;j++){
+        add(tube(run.map(([x,y,z])=>[s*(x-.004*j),y-.006*j,z]),.0032,false),
+          m.matte,[0x161f2d,0x8a3717,0x283449][j]);
+      }
+      for(const [x,y,z] of run.slice(1,-1)){
+        add(rod([s*(x+.012),y+.005,z],[s*(x-.016),y-.01,z],.004,.004,8),m.metal,slate);
+        add(block([s*(x-.004),y-.004,z],[.016,.022,.008],0,0,0,-s*.56),m.matte,dark);
+      }
       // Moulded seal where the cockpit coating meets the interior lining.
       add(tube([[s*.231,.803,-.427],[s*.252,.819,-.349],[s*.271,.811,-.186],
         [s*.273,.802,.011],[s*.274,.79,.24]],.007,false),m.matte,0x20212a);
@@ -637,9 +673,19 @@ export function createCar(color,isPlayer=false,id=0){
       }
       add(block([s*.652,.875,-.52],[.025,.002,.069],0,0,-s*.26),m.paint,0xfff9d6);
       add(block([s*.624,.875,-.52],[.013,.002,.069],0,0,-s*.26),m.paint,dark);
-      const mirror=new THREE.MeshBasicMaterial({toneMapped:false});
+      const mirror=mirrorGlass(s);
       mirrors.push(mirror);
-      add(new THREE.PlaneGeometry(.176,.061).translate(s*.642,.83,-.454),mirror);
+      // Rubber seal, bowed glass and a recessed outer bevel.
+      const panes=[-.5,-.475,-.45,-.415,-.3,0,.3,.415,.45,.475,.5];
+      add(surface(panes,20,(q,u)=>{
+        const edge=Math.max(0,Math.abs(q)-.39)/.11;
+        const x=(2*u-1)*(.088-.006*(1-Math.sqrt(Math.max(0,1-edge*edge))));
+        return [s*.642+x,.83+q*.061,-.4536+.0015*(1-130*x*x)*(1-4*q*q),.5+x/.176,q+.5];
+      }),mirror);
+      for(const d of sides){
+        add(block([s*.642,.83+d*.031,-.454],[.167,.001,.0007]),m.metal,0x697383);
+        add(block([s*.642,.83+d*.035,-.456],[.155,.002,.005]),m.matte,0x171d28);
+      }
       for(const x of [.552,.732]) add(rod([s*x,.83,-.456],[s*x,.83,-.453],.0025),m.metal,silver);
     }
 
@@ -653,7 +699,8 @@ export function createCar(color,isPlayer=false,id=0){
       pivot.add(tire);car.add(pivot);
       const tread=tire.children.find(mesh=>mesh.material===m.rubber);
       const markings=tire.children.find(mesh=>mesh.material===m.sidewall);
-      wheels.push({pivot,tire,front,index,s,tread,markings});
+      const contact=isPlayer?tyreSurface(tread,index):null;
+      wheels.push({pivot,tire,front,index,s,tread,markings,contact});
       shade(pivot.position.x,z,front?.633:.751,.87);
     }
 
@@ -673,6 +720,23 @@ export function createCar(color,isPlayer=false,id=0){
   add(rod([0,.789,.309],[0,.907,.299],.13,.101),m.matte,black);
 
   if(isPlayer){
+    // Reinforced upper fairing with a flush optical port, rain gutter and
+    // quick-release tabs. Keep detail attached to the hoop, above sightline.
+    add(tube(hoop.map(([x,y,z])=>[x,y-.025,z+.022]),.0032,false),m.matte,dark);
+    add(tube(hoop.map(([x,y,z])=>[x,y-.021,z+.027]),.00145,false),m.metal,slate);
+    add(block([0,1.315,-.445],[.09,.043,.03],.011,-.28),carbon,weave);
+    add(rod([0,1.311,-.44],[0,1.305,-.426],.015,.013,24),m.metal,slate);
+    add(rod([0,1.305,-.426],[0,1.304,-.424],.0107,.0107,24),m.matte,black);
+    add(rod([0,1.304,-.424],[0,1.303,-.423],.0072,.0072,24),m.metal,0x12507f);
+    add(rod([.003,1.306,-.424],[.003,1.306,-.422],.0016,.0016,8),m.paint,0x8be1ff);
+    for(const s of sides){
+      for(let i=0;i<3;i++){
+        const x=.101+i*.012;
+        add(block([s*x,1.319,-.445+.28*x],[.0048,.023,.0014],0,-.31,-s*.3,s*.1),m.paint,i===0?0xfff4d2:color);
+      }
+      add(rod([.033*s,1.317,-.436],[.033*s,1.314,-.427],.0038,.0038,8),m.metal,silver);
+      add(rod([.033*s,1.314,-.427],[.033*s,1.313,-.426],.0025,.0025,6),m.matte,dark);
+    }
     // A narrow resin lip at the base of the halo pillar. Keep the vertical
     // member separate so the visibility option works in the cockpit.
     for(const s of sides){
@@ -768,6 +832,14 @@ export function createCar(color,isPlayer=false,id=0){
       add(rod([s*.625,y,z],[s*.628,y,z],.012,.012,10),m.metal,slate);
       add(rod([s*.627,y,z],[s*.629,y,z],.007,.007,6),m.metal,silver);
     }
+    if(isPlayer){
+      // Endplate guide slots, pivot and inboard actuator service hatch.
+      for(let i=0;i<3;i++){
+        add(block([s*.586,1.009-.024*i,2.653-.012*i],[.009,.012,.04],0,-.4),m.metal,slate);
+      }
+      add(rod([s*.587,.917,2.59],[s*.6,.917,2.59],.016,.016,10),m.metal,slate);
+      add(rod([s*.588,.917,2.59],[s*.592,.917,2.59],.009,.009,6),m.metal,silver);
+    }
     add(block([s*.61,.834,2.647],[.035,.274,.025],0,.111),m.metal,dark);
     lamp(s*.61,.834,2.662,.024,.238,1,10,.111);
     // Twin swan-neck wing mounts and gearbox bracing.
@@ -796,16 +868,22 @@ export function createCar(color,isPlayer=false,id=0){
     // A soft, out-of-phase variation keeps the red lamps readable in spray.
     if(rain)flare.opacity=.85+.15*Math.sin(7*time+id*2.3);
     let changed=false;
-    for(const {pivot,tire,front,index,s,tread,markings} of wheels) {
+    for(const {pivot,tire,front,index,s,tread,markings,contact} of wheels) {
       const stroke=travel?.[index]??0;
       const steer=front?-steerRadians:0;
-      changed ||= pivot.rotation.order!=='YXZ'||pivot.position.y!==.36+stroke||pivot.rotation.y!==steer;
-      pivot.position.y=.36+stroke;
+      // Keep the loaded contact patch on the road. Compensate for the
+      // mesh's 10 mm floor clearance and ~4 mm of negative camber.
+      const compression=contact?Math.min(.012,(c?.loads?.[index]??1800)/850000):0;
+      const height=.354+stroke-compression;
+      changed ||= pivot.rotation.order!=='YXZ'||pivot.position.y!==height||pivot.rotation.y!==steer;
+      pivot.position.y=height;
       // A little negative camber and camber gain as the upper link folds in.
       pivot.rotation.set(0,steer,s*((front?.029:.02)+.24*stroke),'YXZ');
       tire.rotation.x=-(c?.[hubSpin[index]]??wheelSpinRadians);
-      const speed=(c?.[hubSpeed[index]]??0)*shutter;
-      tread.material=rain&&speed>24?m.fastRubber:m.rubber;
+      const speed=Math.abs(c?.[hubSpeed[index]]??0)*shutter;
+      const compound=rain&&speed>24?m.fastRubber:m.rubber;
+      if(contact)contact(compound,tire.rotation.x,c,speed,compression);
+      else tread.material=compound;
       markings.material=speed<14?m.sidewall:m.rings[speed<48?0:speed<112?1:2];
     }
     if(changed)updateLinks();
@@ -847,8 +925,30 @@ export function createHelmet(){
     }
   }
   add(block([0,.056,.159],[.218,.021,.065],.009,-.156),m.paint,orange);
-  torso((geometry,mat,tint)=>add(geometry.translate(0,-1.025,-.289),mat,tint),m,orange);
-  const helmet=finish();
-  helmet.position.set(0,1.025,.289);
-  return helmet;
+  // The driver's shoulders stay inside the harness. Rotate only the head
+  // about a pivot at the neck, with a soft response to sustained G loads.
+  const seated=assembly();
+  torso(seated.add,m,orange);
+  const driver=seated.finish();
+  const neck=new THREE.Group(),helmet=finish();
+  neck.position.set(0,.916,.289);
+  helmet.position.y=.109;
+  driver.add(neck);
+  neck.add(helmet);
+  let lastCar=null;
+  const {clamp,damp}=THREE.MathUtils;
+  driver.userData.update=(p,dt)=>{
+    const lat=clamp(p.latG||0,-4.5,4.5),fore=clamp(p.longG||0,-4.5,2.5);
+    const yaw=clamp(-1.08*(p.steer||0)-.18*(p.yawRate||0),-.43,.43);
+    const pitch=clamp(-.02+fore*.014,-.10,.025);
+    const roll=lat*.023;
+    // A fresh session or a seek can jump straight to a new vehicle pose.
+    if(lastCar!==p)neck.rotation.set(pitch,yaw,roll,'YXZ');
+    else neck.rotation.set(damp(neck.rotation.x,pitch,12,dt),damp(neck.rotation.y,yaw,9,dt),
+      damp(neck.rotation.z,roll,10,dt),'YXZ');
+    neck.position.x=-lat*.0022;
+    neck.position.z=.289+fore*.0018;
+    lastCar=p;
+  };
+  return driver;
 }

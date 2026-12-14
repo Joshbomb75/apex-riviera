@@ -46,18 +46,20 @@ function dashboard(rotor) {
   const mint = '#1affce';
   const pale = '#b9cdde';
   let prev = '', next = 0;
-  return (speed, gear, rpm, lap, c={}) => {
+  return (speed, gear, rpm, lap, c={}, t=0, wet=false) => {
     const now = performance.now();
     if (now < next) return;
     next = now + 32;
-    const shift = rpm >= 0.968 && Math.floor(now / 95) % 2 === 1;
+    const shift = (rpm >= 0.968 || c.limiter) && Math.floor(t * 5) % 2 === 1;
     const rev = Math.round(rpm * 100);
     const kmh = Math.round(Math.abs(speed));
     // Actual driver-aid interventions take precedence over tyre slip.
-    const warning=c.absActive?'ABS':c.tcActive?'TC':c.lockup>.18?'LOCK UP':
+    const warning=c.shiftDenied>0?'SHIFT DENIED':c.limiter?'LIMITER':c.absActive?'ABS':c.tcActive?'TC':c.lockup>.18?'LOCK UP':
       c.wheelspin>.34?'WHEELSPIN':c.oversteer>.59?'OVERSTEER':c.understeer>.64?'UNDERSTEER':'';
     const brake=Math.round((c.brake||0)*12),power=Math.round((c.throttle||0)*12);
-    const key = [kmh, gear, rev, lap, shift, warning, brake, power].join('-');
+    const tyre=[0,1,2,3].map(i=>Math.round(c.temps?.[i]??(wet?60:78)));
+    const rubber=tyre.map((v,i)=>Math.round(66*(1-(c.wear?.[i]??0))));
+    const key = [kmh,gear,rev,lap,shift,warning,brake,power,c.manual,wet,...tyre,...rubber].join('-');
     if (prev === key) return;
     prev = key;
     ctx.fillStyle = '#07090e';
@@ -88,18 +90,36 @@ function dashboard(rotor) {
       ctx.arc(x, on ? 29 : 24, on ? 6 : 3, 0, TAU);
       ctx.fill();
     }
-    ctx.fillStyle = shift ? '#ff472a' : mint;
-    ctx.fillRect(12, 80, 488, 4);
-    ctx.fillRect(12, 97, 156, 181);
-    label(gear < 0 ? 'R' : gear || 'N', 90, 247, 160, '#031116', 900);
-    label(kmh, 339, 213, 146, '#fff', 900);
-    label('K M / H', 339, 263, 31, pale);
+    // The four cells below speed are FL, FR, RL, RR. Cool rubber is
+    // blue, overheated rubber is red. Bars show usable rubber remaining.
+    const edge = shift ? '#ff472a' : mint;
+    ctx.fillStyle=edge;
+    ctx.fillRect(12, 65, 488, 4);
+    ctx.fillRect(12, 75, 138, 152);
+    label(gear < 0 ? 'R' : gear || 'N', 82, 191, 137, '#031116', 900);
+    label(c.manual?'MAN':'AUTO', 82, 220, 27, '#05202b');
+    label(kmh, 324, 187, 140, '#fff', 900);
+    label('K M / H', 324, 221, 28, pale);
+    ctx.fillStyle='#15232f';
+    ctx.fillRect(12,233,488,56);
+    for(let i=0;i<4;i++){
+      const temp=tyre[i];
+      const heat=temp<(wet?64:84)?'#63baff':temp>=(wet?87:112)?'#ff5537':
+        temp>(wet?80:104)?'#ffb233':mint;
+      const x=14+122*i;
+      label(['FL','FR','RL','RR'][i],x+24,269,26,pale);
+      label(temp+'°',x+82,270,34,heat);
+      ctx.fillStyle='#405061';
+      ctx.fillRect(x+47,277,66,6);
+      ctx.fillStyle=rubber[i]<17?'#ff5537':heat;
+      ctx.fillRect(x+47,277,rubber[i],6);
+    }
     // A pair of slim level gauges remain visible when the HUD is hidden.
     for(let i=0;i<12;i++){
       ctx.fillStyle=i<brake?'#ff4944':'#293243';
-      ctx.fillRect(181,265-i*15,9,10);
+      ctx.fillRect(164,217-i*12,9,8);
       ctx.fillStyle=i<power?mint:'#293243';
-      ctx.fillRect(491,265-i*15,9,10);
+      ctx.fillRect(491,217-i*12,9,8);
     }
     ctx.fillStyle = '#36454e';
     ctx.fillRect(12, 293, 488, 3);
@@ -108,7 +128,7 @@ function dashboard(rotor) {
     if(warning){
       ctx.fillStyle=warning==='ABS'||warning==='TC'?'#ffa126':'#ff4423';
       ctx.fillRect(185,301,315,55);
-      label(warning,342,342,warning.length<5?42:36,'#050801',900);
+      label(warning,342,342,warning.length<5?42:warning.length>10?32:36,'#050801',900);
     }else{
       label('RPM', 298, 337, 32, pale);
       label((rev * 150).toLocaleString('en-US'), 432, 338, 37, '#fff');
@@ -160,6 +180,14 @@ function faceTexture(controls, knobs) {
       ctx.restore();
     }
   }
+  // Raised ink around the selector detents and safety lockout.
+  for(const side of [-1,1]){
+    lettering(side<0?'–':'+',side*110,53,9,'#d2e3e9');
+    for(const y of [31,0,-31]){
+      ctx.fillStyle='#5c6374';
+      ctx.fillRect(side*95-1,y+4,2,3);
+    }
+  }
   return map(ctx);
 }
 
@@ -209,6 +237,21 @@ function gloveMap() {
     path([[28,485+offset],[106,425+offset],[201,475+offset],[386,344+offset]],null,'#ff9c5d',3.5);
   }
   ctx.setLineDash([]);
+  // Heat-sealed guard over the back of the wrist, with double rows of
+  // reflective locking stitches, perforations and racing number.
+  path([[45,207],[186,82],[265,131],[169,192],[45,268]],'#112232','#40556b',4);
+  ctx.save();
+  ctx.translate(152,178);
+  ctx.rotate(-.65);
+  ctx.fillStyle='#e4ebf2';
+  ctx.font='italic 900 48px barlow, Arial';
+  ctx.fillText('27',-25,14);
+  ctx.restore();
+  for(let j=0;j<6;j++)for(let i=0;i<8;i++){
+    ctx.fillStyle='#0b182a';
+    ctx.beginPath();
+    ctx.arc(280+16*i,331-i*11+j*12,3,0,TAU);ctx.fill();
+  }
   // Subtle knitted surface.
   ctx.fillStyle = 'rgba(225,248,255,.075)';
   for (let y = 0; y < 768; y += 5) {
@@ -433,6 +476,11 @@ export function createWheel() {
     }
   }
 
+  // Each lever rotates about a machined bearing on the rear of the wheel.
+  // The upper index finger and its padded knuckle flex with the paddle.
+  const levers=[];
+  const fingerMaterial=new THREE.MeshStandardMaterial({color:0x142237,map:albedo,normalMap,roughness:.76});
+  const leverMaterial=new THREE.MeshStandardMaterial({color:0x606877,metalness:.73,roughness:.28});
   const forearms = [];
   const glove = gloveGeometry(), sleeveGeo = sleeveGeometry();
   for (const side of [-1, 1]) {
@@ -444,12 +492,43 @@ export function createWheel() {
     tube(handPath([[97,60,0], [133,64,0], [149,52,0], [153,0,2], [147,-40,0], [130,-55,0], [88,-46,0]]),
       16, rubber, casing, 36);
     tube(handPath([[97,66,14], [131,69,14], [149,53,14], [151,26,14]]), 2.4, orange, buttons);
-    part(new THREE.BoxGeometry(98, 25, 6).rotateZ(0.12 * side).translate(side * 91,33,-39), 0x485059, alloy);
+    const lever = new THREE.Group();
+    lever.position.set(side*51,39,-37);
+    rotor.add(lever);
+    const blade=new THREE.Shape([
+      [0,-9],[48,-13],[67,-28],[78,-26],[81,31],[90,46],[88,57],
+      [78,61],[64,55],[54,25],[40,12],[0,8]
+    ].map(([x,y])=>new THREE.Vector2(x*side,y)));
+    const plate=new THREE.ExtrudeGeometry(blade,{depth:3,bevelSegments:2,bevelSize:1.4,bevelThickness:1});
+    const bar=new THREE.Mesh(plate,leverMaterial);
+    lever.add(bar);
+    disk(side*51,39,-38,12,14,0x202837,alloy);
+    disk(side*51,39,-30,7,3,silver,alloy);
+    const mark=canvas(80,64);
+    mark.fillStyle='#0e1521';
+    mark.fillRect(0,0,80,64);
+    mark.fillStyle='#ffb11b';
+    mark.fillRect(0,0,80,7);
+    mark.fillStyle='#f4fafb';
+    mark.fillRect(16,28,48,8);
+    if(side===1)mark.fillRect(36,12,8,40);
+    const decal=new THREE.Mesh(new THREE.PlaneGeometry(19,15),new THREE.MeshBasicMaterial({map:map(mark)}));
+    decal.position.set(side*76,48,4.2);
+    lever.add(decal);
 
     const hand = new THREE.Mesh(glove, skin);
     hand.scale.x = side;
     rotor.add(hand);
-    for (let i = 0; i < 4; ++i) {
+    // Rest the index fingertip behind the blade. Its proximal joint
+    // bends independently of the three fingers holding the rim.
+    const fingerPath=handPath([[164,37,-7],[160,38,-32],[145,41,-48],[130,42,-48],[119,42,-45],[113,43,-43]]);
+    const fingerGeo=new THREE.TubeGeometry(new THREE.CatmullRomCurve3(fingerPath.map(vec)),18,10.7,12,false);
+    fingerGeo.translate(-side*164,-37,7);
+    const indexFinger=new THREE.Mesh(fingerGeo,fingerMaterial);
+    indexFinger.position.set(side*164,37,-7);
+    rotor.add(indexFinger);
+    levers.push({lever,indexFinger,hand,side});
+    for (let i = 1; i < 4; ++i) {
       const h = 36 - i * 22;
       const curve = handPath([[165,h+1,-5], [161,h,-22], [144,h-1,-27], [132,h-3,-21], [128,h-4,-18], [130,h-3,-6], [136,h-3,-1]]);
       tube(curve, 11.3 - i * 0.45, 0x142237, cloth, 12);
@@ -483,13 +562,24 @@ export function createWheel() {
   for (const [mat, geo] of batches) rotor.add(new THREE.Mesh(mergeGeometries(geo), mat));
 
   const draw = dashboard(rotor);
-  column.userData.update = (steer, kmh, gear, rpm, lap, currentCar) => {
+  column.userData.update = (steer, kmh, gear, rpm, lap, currentCar, t=0, wet=false) => {
     rotor.rotation.z = -1.15 * Math.tanh(7.8 * steer);
+    // Phase follows the drivetrain timer. Replaying, pausing, or rendering
+    // at a low frame rate never advances it independently of the car.
+    const phase=THREE.MathUtils.clamp((currentCar?.shiftTime??0)/.14,0,1);
+    const pulse=THREE.MathUtils.smoothstep(phase,0,.69)*(1-THREE.MathUtils.smoothstep(phase,.85,1));
+    for(const {lever,indexFinger,hand,side} of levers){
+      const pull=currentCar?.shiftDirection===side?pulse:0;
+      lever.rotation.y=-side*.137*pull;
+      indexFinger.rotation.y=side*.172*pull;
+      hand.rotation.x=.074*pull;
+      hand.position.set(-side*1.56*pull,1.1*pull,2.4*pull);
+    }
     for (const { sleeve, wrist, elbow } of forearms) {
       sleeve.position.copy(wrist).applyQuaternion(rotor.quaternion);
       sleeve.quaternion.setFromUnitVectors(forward, direction.subVectors(elbow, sleeve.position).normalize());
     }
-    draw(kmh, gear, rpm, lap,currentCar);
+    draw(kmh, gear, rpm, lap,currentCar,t,wet);
   };
   const forward = new THREE.Vector3(0,0,1), direction = new THREE.Vector3();
   column.userData.update(0, 0, 1, 0.18, 1);

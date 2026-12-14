@@ -48,9 +48,10 @@ export function createHud(track){
     print('hint',pad?'Hold RT to launch':'Hold W to launch');
     const active=race.time<s.messageTime;
     const brake=!settings.assist&&p.speed>p.targetSpeed+.25&&p.brake<.36;
-    el('toast').hidden=!active&&!brake;
+    const shift=p.shiftDenied>0?'Downshift blocked':p.limiter&&p.gear<8?(pad?'Shift up  ·  A':'Shift up  ·  E'):'';
+    el('toast').hidden=!active&&!brake&&!shift;
     el('toast').style.color=active?'':'#ff795e';
-    print('toast',active?s.message:'Brake');
+    print('toast',shift||(active?s.message:'Brake'));
     let left=false,right=false;
     for(const car of race.cars){
       if(car===p)continue;

@@ -1,9 +1,9 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | Version 0.3 | Offline
+Windows x64 | 0.4.0 Alpha 1 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
-the Apex-Riviera folder. Keep the other files beside the executable.
+the extracted folder. Keep the other files beside the executable.
 No installation or internet connection is needed. This build has no
 publisher signature. Only run a download from a source you trust.
 
@@ -30,9 +30,8 @@ yourself, and you can keep driving as many laps as you want. In the
 main menu, select Conditions to switch between Night rain and Sunny day.
 Wet tyres have less grip and need more room to brake. Best lap times
 are saved separately for each condition on this PC when storage allows.
-Version 0.3 starts new lap records because the handling has changed. It
-imports earlier preferences if the 0.2 profile is available, and leaves
-the earlier records alone.
+The alpha imports 0.3 preferences where available. Your 0.3 records
+stay separate. Use a different folder for the alpha so you can keep both.
 
 DRIVE
                        Keyboard                    Controller
@@ -42,8 +41,10 @@ Steer                  A D / Left Right            Left stick
 Change camera          C                           Y
 Look behind            Hold Space                  Hold LB
 Recover to track       R                           X
-Toggle driving HUD     H
-Tyre telemetry         T                           Driving aids menu
+Shift down / up        Q / E                       B / A
+Visor tear-off         V                           D-pad up
+Toggle driving HUD     H                           D-pad left
+Tyre telemetry         T                           D-pad down
 Pause                  Esc                         Start / Menu
 
 Start in the cockpit. Press C once for low chase, then again for T-cam,
@@ -51,7 +52,7 @@ high chase, and back to the cockpit. Camera, assists, audio, graphics
 and cinematics are adjustable in Settings. Settings are saved locally.
 
 DRIVING AIDS
-Shifting is automatic. Braking & steering assist, anti-lock brakes (ABS)
+Shifting defaults to automatic. Braking & steering assist, anti-lock brakes (ABS)
 and traction control (TC) start on. You still choose the line. Tap the
 keys for small corrections. Each aid can be switched off independently
 in Settings > Driving aids. Gamepads with dual rumble can signal kerbs,
@@ -64,11 +65,31 @@ boards. Brake in a straight line, then ease off the brake as you turn.
 If the front pushes wide, ease off the throttle and reduce steering lock.
 Build up power as you straighten the wheel. In rain, start braking earlier.
 
-Press T with the HUD visible to see the load on each tyre in kilonewtons,
-downforce, lateral and longitudinal G, wheel lock and wheelspin. Watch the
-load shift forward when you brake and to the outside as you corner. With
-ABS off, ease off the brakes if the fronts lock. With TC off, too much
-throttle on exit can make the rear slide.
+Press T to check each tyre's load, tread temperature and wear. Blue
+means cold, orange means hot. Aim near 71 C on wets and 94 C on slicks.
+Wear is the percentage used. A long lock-up or wheelspin heats the tread
+and wears it faster. Water shows local surface wetness, not water depth.
+Wake shows disturbed air behind other cars, which reduces front grip.
+Watch the aero load and G forces under braking and in long corners.
+
+GEARBOX AND SETUP
+Select Settings > Driving aids > Gearbox > Manual to shift for yourself.
+Q shifts down and E shifts up. Watch the rev lights. The gearbox rejects
+unsafe downshifts. Release the throttle to feel engine braking. If you
+spin and stop facing the wrong way, press R or X to recover. Recovery
+retains tyre wear and heat.
+
+Open Settings > Car setup to tune the wings, front brake bias, springs
+and cold tyre pressure. Changes take effect when driving resumes. Try a
+little more rear wing in the wet. If you bottom out at speed, try stiffer
+springs. Use Standard setup to reset the five adjustments. The performance
+test uses an automatic driver and neutral setup for repeatable comparisons.
+
+COCKPIT AND SOUND
+Try Settings > Camera & seat > Perspective > Helmet. Press H to hide the
+HUD and rely on your steering wheel. V pulls a visor tear-off on Medium
+and above. In Night rain, water beads will return. Settings > Sound & radio
+controls the master volume and the engineer's voice and captions.
 
 INSTANT REPLAY
 Drive for at least a second, then select Instant replay from Pause or
@@ -85,7 +106,7 @@ Back                   Esc                         B
 
 Replay starts in Director view, with a moving camera. Cycle through the
 driving cameras to find Trackside, then cycle again for Director.
-Visor rain is simulated again when you seek through a replay.
+The road is sampled each second. Visor rain resets when seeking.
 
 GRAPHICS
 Performance test drives for you, warms up for two seconds and measures
@@ -93,6 +114,12 @@ the next 20 seconds. Check the graph, average FPS, 1% low (the average
 rate over the slowest 1% of frames) and frames over 33.3 ms. GPU time
 appears when supported by the driver. Frame intervals include the display
 refresh limit and other system load. Resizing restarts the sample.
+Test target can score pacing against 60, 90 or 120 FPS, subject to display
+refresh. GPU p95 is the 95th percentile of available GPU time samples.
+
+The RTX preset adds temporal anti-aliasing, higher resolution reflections
+and shadows, plus 40 Hz mirrors. You can change these individually. For
+a lighter profile try Medium. Changing preset resets these four effects.
 
 The RTX 5060 preset targets 60 FPS at up to 2560 x 1440. Actual performance
 depends on your system. If the game stutters, try 90% render scale, then
@@ -108,5 +135,6 @@ The game needs hardware acceleration and WebGL 2. HDR rendering effects
 also need a floating-point color buffer. A standard display is fine.
 
 The track, teams, car and race are fictional. All models, lights, track
-surfaces and audio are generated locally. See GAME-LICENSES.txt and the
+surfaces and engine sounds are generated locally. The offline voice clips use CMU
+Flite synthetic speech. See GAME-LICENSES.txt and the
 included runtime notices for third-party libraries and fonts.

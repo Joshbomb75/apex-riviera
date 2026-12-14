@@ -1,3 +1,5 @@
+import {Engineer} from './engineer.js'
+
 // Procedural V6 and track sound. All buffers are generated locally, once.
 const TAU = 2 * Math.PI
 const hz = 48000
@@ -100,9 +102,75 @@ function thump(ctx, kerb) {
   return buf
 }
 
+// Slowly varying shaft harmonics with gear-tooth sidebands. Integer cycles
+// keep both phase and amplitude continuous at the one-second loop boundary.
+function bearings(ctx, turbine) {
+  const buf = ctx.createBuffer(1, hz, hz), y = buf.getChannelData(0)
+  for (let i = 0; i < y.length; i++) {
+    const t = TAU * i / hz
+    const phase = turbine ? 1680*t + .47*Math.sin(13*t) : 1600*t + .21*Math.sin(80*t)
+    const load = turbine ? .21 + .047*Math.sin(25*t) : .17 + .052*Math.sin(100*t)
+    y[i] = load * (Math.sin(phase) + .17*Math.sin(phase*2) +
+      .25*Math.sin(phase - (turbine ? 31 : 100)*t))
+  }
+  return buf
+}
+
+export function acoustics(p, length) {
+  const s = length > 0 ? ((p.s % length) + length) % length : 0
+  const pit = clip((153 - Math.min(s, length - s)) / 42)
+  const city = clip((s - 230) / 160) * clip((length - s - 215) / 122)
+  // Short early reflections follow the two concrete walls. Late returns
+  // fall away along the open waterfront, with pits to the driver's right.
+  const side = Math.max(-8, Math.min(8, p.x))
+  return {
+    left: 2 * (8.7 + side) / 343,
+    right: 2 * (8.7 - side) / 343,
+    leftTail: .013 + .108 * city,
+    rightTail: .036 + .08 * city + .149 * pit
+  }
+}
+
+// Positive ds is ahead, positive x is right. Project both velocities and
+// listener-relative bearing independently so a spin turns the stereo field.
+export function passing(player, car, length) {
+  const dx = car.x - player.x
+  let ds = car.s - player.s
+  if (length > 0) ds -= Math.round(ds / length) * length
+  const dist = Math.hypot(dx, ds, 2)
+  const radial = c => c.speed * (ds * Math.cos(c.heading || 0) + dx * Math.sin(c.heading || 0)) / dist
+  const yaw = player.yaw || 0
+  return {
+    dx, ds, dist,
+    doppler: (343 + radial(player)) / (343 + radial(car)),
+    side: (Math.cos(yaw) * dx - Math.sin(yaw) * ds) / dist,
+    front: (Math.cos(yaw) * ds + Math.sin(yaw) * dx) / dist
+  }
+}
+
+export function gripSounds(p) {
+  const front = Math.abs(p.slipFront || 0), rear = Math.abs(p.slipRear || 0)
+  const peak = Math.max(front, rear)
+  // Give early warning on approach to the slip-angle peak. A scrub turns
+  // to a brighter howl on lockup, and a lower bark for driven-wheel spin.
+  const slip = Math.max(clip((peak - .018) / .071), .9 * (p.slip || 0))
+  const lock = p.lockup || 0, spin = p.wheelspin || 0
+  const loads = p.loads
+  const weight = loads ? (loads[1] + loads[3] - loads[0] - loads[2]) /
+    Math.max(1, loads[0] + loads[1] + loads[2] + loads[3]) : 0
+  return {
+    level: clip(p.speed / 14) * clip(.52 * slip + .45 * lock + .32 * spin + .019 * Math.abs(p.latG || 0)),
+    pan: Math.max(-.7, Math.min(.7, weight * 1.15)),
+    pitch: 790 + 220 * clip(p.speed / 80) + 410 * slip + 520 * lock - 240 * spin
+  }
+}
+
 export class RaceAudio {
+  get caption() { return this.engineer.caption || '' }
+
   constructor(trackLength = 0) {
     this.trackLength = trackLength
+    this.engineer = new Engineer()
     this.volume = 1
     this.traffic = []
     this.gear = 1
@@ -123,7 +191,7 @@ export class RaceAudio {
     this.output.gain.setValueAtTime(0, ctx.currentTime)
     this.output.connect(ctx.destination)
     this.mix = ctx.createGain()
-    const limit = ctx.createWaveShaper()
+    const limit = this.limiter = ctx.createWaveShaper()
     limit.curve = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh(i / 512 - 1))
     this.mix.connect(limit).connect(this.output)
 
@@ -131,15 +199,23 @@ export class RaceAudio {
     // stereo width. Keep wind and UI sounds out of this path.
     this.bus = ctx.createGain()
     this.bus.connect(this.mix)
-    for (const side of [-1, 1]) {
-      const delay = ctx.createDelay(.1)
-      delay.delayTime.value = side < 0 ? .026 : .043
-      const gain = ctx.createGain()
-      gain.gain.value = .145
+    this.walls = [-1, 1].map(side => {
       const pan = ctx.createStereoPanner()
-      pan.pan.value = side
-      this.bus.connect(delay).connect(gain).connect(pan).connect(this.mix)
-    }
+      pan.pan.value = side * .89
+      pan.connect(this.mix)
+      const echo = (seconds, level, cutoff) => {
+        const delay = ctx.createDelay(.25)
+        delay.delayTime.value = seconds
+        const damp = ctx.createBiquadFilter()
+        damp.type = 'lowpass'
+        damp.frequency.value = cutoff
+        const gain = ctx.createGain()
+        gain.gain.value = level
+        this.bus.connect(delay).connect(damp).connect(gain).connect(pan)
+        return { delay, gain }
+      }
+      return { early: echo(.05, .12, 5400), tail: echo(side < 0 ? .139 : .178, .05, 2650) }
+    })
 
     this.exhaust = motor(ctx, true)
     const hiss = this.hiss = makeNoise(ctx)
@@ -147,10 +223,19 @@ export class RaceAudio {
     this.intake = this.loop(motor(ctx, false), 'lowpass', 1250)
     this.power = this.loop(this.exhaust, 'lowpass', 2300, 0, 0, this.bus)
     this.intake.source.playbackRate.value = this.power.source.playbackRate.value = .364
+    this.overrun = this.loop(this.exhaust, 'lowpass', 690, 0, .425, this.bus)
+    const mesh = bearings(ctx, false)
+    this.gears = this.loop(mesh, 'lowpass', 4700)
+    this.whistle = this.loop(bearings(ctx, true), 'lowpass', 3300, 0, .32, this.bus)
     this.turbo = this.loop(hiss, 'bandpass', 2300, 7, .32)
     this.road = this.loop(hiss, 'bandpass', 235, 1.2, 1.8)
     this.wind = this.loop(hiss, 'lowpass', 1200, .1, 1.1)
-    this.scrub = this.loop(hiss, 'bandpass', 1280, 4, .7)
+    this.buffet = this.loop(hiss, 'bandpass', 165, .67, 2.21)
+    this.floor = this.loop(hiss, 'bandpass', 700, .8, 1.43)
+    this.tyrePan = ctx.createStereoPanner()
+    this.tyrePan.connect(this.mix)
+    this.scrub = this.loop(hiss, 'bandpass', 1280, 4, .7, this.tyrePan)
+    this.howl = this.loop(mesh, 'lowpass', 2280, .1, .21, this.tyrePan)
     this.kerb = this.loop(thump(ctx, true), 'lowpass', 1450)
     this.setWet(this.wet)
     this.setVolume(this.volume)
@@ -191,6 +276,7 @@ export class RaceAudio {
 
   setVolume(v) {
     this.volume = clip(v)
+    if (this.volume === 0) this.engineer.silence()
     if (this.ctx) this.output.gain.setTargetAtTime(this.volume, this.ctx.currentTime, .02)
   }
 
@@ -219,37 +305,110 @@ export class RaceAudio {
     source.start(this.ctx.currentTime)
   }
 
-  update(dt, player, cars) {
+  // Pitch-swept pressure release on a lift or clutch cut. These and the
+  // short exhaust blips use the engine bus so they reflect off the circuit.
+  transient(buffer, rate, target, volume, length, cutoff) {
+    const ctx = this.ctx, t = ctx.currentTime
+    const src = ctx.createBufferSource()
+    src.buffer = buffer
+    src.playbackRate.value = rate
+    src.playbackRate.exponentialRampToValueAtTime(target, t + length)
+    const tone = ctx.createBiquadFilter()
+    tone.type = buffer === this.hiss ? 'bandpass' : 'lowpass'
+    tone.frequency.value = cutoff
+    const gain = ctx.createGain()
+    gain.gain.setValueAtTime(0, t)
+    gain.gain.linearRampToValueAtTime(volume, t + .012)
+    gain.gain.exponentialRampToValueAtTime(.0001, t + length)
+    src.connect(tone).connect(gain).connect(this.bus)
+    src.start(t)
+    src.stop(t + length)
+  }
+
+  update(dt, player, cars, session = null, radio = false, view = 0, playback = 1) {
+    if (radio && session) this.engineer.update(session, this.ctx, this.mix, this.limiter, this.volume > 0)
+    else this.engineer.silence()
     if (!this.ctx || !player || dt <= 0) return
     const t = this.ctx.currentTime
     const set = (param, value, time = .035) => param.setTargetAtTime(value, t, time)
     const drive = (voice, level, rate, cutoff, response) => {
       set(voice.gain.gain, level, response)
-      set(voice.source.playbackRate, rate, .022)
+      set(voice.source.playbackRate, rate * playback, .022)
       set(voice.filter.frequency, cutoff, .05)
     }
 
-    const { gear, throttle, rpm, brake, speed, slip, latG, impact, curb, draft } = player
-    const v = clip(speed / 96)
+    const { gear, throttle, brake, speed, slip, impact, curb, draft } = player
+    const rpm = Math.max(.24, player.rpm)
+    const v = clip(speed / 96), moving = clip(speed / 12)
     const load = clip(throttle)
-    const rate = Math.max(.25,rpm) * 1.4
+    const rate = rpm * (15000 / 9000)
+    const inside = view === 0
+    const profile = acoustics(player, this.trackLength)
+    const surface = session?.race.surface
+    const rain = surface?.rain ?? 1
+    const film = this.wet ? surface?.waterAt(player.s, player.x) ?? 1 : 0
+    const grip = gripSounds(player)
+    const left = this.walls[0], right = this.walls[1]
+    set(left.early.delay.delayTime, profile.left, .08)
+    set(right.early.delay.delayTime, profile.right, .08)
+    set(left.tail.gain.gain, profile.leftTail, .12)
+    set(right.tail.gain.gain, profile.rightTail, .12)
+
+    // Reset edge detectors on a new race, camera reel, seek or recovery.
+    if (this.prevPlayer !== player || Math.abs(player.s - this.prevS) > 16) {
+      this.gear = gear
+      this.lastImpact = impact
+      this.releaseArmed = false
+      this.boost = load * rpm
+      this.cutUntil = this.dumpUntil = 0
+    }
+    this.prevPlayer = player
+    this.prevS = player.s
+    const upshift = gear > this.gear && speed > 5
     if (gear !== this.gear && speed > 5) {
-      const up = gear > this.gear
-      this.knock(up ? .26 : .19, (up ? 1.22 : 1.55) + .1 * noise())
-      this.cutUntil = up ? t + .048 : t
+      this.knock(upshift ? .25 : .18, (upshift ? 1.18 : 1.5) * playback + .07 * noise())
+      if (!upshift) {
+        const blip = Math.min(1.72, rate * 1.19) * playback
+        this.transient(this.exhaust, blip, rate * playback, .39, .237, 3800)
+        this.transient(this.exhaust, rate * .6 * playback, rate * .39 * playback, .25, .19, 1100)
+      }
+      this.cutUntil = upshift ? t + .046 / playback : t
     }
     this.gear = gear
     if (impact > this.lastImpact + .1) this.knock(.23 + .58 * impact, .7 + .14 * noise())
     this.lastImpact = impact
 
-    const firing = t < this.cutUntil ? .12 : 1
-    drive(this.intake, .13 + .11 * rpm + .045 * brake, rate, 710 + 835 * rpm)
-    drive(this.power, firing * (.05 + .27 * load + .055 * rpm), rate, 1100 + 3700 * load, .014)
-    drive(this.turbo, .16 * rpm * load + .06 * brake, 1, 1410 + 1360 * rpm, .19)
-    drive(this.wind, (this.wet ? .36 : .42) * v ** 1.55 * (1 - .26 * draft), 1, 465 + v * 1300, .14)
+    const firing = t < this.cutUntil || player.cut > 0 || player.limiter ? .15 : 1
+    const torque = load * firing
+    const target = torque * clip((rpm - .19) / .68)
+    const braking = clip((player.engineBrake ?? (1 - load) * rpm) / 1.3) * moving
+    this.boost += (target - this.boost) * (1 - Math.exp(-dt / (target > this.boost ? .235 : .41)))
+    if (load > .66 && this.boost > .36) this.releaseArmed = true
+    if ((load < .3 || upshift) && this.releaseArmed && t >= this.dumpUntil) {
+      this.releaseArmed = false
+      this.dumpUntil = t + .23
+      this.transient(this.hiss, 1.4, .54, this.boost * (upshift ? .24 : .46), upshift ? .17 : .36, 3400)
+    }
+
+    drive(this.intake, (.13 + .18 * rpm + .058 * brake) * (inside ? 1 : .57), rate, 650 + 1220 * rpm)
+    drive(this.power, (.053 + .31 * torque + .054 * rpm + .046 * braking) * (inside ? .88 : 1.23), rate,
+      (inside ? 1250 : 1670) + 3640 * torque, .013)
+    drive(this.overrun, .15 * braking + .05 * (player.limiter ? 1 : 0), .5 * rate, 540 + 610 * rpm)
+    drive(this.turbo, .165 * this.boost + .045 * brake, .77 + .23 * rpm, 1150 + 1900 * this.boost, .11)
+    drive(this.whistle, .071 * this.boost ** 1.5, .42 + .83 * this.boost, 3500)
+    const driveline = Math.max(.12, Math.min(1, (player.omegaRL + player.omegaRR) * .18 / 97 || v))
+    const gearHz = 250 * (11 + gear) * rpm
+    drive(this.gears, (inside ? .12 : .061) * (.32 + .49 * braking + .54 * torque) * moving,
+      gearHz / 1600, 4600 + 1900 * driveline)
+    drive(this.wind, (.48 - .07 * film) * v ** 1.51 * (1 - .27 * draft) * (inside ? 1 : .76),
+      .86 + .29 * v, 405 + v * 1790, .14)
+    drive(this.buffet, (.24 + .12 * (player.dirtyAir || 0)) * v ** 1.8, .75 + .24 * v, 147 + 117 * v)
     drive(this.road, .32 * Math.sqrt(v), .85 + .32 * v, 145 + 300 * v)
-    drive(this.scrub, (.043 * Math.abs(latG) + .67 * slip) * clip(speed / 12), 1, 840 + 430 * slip + 280 * v + 550 * (player.lockup||0))
-    drive(this.kerb, (.63 * curb + .30 * (player.shock||0)) * clip(speed / 14), .25 + 1.42 * v, 1200 + v * 870, .012)
+    set(this.tyrePan.pan, grip.pan)
+    drive(this.scrub, grip.level * (1 - .23 * film), 1, grip.pitch)
+    drive(this.howl, grip.level * grip.level * .17, grip.pitch / 1600, 2350)
+    drive(this.kerb, (.46 * curb + .24 * (player.shock || 0)) * moving, .25 + 1.42 * v, 1200 + v * 870, .012)
+    drive(this.floor, .46 * (player.bottoming || 0) * moving, .7 + v, 460 + 940 * v, .01)
 
     // Each rival has an independent phase, revs, Doppler shift and bearing.
     let count = 0, spray = 0, bearing = 0
@@ -262,30 +421,26 @@ export class RaceAudio {
         this.traffic.push({ voice, pan, tune: 1 + noise() * .029 })
       }
       const { voice, pan, tune } = this.traffic[count++]
-      const dx = car.x - player.x
-      let ds = car.s - player.s
-      if (this.trackLength) ds -= Math.round(ds / this.trackLength) * this.trackLength
-      const dist = Math.hypot(dx, ds, 2)
-      const radial = (car.speed - speed) * ds / dist
-      const pitch = Math.max(car.rpm, .25) * 1.4 * tune * (343 / (343 + radial))
+      const {dx, ds, dist, doppler, side, front} = passing(player, car, this.trackLength)
+      const pitch = Math.max(car.rpm, .25) * (15000 / 9000) * tune * doppler
       const proximity = 1 / (1 + (dist / 10) ** 1.45)
-      const power = .095 + .08 * car.throttle + .075 * car.rpm
-      drive(voice, power * proximity, pitch, 900 + 3000 * proximity)
-      set(pan.pan, dx / dist)
+      const power = .11 + .115 * car.throttle + .072 * car.rpm
+      drive(voice, power * proximity, pitch, (1030 + 3670 * proximity) * (.86 + .2 * front))
+      set(pan.pan, side)
       if (this.wet && dist < 40) {
         // Passing tyres hiss at either side. A car ahead also leaves a
         // widening plume that strikes the visor as we enter its wake.
         const wake = ds > 0 ? clip(1 - Math.abs(dx) / (2 + .07 * ds)) : 0
-        const water = clip(car.speed / 64) * (1 - dist / 40) * (.75 * proximity + wake)
+        const water = clip(car.speed / 64) * (surface?.waterAt(car.s, car.x) ?? 1) * (1 - dist / 40) * (.75 * proximity + wake)
         spray += water
-        bearing += water * dx / dist
+        bearing += water * side
       }
     }
     for (; count < this.traffic.length; count++) set(this.traffic[count].voice.gain.gain, 0)
     if (this.wet) {
       const plume = clip(spray)
-      drive(this.rain, .15 + .06 * v + .09 * plume, .94 + .33 * v, 4200 + 1900 * v, .12)
-      drive(this.water, Math.sqrt(v) * (.14 + .06 * slip), .8 + .41 * v, 830 + 1600 * v, .09)
+      drive(this.rain, (.15 + .06 * v) * Math.sqrt(rain) + .09 * plume, .94 + .33 * v, 4200 + 1900 * v, .12)
+      drive(this.water, Math.sqrt(v * film) * (.14 + .06 * slip), .8 + .41 * v, 830 + 1600 * v, .09)
       drive(this.spray, .18 * plume, 1 + .16 * plume, 1700 + 1800 * plume, .055)
       set(this.sprayPan.pan, bearing / Math.max(.1, spray), .05)
     }

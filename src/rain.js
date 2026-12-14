@@ -72,10 +72,11 @@ function rainfall(group,random) {
   seeds(mesh,random);
   const prev = new T.Vector3(), delta = new T.Vector3();
   let lastTime;
-  return ({dt,t,camera,quality,cockpit,menu})=>{
-    mesh.geometry.instanceCount = [2800,4700,6800,8600][quality];
+  return ({dt,t,camera,quality,cockpit,menu,race})=>{
+    const level=race.surface?.rain??1;
+    mesh.geometry.instanceCount = Math.floor([2800,4700,7600,8600][quality]*Math.sqrt(level));
     time.value = t;
-    intensity.value = (cockpit ? .84 : 1)*(menu ? .78 : 1);
+    intensity.value = (cockpit ? .84 : 1)*(menu ? .78 : 1)*Math.sqrt(level);
     if(lastTime !== undefined && dt>0 && t>lastTime && t-lastTime < .25){
       delta.subVectors(camera.position,prev).divideScalar(dt);
       if(delta.lengthSq() < 130*130) motion.value.lerp(delta,1-Math.exp(-dt*18));
@@ -112,8 +113,17 @@ function mistTexture(random){
   return map;
 }
 
+// Use each wheel's contact position, including the yaw of a sliding car.
+// The replay has its own surface snapshot and can be sampled identically.
+function patchWater(surface,c,side,front){
+  if(!surface)return 1;
+  const x=side*(front?.839:.801),z=front?-1.63:1.855;
+  const cs=cos(c.yaw||0),sn=sin(c.yaw||0);
+  return surface.waterAt(c.s-z*cs-x*sn,c.x+x*cs-z*sn);
+}
+
 function spray(group,random) {
-  const maxPuffs = 700;
+  const maxPuffs = 980;
   const mesh = layer(group,maxPuffs,{mist:uniform(mistTexture(random))},`
     attribute vec4 centre;
     attribute vec4 shape;
@@ -154,7 +164,7 @@ function spray(group,random) {
   const jitter = Float32Array.from({length:3072},random);
   return ({models,race,quality,camera,t,cockpit,behind})=>{
     let count=0;
-    const jets=[6,8,11,14][quality], clouds=[10,16,22,28][quality];
+    const jets=[6,8,15,19][quality], clouds=[10,16,27,35][quality];
     for(let i=0;i<models.length;i++){
       const model=models[i];
       if(!model.visible)continue;
@@ -168,6 +178,8 @@ function spray(group,random) {
       // Airborne water lingers along the previous arc through the bend,
       // rather than continuing straight through barriers as the car turns.
       const curvature=(c.lateral||0)/max(64,v*v);
+      const sideSlip=sin(c.beta||0),along=cos(c.beta||0);
+      const wakeWind=sin(t*1.22+i*.63)*.1;
       const world=(x,y,z)=>point.set(x,y,z).applyQuaternion(model.quaternion).add(model.position);
       for(let side=-1;side<=1;side+=2){
         for(let lane=0;lane<3;lane++){
@@ -177,19 +189,30 @@ function spray(group,random) {
           if(front && distance>36)continue;
           if(!i && (cockpit || behind) && !front)continue;
           const n=diffuse?clouds:front?Math.ceil(jets*.6):jets;
+          // The two tyres can straddle standing water and the drying line.
+          // Sample the same per-wheel patch used by the handling model.
+          const water=patchWater(race.surface,c,side,front);
+          const density=water*(.62+.38*Math.sqrt(water));
+          if(density<.02)continue;
           const phase=i*197+(side===1?93:0)+lane*37;
           for(let j=0;j<n && count<maxPuffs;j++){
             const h=(phase+j)*2;
             const a=jitter[h], b=jitter[h+1], d=jitter[h+4];
             const age=fract(t*(diffuse ? 2.32 : 7.6)+(j+d*.7)/n+a*.064);
             const travel=diffuse ? .15+v*.31*age : (.42+flow*1.55)*age;
-            const x=side*((front ? .84 : .8)+.09+travel*(.023+a*.075)+(b-.5)*.19)+.5*curvature*travel*travel;
-            const y=diffuse ? .14+(.32+d*.87)*Math.sqrt(age)*flow : .089+age*(.22+.65*b)*flow;
-            const z=(front?-1.41:2.075)+travel;
+            // Outward rotating trails behind each rear tyre spiral into
+            // the diffuser wake. Lateral slides throw the spray obliquely.
+            const swirl=age*5.35+b*3.2+i*.31;
+            const radius=diffuse?age*flow*(.24+.34*d):0;
+            const spread=travel*(.018+.073*a)+radius*cos(swirl);
+            const drift=travel*(sideSlip+.5*curvature*travel)+wakeWind*age;
+            const x=side*((front ? .84 : .8)+.09+spread+(b-.5)*.19)+drift;
+            const y=diffuse ? .14+(.38+d*.87)*Math.sqrt(age)*flow+radius*sin(swirl) : .089+age*(.22+.65*b)*flow;
+            const z=(front?-1.63:1.855)+(.22+travel)*along;
             const pos=world(x,y,z);
             const size=diffuse ? .46+age*(.88+flow*1.9)+a*.27 : .17+.06*a+age*.67;
             const roll=a*6.28+(b-.5)*age*2.7;
-            let alpha=power*sat((1-age)*2.4)*sat(age*16);
+            let alpha=density*power*sat((1-age)*2.4)*sat(age*16);
             if(diffuse)alpha*=.204*22/n*(1-age*.47);
             else alpha*=(front ? .22 : .415)*11/jets;
             // Keep the next braking point and cars immediately ahead readable.
@@ -218,11 +241,13 @@ function spray(group,random) {
 // to the GPU, which integrates the short ballistic arcs and exposure trails.
 function flecks(group,random){
   const time=uniform(0);
-  const perCar=184, maxCars=7;
+  const perCar=308, maxCars=7;
   const mesh=layer(group,perCar*maxCars,{time},`
     attribute vec4 seed;
     attribute vec4 emitter;
     attribute vec4 rotation;
+    attribute vec4 spray;
+    attribute vec2 slip;
     uniform float time;
     varying vec2 coord;
     varying float alpha,defocus,reflection;
@@ -231,12 +256,17 @@ function flecks(group,random){
     }
     void main(){
       float flow=emitter.w;
+      float front=step(.68,seed.y);
+      float wheel=fract(seed.y/.68);
       float age=fract(seed.x + time*(5.4+seed.w*3.2));
-      float side=sign(seed.y-.5);
+      float side=sign(wheel-mix(.5,.235,front));
+      float water=front>.5?(side<0.?spray.x:spray.y):(side<0.?spray.z:spray.w);
       float rise=flow*(.54+1.52*seed.z);
-      vec3 base=vec3(side*(.68+fract(seed.y*2.)*.33),.052,2.05);
+      vec3 base=vec3(side*(.68+fract(wheel*2.)*.33),.052,mix(1.855,-1.63,front));
       vec3 path=vec3(side*(seed.w-.29)*flow,rise,.31+flow*(1.57+seed.z*1.58));
+      path.xz=mat2(slip.y,-slip.x,slip.x,slip.y)*path.xz;
       vec3 local=base+path*age;
+      local.xz+=.22*slip;
       local.y-=rise*.91*age*age;
       path.y-=1.82*rise*age;
       vec4 p=viewMatrix*vec4(emitter.xyz+rotateCar(local),1.);
@@ -245,11 +275,11 @@ function flecks(group,random){
       vec2 projected=v.xy+p.xy*v.z/depth;
       vec2 axis=normalize(projected+vec2(.0001,0.));
       defocus=(1.-smoothstep(.35,2.6,depth))*smoothstep(.32,.98,seed.y);
-      float width=.0017+depth*.00084+.006*defocus;
+      float width=.0013+depth*.00066+.006*defocus;
       p.xy+=position.y*(projected*(.008+.01*seed.x)+axis*width)+position.x*vec2(axis.y,-axis.x)*width;
       gl_Position=projectionMatrix*p;
       coord=position.xy;
-      alpha=flow*(.13+.36*seed.w)*smoothstep(.32,1.,depth)*(1.-smoothstep(5.,20.,depth))
+      alpha=water*flow*(.16+.39*seed.w)*smoothstep(.32,1.,depth)*(1.-smoothstep(5.,20.,depth))
         *smoothstep(.02,.18,age)*(1.-smoothstep(.33,.96,age));
       // The orange-red rain strips illuminate the water near each tyre.
       reflection=1.-smoothstep(.15,1.25,length(local-vec3(side*.58,.83,2.72)));
@@ -270,7 +300,7 @@ function flecks(group,random){
     mesh.geometry.setAttribute(name,a.setUsage(T.DynamicDrawUsage));
     return a;
   }
-  const emitter=attribute('emitter'),rotation=attribute('rotation');
+  const emitter=attribute('emitter'),rotation=attribute('rotation'),spray=attribute('spray'),slip=attribute('slip');
   return ({models,race,quality,camera,t,cockpit,behind})=>{
     time.value=t;
     let n=0;
@@ -280,11 +310,16 @@ function flecks(group,random){
       if(v<3 || p.distanceToSquared(camera.position)>24*24)continue;
       emitter.setXYZW(n,p.x,p.y,p.z,sat((v-3)/41));
       rotation.setXYZW(n,q.x,q.y,q.z,q.w);
+      const c=race.cars[i],surface=race.surface;
+      slip.setXY(n,sin(c.beta||0),cos(c.beta||0));
+      spray.setXYZW(n,
+        patchWater(surface,c,-1,true),patchWater(surface,c,1,true),
+        patchWater(surface,c,-1,false),patchWater(surface,c,1,false));
       n++;
     }
     mesh.visible=n!==0;
     mesh.geometry.instanceCount=n*perCar;
-    if(n)emitter.needsUpdate=rotation.needsUpdate=true;
+    if(n)emitter.needsUpdate=rotation.needsUpdate=spray.needsUpdate=slip.needsUpdate=true;
   };
 }
 
@@ -327,7 +362,7 @@ function visor(group,random) {
   return ({t,camera,race,quality,cockpit,behind,menu,post})=>{
     mesh.visible=cockpit&&!behind&&!menu&&!post;
     if(!mesh.visible)return;
-    mesh.geometry.instanceCount=[52,72,94,118][quality];
+    mesh.geometry.instanceCount=floor([52,72,94,118][quality]*(race.surface?.rain??1));
     time.value=t;
     speed.value=sat(race.cars[0].speed/62);
     aspect.value=camera.aspect;

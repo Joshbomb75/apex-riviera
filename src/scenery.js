@@ -20,6 +20,11 @@ class Batch {
     this.point(a,col,u0,v0);this.point(b,col,u1,v0);this.point(c,col,u1,v1);this.point(d,col,u0,v1)
     this.i.push(k,k+1,k+2,k,k+2,k+3)
   }
+  tri(a,b,c,col) {
+    const k=this.p.length/3
+    this.point(a,col,0,0);this.point(b,col,1,0);this.point(c,col,.5,1)
+    this.i.push(k,k+1,k+2)
+  }
   box(x,y,z,w,h,d,color) {
     const l=x-w/2,r=x+w/2,b=y-h/2,t=y+h/2,f=z+d/2,n=z-d/2
     const A=V(l,b,f),B=V(r,b,f),C=V(r,t,f),D=V(l,t,f),E=V(l,b,n),F=V(r,b,n),G=V(r,t,n),H=V(l,t,n)
@@ -125,8 +130,11 @@ export function buildScenery(scene,track) {
     const b=new Batch(),n=xs.length
     for(let j=0;j<zs.length;j++)for(let i=0;i<n;i++){
       const x=xs[i],z=zs[j],y=ground(x,z), k=b.p.length/3
-      const col=tint(0x727846).lerp(tint(0x4e6754),.6+.5*noise(x/60,z/60))
-        .lerp(tint(0x678197),smooth((y-15)/60)).lerp(tint(0x96a6af),.5*noise(x/20,z/25)+.34)
+      const strata=noise(x/43,z/27)*.46+noise(x/102,z/91)*.57
+      const cliff=smooth((y-41)/56+.42*strata)
+      const col=tint(0x918348).lerp(tint(0x375d47),.6+.5*noise(x/60,z/60))
+        .lerp(tint(0x6b7779).lerp(tint(0xbfaf98),.58+strata*.6),cliff)
+        .lerp(tint(0x96a6af),.16+.21*noise(x/25,z/22))
       b.point(V(x,y,z),col.multiplyScalar(between(.77,1.1)),x/27,z/27)
       if(i&&j)b.i.push(k-n-1,k-1,k,k-n-1,k,k-n)
     }
@@ -143,6 +151,12 @@ export function buildScenery(scene,track) {
       shader.uniforms.nocturnal=nocturnal
       const fog=THREE.ShaderChunk.fog_fragment.replace('fogColor,','mix(fogColor, vec3(.70,.77,.84), (1.-nocturnal)*smoothstep(240.,790.,vFogDepth)),')
       shader.fragmentShader='uniform float nocturnal;\n'+shader.fragmentShader.replace('#include <fog_fragment>',fog)
+        .replace('#include <map_fragment>',`
+          #include <map_fragment>
+          // Mix the same aggregate at a rotated scale to break up tiled hills.
+          vec3 stone=texture2D(map,mat2(.186,.131,-.131,.186)*vMapUv).rgb;
+          diffuseColor.rgb*=.55+.58*stone;
+        `)
     }
     // Normals are shared across tile edges, but draw only those terrain
     // sectors intersecting the current view (including mirrors and puddles).
@@ -305,6 +319,7 @@ export function buildScenery(scene,track) {
     }
     for(let i=0;i<46;i++){
       const z=between(-320,400),x=between(-460,-85),s=between(.6,1.45),b=batch(x,z,solid,450,false)
+      if(ground(x,z)>0||abs(z+276)<26&&x>-153)continue
       b.box(x,.5,z,3*s,1.65,13*s,white)
       b.pole(V(x,1,z),V(x,21*s,z),.115,steel)
       b.quad(V(x,1.8,z),V(x,2.3,z+8*s),V(x,7*s,z+6*s),V(x,20*s,z),white)
@@ -320,6 +335,51 @@ export function buildScenery(scene,track) {
   }
   marina()
 
+  // Outer harbour breakwater and a striped navigation tower. An animated
+  // Fresnel lamp periodically faces the promenade without a real point light.
+  function breakwater(){
+    const x=-124,z=-276,b=batch(x,z,solid,240,false)
+    b.box(-75,.35,z,127,2.35,9,0x817f79)
+    b.box(-75,1.51,z,127,.42,8,0xcdc3aa)
+    b.box(-75,2.14,z-3.9,127,1.16,.69,0x978675)
+    for(let i=0;i<86;i++){
+      const f=x-13+1.31*i
+      b.pole(V(f,-1,z-5),V(f,1.3+.76*roll(),z-4),1.98,0x697478,4,1.02)
+      if(i%7!==0)continue
+      b.pole(V(f,1,z+3.28),V(f,3.15,z+3.28),.095,steel)
+      lights.box(f,3.17,z+3.28,.28,.33,.28,amber)
+      glow(V(f,3.19,z+3.46),amber,4.8)
+    }
+    const section=(a,d,r,r2,c)=>b.pole(V(x,a,z),V(x,d,z),r,c,16,r2)
+    section(.35,3,5.24,4.82,0xc4b397)
+    for(let i=0;i<5;i++){
+      const y=3+4*i
+      section(y,y+4,3.6-i*.28,3.32-i*.28,i%2?0xd34934:white)
+      b.box(x,y+2,z+3.45-i*.28,.69,1.24,.24,0x193342)
+    }
+    section(23,24,2.2,3.69,white)
+    section(24,24.32,3.69,3.69,0x284657)
+    section(24.32,25.37,2.22,1.54,white)
+    section(25.37,28.15,1.54,1.54,0x456676)
+    section(28.15,30,2.14,.05,red)
+    section(29.92,32,.07,.07,steel)
+    for(let j=0;j<16;j++){
+      const at=(a,h)=>V(x+3.55*cos(a*PI/8),h,z+3.55*sin(a*PI/8))
+      b.pole(at(j,24.24),at(j,25.46),.06,blue)
+      b.pole(at(j,25.46),at(j+1,25.46),.074,blue)
+    }
+    const lens=new Batch()
+    lens.pole(V(x,25.66,z),V(x,27.94,z),1.61,white,16)
+    const eye=lens.mesh(scene,new THREE.MeshBasicMaterial({vertexColors:true}),false)
+    glow(V(x,26.77,z+1.78),amber,15)
+    glow(V(x,32,z),tint(red,3),5.2)
+    return (time,night)=>{
+      eye.visible=night
+      if(night)eye.material.color.setScalar(.78+5*pow(max(0,cos(time*.98)),28))
+    }
+  }
+  const beacon=breakwater()
+
   // Separate people and steps give the grandstands parallax during a fly-by.
   const audience=spectators(),fans=lambert({map:audience,alphaTest:.3})
   const flags=lambert()
@@ -330,12 +390,15 @@ export function buildScenery(scene,track) {
       #include <begin_vertex>
       float side=fract(uv.x*16.)-.5;
       float h=fract(uv.y*8.);
-      float along=position.z-side*1.02;
-      float angle=.88*clamp((cameraPosition.z-along)/max(8.,position.x-cameraPosition.x),-1.,1.);
-      float phase=along*1.64+position.x*6.7;
-      transformed.x+=side*sin(angle);
-      transformed.z+=side*(cos(angle)-1.)+.039*h*sin(clock*1.9+phase);
-      transformed.y+=.062*h*sin(clock*4.1+phase);
+      vec3 lateral=cross(vec3(0.,1.,0.),normal);
+      vec3 origin=position-lateral*side;
+      vec3 view=cameraPosition-origin;
+      float phase=origin.z*1.64+origin.x*6.7;
+      float angle=.93*clamp(dot(view,lateral)/max(8.,abs(dot(view,normal))),-1.,1.);
+      float cheer=pow(max(0.,sin(clock*1.3+origin.z*.061+origin.x*.048)),7.);
+      transformed+=side*(lateral*(cos(angle)-1.)-normal*sin(angle))+
+        lateral*.039*h*sin(clock*1.9+phase);
+      transformed.y+=(.061+.118*cheer)*h*sin(clock*4.1+phase);
     `)
   }
   flags.onBeforeCompile=shader=>{
@@ -500,61 +563,125 @@ export function buildScenery(scene,track) {
   }
   pits()
 
-  // Observation wheel across the end of the promenade.
+  // The wheel rotates as one truss. Each suspended cabin is instanced with
+  // its own translation, so gravity keeps the floors level through a revolution.
   function wheel(){
     const x=-19,z=-363,b=batch(x,z),r=36,tilt=.36
-    const at=(a,d,v)=>V(x+cos(a)*d*cos(tilt)+v*sin(tilt),43+sin(a)*d,z-cos(a)*d*sin(tilt)+v*cos(tilt))
+    const base=new THREE.Group(), rotor=new THREE.Group()
+    base.position.set(x,43,z)
+    base.rotation.y=tilt
+    scene.add(base)
+    base.add(rotor)
+    const truss=new Batch(),leds=new Batch()
+    const at=(a,d,v)=>V(cos(a)*d,sin(a)*d,v)
+    const steelBlue=0x4386ab
     b.box(x,2,z,49,7,18,0xc1baac)
-    for(let side of [-1,1]){
+    for(const side of [-1,1]){
       const origin=at(0,0,side*4.3)
-      for(let i=0;i<48;i++){
-        const a=2*PI*i/48,d=2*PI*(i+1)/48
-        const hue=new THREE.Color().setHSL(.565+.11*cos(a+.58),.88,.54).multiplyScalar(2.25)
-        if(side===1){
-          const arc=(rad,w,col)=>lights.quad(at(a,rad-w,3.28),at(d,rad-w,3.28),at(d,rad+w,3.28),at(a,rad+w,3.28),col)
-          arc(r,.53,hue)
-          arc(r-2,.22,ice)
-          arc(3,.5,mint)
-          glow(at(a,r,3.69),hue,12.6)
-          if(i%2===0){
-            lights.quad(at(a-.016,3.2,4.5),at(a-.004,r-2,3.42),at(a+.004,r-2,3.42),at(a+.016,3.2,4.5),hue)
-            const seat=at(a,r,0)
-            lights.box(seat.x,seat.y-.9,seat.z,3.34,1.18,4.5,amber)
-            glow(at(a,r,2.35),amber,3.9)
-          }
-        }
-        b.pole(at(a,r,3*side),at(d,r,3*side),.24,white)
-        b.pole(at(a,r-2,3*side),at(d,r-2,3*side),.14,white)
-        b.pole(at(a,r,3*side),at(d,r-2,3*side),.094,white)
-        if(i%2===0){
-          b.pole(origin,at(a,r,3*side),.084,steel)
+      for(let i=0;i<72;i++){
+        const a=2*PI*i/72,d=2*PI*(i+1)/72
+        const hue=new THREE.Color().setHSL(.57+.081*cos(3*a+.58),.98,.49).multiplyScalar(2.45)
+        const arc=(rad,w,col,v)=>leds.quad(at(a,rad-w,v*side),at(d,rad-w,v*side),at(d,rad+w,v*side),at(a,rad+w,v*side),col)
+        arc(r,.57,hue,3.32)
+        arc(r-2.55,.22,ice,3.33)
+        if(side===1&&i%2===0)glow(at(a,r,3.5).applyAxisAngle(V(0,1,0),tilt).add(base.position),hue,11.5)
+        arc(3,.46,mint,4.8)
+        truss.pole(at(a,r,3*side),at(d,r,3*side),.21,white)
+        truss.pole(at(a,r-2.55,3*side),at(d,r-2.55,3*side),.16,white)
+        truss.pole(at(a,r,3*side),at(d,r-2.55,3*side),.11,steelBlue)
+        if(i%3===0){
+          truss.pole(origin,at(a,r,3*side),.102,white)
+          truss.pole(at(a-.43,3,side*3.1),at(a+.085,r-2.55,3*side),.06,steel)
           if(side===1){
-            b.pole(at(a,r,3),at(a,r,-3),.17,white)
-            const p=at(a,r,0)
-            b.box(p.x,p.y-1.2,p.z,3.1,2.56,4.35,i%4===0?red:0x13b3aa)
-            b.box(p.x,p.y-.94,p.z,3.23,1.5,4.41,blue)
+            truss.pole(at(a,r,3),at(a,r,-3),.17,white)
+            leds.quad(at(a-.042,3.2,4.75),at(a-.008,r-2.4,3.58),at(a+.008,r-2.4,3.58),at(a+.042,3.2,4.75),hue)
           }
         }
       }
-      for(const off of [-1,1])b.pole(origin,V(x+off*18,4,z+side*7),.78,white,6,1.28)
+      for(const off of [-1,1]){
+        const leg=V(x+off*18,4,z+side*7)
+        b.pole(V(x+side*5.4*sin(tilt),43,z+side*5.4*cos(tilt)),leg,.87,white,6,1.28)
+        b.box(leg.x,6,leg.z,4,2,4,steelBlue)
+      }
     }
-    b.pole(at(0,0,-5),at(0,0,5),2.85,red,12)
+    truss.pole(at(0,0,-5.5),at(0,0,5.5),2.85,red,16)
+    for(const side of [-1,1])truss.pole(at(0,0,side*5.5),at(0,0,side*5.75),2.85,white,16,.01)
+    const rotating=truss.mesh(rotor,solid,false)
+    const effect=leds.mesh(rotor,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}),false)
+    rotating.userData.moving=effect.userData.moving=true
+    effect.material.onBeforeCompile=shader=>{
+      shader.uniforms.time=clock
+      shader.vertexShader='uniform float time;\n'+shader.vertexShader.replace('#include <color_vertex>',`
+        #include <color_vertex>
+        float wave=.5+.5*cos(3.*atan(position.y,position.x)-time*.78);
+        vColor.rgb*=.75+1.05*wave*wave;
+      `)
+    }
+    const pod=new Batch()
+    pod.box(0,-1.59,0,3.42,2.26,4.4,0x28587b)
+    pod.box(0,-.53,0,3.65,.47,4.7,0xf4f9fa)
+    pod.box(0,-2.6,0,3.67,.52,4.63,0xeb5942)
+    for(const side of [-1,1]){
+      pod.box(0,-1.52,side*2.22,3.15,1.39,.07,0x77a9c4)
+      for(const x of [-1,0,1])pod.box(x*1.56,-1.5,side*2.29,.11,1.73,.1,0xf4f9fa)
+    }
+    const shell=pod.mesh(base,lambert(),false)
+    base.remove(shell)
+    const cabins=new THREE.InstancedMesh(shell.geometry,shell.material,24)
+    base.add(cabins)
+    // The extent of the whole revolution is constant.
+    cabins.boundingSphere=new THREE.Sphere(V(),r+5)
+    const pivot=new THREE.Matrix4()
+    const colors=[0x85a9c4,white,0x61cec1]
+    for(let i=0;i<24;i++)cabins.setColorAt(i,tint(colors[i%3]))
+    const update=(time,night)=>{
+      effect.visible=night
+      const phase=rotor.rotation.z=time*(2*PI/155)
+      shell.material.emissive.setScalar(night?.28:0)
+      for(let i=0;i<24;i++){
+        const angle=phase+i*PI/12
+        cabins.setMatrixAt(i,pivot.makeTranslation(cos(angle)*r,sin(angle)*r,0))
+      }
+      cabins.instanceMatrix.needsUpdate=true
+    }
+    update(0,false)
+    return update
   }
-  wheel()
+  const turnWheel=wheel()
 
-  const facade=lambert({map:canvasMap(512,512,c=>{
+  // Bake curtain folds, recess shading, air gaps and balcony balusters into
+  // the common atlas. A window changes reflections as the driver passes.
+  const facade=lambert({map:canvasMap(1024,1024,c=>{
+    c.scale(2,2)
     for(let j=0;j<8;j++)for(let i=0;i<8;i++){
       const x=i*64,y=j*64
-      c.fillStyle='#fff';c.fillRect(x,y,64,64)
-      c.fillStyle='#868580';c.fillRect(x,y+4,64,35)
-      c.fillStyle=pick(['#223745','#284d68','#50778d','#364969','#759fa8'])
-      c.fillRect(x+4,y+9,55,43)
-      c.fillStyle='#d3bf9d';c.fillRect(x+30,y+9,2,44)
-      if(rnd()<.3){c.fillStyle='#e7d7bb';c.fillRect(x+4,y+9,between(12,49),43)}
-      c.fillStyle='#f7f5e8';c.fillRect(x,y+50,64,3)
-      c.fillStyle='#273c40';c.fillRect(x,y+56,64,7)
-      c.fillStyle='#796954';c.fillRect(x,y+38,64,3)
-      c.fillRect(x+7,y+39,2,12);c.fillRect(x+46,y+39,2,12)
+      const glass=pick(['#162a39','#203c4c','#365460','#30425b','#5c8197'])
+      const drape=rnd()<.3?between(12,49):0
+      const wall=c.createLinearGradient(x,y,x,y+64)
+      wall.addColorStop(0,'#9b9991');wall.addColorStop(.32,'#eeeef4')
+      wall.addColorStop(.86,'#dadfe3');wall.addColorStop(1,'#fff')
+      c.fillStyle=wall;c.fillRect(x,y,64,64)
+      c.fillStyle='#283544';c.fillRect(x+3,y+7,57,46)
+      const grad=c.createLinearGradient(x,y+9,x,y+50)
+      grad.addColorStop(0,'#3e5768');grad.addColorStop(.23,glass)
+      grad.addColorStop(.79,'#172836');grad.addColorStop(1,'#111f2e')
+      c.fillStyle=grad;c.fillRect(x+5,y+9,54,42)
+      if(drape){
+        c.fillStyle='#cebfa8';c.fillRect(x+5,y+9,drape,41)
+        for(let k=6;k<drape+4;k+=3){
+          c.fillStyle='#503e2b66';c.fillRect(x+k,y+9,1.5,41)
+          c.fillStyle='#ffffff66';c.fillRect(x+k+1.5,y+9,.5,41)
+        }
+      }
+      c.fillStyle='#c3bba1';c.fillRect(x+30,y+9,1.8,43)
+      c.fillStyle='#0f1427bb';c.fillRect(x+3,y+6,57,4)
+      c.fillStyle='#000b247c';c.fillRect(x,y+37,64,14)
+      c.fillStyle='#bfbdb4';c.fillRect(x,y+36,64,1.4)
+      c.fillStyle='#2d3a4a';c.fillRect(x,y+37.4,64,1)
+      for(let k=0;k<64;k+=5)c.fillRect(x+k,y+39,.72,12)
+      c.fillStyle='#eef4f7';c.fillRect(x,y+51,64,3)
+      c.fillStyle='#454b55';c.fillRect(x,y+54,64,2)
+      c.fillStyle='#757d85';c.fillRect(x,y+56,64,2)
     }
   })})
   // Double the atlas period relative to the day facade. Every opening gets
@@ -584,25 +711,190 @@ export function buildScenery(scene,track) {
     }
   })
   facade.emissiveMap.repeat.set(.5,.5)
+  facade.onBeforeCompile=shader=>{
+    shader.uniforms.night=nocturnal
+    shader.fragmentShader='uniform float night;\n'+shader.fragmentShader
+      .replace('#include <emissivemap_fragment>',`
+        // The sky is analytic to keep distant windows cheap in mirror passes.
+        vec3 eyeDir=normalize(vViewPosition);
+        vec3 reflected=inverseTransformDirection(reflect(-eyeDir,normal),viewMatrix);
+        float angle=abs(dot(normal,eyeDir));
+        float fres=.105+.54*pow(1.-angle,4.);
+        float glass=(1.-smoothstep(.072,.30,sampledDiffuseColor.r))*
+                     smoothstep(.0,.06,sampledDiffuseColor.b-sampledDiffuseColor.r);
+        vec3 sky=mix(vec3(.65,.75,.9),vec3(.06,.23,.39),smoothstep(-.1,.46,reflected.y));
+        vec3 sun=normalize(vec3(-.52,.36,-.78));
+        sky+=vec3(2.24,1.52,.92)*pow(max(0.,dot(sun,reflected)),90.);
+        vec3 skyDark=vec3(.048,.072,.14);
+        totalEmissiveRadiance+=glass*fres*mix(sky,skyDark,night);
+        #include <emissivemap_fragment>
+      `)
+  }
   const occupied=[]
+  // The spectator galleries follow the gradient at their centre. Place them
+  // on the outside of selected corners where the field comes into view.
+  const stands=[[310,-1],[470,1],[745,-1],[1018,1],[1240,1],[1498,-1],
+    [1655,1],[1915,-1],[2110,1],[2430,-1],[2605,-1]]
+  function gallery(s,side,index){
+    const {pos,forward,right}=track.sample(s)
+    right.y=0; right.normalize().multiplyScalar(side)
+    const up=V(0,1,0)
+    const p=(x,y,z)=>pos.clone().addScaledVector(right,x).addScaledVector(forward,z).addScaledVector(up,y)
+    const base=p(19,0,0)
+    occupied.push([base.x,base.z,14.2])
+    const b=batch(base.x,base.z)
+    const crowd=batch(base.x,base.z,fans,230,false)
+    const paint=[0x23828e,0xc85338,0x1363a3,0xe9ba47][index%4]
+    const panel=(a,batch=b)=> (x,y,u,v,col)=>batch.quad(p(x,y,-a),p(x,y,a),p(u,v,a),p(u,v,-a),col)
+    const wall=panel(14),strip=panel(14.1,lights)
+    wall(13.5,-3,13.5,3.1,0x80838a)
+    wall(19.3,-3,19.3,6.8,0x637687)
+    wall(13.5,3.1,19.3,6.8,blue)
+    for(let side of [-14,14])b.quad(p(13.5,-3,side),p(13.5,3.1,side),p(19.3,6.8,side),p(19.3,-3,side),0x34536b)
+    for(let j=0;j<6;j++){
+      const x=13.48+j*.96,y=3.14+j*.62
+      wall(x,y,x+.99,y,0x9d9f9d)
+      wall(x+.9,y,x+.9,y+.72,j%3===0?paint:blue)
+      for(let k=0;k<41;k++){
+        if(k===20||roll()<.065)continue
+        const z=-13.36+k*.66+.12*roll(),px=x+.33+.23*roll()
+        const tile=floor(roll()*128),u=(tile%16+.02)/16,v=(floor(tile/16)+.016)/8
+        const top=y+1.72+.29*roll()
+        crowd.quad(p(px,y,z-.49),p(px,y,z+.49),p(px,top,z+.49),p(px,top,z-.49),
+          tint(0xfffbf5,.65+.35*roll()),u,v,u+.96/16,v+.968/8)
+        if(k===18&&j===3&&index%2===0){
+          const a=p(px,y,z)
+          flag(b,a.x,a.y,a.z,index,1.3)
+        }
+        if(k%9===0&&j%2)glow(p(px-.22,top-.32,z),ice,2.26,true)
+      }
+    }
+    // Folding fabric bays, luminous fascia and latticework.
+    for(let j=0;j<4;j++){
+      const z=-14+7*j,mid=z+3.5,end=z+7
+      const canopy=j%3===1?paint:0xede8df
+      b.quad(p(11.73,10,z),p(11.73,10.72,mid),p(20.1,10.49,mid),p(20.1,9.43,z),canopy)
+      b.quad(p(11.73,10.72,mid),p(11.73,10,end),p(20.1,9.43,end),p(20.1,10.49,mid),canopy)
+      b.pole(p(11.73,10.67,mid),p(20.23,10.48,mid),.095,white)
+      b.pole(p(11.83,9.91,z),p(20.23,9.38,z),.083,white)
+      b.pole(p(20.1,9.45,z),p(20.1,-1,z),.16,steel)
+      b.pole(p(20.1,7.25,z),p(15.7,9.76,z),.11,steel)
+      b.pole(p(20.1,9.45,z),p(20.1,6.33,end),.08,steel)
+      b.pole(p(13.43,3,z),p(13.43,4.24,z),.064,white)
+      glow(p(12.63,9.62,mid),ice,4.6)
+    }
+    b.pole(p(20.1,9.45,14),p(20.1,-1,14),.16,steel)
+    b.pole(p(13.42,4.24,-14),p(13.42,4.24,14),.065,white)
+    wall(11.72,9.49,11.72,10.13,paint)
+    strip(11.68,9.45,11.68,9.57,ice)
+    strip(13.43,2.92,13.43,3.08,index%2?mint:amber)
+    const apron=batch(base.x,base.z,branding,230,false)
+    const a=-14*side
+    apron.quad(p(13.41,1.28,-a),p(13.41,1.28,a),p(13.41,2.9,a),p(13.41,2.9,-a),white,0,0,2,1)
+    for(const z of [-14,14]){
+      const a=p(19.76,9.65,z)
+      flag(b,a.x,a.y,a.z,index,2.3)
+    }
+  }
+  stands.forEach(([s,side],i)=>gallery(s,side,i))
+
+  // A slim projection on each facade is sufficient to show depth and
+  // self-shadow. Use flat quads for the neon and rooftop solar collectors.
+  function dressHotel(x,z,y,top,w,d,stories,b,modern,style){
+    const side=style%2?-1:1
+    const trim=[0x445969,0xabc1d2,0xdbc7a1,0x75888a][style]
+    const night=[mint,amber,ice,tint(0xff9667,1.8)][style]
+    const edgeX=x-w*.5,edgeZ=z+d*.5
+    if(!modern){
+      // Villas have terracotta hips, chimney flues and overhanging eaves.
+      const p=V(x+w*.5+.72,top+.1,z+d*.5+.72),q=V(x-w*.5-.72,top+.1,z+d*.5+.72)
+      const r=V(q.x,q.y,z-d*.5-.72),s=V(p.x,p.y,r.z)
+      const u=V(x-w*.24,top+2.8,z),v=V(x+w*.24,u.y,z)
+      const roof=[0xbd6643,0xb96650,0xdb8250,0xc7845d][style]
+      b.quad(q,p,v,u,roof); b.quad(s,r,u,v,roof)
+      b.tri(r,q,u,roof); b.tri(p,s,v,roof)
+      if(distance(x,z)<85){
+        b.box(x+w*.25,top+1.5,z+d*.29,1.2,2.8,.94,white)
+        b.box(x+w*.25,top+3,z+d*.29,1.48,.21,1.1,roof)
+        for(let k=0;k<2;k++){
+          const height=top-.14-3.35*k
+          b.box(edgeX-.59,height,z,1.17,.22,d+.75,white)
+          b.box(x,height,edgeZ+.58,w+1.4,.22,1.16,white)
+        }
+      }
+      return
+    }
+    // Twin fins at the lift core throw narrow shadows down the curtain wall.
+    const towerH=top-y
+    const coreX=x+side*w*.32
+    b.box(coreX,y+towerH*.5,z,3.65,towerH+6,d+1.55,trim)
+    b.box(coreX,top+3.26,z,3.82,.37,d+1.79,blue)
+    const range=distance(x,z)
+    for(const sign of [-1,1]){
+      const lip=z+sign*(d*.5+.86)
+      const u=coreX+sign*1.3
+      // Farther roofs have only their silhouette and the two light strips.
+      if(range>176){
+        lights.quad(V(u,y+2,lip),V(u+.21,y+2,lip),V(u+.21,top+2.5,lip),V(u,top+2.5,lip),night)
+        continue
+      }
+      b.box(u,y+towerH*.5,lip,.34,towerH+5.6,.51,white)
+      const zLit=lip+sign*.29
+      lights.quad(V(u-.1,y+2,zLit),V(u+.1,y+2,zLit),V(u+.1,top+2.5,zLit),V(u-.1,top+2.5,zLit),night)
+      const ridge=x+sign*(w*.5+.3)
+      b.box(ridge,top+1.03,z,.18,.83,d+1.2,trim)
+      b.box(x,top+1.03,z+sign*(d*.5+.31),w+1.2,.83,.18,trim)
+    }
+    if(range>136)return
+    const roofY=top+2.26
+    for(let i=0;i<5;i++){
+      const px=x-w*.21+i*w*.08
+      b.quad(V(px,roofY,z+d*.24),V(px+w*.07,roofY,z+d*.24),
+        V(px+w*.07,roofY+.27,z-d*.24),V(px,roofY+.27,z-d*.24),0x314961)
+    }
+    if(stories>11){
+      const p=V(coreX,top+3,z)
+      b.pole(p,V(coreX,top+11,z),.19,steel,4,.063)
+      b.box(coreX,top+8,z,2.32,.15,.25,white)
+      glow(V(coreX,top+11.04,z),tint(0xff3115,3),3.8)
+    }
+    for(let j=1;j<stories;j++){
+      const h=top-3.35*j
+      const xOut=edgeX-.94,zOut=edgeZ+.91
+      // One vertical edge and one horizontal face per exposed balcony.
+      b.quad(V(xOut,h,z-d*.5),V(xOut,h,zOut),V(xOut,h+.23,zOut),V(xOut,h+.23,z-d*.5),white)
+      b.quad(V(xOut,h,zOut),V(x+w*.5,h,zOut),V(x+w*.5,h+.23,zOut),V(xOut,h+.23,zOut),white)
+      b.quad(V(xOut,h,z-d*.5),V(edgeX,h,z-d*.5),V(edgeX,h,zOut),V(xOut,h,zOut),trim)
+      b.quad(V(edgeX,h,zOut),V(x+w*.5,h,zOut),V(x+w*.5,h,edgeZ),V(edgeX,h,edgeZ),trim)
+      if((j+style)%3!==0)continue
+      b.box(xOut,h+1.11,z,.11,.08,d+.6,steel)
+      b.box(x,h+1.11,zOut,w+1.1,.08,.11,steel)
+      const len=.19*w,nearZ=zOut+.026
+      lights.quad(V(x-len,h,nearZ),V(x+len,h,nearZ),V(x+len,h+.088,nearZ),V(x-len,h+.088,nearZ),night)
+    }
+  }
   function hotel(x,z,w,d,stories,modern=false){
     const y=ground(x,z),top=y+3.35*stories,b=batch(x,z),g=batch(x,z,facade)
-    const color=modern?0xf2f7f9:pick([0xf3dbc5,white,0xf0cf9f,0xffd4ba,0xefedf0,0xe9eacd])
+    const style=floor(abs(z*.219+x*.137))%4
+    const color=modern?[0xf2f7f9,0xbeddee,0xb8c7cc,0xe9dec3][style]:pick([0xf3dbc5,white,0xf0cf9f,0xffd4ba,0xefedf0,0xe9eacd])
     const lo=y-23
     const A=V(x-w/2,lo,z+d/2),B=V(x+w/2,lo,z+d/2),C=V(x+w/2,lo,z-d/2),D=V(x-w/2,lo,z-d/2)
     for(let [a,c,l] of [[A,B,w],[B,C,d],[C,D,w],[D,A,d]]){
       const u=floor(roll()*16)/8,v=floor(roll()*16)/8
       g.quad(a,c,V(c.x,top,c.z),V(a.x,top,a.z),color,u,v,u+Math.round(l/3.5)/8,v+(stories+7)/8)
     }
-    b.box(x,top,z,w+1.1,1.32,d+1.1,modern?white:0xd27753)
-    b.box(x,top+1.15,z,w*.45,2.1,d*.6,color)
+    b.box(x,top,z,w+1.1,modern?1.06:.2,d+1.1,modern?white:0xd27753)
+    dressHotel(x,z,y,top,w,d,stories,b,modern,style)
     if(modern) {
-      b.box(x+w*.38,top-12,z,w*.21,34,d+1.4,white)
+      b.box(x,top+1.15,z,w*.45,2.1,d*.6,color)
       for(let i=2;i<stories;i+=3)b.box(x,top-3.35*i,z,w+1,.7,d+1,white)
-      const col=roll()<.28?ice:amber
+      const col=roll()<.28?ice:style===2?mint:amber
       for(const side of [-1,1]){
-        lights.box(x+side*(w*.5+.6),top+.55,z,.11,.18,d+1.09,col)
-        lights.box(x,top+.55,z+side*(d*.5+.6),w+1.27,.18,.11,col)
+        // The roof hides the back and top faces of each trim light.
+        const hx=w*.5+.63,hz=d*.5+.63,X=x+side*hx,Z=z+side*hz
+        const lo=top+.42,hi=top+.67
+        lights.quad(V(X,lo,z-hz),V(X,lo,z+hz),V(X,hi,z+hz),V(X,hi,z-hz),col)
+        lights.quad(V(x-hx,lo,Z),V(x+hx,lo,Z),V(x+hx,hi,Z),V(x-hx,hi,Z),col)
       }
       if(stories>=12){
         glow(V(x,top+2.53,z),tint(0xff2d1b,3),4.45)
@@ -618,7 +910,7 @@ export function buildScenery(scene,track) {
     return true
   }
   for(const [x,z,w,d,h] of [[79,-178,26,24,17],[110,-161,22,30,14],[52,-199,19,21,11],[53,169,29,38,13],[110,-404,37,25,14],[147,-414,22,26,19],[479,-102,32,23,17],[506,-102,22,20,11],[602,198,28,20,17]]){
-    if(distance(x,z)>hypot(w,d)*.5+16)hotel(x,z,w,d,h,true)
+    if(distance(x,z)>hypot(w,d)*.5+16&&clear(x,z,1))hotel(x,z,w,d,h,true)
   }
   for(let i=0;i<650;i++) {
     const x=between(-90,920),z=between(-610,560),w=between(12,30),d=between(11,24)
@@ -627,6 +919,29 @@ export function buildScenery(scene,track) {
     if(dist>135 && rnd()<.55)continue
     const towers=(x<205||z>360||z<-380)&&rnd()<.41
     hotel(x,z,w,d,towers?floor(between(7,16)):floor(between(2,6)),towers)
+  }
+  // Low hillside villages follow the ridge contours in staggered terraces.
+  // Reuse facade batches and a single triangle per roof slope at this distance.
+  for(const [cx,cz] of [[789,410],[329,557],[80,-523],[646,-510],[899,-78],[-60,494]]){
+    for(let row=0;row<3;row++)for(let j=-6;j<=6;j++){
+      const x=cx+19*j+6*roll(),z=cz+(row-1)*23+7*Math.sin(.41*j)
+      if(!clear(x,z,6)||distance(x,z)<105)continue
+      const y=ground(x,z)
+      if(y<5)continue
+      const w=6+roll()*3.2,d=5+roll()*2.6,h=y+8+roll()*14
+      const col=[0xffe4c5,0xffcab3,white,0xc3c6ca][floor(roll()*4)]
+      const b=batch(x,z,solid,230,false),face=batch(x,z,facade,230,false)
+      const corners=[[-w,d],[w,d],[w,-d],[-w,-d]]
+      for(let i=0;i<4;i++){
+        const a=corners[i],c=corners[(i+1)%4]
+        const A=V(x+a[0],h,z+a[1]),B=V(x+c[0],h,z+c[1])
+        const u=floor(roll()*12)/8
+        face.quad(V(A.x,y-10,A.z),V(B.x,y-10,B.z),B,A,col,u,0,u+.5,(h-y+10)/27)
+        const peak=V(x,h+3,z)
+        b.tri(A,B,peak,0xad5f45)
+      }
+      occupied.push([x,z,9])
+    }
   }
   // Bake small pools of light onto the hills and hotel drives. Terrain UVs
   // are world-aligned at 27 metres per repeat, so no extra mesh is needed.
@@ -678,11 +993,31 @@ export function buildScenery(scene,track) {
       c.lineTo(x+8,128);c.fill()
     }
   }),alphaTest:.38})
+  fronds.onBeforeCompile=shader=>{
+    shader.uniforms.clock=clock
+    shader.vertexShader='uniform float clock;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      float gust=sin(position.x*.16+position.z*.23+clock*1.49);
+      float flex=uv.x*uv.x*(.63+.37*gust);
+      transformed.x+=.27*flex;
+      transformed.y+=.091*flex*sin(clock*3.2+position.z);
+      transformed.z+=.16*flex;
+    `)
+  }
   function palm(x,y,z,h){
     if(distance(x,z)<11.5)return
     const b=batch(x,z),f=batch(x,z,fronds)
     const dx=between(-.68,.68),dz=between(-.55,.55)
     b.pole(V(x,y-1,z),V(x+dx,y+h,z+dz),.34,0x907258,8,.19)
+    if(x<21){
+      for(let k=0;k<7;k++){
+        const t=(2.35+k*.31)/h
+        const p=V(x+dx*t,y+t*h,z+dz*t)
+        const size=.357-.147*t
+        lights.pole(p,p.clone().add(V(0,.072,0)),size,k%3?amber:mint,5)
+      }
+      glow(V(x+.27,y+3.66,z),amber,4.91)
+    }
     b.pole(V(x+dx,y+h-1.1,z+dz),V(x+dx,y+h+.16,z+dz),.36,0x5a5425,7,.26)
     for(let j=0;j<16;j++){
       const angle=j*2.4,l=between(2.95,4.28),lift=(j/16)*5+.85
@@ -732,7 +1067,7 @@ export function buildScenery(scene,track) {
     }
   }),alphaTest:.41})
   function tree(x,z,y,h,kind){
-    const b=batch(x,z,canopy,300),angle=rnd()*PI,w=h*(kind?.69:.48),col=tint(pick([0xe8edc7,0xd1deae,0xd6e9c3,0xffffff]),between(.75,1.3))
+    const b=batch(x,z,canopy,300),angle=rnd()*PI,w=h*(kind?.5:.48),col=tint(pick([0xe8edc7,0xd1deae,0xd6e9c3,0xffffff]),between(.75,1.3))
     for(let i=0;i<2;i++){
       const a=angle+i*PI/2,dx=cos(a)*w,dz=sin(a)*w
       b.quad(V(x-dx,y,z-dz),V(x+dx,y,z+dz),V(x+dx,y+h,z+dz),V(x-dx,y+h,z-dz),col,kind*.5,0,kind*.5+.5,1)
@@ -745,6 +1080,14 @@ export function buildScenery(scene,track) {
     if(y<1)continue
     tree(x,z,y-1.55,between(6,19),rnd()<.66?0:1)
   }
+  for(let i=0;i<1190;i++){
+    const x=roll()*970-53,z=roll()*1260-608
+    const d=distance(x,z)
+    if(d<67||noise(x/60,z/61)<-.03||!clear(x,z,1))continue
+    const y=ground(x,z,d)
+    if(y<1)continue
+    for(let j=0;j<3;j++)tree(x+roll()*5,z+roll()*5,y-2.9,8+roll()*12,roll()<.72?1:0)
+  }
   for(let s=260;s<track.length-240;s+=4.1) {
     const {pos,right}=track.sample(s)
     const p=pos.addScaledVector(right,(rnd()<.5?-1:1)*between(16,26))
@@ -756,11 +1099,15 @@ export function buildScenery(scene,track) {
   luminous.name='Marina practical lights'
   interiors.name='Service bay interiors'
   const bloom=lightHalos(scene,sources,intensities,sizes,flashes,water.uniforms.t)
+  fronds.emissiveMap=fronds.map
+  canopy.emissiveMap=canopy.map
   branding.emissiveMap=branding.map
   fans.emissiveMap=fans.map
   let last
   function update(t,wet=false){
     water.uniforms.t.value=t
+    turnWheel(t,wet)
+    beacon(t,wet)
     if(last===wet)return
     last=wet
     nocturnal.value=wet?1:0
@@ -770,7 +1117,9 @@ export function buildScenery(scene,track) {
     rocks.color.setScalar(wet?.092:1)
     rocks.emissive.setScalar(wet?.15:0)
     canopy.color.setScalar(wet?.23:1)
-    fronds.color.setScalar(wet?.49:1)
+    fronds.color.setScalar(wet?.68:1)
+    fronds.emissive.setScalar(wet?.12:0)
+    canopy.emissive.setScalar(wet?.051:0)
     facade.color.setScalar(wet?.155:1)
     facade.emissive.setScalar(wet?1.72:0)
     branding.emissive.setScalar(wet?.74:0)

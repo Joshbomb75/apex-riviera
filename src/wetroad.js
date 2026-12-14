@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {columns,stations} from './surface.js'
 
 // Independent, periodic channels for two surface slopes and broad pools.
 // Mipmaps calm the small ripples as the camera looks down the straight.
@@ -36,6 +37,55 @@ function waterFilm(){
   return map
 }
 
+// Both road materials read the same non-repeating circuit-wide atlas as the
+// four tyre contact patches. Use a single subimage upload capped at 30 Hz.
+// The long axis wraps at the timing straight. The kerb sides do not wrap.
+function imprintTexture(channels){
+  const tex=new T.DataTexture(new Uint8Array(columns*stations*channels),
+    columns,stations,channels===2?T.RGFormat:T.RedFormat)
+  tex.wrapT=T.RepeatWrapping
+  tex.minFilter=tex.magFilter=T.LinearFilter
+  tex.needsUpdate=true
+  return tex
+}
+
+const groundUniforms=`
+  uniform sampler2D film,basin,tyrePaths;
+  uniform float circuitLength;
+`
+
+export function drySurface(asphalt,wetRoad){
+  const mat=new T.MeshStandardMaterial({
+    map:asphalt,vertexColors:true,side:T.DoubleSide,
+    roughness:.82,bumpMap:asphalt,bumpScale:.012
+  })
+  mat.onBeforeCompile=shader=>{
+    const {film,basin,tyrePaths,circuitLength}=wetRoad.userData.road
+    Object.assign(shader.uniforms,{film,basin,tyrePaths,circuitLength})
+    shader.fragmentShader=groundUniforms+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
+      #include <roughnessmap_fragment>
+      vec2 lane=vMapUv*18.-vec2(9.,0.);
+      vec2 atlasUV=vec2(vMapUv.x,lane.y/circuitLength);
+      float abrade=texture2D(tyrePaths,atlasUV).g;
+      float patchWear=texture2D(basin,atlasUV).r;
+      vec4 roadStone=texture2D(film,lane*vec2(.62,.31));
+      float textureFade=1.-smoothstep(14.,78.,length(vViewPosition));
+      float deposited=clamp(abrade*(1.35+.65*roadStone.a),0.,1.)*textureFade;
+      // An old resurfaced patch has duller, paler binder while freshly
+      // deposited rubber is dark and slightly burnished on the high spots.
+      float exposed=smoothstep(.55,.75,patchWear+.19*(roadStone.b-.5));
+      float groove=1.-smoothstep(.57,.9,vColor.r);
+      float polish=clamp(.44*groove+.82*deposited,0.,1.);
+      float toolMarks=(roadStone.a-.5)*textureFade;
+      float variation=.908+.18*patchWear+.15*toolMarks-.055*groove;
+      diffuseColor.rgb*=variation*(1.-.63*deposited);
+      diffuseColor.rgb*=mix(vec3(.994,1.,1.012),vec3(1.12,1.084,1.033),exposed);
+      roughnessFactor=clamp(.785+.12*exposed+.18*toolMarks-.29*polish,.43,.945);
+    `)
+  }
+  return mat
+}
+
 export function rainSurface(track,asphalt) {
   const mat=new T.MeshLambertMaterial({map:asphalt,vertexColors:true,side:T.DoubleSide})
   const uniforms={
@@ -45,8 +95,31 @@ export function rainSurface(track,asphalt) {
     detail:{value:2},
     rainTime:{value:0},
     film:{value:waterFilm()},
+    basin:{value:imprintTexture(1)},
+    tyrePaths:{value:imprintTexture(2)},
+    circuitLength:{value:track.length},
+    rainfall:{value:1},
+    damp:{value:1},
     spacing:{value:track.lampSpacing},
     originS:{value:track.lampOffset}
+  }
+  let stamp=-1,version=-1
+  track.updateSurface=surface=>{
+    if(!surface?.pixels)return
+    uniforms.rainfall.value=surface.rain
+    uniforms.damp.value=surface.damp
+    const survey=uniforms.basin.value,prints=uniforms.tyrePaths.value
+    if(survey.image.data!==surface.basin){
+      survey.image.data=surface.basin
+      survey.needsUpdate=true
+    }
+    if(prints.image.data!==surface.pixels||surface.time<stamp||
+       (surface.version!==version && surface.time-stamp>=1/30-1e-7)){
+      prints.image.data=surface.pixels
+      prints.needsUpdate=true
+      stamp=surface.time
+      version=surface.version
+    }
   }
   track.setQuality=q=>{ uniforms.detail.value=q }
   track.setTime=t=>{ uniforms.rainTime.value=t }
@@ -77,7 +150,8 @@ export function rainSurface(track,asphalt) {
     shader.fragmentShader=`
       ${varyings}
       uniform sampler2D roadImage;
-      uniform sampler2D film;
+      ${groundUniforms}
+      uniform float damp,rainfall;
       uniform bool hasImage;
       uniform float spacing, originS, rainTime;
       uniform int detail;
@@ -95,33 +169,53 @@ export function rainSurface(track,asphalt) {
         float wave=distance-radius;
         float strength=smoothstep(.0,.04,phase)*(1.-smoothstep(.12,.46,phase));
         float slope=wave*33.*max(0.,1.-300.*wave*wave);
-        return r*slope*strength/max(.023,distance);
+        float drops=smoothstep(h.x*.85,h.x*.85+.15,rainfall);
+        return r*slope*strength*drops/max(.023,distance);
       }
     `+shader.fragmentShader.replace('#include <opaque_fragment>',`
       vec2 lane=vMapUv*18.-vec2(9.,originS);
+      vec2 atlasUV=vec2(vMapUv.x,vMapUv.y*18./circuitLength);
+      vec2 cuts=texture2D(tyrePaths,atlasUV).rg;
+      float depression=texture2D(basin,atlasUV).r;
+      // Match Surface.waterAt including local topography and rain history.
+      float depth=(.58+.22*damp+.20*depression)*(1.-cuts.r*(.69-.22*depression));
+      float dist=length(vEye);
+      float pathFade=1.-smoothstep(14.,78.,dist);
+      float moisture=mix(.84,depth,pathFade);
+      float deposits=cuts.g*pathFade;
       vec4 water=texture2D(film,lane*vec2(.19,.28));
       vec4 fleck=texture2D(film,lane*vec2(.87,1.38));
       vec2 ripple=(water.rg-.5)*1.6+(fleck.rg-.5)*1.35;
-      float puddle=smoothstep(.24,.76,water.b+.23*(fleck.b-.5));
-      float dist=length(vEye);
+      float boundary=moisture+.19*(water.b-.5)+.059*(fleck.b-.5);
+      float puddle=smoothstep(.821,.932,boundary);
+      float meniscus=max(0.,1.-63.*abs(boundary-.902))*pathFade;
       float facing=clamp(vEye.y/dist,0.,1.);
       // Exposed water gathers away from the most heavily trafficked rubber.
       float rubber=1.-smoothstep(.60,.92,vColor.r);
       puddle=clamp(puddle+.16*(water.a-.5)-.21*rubber,.0,1.);
       if(detail>=2 && dist<16.){
         float fade=1.-smoothstep(5.,16.,dist);
-        ripple+=impact(lane*3.65)*(.19+.52*puddle)*fade;
+        ripple+=impact(lane*3.65)*(.14+.56*puddle)*fade;
+        if(detail>=3){
+          ripple+=impact(lane.yx*5.53+vec2(3.,11.)).yx*(.09+.45*puddle)*fade;
+        }
       }
       float sheen=.113+.59*pow(1.-facing,3.8);
       float grain=1.+(water.a-.5)*.23+(fleck.a-.5)*.24;
-      float gloss=(.55+.45*puddle)*grain;
+      // Smooth pools keep compact reflected lights. A freshly swept wheel
+      // path breaks up the reflection and exposes a darker stripe of binder.
+      float coat=smoothstep(.32,.86,moisture);
+      float gloss=(.45+.53*puddle+.12*meniscus)*grain*(.17+.83*coat);
       vec3 cool=vec3(.84,.932,1.);
       // The same spacing as the actual banks. This diffuse term remains
       // attached to the road, while the wet glints below follow the eye.
       float edge=(abs(lane.x)-4.55)/4.4;
       float pool=(.54+.46*cos(lane.y*(6.2831853/spacing)))*exp(-edge*edge);
-      outgoingLight*=.245+.38*pool-.11*puddle;
-      outgoingLight+=cool*(.009+.020*pool)*grain;
+      float scuff=deposits*(1.1+.48*fleck.a);
+      outgoingLight*=.30+.41*pool-.12*puddle;
+      outgoingLight+=cool*(.008+.018*pool)*grain;
+      outgoingLight*=1.-.52*min(1.,scuff);
+      outgoingLight+=cool*(.018*meniscus);
       // Intersect the reflected view ray with the plane of the floodlights.
       // Widen the footprints along the road into long streaks on rough water.
       vec2 source=lane+vEye.xz*(8.6/max(.16,vEye.y));
@@ -139,14 +233,16 @@ export function rainSurface(track,asphalt) {
         // This pass mirrors the local tangent plane. Fade before distant
         // hills would start projecting discontinuously into the foreground.
         float inside=smoothstep(.0,.045,margin)*(1.-smoothstep(38.,105.,dist));
-        float rough=(1.-.77*puddle)*(1.-.93*smoothstep(3.,48.,dist));
+        float rough=(1.07-.88*puddle+.28*(1.-coat))*(1.-.93*smoothstep(3.,48.,dist));
         // Sharper pockets within rippled film. Nonuniform taps avoid repeating
         // copies of tail LED strips and stretch the light in rougher patches.
         uv+=ripple*vec2(.0065,.032)*rough;
         vec2 dy=vec2(.0,.014*rough*(1.+.42*ripple.r));
-        vec3 image=texture2D(roadImage,uv).rgb*.36;
+        vec3 centre=texture2D(roadImage,uv).rgb;
+        vec3 image=centre*.36;
         image+=(texture2D(roadImage,uv+dy).rgb+texture2D(roadImage,uv-dy).rgb)*.215;
         image+=(texture2D(roadImage,uv+dy*2.55).rgb+texture2D(roadImage,uv-dy*2.55).rgb)*.105;
+        image=mix(image,centre,.41*puddle);
         if(detail>=3){
           vec3 tails=texture2D(roadImage,uv+dy*4.7).rgb+texture2D(roadImage,uv-dy*4.7).rgb;
           image=image*.92+tails*.04;
@@ -230,16 +326,26 @@ export function wetEnamel(mat,wetRoad){
       varying vec2 localFilm;
       varying float projectedDistance;
       uniform bool hasImage;
+      uniform float rainfall;
       uniform sampler2D roadImage;
       uniform sampler2D film;
     `+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      // Pitted and scuffed enamel scatters the floodlights more than the
+      // asphalt does. A little aggregate remains visible underneath the coat.
+      vec4 beads=texture2D(film,localFilm*2.87);
+      float nearPaint=1.-smoothstep(5.,32.,projectedDistance);
+      outgoingLight*=1.+(beads.a-.5)*.28*nearPaint;
       if(hasImage && roadProjection.w>0.){
         vec2 uv=roadProjection.xy/roadProjection.w;
         float border=min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y));
         float amount=smoothstep(.0,.04,border)*(1.-smoothstep(22.,68.,projectedDistance));
-        vec2 ripple=texture2D(film,localFilm).rg-.5;
-        vec3 refl=texture2D(roadImage,uv+ripple*vec2(.014,.05)).rgb;
-        outgoingLight=outgoingLight*(1.-.29*amount)+min(refl,vec3(4.))*(amount*.175);
+        vec2 slope=texture2D(film,localFilm).rg-.5;
+        slope+=(beads.rg-.5)*nearPaint*.59;
+        vec2 offset=slope*vec2(.014,.05);
+        vec3 refl=texture2D(roadImage,uv+offset).rgb;
+        refl=mix(refl,texture2D(roadImage,uv-offset*.42).rgb,.31);
+        float coat=.66+.34*rainfall;
+        outgoingLight=outgoingLight*(1.-.29*amount*coat)+min(refl,vec3(4.))*(amount*.205*coat);
       }
       #include <opaque_fragment>
     `)
@@ -260,10 +366,10 @@ export function mistBanks(centres,aim,wetRoad){
       Float32Array.from(attr.flatMap(v=>v.toArray())),3))
   }
   geometry.instanceCount=centres.length
-  const {detail,rainTime,film}=wetRoad.userData.road
+  const {detail,rainTime,film,rainfall}=wetRoad.userData.road
   const material=new T.ShaderMaterial({
     transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-    side:T.DoubleSide,forceSinglePass:true,uniforms:{detail,rainTime,film},
+    side:T.DoubleSide,forceSinglePass:true,uniforms:{detail,rainTime,film,rainfall},
     vertexShader:`
       uniform int detail;
       attribute vec3 source,axis;
@@ -295,14 +401,14 @@ export function mistBanks(centres,aim,wetRoad){
       varying vec2 beam,gust;
       varying float visibility;
       uniform sampler2D film;
-      uniform float rainTime;
+      uniform float rainTime,rainfall;
       void main(){
         float h=beam.y;
         float core=max(0.,1.-beam.x*beam.x);
         float streaks=.72+.55*texture2D(film,gust+vec2(-.017,.055)*rainTime).b;
         float edge=smoothstep(.0,.045,h)*(1.-smoothstep(.62,1.,h));
         float falloff=.105/(1.+h*(7.+h*9.));
-        float alpha=visibility*streaks*edge*falloff*core*core;
+        float alpha=visibility*streaks*edge*falloff*core*core*(.35+.65*rainfall);
         gl_FragColor=vec4(.69,.83,1.,alpha);
       }
     `
