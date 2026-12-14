@@ -2,6 +2,7 @@ import {cloudVolume,cloudShader,configureAir} from './daylight.js';
 import {sunCascades} from './cascades.js';
 import {solarDirection,sunsetPhase} from './golden.js';
 import {graphicsBudget,pixelRatio} from './profile.js';
+import {headMotion,headNod} from './helmet.js';
 import {HelmetMotion} from './suspension.js';
 import {createOptics} from './optics.js';
 import {createGhost} from './lab/ghost.js';
@@ -534,7 +535,7 @@ export function createGraphics(canvas,settings){
       signal=damp(signal,p.impact,24,dt);
       const head=driver.update(p,dt);
       const yawLag=helmetCam?clamp(-p.yawRate*.021,-.05,.05)*settings.motion:0;
-      const bob=settings.motion*((.0003+.0014*p.rpm)*Math.sin(t*102)+.006*p.shock*Math.sin(t*51)+.029*signal*Math.sin(t*81));
+      const bob=settings.motion*(cockpit ? headMotion(p,t,helmetCam) : (.0003+.0014*p.rpm)*Math.sin(t*102)+.006*p.shock*Math.sin(t*51)+.029*signal*Math.sin(t*81));
       const zoom=settings.motion*clamp((speed-18)*.048,0,4);
       if(behind){
         world(camera.position,0,1.18,2.82);
@@ -552,7 +553,7 @@ export function createGraphics(canvas,settings){
           camera.position.addScaledVector(pos.set(0,0,1).applyQuaternion(car.quaternion),.038);
         }
         camera.rotateY(-camAngle-yawLag);
-        camera.rotateX(-.065-.66*seat+.17*reach+longG*.005*settings.motion-p.pitch*.48);
+        camera.rotateX(-.065-.66*seat+.17*reach+(longG*.005+headNod(p))*settings.motion-p.pitch*.48);
         camera.rotateZ(headRoll*settings.motion-p.roll*.52);
         if(helmetCam){
           camera.rotateX(-.013+settings.motion*(.004*longG-.35*p.pitch));

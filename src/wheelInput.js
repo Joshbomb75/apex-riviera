@@ -186,7 +186,7 @@ export class WheelTorque {
   constructor() { this.reset() }
   reset() {
     this.previous = null
-    this.rate = this.force = 0
+    this.rate = this.force = this.absPhase = 0
     return 0
   }
   step(car, controls, dt, strength = 0) {
@@ -213,12 +213,16 @@ export class WheelTorque {
     const caster = -.13 * wheel * (.65 + .35 * load)
     const damping = -.029 * this.rate
 
-    // Front spring impulses kick the rack unevenly. The kerb pattern repeats
-    // every two metres in suspension.js, so its phase follows track distance.
+    // Suspension samples each front contact at the hub. Fade the repeating
+    // ridges as we approach one metre per output sample, so they cannot
+    // alias into a slow pull on a long kerb. The actual spring kick remains.
     const bump = ((car.roadReaction?.[0] ?? 0) - (car.roadReaction?.[1] ?? 0)) / 1800
-    const kerb = clamp(car.curb ?? 0) * sin(PI * (car.s ?? 0)) * sign(car.x ?? 1)
+    const ridge = car.kerbRack ?? (clamp(car.curb ?? 0) * sin(PI * (car.s ?? 0)) * sign(car.x ?? 1))
+    const kerb = ridge * clamp(4*(1-car.speed*dt))
     const flat = (car.thump?.[0]??0)-(car.thump?.[1]??0)
-    const pulse = car.absActive ? .047*sin(PI*(car.s??0)*.6) : 0
+    // Hydraulic pulses run on a clock even as the car slows.
+    this.absPhase = car.absActive ? (this.absPhase+12*dt)%1 : 0
+    const pulse = .047*sin(2*PI*this.absPhase)*clamp((1-24*dt)*3)
     const road = .105 * clamp(bump, -1, 1) + .135 * kerb + .22*flat + pulse
 
     const fade = clamp((car.speed - .5) / 10)

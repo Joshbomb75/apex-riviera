@@ -11,7 +11,8 @@ const clamp = (x, lo = 0, hi = 1) => min(hi, max(lo, x))
 const ease = (from, to, dt, rate) => from + (to-from)*(1-exp(-dt*rate))
 const mass = 800, g = 9.81, front = .45, cg = .29, width = 1.66, radius = .36
 export const wheelbase = 3.56
-const a = (1-front)*wheelbase, b = front*wheelbase, inertia = 1.57**2
+const frontArm = (1-front)*wheelbase, inertia = 1.57**2
+export const rearArm = front*wheelbase
 const revolution = 2*Math.PI
 export const wrap = x => x-revolution*Math.floor((x+Math.PI)/revolution)
 const spin = ['spinFL', 'spinFR', 'spinRL', 'spinRR']
@@ -22,6 +23,7 @@ export function resetTyres(c) {
   c.relaxedSlip?.fill(0)
   c.utilisation?.fill(0)
   c.rack = c.tyreWarning = c.brakeFade = 0
+  c.frontWarning = c.rearWarning = 0
   c.dirtyAir = c.turn = c.beta = c.yawRate = c.understeer = c.oversteer = c.lockup = c.wheelspin = 0
   c.downforce = c.rollLoad = c.pitchLoad = c.lateral = c.longG = c.latG = 0
   c.slip = c.slipFront = c.slipRear = c.grade = c.bank = 0
@@ -83,12 +85,12 @@ export function tyreForces(c, model, wet, dt, waterMap) {
   const towards = sin(c.yaw), line = cos(c.yaw)
   let longitudinal = 0, lateral = 0, torque = 0, frontSlip = 0, rearSlip = 0
   let spinMax = 0, lockMax = 0, scrub = 0
-  let warning = 0
+  let frontWarning = 0, rearWarning = 0
   c.rack = c.brakeFade = 0
   c.tcActive = c.absActive = false
   for (let i = 0; i < 4; i++) {
     const steerAxle = i < 2
-    const z = steerAxle ? a : -b
+    const z = steerAxle ? frontArm : -rearArm
     const side = (i%2-.5)*width
     const patch = c.x+xs[i]*line-zs[i]*towards
     const distance = c.s-zs[i]*line-xs[i]*towards
@@ -155,12 +157,17 @@ export function tyreForces(c, model, wet, dt, waterMap) {
     let fx = use*peakX*(1-.045*c.spinSlip[i])*sqrt(1-scrubLimit*scrubLimit)
     let fy
     if (c.roadSpec) {
+      // A driven tyre takes a few revolutions to build and shed wheelspin.
+      // Give cornering force priority for the first instant of excess
+      // throttle. Once rolling speed catches up, let side grip come back
+      // with the tread, even when the driver has already lifted.
+      if (wheelspin > 0) fx -= .18*(1-c.spinSlip[i])**2*max(0,fx-remaining)
       // Blend into the edge of the friction ellipse rather than clipping
       // steering abruptly when the driver carries brake into a corner.
       // Scale the projected lateral request with the actual tread force.
       const x = fx/peakX
       const room = sqrt(max(0,1-x*x))
-      const y = abs(fraction)
+      const y = abs(fraction)*(1-.34*c.spinSlip[i]*clamp((.96-abs(x))/.56))
       const band = .12*room*abs(x)
       const blend = y-room+band
       const demand = blend<=0 ? y : blend>=2*band ? room : y-blend*blend/(4*band)
@@ -168,7 +175,9 @@ export function tyreForces(c, model, wet, dt, waterMap) {
       c.utilisation[i] = min(1,sqrt(x*x+demand*demand))
       // Pneumatic trail falls with steering saturation and combined load.
       if (steerAxle) c.rack += fy*(1-c.skid[i])/(1+(alpha/.128)**2)*(.95-.38*x*x)
-      warning = max(warning,clamp((c.utilisation[i]-.78)/.22)*clamp(abs(alpha)*34))
+      const warning = clamp((c.utilisation[i]-.78)/.22)*clamp(abs(alpha)*34)
+      if (steerAxle) frontWarning = max(frontWarning,warning)
+      else rearWarning = max(rearWarning,warning)
     } else {
       const capacity = max(scrubLimit, sqrt(1-use*use))
       fy = clamp(fraction, -capacity, capacity)*peakY
@@ -195,7 +204,12 @@ export function tyreForces(c, model, wet, dt, waterMap) {
     c[spin[i]] = (c[spin[i]]+dt*c[omega[i]])%revolution
     scrub = max(scrub, clamp((abs(alpha)-.059)*10))
   }
-  c.tyreWarning = ease(c.tyreWarning,warning*clamp(v/14),dt,18)
+  const warnSpeed = clamp(v/14)
+  c.tyreWarning = ease(c.tyreWarning,max(frontWarning,rearWarning)*warnSpeed,dt,18)
+  if (c.roadSpec && !c.id) {
+    c.frontWarning = ease(c.frontWarning,frontWarning*warnSpeed,dt,18)
+    c.rearWarning = ease(c.rearWarning,rearWarning*warnSpeed,dt,18)
+  }
   c.lockup = lockMax
   c.wheelspin = spinMax
   c.slipFront = frontSlip
@@ -203,7 +217,7 @@ export function tyreForces(c, model, wet, dt, waterMap) {
   // Integrate yaw independently of the path. At walking speeds use the
   // no-slip geometry to avoid a discontinuity in slip angle at standstill.
   const yawTarget = v*tan(c.steer)/wheelbase
-  const geometric = -atan(b*tan(c.steer)/wheelbase)*clamp(v/4)
+  const geometric = -atan(rearArm*tan(c.steer)/wheelbase)*clamp(v/4)
   const cb = cos(c.beta), sb = sin(c.beta)
   const bodyLat = cb*lateral+sb*longitudinal
   const bodyLong = cb*longitudinal-sb*lateral

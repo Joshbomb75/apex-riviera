@@ -1,8 +1,8 @@
-# APEX · Riviera Grand Prix 2.9
+# APEX · Riviera Grand Prix 3.0
 
 Race through the streets of Port Azur, climb Col du Vent and slipstream down the long straight at Sirocco Park. Fly over a canyon or a glacier, then take a jet-powered car into orbit. Dive beneath Arctic ice at Borealis Sound. Seven original courses, playable offline.
 
-**[Download APEX Riviera 2.9 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v2.9.0/Apex-Riviera-2.9.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v2.9.0)
+**[Download APEX Riviera 3.0 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v3.0.0/Apex-Riviera-3.0.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v3.0.0)
 
 Extract the **entire ZIP** into a fresh folder, then open **Apex Riviera.exe**. The Windows build is unsigned. GitHub’s source archives omit the executable.
 
@@ -19,6 +19,10 @@ The three road circuits have new fence edges and worn barrier panels. Nearby tre
 **2.9 · Air, orbit and ice** Look down into the spray at Canyon Flight, then follow the broken ice and foaming water of Frostfjord. Earthrise gets rounder pinpricks of starlight, cloud shadows on Earth, station trusses and detailed jet collars.
 
 Dive through a sheet of water in Borealis Sound. New rock ledges, gravel, wildlife, bubbles and rippling light fill the channel beneath the ice. The cockpit seal catches light as the canopy closes. The original gates, course times and records carry over.
+
+**3.0 · From the driver’s seat** Turn into a slow corner with a stick or wheel. Steering stays consistent as speed falls and wheelspin eases away progressively. Press **T** to see which axle is running out of grip. Compatible controllers distinguish a light front warning from a deeper rear warning.
+
+Look closely at the carbon weave, stitched trim and instrument lights. The driver’s hands turn with the wheel and the helmet picks up fine vibration under load. Listen for kerbs on the correct side, clutch engagement, rivals passing behind you and the cabin sound changing as the canopy seals.
 
 ![Earthrise above the Mediterranean as the five-car field approaches gate two](media/ultra/earthrise.jpg)
 
@@ -202,7 +206,7 @@ Choose **Championship → Start season → Race weekend**. The default six-round
 - Practice freely, try a single flying qualifying lap or start at the back. A qualifying retry replaces the previous attempt, even if you invalidate the new lap.
 - **Live title** shows your projected championship rank and points from the current running order. Your result saves at the flag, before the finish film.
 - Review the grid, final order, times, pit stops and penalties in **Round results**. **Standings** tracks points, wins, podiums and poles. If you leave a race early you can restart that weekend's race from the saved grid.
-- **Riviera Cup** remains a separate sprint series. Versions 0.8 through 2.9 share road progress. First launch reads your previous preferences, wheel calibration, Cup results, standalone qualifying grids and lap records when available. Keep 0.7 in a separate folder if you want to return to it.
+- **Riviera Cup** remains a separate sprint series. Versions 0.8 through 3.0 share road progress. First launch reads your previous preferences, wheel calibration, Cup results, standalone qualifying grids and lap records when available. Keep 0.7 in a separate folder if you want to return to it.
 
 ![The six-round mixed-weather calendar](media/championship-08.jpg)
 
@@ -270,7 +274,7 @@ Place the official Electron 45.7.0 x64 runtime archive in runtime/ beside SHASUM
 ```sh
 curl -fL https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-win32-x64.zip -o runtime/electron-v45.7.0-win32-x64.zip
 npm run package
-unzip -tq Apex-Riviera-2.9.0-Windows-x64.zip
+unzip -tq Apex-Riviera-3.0.0-Windows-x64.zip
 ```
 
 The portable build uses an unmodified runtime executable with a new filename. The game itself is unsigned. The Linux desktop and benchmark smoke tests in tests/ are optional. They expect the matching Electron Linux x64 archive extracted under runtime/linux/ and the unpacked app directory from npm run package.

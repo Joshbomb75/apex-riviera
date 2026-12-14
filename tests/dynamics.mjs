@@ -206,3 +206,61 @@ test('a lock-up leaves a repeating flat spot through recovery and replay, ABS pr
   assert.ok(film.at(film.start).cars[0].flat.every(v=>!v))
   assert.ok(p.flat[0]>=spot)
 })
+
+test('tight low-speed turns preserve the calibrated wheel angle through launch',()=>{
+  for(const wet of [false,true])for(const side of [-1,1]){
+    const {p,run}=rig(0,wet)
+    const steering={steer:.6*side,wheel:true}
+    run(45,steering)
+    const parked=p.steer
+    let peak=0
+    // A normal turn points the velocity inward relative to the nose,
+    // especially at walking speed. It must not activate slide correction.
+    for(let tick=0;tick<500&&p.speed<11;tick++){
+      run(1,{...steering,throttle:.32})
+      assert.ok(Math.abs(p.steer-parked)<.0001)
+      peak=Math.max(peak,-side*p.beta)
+    }
+    assert.ok(p.speed>=11&&peak>.10)
+  }
+})
+
+test('wet wheelspin builds progressively and can be caught with a lift and countersteer',()=>{
+  const {p,run,race}=rig(33,true,2)
+  run(42,{steer:.6})
+  let drop=0,peak=0
+  for(let tick=0;tick<18;tick++){
+    const g=p.latG
+    run(1,{steer:.6,throttle:1})
+    drop=Math.max(drop,g-p.latG)
+    peak=Math.max(peak,p.wheelspin)
+    assert.ok(p.utilisation.every(u=>u>=0&&u<=1))
+  }
+  assert.ok(peak>.65&&drop<.08)
+  assert.ok(p.rearWarning>.75&&p.frontWarning<.12&&p.oversteer<.15)
+  for(let i=0;i<60&&p.beta>.01;i++)run(1,{steer:-.65})
+  run(120)
+  assert.ok(Math.abs(p.beta)<.005&&Math.abs(p.yawRate)<.05&&p.wheelspin<.01)
+  assert.ok(race.recover())
+  assert.equal(p.frontWarning+p.rearWarning,0)
+})
+
+test('front tyre warning builds before turn-in saturates either axle',()=>{
+  const {p,run}=rig(33,false,5)
+  run(20,{steer:.7,brake:.7,abs:true})
+  assert.ok(p.frontWarning>.62&&p.rearWarning<.5)
+  assert.ok(p.lockup===0&&p.understeer<.1&&p.oversteer<.1)
+})
+
+test('small centre corrections gain precision on a stick while full lock and wheel travel are unchanged',()=>{
+  for(const steer of [-1,-.5,-.04,0,.04,.5,1]){
+    const stick=rig(0).run(180,{steer}).lock
+    const wheel=rig(0).run(180,{steer,wheel:true}).lock
+    assert.ok(Math.abs(wheel-steer)<.0001)
+    const baseline=steer*(.6+.4*Math.abs(steer))
+    if(Math.abs(steer)===.04){
+      assert.equal(Math.sign(stick),Math.sign(steer))
+      assert.ok(Math.abs(stick)<.93*Math.abs(baseline))
+    }else assert.ok(Math.abs(stick-baseline)<.0001)
+  }
+})

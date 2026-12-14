@@ -34,6 +34,25 @@ function pitSignal(car) {
   return car.pitRequested?'BOX REQUEST':'';
 }
 
+// Show the most actionable message when the lower strip is shared.
+// A flat spot can last the entire stint and must not conceal a locked tyre.
+export function wheelAlert(c,pit=pitSignal(c)){
+  if(pit)return pit;
+  if(c.shiftDenied>0)return 'SHIFT DENIED';
+  if(c.brakeFade>.075 && c.brake>.1)return 'BRAKE FADE';
+  if(c.limiter)return 'LIMITER';
+  if(c.absActive)return 'ABS';
+  if(c.tcActive)return 'TC';
+  if(c.lockup>.18)return 'LOCK UP';
+  if(c.wheelspin>.34)return 'WHEELSPIN';
+  if(c.oversteer>.59)return 'OVERSTEER';
+  if(c.understeer>.64)return 'UNDERSTEER';
+  if(c.brakeFade>.075)return 'BRAKE FADE';
+  if(c.bent?.some(k=>k>.1))return 'ALIGNMENT';
+  if(c.flat?.some(k=>k>.15))return 'FLAT SPOT';
+  return c.wingDamage?'WING '+Math.round(100*c.wingDamage)+'%':'';
+}
+
 // A separate unlit surface keeps the instrument panel readable in shadow.
 function dashboard(rotor, customPage) {
   const ctx = canvas(512, 360);
@@ -46,15 +65,15 @@ function dashboard(rotor, customPage) {
   glass.addColorStop(0, '#17232c');
   glass.addColorStop(0.65, '#060b12');
   glass.addColorStop(1, '#0f1c24');
-  const label = (text, x, y, size, color, bold = 800) => {
+  const label = (text, x, y, size, color, bold = 800, width = 512) => {
     ctx.fillStyle = color;
     ctx.font = bold + ' ' + size + 'px Arial, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(text, x, y);
+    ctx.fillText(text, x, y, width);
   };
   const mint = '#1affce';
-  const pale = '#b9cdde';
-  let prev = '', next = 0;
+  const pale = '#d2e2ef';
+  let prev = '', next = 0, stamp = 0, state = '';
   // Replace the road readouts while the tyres are clear of the deck.
   // The same instruments stay visible with the HUD off and in replays.
   function flightPage(c,speed,lap,gateCount){
@@ -93,8 +112,15 @@ function dashboard(rotor, customPage) {
     texture.needsUpdate=true;
   }
   return (speed, gear, rpm, lap, c={}, t=0, wet=false, gateCount=0) => {
+    // Throttle ordinary texture uploads. A new gear, warning, page or
+    // replay seek must still be drawn immediately, even if paused there.
     const now = performance.now();
-    if (now < next) return;
+    const pit=pitSignal(c);
+    const alert=wheelAlert(c,pit);
+    const urgent=[gear,lap,c.air,c.gates,c.capture,c.drs,c.eligible,c.deploying,alert].join('|');
+    if (now<next && state===urgent && t>stamp && t-stamp<.05) return;
+    stamp=t;
+    state=urgent;
     next = now + 32;
     if(customPage?.(ctx,c,speed,lap)){
       prev='';
@@ -106,12 +132,7 @@ function dashboard(rotor, customPage) {
     const shift = (rpm >= 0.968 || c.limiter) && Math.floor(t * 5) % 2 === 1;
     const rev = Math.round(rpm * 100);
     const kmh = Math.round(Math.abs(speed));
-    // Actual driver-aid interventions take precedence over tyre slip.
-    const pit=pitSignal(c);
-    const damage=c.brakeFade>.075?'BRAKE FADE':c.bent?.some(k=>k>.1)?'ALIGNMENT':
-      c.flat?.some(k=>k>.15)?'FLAT SPOT':'';
-    const warning=pit||damage||(c.shiftDenied>0?'SHIFT DENIED':c.limiter?'LIMITER':c.absActive?'ABS':c.tcActive?'TC':c.lockup>.18?'LOCK UP':
-      c.wheelspin>.34?'WHEELSPIN':c.oversteer>.59?'OVERSTEER':c.understeer>.64?'UNDERSTEER':c.wingDamage?'WING '+Math.round(100*c.wingDamage)+'%':'');
+    const warning=alert;
     const charge=Math.round(100*THREE.MathUtils.clamp(c.energy??1,0,1));
     const brake=Math.round((c.brake||0)*12),power=Math.round((c.throttle||0)*12);
     const tyre=[0,1,2,3].map(i=>Math.round(c.temps?.[i]??(wet?60:78)));
@@ -162,11 +183,11 @@ function dashboard(rotor, customPage) {
     label(gear < 0 ? 'R' : gear || 'N', 82, 191, 137, '#031116', 900);
     label(c.manual?'MAN':'AUTO', 82, 220, 27, '#05202b');
     label(kmh, 324, 187, 140, '#fff', 900);
-    label('KM/H',216,220,26,pale);
+    label('KM/H',214,220,27,pale);
     ctx.fillStyle=c.drs?mint:c.eligible?'#ffb23c':'#172431';
-    ctx.fillRect(260,193,69,33);
-    label('DRS',295,219,26,c.drs||c.eligible?'#00101b':'#8195a6');
-    label((c.deploying?'PWR ': 'ERS ')+charge+'%',408,220,26,ers);
+    ctx.fillRect(254,193,72,33);
+    label('DRS',290,219,28,c.drs||c.eligible?'#00101b':'#a6bdd6');
+    label((c.deploying?'PWR ': 'ERS ')+charge+'%',408,220,27,ers,800,153);
     ctx.fillStyle='#15232f';
     ctx.fillRect(12,233,488,56);
     for(let i=0;i<4;i++){
@@ -175,7 +196,7 @@ function dashboard(rotor, customPage) {
         temp>(wet?80:104)?'#ffb233':mint;
       const x=14+122*i;
       label(['FL','FR','RL','RR'][i],x+24,269,26,pale);
-      label(temp+'°',x+82,270,34,heat);
+      label(temp+'°',x+82,270,36,heat,900,77);
       ctx.fillStyle='#405061';
       ctx.fillRect(x+47,277,66,6);
       ctx.fillStyle=rubber[i]<17?'#ff5537':heat;
@@ -190,12 +211,15 @@ function dashboard(rotor, customPage) {
     }
     ctx.fillStyle = '#36454e';
     ctx.fillRect(12, 293, 488, 3);
+    // Delimit the four tyre cells and the lap from the warning strip.
+    for(let i=1;i<4;i++)ctx.fillRect(10+122*i,239,3,44);
+    ctx.fillRect(170,305,3,45);
     label('LAP', 55, 337, 32, pale);
     label(lap, 132, 338, 37, '#fff');
     if(warning){
       ctx.fillStyle=pit?'#6ed0ff':warning==='ABS'||warning==='TC'?'#ffa126':'#ff4423';
       ctx.fillRect(185,301,315,55);
-      label(warning,342,342,warning.length<5?42:warning.length>10?32:36,'#050801',900);
+      label(warning,342,342,warning.length<5?42:37,'#050801',900,298);
     }else{
       label('RPM', 298, 337, 32, pale);
       label((rev * 150).toLocaleString('en-US'), 432, 338, 37, '#fff');
@@ -223,13 +247,16 @@ function faceTexture(controls, knobs) {
     ctx.save();
     ctx.scale(1, -1);
     ctx.textAlign = 'center';
-    ctx.font = 'bold ' + size + 'px Arial, sans-serif';
+    ctx.font = '900 ' + size + 'px Arial, sans-serif';
     ctx.fillStyle = color;
     ctx.fillText(str, x, -y);
     ctx.restore();
   };
   for (const [x, y, label] of controls) {
-    lettering(label, x, y + 11.5, 5.4);
+    // Matte, non-reflective plaques behind the legends.
+    ctx.fillStyle='#04070b';
+    ctx.fillRect(x-10.4,y+9.6,20.8,7.8);
+    lettering(label, x, y + 11.5, 6.15);
     ctx.fillStyle = '#06090b';
     ctx.beginPath();
     ctx.arc(x, y, 10, 0, TAU);
@@ -307,15 +334,23 @@ function gloveMap(scheme) {
     path([[28,485+offset],[106,425+offset],[201,475+offset],[386,344+offset]],null,trim,3.5);
   }
   ctx.setLineDash([]);
-  // Heat-sealed guard over the back of the wrist, with double rows of
-  // reflective locking stitches, perforations and racing number.
+  // The reflective stitching follows the cuff and the knuckle channels.
+  // Use a symmetric badge so the left glove doesn't reverse the number.
+  ctx.setLineDash([8,4]);
+  path([[26,334],[178,187],[331,334]],null,'#f7e5cb',3);
+  path([[46,319],[180,201],[314,337]],null,'#7594ad',3);
+  ctx.setLineDash([]);
+  for(let i=0;i<4;i++){
+    const h=543+i*20;
+    path([[225,h],[300,h-60],[357,h-93],[390,h-93]],null,lining,13);
+    path([[225,h-3],[300,h-63],[357,h-96],[390,h-96]],null,'#587081',5);
+  }
   path([[45,207],[186,82],[265,131],[169,192],[45,268]],'#112232','#40556b',4);
   ctx.save();
   ctx.translate(152,178);
   ctx.rotate(-.65);
-  ctx.fillStyle='#e4ebf2';
-  ctx.font='italic 900 48px barlow, Arial';
-  ctx.fillText('27',-25,14);
+  for(const d of [-11,10])
+    path([[-39,d+8],[0,d-12],[39,d+8]],null,d>0?primary:trim,9);
   ctx.restore();
   for(let j=0;j<6;j++)for(let i=0;i<8;i++){
     ctx.fillStyle='#0b182a';
@@ -462,6 +497,7 @@ export function createWheel(liveryIndex=0, customPage) {
   const alloy = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.74, roughness: 0.28 });
   const buttons = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.12, roughness: 0.32 });
   const batches = new Map();
+  let thumbParts=null;
   const vec = p => new THREE.Vector3(...p);
 
   function part(geo, color, mat = casing) {
@@ -471,6 +507,7 @@ export function createWheel(liveryIndex=0, customPage) {
     const buffer = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) c.toArray(buffer, i * 3);
     geom.setAttribute('color', new THREE.BufferAttribute(buffer, 3));
+    if (thumbParts) {thumbParts.push(geom);return;}
     if (!batches.has(mat)) batches.set(mat, []);
     batches.get(mat).push(geom);
   }
@@ -501,7 +538,7 @@ export function createWheel(liveryIndex=0, customPage) {
     plate.attributes.uv.setXY(i, pos.getX(i) / 340 + 0.5, pos.getY(i) / 180 + 0.5);
   const face = faceTexture(controls, knobs);
   const panel = new THREE.Mesh(plate, new THREE.MeshStandardMaterial({
-    map: face, metalness: 0.1, roughness: 0.6, emissive: 0x717b88, emissiveMap: face,
+    map: face, metalness: 0.1, roughness: 0.68, emissive: 0xa2afbd, emissiveMap: face,
   }));
   panel.position.z = 18.2;
   rotor.add(panel);
@@ -536,6 +573,29 @@ export function createWheel(liveryIndex=0, customPage) {
     disk(x, y, 24.5, 6.9, 5, color, buttons);
     pad([x, y, 27], [6.8, 6.8, 1.7], color, buttons);
   }
+  // Light pipes around DRS, pit and overtake keys. One dynamic batch,
+  // independent of exposure. An eligible flap is amber until it opens.
+  const lamps=new THREE.InstancedMesh(new THREE.RingGeometry(7.2,8.8,32),
+    new THREE.MeshBasicMaterial({toneMapped:false}),3);
+  lamps.name='Control light pipes';
+  for(const [i,button] of [0,3,4].entries()){
+    const [x,y]=controls[button];
+    lamps.setMatrixAt(i,new THREE.Matrix4().makeTranslation(x,y,24.22));
+  }
+  const hue=new THREE.Color();
+  let previousLights=-1;
+  function illuminate(c={}){
+    const drs=c.drs?2:c.eligible?1:0;
+    const box=c.pitting?2:c.pitRequested?1:0;
+    const key=drs+4*box+(c.deploying?16:0);
+    if(key===previousLights)return;
+    previousLights=key;
+    lamps.setColorAt(0,hue.setHex([0x213336,0xffb223,0x21ffce][drs]));
+    lamps.setColorAt(1,hue.setHex([0x412524,0xff4532,0x70deff][box]));
+    lamps.setColorAt(2,hue.setHex(c.deploying?0xdcff62:0x363723));
+    lamps.instanceColor.needsUpdate=true;
+  }
+  rotor.add(lamps);
   for (const [x, y,,,color] of knobs) {
     disk(x, y, 20, 12, 4, color, buttons);
     disk(x, y, 25, 10.6, 8, rubber, casing, 12);
@@ -589,6 +649,7 @@ export function createWheel(liveryIndex=0, customPage) {
     lever.add(decal);
 
     const hand = new THREE.Mesh(glove, skin);
+    hand.name=(side<0?'Left':'Right')+' glove';
     hand.scale.x = side;
     rotor.add(hand);
     // Rest the index fingertip behind the blade. Its proximal joint
@@ -599,7 +660,7 @@ export function createWheel(liveryIndex=0, customPage) {
     const indexFinger=new THREE.Mesh(fingerGeo,fingerMaterial);
     indexFinger.position.set(side*164,37,-7);
     rotor.add(indexFinger);
-    levers.push({lever,indexFinger,hand,side});
+    lever.name=(side<0?'Left':'Right')+' paddle';
     for (let i = 1; i < 4; ++i) {
       const h = 36 - i * 22;
       const curve = handPath([[165,h+1,-5], [161,h,-22], [144,h-1,-27], [132,h-3,-21], [128,h-4,-18], [130,h-3,-6], [136,h-3,-1]]);
@@ -607,6 +668,7 @@ export function createWheel(liveryIndex=0, customPage) {
       pad(curve[curve.length-1], [11,11,10], 0x1a2935);
     }
     // The thumb rests around the inner grip, within reach of the push buttons.
+    thumbParts=[];
     const thumb = handPath([[157,-8,40], [140,5,36], [127,21,31], [122,31,23], [120,32,10]]);
     tube(thumb, 13.4, 0x243d51, cloth);
     pad(thumb[0], [18,19,16], 0x142134);
@@ -614,21 +676,28 @@ export function createWheel(liveryIndex=0, customPage) {
     tube(handPath([[146,5,51], [136,12,48], [127,21,44], [120,29,39], [117,39,32], [123,45,18]]), 1.9, primary, cloth);
     tube(handPath([[151,-13,52], [134,-3,46], [122,8,40], [113,22,34], [108,32,22]]), 1.6, 0x556575, cloth);
     tube(handPath([[136,36,19], [135,30,30], [136,23,37], [139,16,41]]), 1.35, ink, cloth);
-    // Separate padded panels over the thumb and the upper knuckles.
+    // Follow the thumb's basal joint on a grip change. Put the finger,
+    // reinforcement and stitched piping in a single rigid local frame.
+    tube(handPath([[160,2,44],[152,7,44],[141,18,40],[132,30,35]]),1.35,0x8f9aa4,cloth,10);
+    tube(handPath([[154,-4,49],[144,3,48],[133,14,43],[125,24,39]]),.82,0x6e8193,cloth,8);
+    for(let i=0;i<7;i++)pad([side*(144-i*3),6+i*3,49-i*1.34],[1.12,1.32,1.04],trim);
+    const thumbGeo=mergeGeometries(thumbParts).translate(-side*157,8,-40);
+    thumbParts=null;
+    const grip=new THREE.Mesh(thumbGeo,cloth);
+    grip.name=(side<0?'Left':'Right')+' thumb';
+    grip.position.set(side*157,-8,40);
+    rotor.add(grip);
+    levers.push({lever,indexFinger,hand,side,grip});
+    // Separate padded panels over the upper knuckles.
     for(let i=0;i<3;i++){
       tube(handPath([[173,43-i*5,26],[180,33-i*6,32],[184,27-i*6,37],
         [188,21-i*6,40]]),1.8,primary,cloth,6);
-    }
-    tube(handPath([[160,2,44],[152,7,44],[141,18,40],[132,30,35]]),1.35,0x8f9aa4,cloth,10);
-    tube(handPath([[154,-4,49],[144,3,48],[133,14,43],[125,24,39]]),.82,0x6e8193,cloth,8);
-    for(let i=0;i<4;i++) {
-      pad([side*(142-i*4.8),8+i*4,48.5-i*2],[1.4,1.5,1.8],white);
     }
     pad([side*169, -21, 75], [34,35,29], ink);
 
     const sleeve = new THREE.Mesh(sleeveGeo, cloth);
     assembly.add(sleeve);
-    forearms.push({ side, sleeve, wrist: new THREE.Vector3(side*169,-21,73),
+    forearms.push({ side, hand, sleeve, wrist: new THREE.Vector3(side*169,-21,73),
       elbow: new THREE.Vector3(side*213,-146,294) });
   }
   for (const [mat, geo] of batches) rotor.add(new THREE.Mesh(mergeGeometries(geo), mat));
@@ -637,6 +706,7 @@ export function createWheel(liveryIndex=0, customPage) {
   column.userData.update = (steer, kmh, gear, rpm, lap, currentCar, t=0, wet=false,gateCount=0,motion=1) => {
     // Submillimetre rack kick and shift pulses share the driver's motion
     // preference. Tie them to simulation time so seeking is repeatable.
+    illuminate(currentCar);
     const g=THREE.MathUtils.clamp(currentCar?.latG??0,-5,5);
     const load=THREE.MathUtils.clamp(-(currentCar?.longG??0),-2,5);
     const thump=currentCar?.thump?Math.max(...currentCar.thump)*Math.min(1,kmh/36):0;
@@ -648,21 +718,27 @@ export function createWheel(liveryIndex=0, customPage) {
     // at a low frame rate never advances it independently of the car.
     const phase=THREE.MathUtils.clamp((currentCar?.shiftTime??0)/.14,0,1);
     const pulse=THREE.MathUtils.smoothstep(phase,0,.69)*(1-THREE.MathUtils.smoothstep(phase,.85,1));
-    for(const {lever,indexFinger,hand,side} of levers){
+    for(const {lever,indexFinger,hand,side,grip} of levers){
       const pull=currentCar?.shiftDirection===side?pulse:0;
       lever.rotation.y=-side*.137*pull;
       indexFinger.rotation.y=side*.172*pull;
       const brace=motion*(load*.21-g*side*.11);
-      hand.rotation.x=.074*pull+.012*brace;
-      hand.position.set(-side*(1.56*pull+.44*brace),1.1*pull,2.4*pull-1.25*brace);
+      const twist=rotor.rotation.z*side;
+      // Roll each hand into its own forearm. The outside thumb presses
+      // into the inner rim under braking while the index reaches the lever.
+      const squeeze=THREE.MathUtils.clamp(brace+.43*pull-.16*twist,-.47,1);
+      grip.rotation.x=-.093*squeeze;
+      grip.rotation.z=-side*(.053*squeeze+.033*pull);
+      hand.rotation.x=.067*pull+.012*brace+.038*twist;
+      hand.rotation.y=side*(-.016*brace+.025*twist);
+      hand.position.set(-side*(1.56*pull+.44*brace),1.1*pull,
+        2.4*pull-1.25*brace+side*164*hand.rotation.y);
     }
-    for (const { side, sleeve, wrist, elbow } of forearms) {
+    for (const { side, hand, sleeve, wrist, elbow } of forearms) {
       // Keep the fingertips planted, let the shoulder tuck the outside
       // elbow and follow the raised wrist, then aim the cuff back at it.
-      const pull=currentCar?.shiftDirection===side?pulse:0;
-      sleeve.position.copy(wrist);
-      sleeve.position.z+=2.4*pull;
-      sleeve.position.applyQuaternion(rotor.quaternion);
+      sleeve.position.copy(wrist).applyQuaternion(hand.quaternion)
+        .add(hand.position).applyQuaternion(rotor.quaternion);
       const lift=sleeve.position.y-wrist.y;
       elbow.set(side*(213+Math.abs(lift)*.13)-g*motion*3,
         -146+.45*lift+motion*load*1.6,294-.09*lift-motion*load*3);

@@ -1,5 +1,6 @@
 import {sunCascades} from '../cascades.js';
 import * as T from 'three';
+import {headMotion} from '../helmet.js';
 import {createCar,createHelmet} from '../car.js';
 import {createGhost} from '../lab/ghost.js';
 import {getLivery} from '../constructor.js';
@@ -53,7 +54,7 @@ function makeCar(scene,id,settings){
 function setCamera(camera,car,p,view,t,s){
   const world=(out,x,y,z)=>out.set(x,y,z).applyQuaternion(car.quaternion).add(car.position);
   const motion=s.motion??1,zoom=motion*clamp((p.speed-18)*.049,0,4.1);
-  const bob=motion*(.0013*p.rpm*sin(t*102)+.006*p.shock*sin(t*51)+.026*p.impact*sin(t*81));
+  const bob=motion*(view===0 ? headMotion(p,t,s.helmet) : .0013*p.rpm*sin(t*102)+.006*p.shock*sin(t*51)+.026*p.impact*sin(t*81));
   const {yaw,pitch}=sample(p.s);
   const sealed=smoothstep(p.jets,.17,.99);
   const air=p.air?1:0;
@@ -187,7 +188,7 @@ export function createDiveGraphics(canvas,settings){
       steer:g.steer||0,chassis:settings.chassis,alpha:g.alpha??.62});
     wheel.visible=cockpit;
     if(car.userData.haloPost)car.userData.haloPost.opacity=cockpit?[.17,1,0][settings.halo]:1;
-    if(cockpit)wheel.userData.update(p.steer,Math.round(p.speed*3.6),p.gear,p.rpm,race.lap,p,t,false,gates.length);
+    if(cockpit)wheel.userData.update(p.steer,Math.round(p.speed*3.6),p.gear,p.rpm,race.lap,p,t,false,gates.length,settings.motion);
     setCamera(camera,car,p,view,t,settings);
     if(budget.shadow){
       const grid=budget.shadow/(2*radius),q=light.shadow.camera.quaternion;

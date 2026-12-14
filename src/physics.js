@@ -2,7 +2,7 @@ import {fitRunningGear,heatDisc,strikeWheel} from './mechanics.js'
 import {lostAero,replaceWing,strikeWing,noseContact} from './damage.js'
 import {getChassis} from './constructor.js'
 import {prepareRacecraft,zonesFor,detect,hybrid,planOpponent,pitTraffic,followingSpeed} from './racecraft.js'
-import {wheelbase,resetTyres,tyreForces,wrap} from './tyres.js'
+import {wheelbase,rearArm,resetTyres,tyreForces,wrap} from './tyres.js'
 import {prepareCompound} from './compound.js'
 import {resetTransmission,transmission} from './transmission.js'
 import {prepareRide,suspension} from './suspension.js'
@@ -293,7 +293,11 @@ export class Race {
     }
     if (!bot) {
       // A calibrated wheel already has long physical travel. Preserve its linear response.
-      if (!input.digital && !input.wheel) steer = steer * (.6 + .4 * abs(steer))
+      if (!input.digital && !input.wheel) {
+        // Leave full stick travel intact, with finer aiming near centre.
+        const fine = car.roadSpec ? .14*clamp(1-abs(steer)/.18)**2 : 0
+        steer *= .6 + .4 * abs(steer) - fine
+      }
       if (input.assist) {
         const damping = -car.heading / max(7, v * .31)
         const aid = clamp((k * .37 + damping) / limit, -.48, .48)
@@ -331,14 +335,25 @@ export class Race {
     }
     car.brake = ease(car.brake, brake, dt, 29)
     car.throttle = ease(car.throttle, throttle * (1 - brake), dt, 18)
+    // In a tight turn the velocity at the centre of mass naturally points
+    // inside the nose. Blend in extra opposite lock only if the rear axle
+    // is slipping the same way as the centre.
+    let counterGain = 1
+    if (car.roadSpec && !car.stability) {
+      const rear = sign(car.beta)*(v*sin(car.beta)+rearArm*car.yawRate)/max(4,v)
+      const t = clamp((rear-.012)/.046)*clamp((v-5)/6)
+      counterGain = t*t*(3-2*t)
+    }
     if (!bot && input.digital) {
       const returning = abs(steer) < abs(car.lock) || steer * car.lock < 0
       // With assists off, allow small straight-line corrections without
       // slowing the unwind or forcing a gentle response to opposite lock.
       const speed = clamp((v - 42) / 34)
       const fine = input.assist ? 0 : speed * clamp(1 - abs(car.lock) * 2)
-      const counter = !input.assist && steer*car.beta < -.055
-      const rate = dt * (returning ? 7.2 : counter ? 5.2 : 3.2 - 1.25*fine)
+      const demand = -steer*car.beta
+      const counter = input.assist ? 0 : car.roadSpec ?
+        counterGain*clamp((demand-.035)/.035) : Number(demand>.055)
+      const rate = dt * (returning ? 7.2 : 3.2 + 2*counter - 1.25*fine*(1-counter))
       car.lock += clamp(steer - car.lock, -rate, rate)
     } else {
       car.lock = ease(car.lock, steer, dt, bot ? 22 : input.wheel ? 54 : 13)
@@ -351,7 +366,7 @@ export class Race {
       // car unwinds, give back the excess lock to avoid a tank-slapper.
       const growth = sign(car.beta)*(car.yawRate-car.lateral/max(8,v))
       const correction = max(0, abs(car.beta) - .035 + clamp(.055*growth,-.08,.055))
-      car.steer = clamp(car.steer + correction * car.lock * 1.8, -.44, .44)
+      car.steer = clamp(car.steer + counterGain * correction * car.lock * 1.8, -.44, .44)
     }
     if (car.eligible && throttle > .65 && brake < .02 && v >= 27 &&
         abs(car.steer) < .03 && abs(car.beta) < .08 && abs(k) < .002) {
@@ -367,7 +382,8 @@ export class Race {
   integrate(car, dt, drag) {
     const v = car.speed
     const edge = abs(car.x) - this.track.width * .5
-    car.curb = clamp(1 - abs(edge) / 1.25) * clamp(v / 14)
+    // The road suspension samples actual kerb contacts at the four hubs.
+    if (!car.roadSpec) car.curb = clamp(1 - abs(edge) / 1.25) * clamp(v / 14)
     const runoff = clamp(edge + .4)
     this.slope(car)
     // Opening the flap temporarily reduces the effective rear wing angle.

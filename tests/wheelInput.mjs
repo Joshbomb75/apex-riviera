@@ -258,3 +258,26 @@ test('the calibrated analogue wheel and live tyre model generate opposing force 
   assert.ok(car.speed>35 && car.steer>0 && car.slipFront>0)
   assert.ok(v<0 && v>=-.5)
 })
+
+test('steering feedback suppresses aliased ridges but keeps the physical spring kick',()=>{
+  const fast={...running,speed:80,slipFront:0,kerbRack:.9}
+  near(settled(fast,0,60),0)
+  assert.ok(settled(fast,0,120)>.1)
+  assert.ok(settled({...fast,roadReaction:[800,0]},0,60)>.03)
+})
+
+test('ABS pulses keep time through deceleration and stop on reset',()=>{
+  const a=new WheelTorque(),b=new WheelTorque()
+  const car={...running,slipFront:0,absActive:true}
+  let pos=0,neg=0
+  for(let n=0;n<120;n++){
+    const moving={...car,s:n*.25,speed:70-n*.4}
+    const torque=a.step(car,neutral,1/120,1)
+    near(torque,b.step(moving,neutral,1/120,1))
+    if(torque>.01)pos++
+    if(torque<-.01)neg++
+  }
+  assert.ok(pos>20&&neg>20)
+  a.reset()
+  assert.equal(a.step({...car,absActive:false},neutral,1/120,1),0)
+})

@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {acoustics, passing, gripSounds, RaceAudio} from '../src/audio.js'
+import {contacts, trafficMix, acoustics, passing, gripSounds, RaceAudio} from '../src/audio.js'
 import {Engineer, receiverSamples} from '../src/engineer.js'
 import {radioClips} from '../src/radioClips.js'
 
@@ -102,4 +102,35 @@ test('narrowband voice samples fit the radio caption window and have usable leve
     assert.ok(samples.length > 8000 && samples.length < 8000 * 2.7)
     assert.ok(rms > .07 && rms < .21)
   }
+})
+
+
+test('kerb impulses follow active axles and water softens the contact',()=>{
+  const c={speed:60,x:6,curb:1,travel:[0,.03,0,0]}
+  const front=contacts(c)
+  const rear=contacts({...c,travel:[0,0,0,.03]})
+  const wet=contacts(c,1)
+  assert.ok(front.pan>0&&front.joint>rear.joint&&front.cutoff>rear.cutoff)
+  assert.ok(contacts({...c,travel:[.03,0,0,0]}).pan<0)
+  assert.ok(wet.gravel<front.gravel&&wet.cutoff<front.cutoff)
+  assert.equal(contacts({...c,speed:30}).rate,front.rate/2)
+  assert.equal(contacts({...c,speed:0}).kerb,0)
+  assert.equal(contacts({...c,curb:0,shock:1}).kerb,0)
+})
+
+test('rear drivers sound more occluded in the cockpit than in chase view',()=>{
+  const player=grid().player
+  const driver={...player,s:10,rpm:.81,throttle:.92}
+  const ahead=trafficMix(driver,passing(player,driver,1000),true)
+  driver.s=-10
+  const rear=passing(player,driver,1000)
+  const masked=trafficMix(driver,rear,true),chase=trafficMix(driver,rear,false)
+  assert.ok(masked.cutoff<chase.cutoff&&chase.cutoff<ahead.cutoff)
+  assert.ok(masked.level<ahead.level)
+  driver.s=0
+  driver.x=3
+  const side=trafficMix(driver,passing(player,driver,1000),true)
+  assert.ok(side.pan>.7&&side.pan<1&&side.level>ahead.level)
+  driver.x=90
+  assert.ok(trafficMix(driver,passing(player,driver,1000),true).level<side.level*.05)
 })

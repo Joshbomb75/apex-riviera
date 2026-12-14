@@ -35,7 +35,7 @@ export class FlightAudio {
     // rain impacts on the visor. The normal V6 and turbo keep running.
     const ground=this.ground=ctx.createGain()
     ground.connect(mix.mix)
-    for (const node of [mix.road.gain,mix.kerb.gain,mix.floor.gain,mix.tyrePan]) {
+    for (const node of [mix.road.gain,mix.tread.gain,mix.kerbPan,mix.floor.gain,mix.tyrePan]) {
       node.disconnect(mix.mix)
       node.connect(ground)
     }
@@ -46,6 +46,9 @@ export class FlightAudio {
     this.wingPan=ctx.createStereoPanner()
     this.wingPan.connect(mix.mix)
     this.airflow=mix.loop(mix.hiss,'bandpass',1180,.77,.15,this.wingPan)
+    // The wingtip vortex becomes tonal at high local load. The quiet
+    // flutter under it remains broadband so the stall cue stays distinct.
+    this.vortex=mix.loop(mix.hiss,'bandpass',650,6,.49,this.wingPan)
     this.shudder=mix.loop(mix.hiss,'lowpass',180,.5,2.61)
   }
 
@@ -82,7 +85,7 @@ export class FlightAudio {
         mix.transient(mix.hiss,.64,1.49,.51,.51,1950)
       }
       if ((p.deploy===1 && this.deploy<1) || (p.deploy===0 && this.deploy>0))
-        mix.knock(.28,1.23)
+        mix.latch(.24,p.deploy===1?1.23:1.05,p.deploy===0)
       if (!this.air && p.air) mix.transient(mix.hiss,1.28,.52,.64,.74,680)
       if (p.gates>this.gates) {
         const root=p.gates===1 ? 784 : p.gates===2 ? 988 : 1175
@@ -164,6 +167,7 @@ export class FlightAudio {
     const d=this.driver, tyres=p.air ? null : race.road?.cars[p.id]
     d.x=p.x; d.s=p.s; d.gear=p.gear; d.speed=p.speed; d.rpm=p.rpm
     d.throttle=p.throttle; d.brake=p.brake; d.impact=p.impact
+    d.travel=tyres?.travel
     d.curb=tyres?.curb || 0; d.draft=tyres?.draft || 0; d.shock=p.shock
     d.slip=p.slip; d.slipFront=tyres?.slipFront; d.slipRear=tyres?.slipRear
     d.lockup=tyres?.lockup; d.wheelspin=tyres?.wheelspin; d.loads=tyres?.loads
@@ -189,6 +193,9 @@ export class FlightAudio {
     set(this.wingPan.pan,clamp(p.bank*.56-wind*.28,-.74,.74))
     set(this.airflow.gain.gain,p.deploy*speed**1.5*(.14+.31*airborne+.12*buffet+.08*abs(wind)))
     set(this.airflow.filter.frequency,780+1160*speed+430*abs(p.bank)+210*abs(wind))
+    const vortex=airborne*clamp(.15+abs(p.bank)+.28*abs(wind)+.8*buffet)
+    set(this.vortex.gain.gain,(inside?.083:.107)*speed*vortex,.09)
+    set(this.vortex.filter.frequency,520+870*speed+75*wind,.12)
     const flutter=.85+.15*sin(race.time*83)
     set(this.shudder.gain.gain,(.12*speed**2*airborne+.78*buffet)*flutter,.022)
     set(this.shudder.filter.frequency,148+125*buffet)
@@ -206,6 +213,6 @@ export class FlightAudio {
     this.mix.output.disconnect()
     if (this.mix.ctx.state!=='closed') this.mix.ctx.close()
     this.mix=this.driver=this.race=this.rivals=null
-    this.ground=this.servo=this.drive=this.wingPan=this.airflow=this.shudder=null
+    this.ground=this.servo=this.drive=this.wingPan=this.airflow=this.vortex=this.shudder=null
   }
 }

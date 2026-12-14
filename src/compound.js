@@ -11,9 +11,13 @@ export function prepareCompound(car, wet) {
   car.grip = [1, 1, 1, 1]
 }
 
+export function targetTemperature(compound, wet = compound==='Wet') {
+  return wet ? 71 : compound==='Soft' ? 90 : compound==='Hard' ? 99 : 94
+}
+
 export function compoundGrip(c, i, wet, weather) {
   const soft=c.compound==='Soft', hard=c.compound==='Hard'
-  const target = wet ? 71 : soft ? 90 : hard ? 99 : 94
+  const target = targetTemperature(c.compound,wet)
   const delta = c.temps[i] - target
   const range = delta > 0 ? (wet ? 58 : 70) : (wet ? 79 : 103)
   const temp = 1 - min(.32, (delta / range) ** 2)

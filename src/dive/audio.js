@@ -106,8 +106,10 @@ export class DiveAudio{
     if(live){
       this.travel=clamp((abs(p.canopy-this.canopy)+.6*abs(p.covers-this.covers)+
         .81*abs(p.jets-this.jets)+.45*abs(p.fins-this.fins))/dt)
-      if(p.canopy===1&&this.canopy<1)this.mix.knock(.43,1.66)
-      if(p.covers===1&&this.covers<1)this.mix.knock(.32,1.2)
+      if(p.canopy===1&&this.canopy<1)this.mix.latch(.37,1.66)
+      if(p.covers===1&&this.covers<1)this.mix.latch(.22,1.22)
+      if(p.canopy===0&&this.canopy>0)this.mix.latch(.19,1.4,true)
+      if(p.jets===0&&this.jets>0)this.mix.latch(.17,.92,true)
       if(immersed!==this.immersed)this.wash(immersed)
       if(p.air&&p.impact>this.impact+.08){
         const {ctx,hit,limiter}=this.mix
@@ -169,21 +171,23 @@ export class DiveAudio{
     set(wake.gain.gain,.27*flow*(water*.48+(1-water)*p.wetTyres)+.32*water*eddies)
     set(wake.filter.frequency,water>0?320+840*load:1800)
 
-    // The nearest pump is audible across a passing lane. Use true vertical
-    // separation so deep-route traffic fades beneath the shallow line.
-    let best=35,side=0,pitch=1
+    // Blend the power from all nearby pumps, including true vertical
+    // separation. A change of nearest rival must not jump across the stereo
+    // field in one frame as traffic rejoins from the deep branch.
+    let energy=0,side=0,pitch=0
     if(p.air)for(const other of race.cars){
       if(other.id===p.id||!other.air||other.ghost||other.finishTime!=null)continue
       const dx=other.x-p.x
       const d=hypot(dx,other.s-p.s,other.y-p.y,2)
-      if(d>=best)continue
-      best=d
-      side=dx/d
-      pitch=.89+.42*other.thrust+.08*other.reverse
+      if(d>=35)continue
+      const weight=(1-d/35)**4
+      energy+=weight
+      side+=weight*dx/d
+      pitch+=weight*(.89+.42*other.thrust+.08*other.reverse)
     }
-    set(passing.gain.gain,.32*(1-best/35)**2)
-    set(passing.source.playbackRate,pitch)
-    set(pan.pan,side)
+    set(passing.gain.gain,.32*clamp(Math.sqrt(energy)))
+    set(passing.source.playbackRate,energy?pitch/energy:1)
+    set(pan.pan,energy?side/energy:0)
   }
 
   mute(){

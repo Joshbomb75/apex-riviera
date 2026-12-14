@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { setTimeout as delay } from 'node:timers/promises';
+import { headMotion, headNod } from '../src/helmet.js';
 import { chassis, liveries, getChassis, getLivery } from '../src/constructor.js';
 import { createCar, createHelmet } from '../src/car.js';
-import { createWheel } from '../src/wheel.js';
+import { createWheel, wheelAlert } from '../src/wheel.js';
 
 test('garage retains default AX-27 and Papaya on old or invalid saves',()=>{
   for(const i of [undefined,-1,Infinity,1.5,'1',900]){
@@ -100,7 +100,7 @@ test('cockpit supports telemetry without race fields and prioritizes pit instruc
   createHelmet(2).userData.update({},1/60);
   assert.ok(labels.includes('ERS 100%'));
   assert.ok(labels.includes('DRS'));
-  await delay(40); // live dash updates at 32 ms
+  // During a replay seek a new alert must bypass the display throttle.
   column.userData.update(0,0,1,.3,1,{energy:.42,deploying:true,drs:true,
     pitPhase:'service',serviceLeft:2.7,limiter:true},1);
   assert.ok(labels.includes('PWR 42%'));
@@ -152,3 +152,52 @@ test('a hot rotor glows independently and follows the upright when the tyre come
   assert.ok(Math.abs(hub.children[0].position.x)>.3)
   assert.equal(discs.instanceMatrix.array[12],x)
 }))
+
+
+test('wheel warnings put live interventions above persistent damage and box instructions above both',()=>{
+  const damaged={flat:[0,.5,0,0],bent:[0,.21,0,0]}
+  assert.equal(wheelAlert(damaged),'ALIGNMENT')
+  assert.equal(wheelAlert({...damaged,lockup:.41}),'LOCK UP')
+  assert.equal(wheelAlert({...damaged,tcActive:true}),'TC')
+  assert.equal(wheelAlert({...damaged,absActive:true,shiftDenied:.25}),'SHIFT DENIED')
+  assert.equal(wheelAlert({...damaged,brakeFade:.1,brake:.8,absActive:true}),'BRAKE FADE')
+  assert.equal(wheelAlert({...damaged,shiftDenied:.2,pitPhase:'merge'}),'MERGE')
+})
+
+test('rack pose and light pipes follow driver inputs, including a backwards seek',()=>withCanvas(labels=>{
+  const wheel=createWheel(0)
+  const part=name=>wheel.getObjectByName(name)
+  const lights=part('Control light pipes')
+  const draw=(c,t=1)=>wheel.userData.update(.06,208,4,.77,1,c,t)
+  const colour=i=>Array.from(lights.instanceColor.array.slice(i*3,i*3+3))
+  draw({})
+  const initial=colour(0)
+  const rest=part('Left thumb').quaternion.clone()
+  draw({eligible:true,pitRequested:true,deploying:true,shiftDirection:-1,shiftTime:.095},1.0004)
+  const ready=colour(0)
+  assert.ok(ready[0]>initial[0]&&colour(1)[0]>.9&&colour(2)[1]>.9)
+  assert.ok(labels.includes('BOX REQUEST'))
+  assert.ok(part('Left paddle').rotation.y>.1)
+  assert.equal(Math.abs(part('Right paddle').rotation.y),0)
+  assert.ok(part('Left thumb').quaternion.angleTo(rest)>.01)
+  draw({drs:true})
+  assert.ok(colour(0)[1]>ready[1])
+  draw({},.72)
+  assert.deepEqual(colour(0),initial)
+  assert.equal(Math.abs(part('Left paddle').rotation.y),0)
+  assert.ok(part('Left thumb').quaternion.angleTo(rest)<1e-6)
+}))
+
+test('eye vibration uses recorded suspension, pressure hull and drivetrain channels',()=>{
+  const p={speed:70,travel:[0,.035,0,.02],shock:.8,impact:.75,rpm:.94,thump:[0,.8,0,0]}
+  const first=headMotion(p,3.17,true)
+  assert.ok(Math.abs(first)<.015)
+  assert.ok(Math.abs(headMotion(p,3.17))<Math.abs(first))
+  const air={...p,air:true,thrust:1}
+  assert.equal(headMotion(air,3.17),headMotion({...air,travel:null,thump:null},3.17))
+  assert.notEqual(headMotion(air,3.17),headMotion({...air,thrust:0},3.17))
+  assert.equal(headMotion(p,3.17,true),first)
+  assert.equal(headNod({}),0)
+  assert.ok(headNod({shiftTime:.107,shiftDirection:1})<0)
+  assert.ok(headNod({shiftTime:.107,shiftDirection:-1})>0)
+})

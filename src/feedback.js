@@ -1,25 +1,42 @@
+import {targetTemperature} from './compound.js';
+
 // A gamepad can expose a standard mapping without a vibration motor. Ignore
 // missing or denied actuator support and leave steering fully operational.
 export class Feedback {
   next=0;
   last=null;
+  device=null;
+  strong=0;
+  weak=0;
   stop(){
-    if(!this.last)return;
-    try{this.last.reset?.()?.catch(()=>{})}catch{}
-    this.last=null;
-    this.next=0;
+    try{this.last?.reset?.()?.catch(()=>{})}catch{}
+    this.last=this.device=null;
+    this.strong=this.weak=this.next=0;
   }
   update(pad,car,now,strength){
     const actuator=pad?.vibrationActuator;
-    if(!strength||!actuator?.playEffect){this.stop();return}
-    if(now<this.next)return;
-    this.next=now+64;
+    if(!Number.isFinite(strength)||strength<=0||!actuator?.playEffect||car.pitting){this.stop();return}
+    // A browser may return a fresh actuator wrapper on each poll.
+    const device=pad.index??actuator;
+    if(this.last&&this.device!==device)this.stop();
+    // Keep brief peaks between motor updates. The heavy motor signals the
+    // rear breaking traction and the light motor signals the front washing
+    // wide. Both work before the tyres have completely lost purchase.
     const spot=car.thump ? Math.max(...car.thump)*Math.min(1,car.speed/10) : 0;
-    const strongMagnitude=Math.min(1,1.2*car.impact+.41*car.shock+.25*car.oversteer+.27*spot)*strength;
-    const weakMagnitude=Math.min(1,car.lockup*.7+.45*car.wheelspin+.35*car.understeer+
-      .21*car.curb+.15*(car.tyreWarning??0)+(car.absActive?.43:0)+(car.tcActive?.15:0))*strength;
+    const rear=.25*car.oversteer+.23*(car.rearWarning??0);
+    const front=.35*car.understeer+.23*(car.frontWarning??0);
+    this.strong=Math.max(this.strong,1.2*car.impact+.41*car.shock+rear+.27*spot);
+    this.weak=Math.max(this.weak,car.lockup*.7+.45*car.wheelspin+front+
+      .21*car.curb+(car.absActive?.43:0)+(car.tcActive?.15:0));
+    if(now<this.next)return;
+    const gain=Math.min(strength,1);
+    const strongMagnitude=Math.min(1,this.strong)*gain;
+    const weakMagnitude=Math.min(1,this.weak)*gain;
+    this.strong=this.weak=0;
     if(Math.max(strongMagnitude,weakMagnitude)<.05)return;
+    this.next=now+64;
     this.last=actuator;
+    this.device=device;
     try{
       actuator.playEffect('dual-rumble',{duration:74,weakMagnitude,strongMagnitude})?.catch(()=>{});
     }catch{}
@@ -38,17 +55,20 @@ export function gripDisplay(root){
   const aero=root.querySelector('#loadAero');
   const road=root.querySelector('#roadReadout');
   const rotors=root.querySelector('#rotors'),condition=root.querySelector('#condition');
-  let last=-1;
+  let last=-1,front=false,rear=false;
   return (car,enabled,now,surface)=>{
-    if(!enabled){root.hidden=true;return}
+    if(!enabled){root.hidden=true;front=rear=false;return}
     if(!root.hidden&&now-last<50)return;
     last=now;
     root.hidden=false;
+    // A changing forecast keeps the water map active throughout the race.
+    // Temperature bands must track the tyres actually fitted to the car.
+    const target=targetTemperature(car.compound);
     wheels.forEach((wheel,i)=>{
       const load=car.loads[i]*.001;
       const state=car.skid[i]>.21?'lock':car.spinSlip[i]>.26?'spin':'';
       wheel.dataset.state=state;
-      const temp=car.temps[i],target=surface.wet?71:94;
+      const temp=car.temps[i];
       wheel.children[3].textContent=Math.round(temp)+'°';
       wheel.children[3].dataset.heat=temp<target-10?'cold':temp>target+15?'hot':'ok';
       wheel.children[4].textContent=Math.round(car.wear[i]*100)+'%';
@@ -57,10 +77,15 @@ export function gripDisplay(root){
     });
     const reason=car.lockup>.25?'Wheel lock':car.wheelspin>.32?'Wheelspin':
       car.oversteer>.48&&car.oversteer>car.understeer?'Oversteer':car.understeer>.48?'Understeer':'';
-    message.className=reason?'warn':'';
-    message.textContent=reason||(car.absActive?'ABS active':car.tcActive?'Traction control':'Balanced');
+    // Keep a small gap between onset and release to avoid flickering.
+    front=car.frontWarning>(front?.46:.62);
+    rear=car.rearWarning>(rear?.46:.62);
+    const edge=front&&rear?'Grip limit':front?'Front limit':rear?'Rear limit':'';
+    message.className=reason||edge?'warn':'';
+    message.textContent=reason||(car.absActive?'ABS active':car.tcActive?'Traction control':edge||'Balanced');
     forces.textContent='LAT '+car.latG.toFixed(1)+' G    LONG '+car.longG.toFixed(1)+' G';
-    road.textContent=(surface.wet?'Water '+Math.round(100*surface.waterAt(car.s,car.x))+'%':'Dry')+
+    const film=surface.wet?Math.round(100*surface.waterAt(car.s,car.x)):0;
+    road.textContent=(film?'Water '+film+'%':'Dry')+
       '    Wake '+Math.round(car.dirtyAir*100)+'%';
     if(car.brakeTemp){
       const hottest=Math.max(...car.brakeTemp);

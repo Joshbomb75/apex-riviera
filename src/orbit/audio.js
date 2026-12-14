@@ -90,11 +90,12 @@ export class OrbitAudio {
     }else{
       this.travel=clamp((abs(p.canopy-this.canopy)+.74*abs(p.jets-this.jets))/dt)
       if(this.canopy<1&&p.canopy===1){
-        this.cue(0,.34,.22)
-        this.cue(0,.21,.19,.081)
+        this.mix.latch(.35,1.02)
         this.cue(880,.065,.32,.11)
       }
-      if(this.jets<1&&p.jets===1)this.cue(0,.23,.24)
+      if(this.jets<1&&p.jets===1)this.mix.latch(.26,1.56)
+      if(this.jets>0&&p.jets===0)this.mix.latch(.17,.86,true)
+      if(this.canopy>0&&p.canopy===0)this.mix.latch(.18,1.42,true)
       if(!this.air&&p.air){
         this.cue(220,.12,.72)
         this.cue(330,.083,.9,.092)
@@ -161,7 +162,11 @@ export class OrbitAudio {
     set(slide.gain.gain,.24*this.travel)
     set(slide.source.playbackRate,.27+.24*p.canopy+.13*p.jets)
     set(vents.gain.gain,.086*p.canopy+.32*this.travel+.18*exchange)
-    set(vents.filter.frequency,630+970*this.travel)
+    // A pressurising seal whistles as the last gap closes, then
+    // settles to the low cabin ventilation note as pressure equalises.
+    set(vents.filter.frequency,510+1080*this.travel+740*exchange,.074)
+    set(vents.filter.Q,.75+.92*exchange)
+    set(vents.source.playbackRate,.87+.14*pressure+.28*this.travel)
 
     // Coasting should sound different from a powered pass at identical
     // speed. Drive the vibration from the actual burn, including the

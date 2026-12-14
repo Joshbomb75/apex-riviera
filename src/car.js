@@ -1,5 +1,6 @@
 // Garage models. Local +Y is up and -Z is forward. All dimensions are in metres.
 import * as THREE from 'three';
+import {headNod} from './helmet.js';
 import {wingService,tyreTime} from './damage.js';
 import {bodyPlan, getChassis, getLivery} from './constructor.js';
 import { mirrorGlass, enamel, tyreSurface } from './coachwork.js';
@@ -351,11 +352,14 @@ function surface(sections,n,point,reverse=false){
 }
 
 // Each station specifies z, half width, floor, roof and optional lateral offset.
-function shell(rows,n=24,exponent=.66){
+function shell(rows,n=24,exponent=.66,lining=false){
   return surface(rows,n,([z,w,lo,hi,x=0],f)=>{
     const a=f*TAU-Math.PI/2;
-    const v=z*16;
-    return [x+w*signedPow(Math.cos(a),exponent),(lo+hi+(hi-lo)*signedPow(Math.sin(a),exponent))*.5,z,f*14-.34*v,v];
+    // Bias the weave at the cockpit edge. Both circumferential terms
+    // must wrap on whole repeats to avoid a seam under the bolster.
+    const u=lining?20*f+21*z:14*f-5.44*z;
+    const v=lining?31*z-12*f:16*z;
+    return [x+w*signedPow(Math.cos(a),exponent),(lo+hi+(hi-lo)*signedPow(Math.sin(a),exponent))*.5,z,u,v];
   });
 }
 function rod(a,b,r,rb=r,sides=10){
@@ -733,7 +737,7 @@ export function createCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
     ctx.fillText(frame.code,40,99,249);
     ctx.fillStyle='#9dadbd';ctx.font='bold 36px Arial';
     ctx.fillText(kestrel?'KESTREL':manta?'MANTA':'CHASSIS   04',310,62);
-    ctx.fillText('PORT AZUR',310,110);
+    ctx.fillText('APEX   /   '+scheme.name.toUpperCase(),310,110,252);
     for(let i=0;i<28;i++){
       ctx.fillStyle=i===0?tint:'#b6bfd1';
       ctx.fillRect(586+i*5.7,31,i%3<2?2:5,77);
@@ -797,7 +801,7 @@ export function createCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
   const updateWing=fitFrontWing(car,wing.finish());
   for(const s of sides){
     // Cockpit surrounds and bolsters.
-    const side = (rows,mat,tint,exp=.53)=>add(shell(rows.map(([z,w,a,b,x])=>[z,w,a,b,s*x]),shellRes,exp),mat,tint);
+    const side = (rows,mat,tint,exp=.53)=>add(shell(rows.map(([z,w,a,b,x])=>[z,w,a,b,s*x]),shellRes,exp,isPlayer&&mat===carbon),mat,tint);
     side([[-.56,.013,.42,.661,.292],[-.436,.072,.166,.791,.279],[-.275,.062,.12,.787,.309],[.18,.065,.124,.771,.328],[.555,.097,.084,.753,.316],[.8,.083,.071,.644,.309]],m.paint,color);
     side([[-.512,.005,.769,.776,.228],[-.45,.078,.717,.821,.261],[-.355,.068,.658,.832,.293],[-.167,.06,.634,.829,.315],[.22,.077,.619,.803,.33],[.537,.109,.607,.83,.306],[.692,.09,.63,.811,.288]],carbon,weave);
     side([[-.499,.001,.794,.795,.216],[-.418,.008,.813,.823,.302],[-.342,.011,.821,.836,.321],[-.172,.009,.818,.834,.343],[.06,.01,.805,.82,.368],[.33,.009,.795,.811,.367]],m.paint,color);
@@ -814,10 +818,16 @@ export function createCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
       // Countersunk inspection fasteners with a small orange witness line.
       for(let i=0;i<5;i++){
         const z=-.328+.092*i,x=s*(.29+.008*i),y=[.834,.832,.83,.8235,.817][i];
-        add(rod([x,y-.009,z],[x,y,z],.009,.009,12),m.metal,slate);
+        // Recessed cup, polished chamfer and the hex socket. Use the
+        // existing alloy and matte batches, including the inspection mark.
+        add(rod([x,y-.009,z],[x,y-.001,z],.0105,.0105,20),m.matte,black);
+        add(rod([x,y-.001,z],[x,y+.0001,z],.009,.0079,20),m.metal,0x8e9dad);
+        add(rod([x,y,z],[x,y+.00045,z],.0079,.0055,20),m.metal,slate);
         add(rod([x,y,z],[x,y+.001,z],.0051,.0051,6),m.metal,silver);
         add(rod([x,y+.001,z],[x,y+.0015,z],.003,.003,6),m.matte,dark);
-        add(block([x+.005*s,y+.0018,z],[.006,.0005,.0016],0,0,.4),m.paint,color);
+        const angle=.6*i-.3;
+        add(block([x+.0071*s*Math.cos(angle),y+.0015,z-.0071*s*Math.sin(angle)],
+          [.0071,.0005,.0014],0,0,angle),m.paint,i%2?color:trim);
       }
       // A laminated calibration plate on the high point of each bolster.
       const panel=new THREE.PlaneGeometry(.108,.020);
@@ -837,8 +847,18 @@ export function createCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
         add(block([s*(x-.004),y-.004,z],[.016,.022,.008],0,0,0,-s*.56),m.matte,dark);
       }
       // Moulded seal where the cockpit coating meets the interior lining.
-      add(tube([[s*.231,.803,-.427],[s*.252,.819,-.349],[s*.271,.811,-.186],
-        [s*.273,.802,.011],[s*.274,.79,.24]],.007,false),m.matte,0x20212a);
+      const edge=[[s*.231,.803,-.427],[s*.252,.819,-.349],[s*.271,.811,-.186],
+        [s*.273,.802,.011],[s*.274,.79,.24]];
+      add(tube(edge,.007,true),m.matte,0x20212a);
+      // Contrast thread around the leather-bound cockpit opening. Keep the
+      // stitches on the rounded top edge and out of the moving glove path.
+      const binding=new THREE.CatmullRomCurve3(edge.map(V));
+      const stitch=t=>{
+        const p=binding.getPointAt(t);
+        return [p.x-.003*s,p.y+.0063,p.z];
+      };
+      for(let i=0;i<71;i++)add(rod(stitch(i/71),stitch((i+.67)/71),.00068,.00068,5),
+        m.matte,i%6===0?color:0x9daab9);
     }
     // Radiator side pods and recessed intakes.
     if(plan.pod)coolingPod(plan,scheme,s,side,add,m);
@@ -971,6 +991,17 @@ export function createCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
       }
       add(rod([.033*s,1.317,-.436],[.033*s,1.314,-.427],.0038,.0038,8),m.metal,silver);
       add(rod([.033*s,1.314,-.427],[.033*s,1.313,-.426],.0025,.0025,6),m.matte,dark);
+    }
+    // Fasteners and a paired alignment mark at each halo mounting shoe.
+    // Follow the local hoop tangent so both marks sit just above the resin.
+    const rim=new THREE.CatmullRomCurve3(hoop.map(V));
+    for(const side of sides){
+      for(const [offset,width,metal] of [[.182,.004,true],[.193,.002,false]]){
+        const u=.5+side*offset/12*5;
+        const p=rim.getPoint(u),axis=rim.getTangent(u).multiplyScalar(width*.5);
+        add(rod(p.clone().sub(axis).toArray(),p.add(axis).toArray(),.03465,.03465,32),
+          metal?m.metal:m.paint,metal?0x63717c:trim);
+      }
     }
     // A narrow resin lip at the base of the halo pillar. Keep the vertical
     // member separate so the visibility option works in the cockpit.
@@ -1270,13 +1301,14 @@ export function createHelmet(liveryIndex=0){
   driver.userData.update=(p,dt)=>{
     const lat=clamp(p.latG||0,-4.5,4.5),fore=clamp(p.longG||0,-4.5,2.5);
     const yaw=clamp(-1.08*(p.steer||0)-.18*(p.yawRate||0),-.43,.43);
-    const pitch=clamp(-.02+fore*.014,-.10,.025);
+    const pitch=clamp(-.02+fore*.014+2.6*headNod(p)-.034*(p.impact||0),-.12,.025);
     const roll=lat*.023;
     // A fresh session or a seek can jump straight to a new vehicle pose.
     if(lastCar!==p)neck.rotation.set(pitch,yaw,roll,'YXZ');
     else neck.rotation.set(damp(neck.rotation.x,pitch,12,dt),damp(neck.rotation.y,yaw,9,dt),
       damp(neck.rotation.z,roll,10,dt),'YXZ');
     neck.position.x=-lat*.0022;
+    neck.position.y=.916-.005*(p.shock||0)-.009*(p.impact||0);
     neck.position.z=.289+fore*.0018;
     lastCar=p;
   };

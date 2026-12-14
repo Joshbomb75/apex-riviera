@@ -6,6 +6,7 @@ const limit=(v,cap)=>Math.max(-cap,Math.min(v,cap));
 const smooth=x=>(x=Math.max(0,Math.min(1,x)),x*x*(3-2*x));
 export function prepareRide(c){
   c.ride=c.roll=c.pitch=c.shock=c.bottoming=0;
+  if(c.roadSpec)c.curb=c.kerbRack=0;
   c.roadReaction=[0,0,0,0];
   c.travel=[0,0,0,0];
   c.dampers=new Float64Array(8);
@@ -17,7 +18,7 @@ export function suspension(c,track,dt){
   // Semi-implicit integration of one damped spring at each corner. Road
   // heights are sampled in metres, so rear impacts follow the front axle
   // with a delay determined by wheelbase and actual speed.
-  let vibration=0,contact=0;
+  let vibration=0,contact=0,curb=0,kerbRack=0;
   const stiffness=1+((c.springs??5)-5)*.085;
   // Opposite links of each anti-roll bar apply equal and opposite
   // torques. Sample before advancing either side of the axle.
@@ -28,10 +29,19 @@ export function suspension(c,track,dt){
     const a=Math.abs(side);
     const wave=Math.sin(s*1.17+side*.36)+.65*Math.sin(s*.43-side*.17)+.3*Math.sin(s*4.67);
     const lip=smooth((a-7.04)/.35)*(1-.78*smooth((a-7.39)/.70));
-    const kerb=lip>.001&&(
+    const onKerb=lip>.001&&(
       Math.abs(track.curvature(s))>.001||Math.abs(track.curvature(s+8))>.002||
       Math.abs(track.curvature(s-6))>.002
-    )?lip*(.032+.008*Math.sin(Math.PI*s)):0;
+    );
+    const ridge=onKerb?Math.sin(Math.PI*s):0;
+    const kerb=onKerb?lip*(.032+.008*ridge):0;
+    if(onKerb&&c.roadSpec&&!c.pitting){
+      // The outer tyre reaches a kerb well before the car's centre does.
+      // The steering column only transmits the front pair of impulses.
+      const strength=lip*Math.min(1,c.speed/14);
+      curb=Math.max(curb,strength);
+      if(i<2)kerbRack+=(i?1:-1)*ridge*strength;
+    }
     const surface=kerb+.00185*wave*fade;
     hub[i]=surface;
     const rest=800*9.81*(i<2?.225:.275);
@@ -54,6 +64,10 @@ export function suspension(c,track,dt){
     d[i+4]+=accel*dt;
     d[i]+=d[i+4]*dt;
     vibration+=Math.abs(accel);
+  }
+  if(c.roadSpec){
+    c.curb=curb;
+    c.kerbRack=limit(kerbRack,1);
   }
   const front=(d[0]+d[1])*.5,rear=(d[2]+d[3])*.5;
   c.pitch=(front-rear)/3.485;

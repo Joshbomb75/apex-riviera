@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {prepareRide,suspension,HelmetMotion} from '../src/suspension.js';
-import {Feedback} from '../src/feedback.js';
+import {Feedback,gripDisplay} from '../src/feedback.js';
 import {activeProfile,pixelRatio} from '../src/profile.js';
 import {Recorder} from '../src/film.js';
 import {WaterFilm} from '../src/visor.js';
@@ -104,4 +104,79 @@ test('gamepad feedback throttles, respects strength and stops when disabled',()=
   f.update(pad,c,52,0);
   assert.equal(reset,1);
   f.update({vibrationActuator:{playEffect(){throw Error('unavailable')}}},c,84,1);
+});
+
+test('rumble uses the first actual tyre on a kerb and the wheel feels just the front pair',()=>{
+  const c=chassis();
+  c.roadSpec=true;
+  c.speed=36;
+  const track={curvature:s=>s>=8?.01:0};
+  for(const sign of [-1,1]){
+    c.x=sign*6.6;
+    c.s=-.13; // Front patch at 1.5 m, rear still on the straight.
+    suspension(c,{curvature:()=>0},step);
+    assert.equal(c.curb,0);
+    assert.equal(c.kerbRack,0);
+    suspension(c,track,step);
+    assert.ok(c.curb>.95&&sign*c.kerbRack<-.95);
+    c.s=10;
+    suspension(c,{curvature:s=>s<5?.01:0},step);
+    assert.ok(c.curb>.95&&c.kerbRack===0);
+    c.pitting=true;
+    suspension(c,track,step);
+    assert.equal(c.curb,0);
+    c.pitting=false;
+  }
+});
+
+test('controller differentiates front and rear saturation and retains brief grip cues between pulses',()=>{
+  const calls=[];
+  const actuator={playEffect:(_,p)=>calls.push(p),reset:()=>calls.push('reset')};
+  const pad={vibrationActuator:actuator};
+  const idle={impact:0,shock:0,oversteer:0,understeer:0,lockup:0,wheelspin:0,curb:0};
+  const f=new Feedback();
+  f.update(pad,idle,0,.5);
+  f.update(pad,{...idle,frontWarning:1},8,.5);
+  assert.equal(calls.length,1);
+  assert.ok(calls[0].weakMagnitude>.1&&calls[0].strongMagnitude===0);
+  f.update(pad,{...idle,rearWarning:.9},24,.5);
+  assert.equal(calls.length,1);
+  f.update(pad,idle,73,.5);
+  assert.ok(calls[1].strongMagnitude>.1&&calls[1].weakMagnitude===0);
+  f.update(pad,{...idle,impact:1},80,.5);
+  f.update(pad,{...idle,pitting:true},90,.5);
+  f.update(pad,idle,100,.5);
+  assert.equal(calls[2],'reset');
+  assert.equal(calls.length,3);
+});
+
+test('tyre telemetry uses the fitted compound in changing weather and warns before a slide',()=>{
+  const fields={};
+  const wheels=Array.from({length:4},()=>({
+    dataset:{},children:Array.from({length:5},()=>({dataset:{},style:{}}))
+  }));
+  const display=gripDisplay({hidden:true,querySelectorAll:()=>wheels,
+    querySelector:id=>fields[id]={style:{}}});
+  const car={...chassis(),temps:[72,83,87,94],skid:[0,0,0,0],spinSlip:[0,0,0,0],
+    wear:[0,0,0,0],latG:0,longG:0,dirtyAir:0,downforce:0};
+  const rain={wet:true,waterAt:()=>0};
+  function colours(name,now){
+    car.compound=name;
+    display(car,true,now,rain);
+    return wheels.map(w=>w.children[3].dataset.heat);
+  }
+  car.frontWarning=.8;
+  assert.deepEqual(colours('Soft',0),['cold','ok','ok','ok']);
+  assert.equal(fields['#handling'].textContent,'Front limit');
+  assert.match(fields['#roadReadout'].textContent,/^Dry/);
+  car.frontWarning=.54;
+  display(car,true,50,rain);
+  assert.equal(fields['#handling'].textContent,'Front limit');
+  car.frontWarning=0;car.rearWarning=.7;
+  assert.deepEqual(colours('Medium',100),['cold','cold','ok','ok']);
+  assert.equal(fields['#handling'].textContent,'Rear limit');
+  assert.deepEqual(colours('Hard',200),['cold','cold','cold','ok']);
+  car.lockup=.8;
+  assert.deepEqual(colours('Wet',300),['ok','ok','hot','hot']);
+  assert.equal(fields['#handling'].textContent,'Wheel lock');
 });
