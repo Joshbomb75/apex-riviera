@@ -20,7 +20,7 @@ const {outputFiles}=await build({
 
     const seen=[]
     window.audit=()=>seen.filter(item=>item.ref.deref()).map(item=>item.id)
-    window.visit=(course)=>{
+    window.visit=async(course)=>{
       const settings={course,venue:course,assist:true,wet:false,scale:1,view:0,halo:0,
         motion:1,fov:63,blur:.65,tear:0,dirt:false,chassis:0,livery:0}
       applyProfile(settings,profiles[0])
@@ -37,6 +37,7 @@ const {outputFiles}=await build({
         {id:course+' renderer',ref:new WeakRef(g.renderer)})
       let error,triangles
       try{
+        await g.prepare?.()
         if(special)g.draw(1/60,new special[1](settings),0)
         else{
           const race=new Session(g.track,false,false).race

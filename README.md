@@ -6,35 +6,20 @@ Race through the streets of Port Azur, climb Col du Vent and slipstream down the
 
 Extract the **entire ZIP** into a fresh folder, then open **Apex Riviera.exe**. The Windows build is unsigned. GitHub’s source archives omit the executable.
 
-[Release guide](ROADMAP.md) · [Windows releases](https://github.com/Joshbomb75/apex-riviera/releases) · [Screenshot gallery](PLAYTEST.md)
+[See the new circuits and controls](PLAYTEST.md) · [Watch the transformations](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/night-ferry/Transformations.mp4) · [Hear the score](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/night-ferry/Night-Ferry.mp3) · [Release guide](ROADMAP.md)
 
-[![Cockpit view at golden hour in Port Azur](media/refinement/port-azur.jpg)](PLAYTEST.md)
+[![Driver’s view under the aurora at Borealis Sound](media/night-ferry/aurora.jpg)](PLAYTEST.md)
 
-<!-- releases -->
+## Try it in 3.6
 
-**3.6 · Night Ferry** **Night Ferry** is an original score for the main menu, circuit browser, garage, race introduction and results. It fades out when you drive. Music starts at 60% of the master level and can be turned off. Replay music starts off.
+- **Drive all seven circuits.** Open **Circuit & car**. Use the left stick or D-pad to browse the maps. Select **Load circuit** for a new road venue or **Open event** for either flight circuit, Earthrise or Borealis Sound.
+- **Use your preferred controller.** Press a button on that pad in a menu. Select **Settings → Gamepad** to lock a device, match Xbox or Nintendo labels, see the sticks and test the motors. **A** selects and **B** goes back.
+- **Keep control until final approach.** Set **Guidance** to **Direct**, then set **Approach** to **Assist**. Clear the last gate and ease the stick towards centre. The car helps you land, dock or resurface. A firm input overrides the correction on that axis. **Cues** leaves the whole manoeuvre to you. Assist has separate event times.
+- **Listen in slow motion.** Pause after a launch, select **Instant replay** and press **A** or **Enter** twice. At quarter speed you can hear the latches engage as the wings move into place. Under **Settings → Sound & radio**, adjust the original score or opt into music during replays.
 
-Instant replay now brings back the mechanical sounds, traffic, wind, waterjets and orbital thrusters on all four special circuits. Speed changes affect the sound of the race. Pausing silences it, and jumping around the replay resets the one-off sounds.
+See the [3.2–3.6 release notes](ROADMAP.md#player-feedback-series) for what changed on the road, in the air, underwater and in orbit. The [Windows build checks](https://github.com/Joshbomb75/apex-riviera/actions/runs/49420900303) cover packaging and an extracted executable.
 
-This Windows build includes the 3.2–3.5 changes. Try **Circuit & car → Borealis Sound → Open event → Guidance → Direct → Approach → Assist** to guide the last part of a dive. Clear all three gates, keep the throttle on and ease the stick towards centre. Your existing records and championship saves carry over.
-
-**3.5 · Long views** The shadow maps now fade at their outer edges. Ultra+ also shifts the existing distant map forward, keeping the near shadows sharp. Road surfaces hold their detail for longer and thinner branches keep their shape in the distance.
-
-Look for gradual mist and new streetlights at the Canyon bridge, layered spruce branches at Frostfjord, and segmented solar panels, instrument housings and moving dishes at Earthrise. New guide lights mark the distance to the dock. The aurora also joins cleanly over the Borealis start line.
-
-**3.4 · Borealis Sound** At night the aurora now lights the ice, wet lane and cockpit. The research station has elevated labs, observation glazing and warmer pools of light along the road. A sharp new preview and a simpler dive icon lead into the event.
-
-Watch the ice ripple through the surface as five cars cut through shallow water. Below the ice, the waterjets respond to load while bubbles, current and hull sounds change with depth. Listen for the water draining away as you climb back onto the road.
-
-**3.3 · Driver controls** **Circuit & car** now includes all seven circuits. Browse the high-resolution course images, route maps, conditions and records, or open Frostfjord directly.
-
-Use the left stick or D-pad to navigate, **A** to choose and **B** to go back. **Settings → Gamepad** detects intentional input from another pad in menus, lets you lock a controller, switches between Xbox and Nintendo button labels, shows live inputs and tests vibration.
-
-Choose **Guidance → Direct**, then set **Approach** to Manual, Cues or Assist. After the last gate, Assist helps you flare at Canyon and Frostfjord, dock at Earthrise or resurface from either channel at Borealis Sound. Amber shows the handoff and red warns of an unsafe approach. A firm stick input overrides the correction on that axis. Assisted event records stay separate. Direct World Tour rounds remain manual.
-
-**3.2 · Mechanical transformations** Sidepod doors lift before the wing spars extend. Earthrise seals the cockpit, slides the jets out on rails and steers their nozzles. At Borealis Sound the wheels coast to a stop underwater and pick up speed as the tyres touch the ramp. The covers, fins and waterjets follow the same sequence in replay.
-
-The loading screen now waits for the Earth texture and the car shaders. Compatible gamepads signal deployment, jet ignition, turbulence, water pressure and touchdown. Use **Settings → Driving aids → Gamepad vibration** to change the strength.
+## Earlier releases
 
 **3.1.1** releases old graphics and race radio references when you switch circuits. Extract the ZIP into a new folder. The game reads your existing local save.
 
@@ -257,7 +242,16 @@ Start with feedback off. If your Windows wheel supports constant force on the st
 
 ### Circuit & car
 
-Use **Circuit & car → Circuit** to preview each layout, then select **Load circuit**. Try another chassis and paint scheme under **Car & livery**. In **Riviera Cup**, sprint through all three venues for points. The game saves the standings after each round.
+Use **Circuit & car → Circuit** to preview each layout. Choose **Open event** for a special course. Set the weather, camera and guidance there. **Car & livery** changes your chassis and paint across the game.
+
+| Special course | Distance | Gates | First drive |
+| --- | --- | --- | --- |
+| Canyon Flight | 3.61 km | 2 | Chase view for the first wing deployment |
+| Frostfjord | 4.72 km | 3 | Sunny day for the glacier and viaduct |
+| Earthrise | 4.03 km | 3 | Cockpit for jet alignment on the dock |
+| Borealis Sound | 4.37 km | 3 | Aurora for the reflections as you resurface |
+
+Choose **Load circuit** for a road venue. In **Riviera Cup**, sprint through all three road circuits for points. The game saves the standings after each round.
 
 | Venue | Distance | Turns | First drive |
 | --- | --- | --- | --- |

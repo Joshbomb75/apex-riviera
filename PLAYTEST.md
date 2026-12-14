@@ -2,6 +2,71 @@
 
 [Windows x64 game](https://github.com/Joshbomb75/apex-riviera/releases/download/v3.6.0/Apex-Riviera-3.6.0-Windows-x64.zip) · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v3.6.0) · [Controls](PLAY.txt)
 
+## 3.6 on the starting grid
+
+[Watch the 18-second transformation film](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/night-ferry/Transformations.mp4) · [Listen to Night Ferry](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/night-ferry/Night-Ferry.mp3) · [Changes by version](ROADMAP.md#player-feedback-series)
+
+The short film uses the game’s three mechanical rigs on a studio turntable with close-up cameras and dedicated lighting. The music preview moves from the main menu through the circuit browser, garage, introduction, results and optional replay arrangement. All pictures below are real game renders. Click one for the full frame.
+
+[![Borealis Sound in Aurora conditions with the lit research station and reflections along the grid](media/night-ferry/aurora.jpg)](media/night-ferry/aurora.jpg)
+
+### Borealis Sound before and after
+
+The same start line, entry ramp and Ice Slot, rendered in Aurora conditions at 1600 × 900 on Ultra+. Each pair uses the same camera and route distance. These stills open directly on GitHub.
+
+| 3.1.1 | 3.6 |
+| --- | --- |
+| [![Original research station](media/night-ferry/grid-before.jpg)](media/night-ferry/grid-before.jpg) | [![New observation tower and aurora on the road](media/night-ferry/aurora.jpg)](media/night-ferry/aurora.jpg) |
+| [![Original slipway](media/night-ferry/splash-before.jpg)](media/night-ferry/splash-before.jpg) | [![Refraction and wakes](media/night-ferry/entry.jpg)](media/night-ferry/entry.jpg) |
+| [![Original ice channel](media/night-ferry/slot-before.jpg)](media/night-ferry/slot-before.jpg) | [![Underwater lighting and new dive equipment](media/night-ferry/ice-slot.jpg)](media/night-ferry/ice-slot.jpg) |
+
+### Resurface in Direct
+
+Go to **Circuit & car → Borealis Sound → Open event**. Choose **Direct** under **Guidance**. Set **Approach** to **Assist**. The amber panel below came from a scripted drive through the deeper channel using the normal controls and physics. After all three gates, ease the stick towards centre and keep the throttle on. The car helps line up with the slipway. A firm steering or pitch input takes over that axis. Red warns you when the approach becomes unsafe.
+
+[![Cockpit at 13.8 m depth with the slipway assist active 102 m from shore](media/night-ferry/slipway.jpg)](media/night-ferry/slipway.jpg)
+
+| Approach settings | Back on the road |
+| --- | --- |
+| [![Direct and Approach options](media/night-ferry/assist.png)](media/night-ferry/assist.png) | [![View up through the slipway](media/night-ferry/surfacing.jpg)](media/night-ferry/surfacing.jpg) |
+
+**Manual** is still the default in Direct. **Cues** gives prompts and keeps manual event records. **Assist** records separately. The four special circuits use the same three options. A missed gate still counts as a miss. World Tour rounds that specify Direct stay manual.
+
+### Fly the new approaches
+
+[![Earthrise cockpit with the array supports, satellite and illuminated guide rails](media/night-ferry/earthrise.jpg)](media/night-ferry/earthrise.jpg)
+
+| Canyon Flight | Bridge exit |
+| --- | --- |
+| [![Canyon wing deployment complete](media/night-ferry/flight.jpg)](media/night-ferry/flight.jpg) | [![Lights and mist near the bridge exit](media/night-ferry/bridge.jpg)](media/night-ferry/bridge.jpg) |
+| **Frostfjord at night** | **Touchdown** |
+| [![Rain on the Frostfjord flight](media/night-ferry/night-flight.jpg)](media/night-ferry/night-flight.jpg) | [![Wing retraction beside the spruces](media/night-ferry/spruce.jpg)](media/night-ferry/spruce.jpg) |
+| **Earthrise docking** | **Circuit browser** |
+| [![Range markers at the orbital dock](media/night-ferry/dock.jpg)](media/night-ferry/dock.jpg) | [![Frostfjord with its own route card](media/night-ferry/browser.png)](media/night-ferry/browser.png) |
+
+Choose **Settings → Gamepad** to see which controller is active. With multiple devices attached, press a button on the one you want in a menu or select it explicitly. The game keeps that device while racing. Vibration needs a working dual-rumble actuator. Select **Test vibration** to check it.
+
+### Back on the roads
+
+[![Port Azur straight from the cockpit](media/night-ferry/port-azur.jpg)](media/night-ferry/port-azur.jpg)
+
+| Col du Vent | Sirocco Park |
+| --- | --- |
+| [![Fir trees, train and braking boards on the mountain circuit](media/night-ferry/vent.jpg)](media/night-ferry/vent.jpg) | [![Sirocco Park under the sails](media/night-ferry/sirocco.jpg)](media/night-ferry/sirocco.jpg) |
+
+The driving views use Ultra+ with scripted positions in WebGL. They cover 3.5 and 3.6. The menu captures use the built interface with simulated controller input. The software renderer cannot predict frame times on a physical RTX 5060.
+
+### 3.6 checks
+
+All 347 tests in `npm test` passed. The additional browser checks use Chromium’s software renderer or Web Audio.
+
+- The [circuit change test](tests/scene-disposal.mjs) completed all seven circuits and returned to Port Azur after preparing the car shaders and Earth atlas. All eight contexts were released and the old renderers and scene graphs were collected.
+- [Direct approaches](tests/approach.mjs) cover Canyon, Frostfjord, orbital docking and both dive channels, including overrides, recoveries and record separation. [The slipway camera check](tests/slipway-view.mjs) reproduces the approach above with `DEEP=1`.
+- [Two simulated controllers](tests/gamepad-menu.mjs) exercise the browser, both button layouts, B with simultaneous stick input, and a test pulse. Hardware motors need verification on the player’s PC.
+- [Shadow sampling](tests/shadow-fade.mjs) measures light across a test roof’s projected shadow. The outer cascade faded without a seam at the join.
+- [Flight and orbital sound](tests/replay-audio.mjs), [dive sound](tests/dive-audio.mjs) and the [soundtrack](tests/music-audio.mjs) use Web Audio to measure output, speed changes and silence.
+- [Windows verification](https://github.com/Joshbomb75/apex-riviera/actions/runs/49420900303) launches the extracted x64 game. Use the [performance report](#measure-your-own-system) to compare your hardware.
+
 ## 3.1 reference views at 1440p
 
 These are in-game captures using **Ultra+**. Open a picture for the full 2560 × 1440 frame. The captures use scripted starting positions to make comparisons repeatable.
@@ -40,7 +105,7 @@ Select **Performance test → All seven**. Allow about seven minutes for three r
 
 For an RTX 5060 at **2560 × 1440**, try 100% render scale and a 60 FPS target. Look for a 1% low of at least 55 FPS, a GPU p95 below 14 ms and no frames over 33.3 ms. If one section is slow, compare the same run on Ultra and Ultra+ before changing individual options. These are targets. The software renderer used for the images cannot measure performance on your GPU.
 
-## Verification
+## Earlier verification
 
 - In 3.1.1 the [WebGL cleanup test](tests/scene-disposal.mjs) visited all seven circuits and returned to Port Azur, including a weather and chassis change. All eight graphics contexts were released. After garbage collection, no scene or renderer from those visits remained reachable in the test. To repeat the check with Chromium, run `npm run test:disposal`.
 - A separate scripted run completed all 21 World Tour laps with the real simulation, controlled inputs and substitute renderers. It checked standings, replays, reloads, restarts and saved progress. A cancellation test counted 14 renderer creations with no more than one active at a time.
