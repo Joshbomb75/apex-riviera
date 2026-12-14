@@ -152,6 +152,17 @@ try {
   await page.waitForSelector('#panel.home');
   assert.match(await page.locator('#event').textContent(),/Sirocco Park/);
   console.log('Windows opened the three-lap Earthrise grid and restored the previous road circuit.');
+  await click('Borealis Sound');
+  await page.waitForSelector('#panel.hangar');
+  await click('Start event');
+  await page.waitForSelector('#diveHUD #divePlace');
+  assert.match(await page.locator('#divePlace').textContent(),/Borealis Sound.*Lap 1/);
+  await page.keyboard.press('Escape');
+  await click('Leave event');
+  await page.waitForSelector('#panel.hangar');
+  await click('Back');
+  await page.waitForSelector('#panel.home');
+  console.log('Windows opened the Borealis Sound grid and returned to road racing.');
   assert.deepEqual(errors,[]);
   console.log('Time trial, tyre telemetry and pause passed on Windows.');
 } finally {

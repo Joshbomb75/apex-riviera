@@ -71,7 +71,7 @@ function plume(parent,point,axis,radius,reverse=false){
   };
 }
 
-function shell(kit,side,alloy,ceramic,light){
+export function shell(kit,side,alloy,ceramic,light){
   const leaf=new T.Group();
   leaf.position.set(side*.45,.73,-.03);
   kit.add(leaf);

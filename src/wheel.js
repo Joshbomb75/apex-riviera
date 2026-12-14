@@ -35,7 +35,7 @@ function pitSignal(car) {
 }
 
 // A separate unlit surface keeps the instrument panel readable in shadow.
-function dashboard(rotor) {
+function dashboard(rotor, customPage) {
   const ctx = canvas(512, 360);
   const texture = map(ctx, true);
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(128, 90),
@@ -96,6 +96,11 @@ function dashboard(rotor) {
     const now = performance.now();
     if (now < next) return;
     next = now + 32;
+    if(customPage?.(ctx,c,speed,lap)){
+      prev='';
+      texture.needsUpdate=true;
+      return;
+    }
     if(c.air&&gateCount)return flightPage(c,speed,lap,gateCount);
     wet=wet||c.compound==='Wet';
     const shift = (rpm >= 0.968 || c.limiter) && Math.floor(t * 5) % 2 === 1;
@@ -427,7 +432,7 @@ function sleeveGeometry({primary,trim}) {
   return geometry;
 }
 
-export function createWheel(liveryIndex=0) {
+export function createWheel(liveryIndex=0, customPage) {
   const scheme=getLivery(liveryIndex);
   const {primary,trim}=scheme;
   const column = new THREE.Group();
@@ -626,7 +631,7 @@ export function createWheel(liveryIndex=0) {
   }
   for (const [mat, geo] of batches) rotor.add(new THREE.Mesh(mergeGeometries(geo), mat));
 
-  const draw = dashboard(rotor);
+  const draw = dashboard(rotor, customPage);
   column.userData.update = (steer, kmh, gear, rpm, lap, currentCar, t=0, wet=false,gateCount=0) => {
     rotor.rotation.z = -1.15 * Math.tanh(7.8 * steer);
     // Phase follows the drivetrain timer. Replaying, pausing, or rendering

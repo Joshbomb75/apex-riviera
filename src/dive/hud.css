@@ -1,0 +1,39 @@
+#panel[data-course="dive"]{--scene:url(borealis-still.jpg)}
+#panel.hangar[data-course="dive"] h1{font-size:3.12rem}
+#diveHUD{
+  position:fixed;inset:0;pointer-events:none;--edge:3.2vw;--info:#77ffed;
+  text-transform:uppercase;font:italic 700 1.25rem/1 var(--cond);color:#f8ffff
+}
+#diveHUD section{
+  position:absolute;padding:.62rem .96rem .7rem;min-width:10.75rem;
+  border-top:.14rem solid var(--info);background:linear-gradient(110deg,#041225f5,#0d2437dc);
+  clip-path:polygon(0 0,100% 0,100% calc(100% - .66rem),calc(100% - .66rem) 100%,0 100%)
+}
+#diveHUD small{display:block;font:700 .69rem/1.15 var(--reg);letter-spacing:.15em;color:#d0e5f6;margin:.04rem 0 .24rem}
+#diveHUD b{font-size:2.04rem}
+#diveHUD span{white-space:pre;color:var(--info)}
+#divePlace,#diveCue,#diveClock{top:4vh}
+#divePlace,#diveDepth{left:var(--edge)}
+#divePlace span{margin-left:.85rem}
+#diveSpeed,#diveClock{right:var(--edge);text-align:right}
+#diveClock b{font:700 1.68rem/1.29 var(--reg);font-variant-numeric:tabular-nums}
+#diveHUD #diveCue{left:50%;transform:translateX(-50%);width:fit-content;min-width:13rem;max-width:36vw;text-align:center;text-wrap:balance}
+#diveCue b{font-size:1.44rem;letter-spacing:.03em}
+#diveHUD #diveCue.warn{border-color:#ffad67}
+#diveHUD #diveCue.warn b{color:#ffc588}
+#diveDepth,#diveSpeed{bottom:5.8vh}
+#diveDepth span,#diveSpeed span{display:block;margin-top:.24rem;font:700 .78rem/1.15 var(--reg);letter-spacing:.088em}
+#diveSpeed b{font-size:2.85rem}
+#diveSpeed em{font-size:1.14rem}
+#diveProgress{position:absolute;bottom:3.6vh;left:var(--edge);right:var(--edge);height:.2rem;background:#04132de6}
+#diveProgress>*{display:block;position:absolute;height:100%}
+#diveProgress i{background:var(--info)}
+#diveProgress em,#diveProgress b{top:50%;transform:translate(-50%,-50%)}
+#diveProgress em{width:2px;height:.56rem;background:white}
+#diveProgress b{width:.8rem;height:.8rem;background:#fff;border:.12rem solid #03162b;border-radius:50%}
+#diveHUD.review>:not(#diveFilm),#diveHUD:not(.review) #diveFilm{display:none}
+#diveFilm{position:absolute;inset:auto 0 0;padding:1.4rem var(--edge);background:linear-gradient(transparent,#020913f5);display:flex;align-items:center;justify-content:space-between;gap:.8rem;flex-wrap:wrap}
+#diveFilm span{font-size:1.45rem;letter-spacing:.045em}
+#diveFilm b{font:700 .8rem/1.2 var(--reg);color:white;white-space:pre;letter-spacing:.06em}
+#diveFilm div{width:100%;height:.18rem;background:#a7bed76e}
+#diveFilm i{display:block;height:100%;background:var(--a)}

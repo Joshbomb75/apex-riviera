@@ -12,17 +12,21 @@ const flags = ['stall','aided']
 // Each format retains only the channels its renderer and instruments use.
 // Discrete transitions need the time of the actual physics tick. In a four-
 // tick interval the nearest sample can claim deck contact two ticks early.
-function format(orbit) {
+function format(orbit,dive=false) {
   const motion = orbit ? [...common,'canopy','jets','thrust','reverse','jetX','jetY',
     'drift','targetSpeed','vx','vz'] : [...common,'wind','wake']
   const transitions = orbit ? ['air','gates','lap','capture'] : ['air','gates','lap']
+  if (dive) {
+    motion.push('depth','wetTyres','covers','fins','current','targetDepth')
+    transitions.push('route','selection')
+  }
   const fields = [...motion,...discrete,...flags]
   const finish = fields.length, cut = finish+1, air = cut+1
   return {motion,fields,transitions,finish,cut,air,stride:air+2*transitions.length,
     resets:fields.indexOf('resets'),speed:fields.indexOf('speed'),
     height:fields.indexOf('y'),deploy:fields.indexOf('deploy')}
 }
-const wing = format(false), orbit = format(true)
+const wing = format(false), orbit = format(true), dive = format(true,true)
 
 export class FlightReplay {
   constructor() {
@@ -47,9 +51,9 @@ export class FlightReplay {
       this.wet = race.wet
       this.totalLaps = race.totalLaps
       this.assist = race.assist
-      this.format = race.course==='orbit' ? orbit : wing
+      this.format = race.course==='dive' ? dive : race.course==='orbit' ? orbit : wing
       this.width = this.format.stride*this.count
-      // Under 18 MB for the entire five-car field. No references to the
+      // Under 24 MB for the entire five-car field. No references to the
       // road solver, contact patches, live cars or prior races survive.
       this.frames = new Float64Array(capacity*this.width)
       this.length = 0
@@ -128,10 +132,14 @@ export class FlightReplay {
         c[key] = key==='air'||key==='capture' ? !!value : value
         offset += 2
       }
+      // The submersible still rides a sloping, submerged road after
+      // capture. Preserve height, but stop jet effects at the contact tick.
+      if (this.format===dive && !c.air)
+        c.vx = c.vz = c.thrust = c.reverse = c.jetX = c.jetY = c.current = 0
       const contact = data[to+air+1]
       // Do not retract panels before the tyres touch. Split descent and
       // folding at the exact contact tick instead of across the whole span.
-      if (data[from+air] && !data[to+air] && jump<=this.times[a]) {
+      if (this.format!==dive && data[from+air] && !data[to+air] && jump<=this.times[a]) {
         const descent = Math.max(0,contact-time)/(contact-this.times[a])
         const folded = time>contact ? (time-contact)/(this.times[b]-contact) : 0
         c.y = data[from+height]*descent

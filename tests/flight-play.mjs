@@ -28,8 +28,8 @@ const bundle=await build({
         track.setLights=()=>{};
         return {renderer:{domElement:canvas},track,draw(){},updateSettings(){},dispose(){}};
       }`}));
-    builder.onLoad({filter:/[\\/](flight|orbit)[\\/]render\.js$/},()=>({contents:`
-      export {createFlightGraphics as createOrbitGraphics};
+    builder.onLoad({filter:/[\\/](flight|orbit|dive)[\\/]render\.js$/},()=>({contents:`
+      export {createFlightGraphics as createOrbitGraphics,createFlightGraphics as createDiveGraphics};
       export function createFlightGraphics(canvas,settings){
         return {renderer:{getContext:()=>null,domElement:canvas},draw(dt,race,view){
           window.flightFrame={p:{...race.player},count:race.cars.length,laps:race.totalLaps,
@@ -279,6 +279,33 @@ try{
   await key('Escape');await mode('hangar');
   assert.deepEqual(await orbitSave(),pb);
   await click('Back');await mode('home');await checkRoad();
+  const diveSave=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('riviera-borealis-19')));
+  await click('Borealis Sound');await mode('hangar');
+  await click('Dive controls');assert.match(await text('#extra'),/Current Channel/);
+  await key('Escape');await click('Conditions');await click('Start event');await mode('sky');
+  await page.keyboard.down('j');
+  state=await advance(13);assert.equal(state.wet,true);assert.equal(state.view,0);
+  assert.equal(state.count,1);assert.ok(state.p.air&&state.p.canopy===1);
+  await page.keyboard.down('q');state=await advance(5);await page.keyboard.up('q');
+  assert.equal(state.p.route,2);assert.match(await text('#divePlace'),/Solo/);
+  await key('c');state=await advance(3);assert.equal(state.view,1);
+  assert.ok(state.p.depth>40&&state.p.fins===1);
+  await key('h');await advance();assert.ok(!(await visible('#diveHUD')));await key('h');
+  state=await advance(24);assert.ok(!state.p.air&&state.p.canopy===0);
+  await advance(58);await page.keyboard.up('j');await mode('skyResults');
+  assert.match(await text('#note'),/personal best/);
+  await click('Watch replay');state=await advance(18);
+  assert.ok(state.replay&&state.p.air&&state.p.route===2&&state.p.jets===1);
+  await key('Space');await key('ArrowLeft');await key('c');await advance();
+  assert.match(await text('#diveFilm'),/Paused/);
+  await key('Escape');await click('Leave event');await mode('hangar');
+  const divePB=await diveSave();assert.ok(divePB.records['1111']>50);
+  await click('Test full lap');await mode('sky');await advance(110);await mode('skyReport');
+  assert.match(await text('#extra'),/Water entry.*Under ice.*Resurfacing.*Coast road/);
+  await key('Escape');await mode('hangar');assert.deepEqual(await diveSave(),divePB);
+  await click('Back');await mode('home');await checkRoad();
+  assert.deepEqual(await orbitSave(),pb);
+  console.log('Borealis Sound deep dive, replay, full lap, records and road return passed.');
   assert.deepEqual(errors,[]);
   console.log('Frostfjord and Earthrise, transformation, docking, seeking and record isolation passed.');
   console.log('Canyon Flight UI, clock, replay, recovery, keyboard, gamepad, wheel, records, reboot and road return passed.');

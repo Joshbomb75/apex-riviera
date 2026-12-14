@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 1.8.0 | Offline
+Windows x64 | 1.9.0 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -26,6 +26,22 @@ and choose Pit strategy > Front wing to keep the wing or replace it.
 Replacement takes four seconds on top of a tyre stop. Choose Request
 stop or press X on the keyboard before pit entry. A recovery leaves
 the damage in place. Time trial remains damage-free.
+
+BOREALIS SOUND
+Select Borealis Sound > Start event. Hold W or RT in Assisted. The car
+seals automatically. C / Y changes camera. Press H to hide the HUD.
+The steering wheel shows depth and vertical speed under water.
+Pass gate one at 18 m depth. Stay shallow for the mint Ice Slot or tap
+Q after entering the water and before gate one for the amber Current
+Channel at 50 m. Assisted will follow the route. Tap E to change your
+choice before reaching gate one. Both routes merge at 18 m.
+In Direct, use A/D to steer, Q to dive and E to rise. Tap Q right at
+gate one to select the deep fork. Follow the cues to the second gate,
+then rise for the merge. Use short inputs to oppose vertical drift.
+Push the left stick forward to dive or pull back to rise. Calibrated
+steering-wheel paddles give the same commands. Brake early before the
+hairpin. Grip recovers as the tyres dry. R or X retries. Only clean
+runs set a record. Esc > Instant replay lets you watch the conversion.
 
 EARTHRISE
 Select Earthrise > Start event. The default is Assisted and Cockpit.

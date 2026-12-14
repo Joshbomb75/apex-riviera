@@ -1,0 +1,82 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import * as T from 'three'
+import {createDiveKit,divePage} from '../src/dive/kit.js'
+import {DiveRace} from '../src/dive/race.js'
+
+function fixture(){
+  const model=new T.Group()
+  for(const id of ['FL','FR','RL','RR']){
+    const upright=new T.Group(),front=id[0]==='F'
+    upright.name=id+' upright'
+    upright.position.set((id[1]==='L'?-1:1)*(front?.839:.801),.354,front?-1.63:1.855)
+    model.add(upright)
+  }
+  const pose=createDiveKit(model,0xff6021)
+  const kit=model.getObjectByName('Borealis dive kit')
+  function render(c,t){
+    pose(c,t)
+    model.updateMatrixWorld()
+    const state=[]
+    kit.traverseVisible(o=>{
+      state.push(...o.matrixWorld.elements)
+      if(o.isPoints){
+        const {clock,power,trim}=o.material.uniforms
+        state.push(clock.value,power.value,trim.value.x,trim.value.y)
+      }
+    })
+    assert.ok(state.every(Number.isFinite))
+    assert.equal(!!state.length,model.userData.thrusters)
+    return state
+  }
+  return {model,kit,render}
+}
+
+test('Borealis pressure shell, pumps and fins rewind independently with the car',()=>{
+  const {model,kit,render}=fixture()
+  const race=new DiveRace({solo:true}),p=race.player
+  const frames=[]
+  for(const s of [0,158,264,337,384,560,901,1538,1589,1830]){
+    while(p.s<s&&race.time<70)race.tick(1/120,{throttle:1,pitch:p.air&&!p.gates?-1:0})
+    assert.ok(p.s>=s)
+    const state=render(p,race.time)
+    frames.push({car:{...p},time:race.time,state})
+    if(!s||s>1800)assert.equal(state.length,0)
+    if(s===264){
+      assert.equal(p.canopy,1)
+      assert.ok(p.covers>0&&p.covers<1)
+      assert.ok(!kit.getObjectByName('Port waterjet').visible)
+    }
+    if(s===337){
+      assert.ok(p.jets>0&&p.jets<1)
+      assert.ok(!kit.getObjectByName('Dive plane').visible)
+    }
+    if(s===384)assert.ok(p.fins>0&&p.fins<1)
+    if(p.air){
+      const jets=kit.getObjectsByProperty('name','Waterjet wake')
+      assert.equal(jets.length,2)
+      assert.ok(jets.every(x=>x.visible&&x.material.uniforms.power.value>0))
+      for(const side of ['FL','FR','RL','RR']){
+        const hub=model.getObjectByName(side+' upright')
+        const skirt=kit.getObjectByName(side+' fairing')
+        assert.ok(skirt.visible&&skirt.position.equals(hub.position))
+      }
+    }
+  }
+  assert.equal(p.resets,0)
+  for(const frame of frames.reverse())assert.deepEqual(render(frame.car,frame.time),frame.state)
+})
+
+test('The wheel gives depth, signed rise rate and a route cue without a screen HUD',()=>{
+  const lines=[],ctx={fillRect(){},fillText(s){lines.push(String(s))}}
+  const c={air:false,depth:48.9,vertical:-7.6,s:960,x:0,y:-49,vz:-46,vx:0,targetDepth:50,route:2}
+  assert.equal(divePage(ctx,c,165,2),false)
+  assert.equal(lines.length,0)
+  c.air=true
+  assert.equal(divePage(ctx,c,165,2),true)
+  for(const label of ['49','-8','VERT  M/S','CURRENT','LAP 2','165'])assert.ok(lines.includes(label))
+  lines.length=0
+  Object.assign(c,{vertical:11.65,route:1,depth:17.7,y:-17.7,targetDepth:18})
+  divePage(ctx,c,145,3)
+  for(const label of ['18','+12','ICE SLOT','LAP 3','145'])assert.ok(lines.includes(label))
+})
