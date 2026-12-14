@@ -10,6 +10,7 @@ const shader=`
   uniform vec2 pixel,nearFar;
   uniform vec4 ray;
   uniform float rain;
+  uniform bool traceReflections;
   ${aerialShader}
 
   float distanceAt(vec2 uv){
@@ -115,7 +116,8 @@ const shader=`
     }
     float occ=min(.46,.135*blocked)*(1.-smoothstep(44.,85.,d));
     vec3 base=clamp(texture2D(src,uv).rgb,vec3(0.),vec3(1.5));
-    vec3 delta=reflection(p,N,V,base,facing)-base*occ;
+    vec3 delta=-base*occ;
+    if(traceReflections)delta+=reflection(p,N,V,base,facing);
     if(!any(isnan(delta))&&!any(isinf(delta)))gl_FragColor.rgb+=delta;
   }
 `;
@@ -146,8 +148,8 @@ export function createTransport(hdr,pass,motion){
   const output=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false,
     minFilter:T.NearestFilter,magFilter:T.NearestFilter});
   const material=pass({...aerialUniforms(),ray:motion.ray,nearFar:motion.nearFar,src:{value:null},
-    depth:{value:hdr.depthTexture},pixel:{value:new T.Vector2()},rain:{value:0}},shader);
-  return function render(renderer,quad,view,picture,rain,enabled,scene,camera){
+    depth:{value:hdr.depthTexture},pixel:{value:new T.Vector2()},traceReflections:{value:true},rain:{value:0}},shader);
+  return function render(renderer,quad,view,picture,rain,enabled,scene,camera,reflect=true){
     if(!enabled){
       output.setSize(1,1);
       return null;
@@ -156,6 +158,7 @@ export function createTransport(hdr,pass,motion){
     material.uniforms.pixel.value.set(1/hdr.width,1/hdr.height);
     material.uniforms.src.value=picture.texture;
     material.uniforms.rain.value=rain;
+    material.uniforms.traceReflections.value=reflect;
     updateAir(material.uniforms,scene,camera);
     quad.material=material;
     renderer.setRenderTarget(output);

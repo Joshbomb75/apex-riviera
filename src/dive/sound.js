@@ -1,5 +1,9 @@
+import {polarWeather} from './polar.js';
+import {causticTexture,projector} from './refraction.js';
+import {bloom} from './bloom.js';
 import {current} from './current.js';
-import {coast,sea} from './coast.js';
+import {sea} from './ocean.js';
+import {coast} from './coast.js';
 import {guidance} from './guidance.js';
 import {shelf,shafts} from './shelf.js';
 import * as T from 'three';
@@ -7,7 +11,7 @@ import {noiseTexture} from '../flight/canyon.js';
 import {station} from './station.js';
 
 const {smoothstep,lerp}=T.MathUtils;
-export function createSound(scene,night,quality,sky){
+export function createSound(scene,night,quality,sky,detail=quality,reflection=0){
   const grain=noiseTexture(),clock=sky.wind;
   const dome=scene.children.find(o=>o.renderOrder===900);
   scene.background=scene.fog.color;
@@ -15,10 +19,14 @@ export function createSound(scene,night,quality,sky){
   scene.add(road);
   station(road,grain,night);
   const surface=new T.Group(),ocean=new T.Group();scene.add(surface,ocean);
-  coast(surface,grain,clock,night,quality);sea(scene,grain,clock,night);
-  shelf(scene,grain,clock,night);
-  guidance(ocean);shafts(ocean,grain,clock,quality,night);
-  const drift=current(ocean,clock,quality);
+  coast(surface,grain,clock,night,quality);
+  polarWeather(surface,clock,grain,night,detail);
+  const focus=causticTexture(),flecks=detail>=2?projector(scene,focus,night):null;
+  const shoreMap=shelf(scene,grain,clock,night,focus,detail);
+  const waves=sea(scene,grain,clock,night,detail,reflection,shoreMap);
+  guidance(ocean);shafts(ocean,grain,clock,detail,night);
+  bloom(ocean,clock,detail);
+  const drift=current(ocean,clock,detail,grain);
   const hemi=scene.children.find(o=>o.isHemisphereLight);
   const lamps=scene.children.filter(o=>o.isPointLight);
   const shore=new T.Color(night?0x162942:0xc4e5eb);
@@ -26,9 +34,9 @@ export function createSound(scene,night,quality,sky){
   const sun=new T.Color(night?0xb1ceff:0xffead7),dapple=new T.Color(0x60eaff);
   const air=new T.Color(night?0xb4caed:0xb5dbff),water=new T.Color(0x66cbff);
   const land=new T.Color(night?0x466093:0xa2c0d3),bed=new T.Color(0x17528e);
-  return (t,camera,models)=>{
+  const update=(t,camera,models)=>{
     const p=camera.position;
-    drift(t);
+    drift(t,models);
     ocean.visible=p.y<1.36;
     // Even at the clearest depth, rays to the slipways are completely
     // attenuated in the middle of the strait.
@@ -49,10 +57,15 @@ export function createSound(scene,night,quality,sky){
     sky.light.intensity=lerp(night?.85:3.53,2.35-.8*depth,immersion);
     scene.environmentIntensity=lerp(night?.68:.58,night?.77:.32,immersion);
     const car=models[0];
+    flecks?.(t,car,immersion,depth);
     lamps.forEach((l,i)=>{
       l.position.set(i?4:-4,4.3,-3.5).applyQuaternion(car.quaternion).add(car.position);
       l.color.setHex(i?0x67dfff:0xffb990);
       l.intensity=lerp(night?29:0,58,immersion);
     });
   };
+  update.grain=grain;
+  update.reflect=waves.reflect;
+  update.dispose=()=>{waves.dispose();shoreMap.dispose();grain.dispose();focus.dispose()};
+  return update;
 }

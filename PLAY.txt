@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 2.5.0 | Offline
+Windows x64 | 2.6.0 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -37,6 +37,12 @@ in the airlock and falls on return. The side bars show jet activity
 and then magnetic capture. In Direct use short thrust corrections.
 The car keeps drifting after you release thrust. Target 187 km/h at
 the dock with little vertical speed.
+
+INTO THE ABYSS
+Choose Borealis Sound > Start event. In Assisted hold W or RT to take
+the Ice Slot. For the deep Current Channel tap Q after reaching the
+water and before the first gate. Watch the car's depth on the wheel.
+Press C to follow the waterjets from behind, then try Aurora at night.
 
 GOLDEN HOUR
 Cycle Conditions to Golden hour to race from afternoon into sunset.

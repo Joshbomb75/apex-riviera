@@ -274,7 +274,7 @@ export function createOptics(renderer){
     const enhanced=settings.preset===8&&settings.quality===3;
     const damp=frame.race.surface?.damp??(settings.wet?1:0);
     mat.uniforms.enhanced.value=enhanced;
-    mat.uniforms.transport.value=transport(renderer,quad,view,picture,damp,enhanced,scene,camera);
+    mat.uniforms.transport.value=transport(renderer,quad,view,picture,damp,enhanced,scene,camera,settings.reflections!==0);
     if(day){
       collect.uniforms.sceneImage.value=picture.texture;
       quad.material=collect;

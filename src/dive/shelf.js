@@ -1,56 +1,116 @@
+import {waterline} from './waterline.js';
 import * as T from 'three';
 import {V,random} from './base.js';
 
 const {sin,cos,PI,min,max}=Math;
 const {smoothstep}=T.MathUtils;
 
-// Ice can carry sunlight many metres below the surface. Thin edges stay
-// turquoise, fractured faces scatter white, thick keels shade to cobalt.
-// Two moving fields project crossing bands of wave caustics over the faces.
-function iceMaterial(grain,clock,night){
-  const mat=new T.MeshBasicMaterial({side:T.DoubleSide});
+// Approximate transmission through porous ice with short and long path
+// colours. Frost, lensing, inclusions and the sun-facing edge have separate
+// frequencies. Absolute position keeps veins continuous across tile seams.
+function iceMaterial(grain,clock,night,focus,stone=false){
+  const mat=new T.MeshBasicMaterial({side:T.DoubleSide})
+  mat.customProgramCacheKey=()=>stone?'submarine basalt':'blue ice'
   mat.onBeforeCompile=shader=>{
-    Object.assign(shader.uniforms,{grain:{value:grain},clock,night:{value:night}});
-    shader.vertexShader='varying vec3 point;\n'+shader.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\n point=position;');
-    shader.fragmentShader='varying vec3 point;uniform float clock;uniform bool night;uniform sampler2D grain;\n'+shader.fragmentShader
+    Object.assign(shader.uniforms,{grain:{value:grain},focus:{value:focus},clock,night:{value:night}})
+    shader.vertexShader='varying vec3 point;uniform float clock;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      vec3 transformed=position;
+      #ifdef USE_INSTANCING
+        point=(instanceMatrix*vec4(transformed,1.)).xyz;
+      #else
+        point=position;
+      #endif
+    `)
+    shader.fragmentShader='varying vec3 point;uniform float clock;uniform bool night;uniform sampler2D grain,focus;\n'+shader.fragmentShader
       .replace('#include <color_fragment>',`
         vec3 n=normalize(cross(dFdx(point),dFdy(point)));
         vec3 ray=normalize(cameraPosition-point);
         vec2 face=vec2(point.x+point.z,point.y-.12*point.x);
         vec2 p=mix(face,point.xz,step(.71,abs(n.y)));
-        vec4 v=texture2D(grain,p*vec2(.0021,.006));
-        vec4 k=texture2D(grain,p*.021);
-        vec4 fine=texture2D(grain,p*.078);
-        float cut=abs(v.r-.37+.16*k.r+.012*fine.b-.064*v.g);
-        float seam=(1.-smoothstep(.002,.019,cut))*(.5+.37*k.g)+.08*k.b;
-        float lamina=sin(point.y*5.3+point.z*.21+v.g*3.+k.r*1.3);
-        float depth=clamp(-point.y*.019,0.,1.);
-        float light=clamp(.29+.71*dot(n,normalize(vec3(-.39,.62,.69)))+.41*v.r+.17*k.g,0.,1.);
+        vec4 v=texture2D(grain,p*vec2(.0031,.008));
+        vec4 k=texture2D(grain,p*vec2(.019,.04));
+        vec4 fine=texture2D(grain,p*.081);
+        float depth=max(-point.y,0.);
+        float light=clamp(.36+.53*dot(n,normalize(vec3(-.47,.69,-.54)))+.32*v.r+.12*k.g,0.,1.);
         float edge=pow(1.-clamp(dot(ray,n),0.,1.),3.);
-        float scattering=seam+.16*edge+.098*lamina*lamina;
         vec2 sun=point.xz+point.y*vec2(.51,-.29);
         vec4 surf=texture2D(grain,sun*.008+clock*vec2(.001,.003));
-        vec4 lens=texture2D(grain,sun.yx*.013-clock*vec2(.002,.004));
-        float line=abs(lens.r+surf.g*.24-.6);
-        float dapple=(1.-smoothstep(.0,.099,line))*(1.-.89*depth);
-        float band=smoothstep(.054,.74,surf.r+lens.g*.41);
-        vec3 under=mix(vec3(.002,.024,.089),vec3(.047,.46,.64),light*light);
-        under+=vec3(.07,.25,.31)*scattering+vec3(.089,.24,.27)*dapple;
-        under*=mix(vec3(1.),vec3(.24,.36,.79),depth)*(.42+.62*band);
-        under+=vec3(.054,.263,.383)*pow(max(0.,-n.y),2.)*(.21+v.r)*band*(1.-depth);
-        vec3 land=mix(vec3(.058,.43,.65),vec3(.83,.96,1.),smoothstep(.09,.94,n.y+seam*.6+.03*point.y));
-        land*=.65+.52*light+.22*scattering;
-        vec3 color=mix(under*(night?.51:1.),land*(night?.089:1.),smoothstep(-.96,1.12,point.y));
-        diffuseColor.rgb=color*(.59+.38*v.b+.24*fine.g+.16*fine.a);
-      `);
-  };
-  return mat;
+        vec4 lens=texture2D(grain,sun.yx*.013-clock*vec2(.003,.006));
+        vec2 lensA=sun*.038+.053*surf.rg+.028*lens.gr;
+        vec2 lensB=sun.yx*.047+.063*lens.rg+.018*surf.gr;
+        vec3 caustic=texture2D(focus,lensA+clock*vec2(.002,.006)).rgb;
+        caustic+=texture2D(focus,lensB-clock*vec2(.004,.002)).rgb*.68;
+        float band=smoothstep(.23,.81,surf.r+lens.g*.41);
+        // Red falls away rapidly. Blue survives the extra path below
+        // the septum, green is carried by the shallower channel.
+        vec3 transmittance=exp(-depth*vec3(.089,.054,.028));
+        vec3 sunbeam=(.32+.68*band)*transmittance;
+        vec3 dapple=caustic*sunbeam*(.18+.82*light)*vec3(.92,1.31,1.42);
+        float stria=point.y*3.2+point.z*.19+v.r*8.+k.g*1.6;
+        float lamina=sin(stria)*.5+.5;
+        ${stone?`
+          // Fractured basalt, dusted with pale silt on upward faces.
+          vec3 rock=mix(vec3(.012,.028,.091),vec3(.065,.16,.24),light);
+          rock*=.28+.57*k.b+.38*lamina+.34*fine.a;
+          rock=mix(rock,vec3(.19,.31,.44),smoothstep(.64,1.22,n.y+.41*k.g)*.54);
+          float ore=smoothstep(.82,.96,k.b)*smoothstep(.55,.94,v.r);
+          diffuseColor.rgb=rock*(.13+.88*sunbeam)+dapple*.81;
+          diffuseColor.rgb+=vec3(.014,.24,.41)*ore*(.58+.42*sin(clock+point.z*.6));
+        `:`
+          vec3 fractures=texture2D(focus,p*vec2(.007,.004)+v.rg*.028+k.gr*.006).rgb;
+          float rim=fractures.r*(.37+.49*k.g);
+          float vein=fractures.b*(.62+.39*fine.b);
+          float scattering=.43*rim+.19*edge+.079*lamina+.18*vein;
+          float thin=light*.48+v.r*.31+v.g*.17+.24*scattering;
+          vec3 under=mix(vec3(.005,.039,.104),vec3(.13,.72,.84),thin*thin);
+          under+=vec3(.27,.81,.87)*scattering+vec3(.18,.47,.61)*max(0.,-n.y)*band;
+          under*=vec3(.076,.137,.29)+sunbeam;
+          under+=dapple;
+          vec3 core=mix(vec3(.008,.167,.34),vec3(.19,.74,.84),thin);
+          float base=smoothstep(.18,.91,.38*light+n.y+.016*point.y+.17*v.g);
+          vec3 land=mix(core,vec3(.91,.97,1.)*(.55+.63*light),base);
+          land+=vec3(.46,.79,.87)*scattering+vec3(.2,.44,.49)*edge;
+          vec3 color=mix(under*(night?.54:1.),land*(night?.11:1.),smoothstep(-.89,.56,point.y));
+          diffuseColor.rgb=color*(.52+.39*v.b+.23*fine.g+.18*fine.a+.12*k.g);
+        `}
+      `)
+  }
+  return mat
 }
 
-export function shelf(scene,grain,clock,night){
+// Dense fractured pinnacles frame the current channel. Keep their innermost
+// facets beyond the 16 m lateral limit. Narrow keel teeth hanging over the
+// two lanes stop short of the actual collision planes at -11 and -36 m.
+function ravine(scene,grain,clock,night,focus,detail){
+  const rng=random(495919),rock=iceMaterial(grain,clock,night,focus,true)
+  const shape=new T.DodecahedronGeometry(1,1)
+  const pos=shape.attributes.position
+  for(let i=0;i<pos.count;i++){
+    const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i)
+    const r=.93+.07*sin(12*x+6*y)*sin(11*z+4*y)
+    pos.setXYZ(i,x*r,y*r,z*r)
+  }
+  const tr=new T.Object3D()
+  for(let k=0;k<7;k++){
+    const n=[23,39,58,77,105][detail],stones=new T.InstancedMesh(shape,rock,n)
+    for(let i=0;i<n;i++){
+      const w=2+7*rng(),h=5+rng()**2*23
+      const side=i%2?1:-1
+      tr.position.set(side*(w+23+rng()*19),-68+rng()*14,-404-170*k-170*rng())
+      tr.rotation.set(.16*(rng()-.5),rng()*2*PI,.22*side*rng())
+      tr.scale.set(w,h,w*.91)
+      tr.updateMatrix()
+      stones.setMatrixAt(i,tr.matrix)
+    }
+    stones.name='Basalt pinnacles'
+    scene.add(stones)
+  }
+  return rock
+}
+export function shelf(scene,grain,clock,night,focus,detail){
   const rand=random(310822);
-  const mat=iceMaterial(grain,clock,night);
+  const mat=iceMaterial(grain,clock,night,focus);
+  const basalt=ravine(scene,grain,clock,night,focus,detail);
   const points=[],tiles=new Map();
   function block(x,z,w,h,high,low,drift=0){
     // Separate index buffers allow the front and mirror cameras to skip
@@ -102,6 +162,20 @@ export function shelf(scene,grain,clock,night){
   for(const d of [-1,1]){
     for(let s=882;s<1069;s+=16)block(12*d,-s,24,Math.min(26,1085-s),-26.14,-33.95);
   }
+  for(const side of [-1,1]){
+    for(let i=0;i<42+detail*16;i++){
+      const s=786+380*rand(),w=1+rand()*4
+      const center=side*(10+w+rand()*12)
+      block(center,-s,w,1.5+rand()*6,-1,-7-rand()*3.2,side*rand()*1.1);
+      if(s>861&&s<1079)block(center,-s,w,2+rand()*6,-29,-33-rand()*2.4,side*rand());
+    }
+    // Fine wind-carved top edges beyond the slipways.
+    for(let i=0;i<70+detail*15;i++){
+      const s=389+(i%2?0:976)+rand()*210;
+      const w=1+4*rand(),h=rand()*9;
+      block(side*(22+w+rand()*10),-s,w,w*1.7,1+h,-5-h,side*rand()*4);
+    }
+  }
   const positions=new T.Float32BufferAttribute(points,3);
   const point=V();
   for(const indices of tiles.values()){
@@ -126,7 +200,8 @@ export function shelf(scene,grain,clock,night){
     p.setXYZ(j,x+2*rand(),-82+3*sin(x*.21+z*.041)+8*rand()+slope,z+2*rand());
   }
   bed.computeVertexNormals();
-  scene.add(new T.Mesh(bed,mat));
+  scene.add(new T.Mesh(bed,basalt));
+  return waterline(points,tiles);
 }
 
 // Individual light shafts are modelled as flared volumes with analytic
@@ -134,8 +209,9 @@ export function shelf(scene,grain,clock,night){
 // and break apart into streaks moving with the ripples on the surface.
 export function shafts(scene,grain,clock,quality,night){
   const rng=random(11451),p=[],tex=[],indices=[];
-  for(let i=0;i<34;i++){
-    const z=-447-i*31+9*rng();
+  const n=31+quality*5;
+  for(let i=0;i<n;i++){
+    const z=-447-i*1040/n+9*rng();
     const sign=i%3===0?1:-1;
     const x=sign*(7+22*rng());
     const w=3+9*rng();
@@ -143,8 +219,8 @@ export function shafts(scene,grain,clock,quality,night){
       p.push(x+w*(1+j*.57)*side+32*j,-.12-80*j,z+j*21+side*w*.23);
       tex.push((1+side)*.5,j);
     }
-    const n=i*4;
-    indices.push(n,n+1,n+2,n+1,n+3,n+2);
+    const j=i*4;
+    indices.push(j,j+1,j+2,j+1,j+3,j+2);
   }
   const geometry=new T.BufferGeometry();
   geometry.setAttribute('position',new T.Float32BufferAttribute(p,3));
@@ -164,11 +240,14 @@ export function shafts(scene,grain,clock,quality,night){
       void main(){
         float f=sin(3.141593*v.x);
         vec4 ray=texture2D(grain,vec2(v.x*.32+offset+.006*clock,offset+.002*clock));
-        float stripes=rich?ray.g*ray.g+ray.b*.29:.39;
+        float slit=texture2D(grain,vec2(v.x*.79-offset-.005*clock,offset+.003*clock)).g;
+        float stripes=rich?.19*ray.g+.91*ray.g*ray.g+.39*ray.b*slit:.53*ray.g+.23*ray.b;
         float edge=smoothstep(0.,.18,v.x)*(1.-smoothstep(.82,1.,v.x));
-        float amt=edge*(.16+f*stripes)*(1.-v.y)*smoothstep(0.,.043,v.y);
+        float amt=edge*(.04+f*stripes)*(1.-v.y)*smoothstep(0.,.043,v.y);
+        amt*=.68+.32*smoothstep(.17,.89,slit);
         amt*=smoothstep(1.,29.,dist)*(1.-smoothstep(49.,155.,dist));
-        gl_FragColor=vec4(vec3(.25,.86,1.),amt*(night?.24:.49));
+        vec3 beam=mix(vec3(.65,1.2,1.),vec3(.13,.43,1.),smoothstep(0.,.79,v.y));
+        gl_FragColor=vec4(beam,amt*(night?.37:.66));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`

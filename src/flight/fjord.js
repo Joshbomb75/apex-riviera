@@ -252,9 +252,6 @@ function stacks(scene,map,span,shore,clock){
           diffuseColor.rgb=surface+vec3(.36,.55,.67)*(edge+.54*core+.13*grain.a);
           // Teal light escapes shadowed facets, especially at the keel.
           totalEmissiveRadiance+=vec3(.0,.056,.079)*deep.r*(1.-frost);
-        }else{
-          float snow=smoothstep(.62,.86,normalize(cross(dFdx(cliff),dFdy(cliff))).y+floes.g*.14);
-          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.63,.81,.93),snow*.83);
         }
       `);
   };
@@ -340,7 +337,7 @@ function aurora(scene,map,clock){
         color*=k*streamer;
         color+=mix(vec3(.12,.53,.71),vec3(.46,.071,.49),smoothstep(.05,.26,h2))*veil*rays.r;
         color+=vec3(.019,.68,.33)*exp(-450.*h*h)*rays.b;
-        gl_FragColor=vec4(color,.82*smoothstep(0.,.095,d.y));
+        gl_FragColor=vec4(color,.62*smoothstep(0.,.095,d.y));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`

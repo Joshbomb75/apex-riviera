@@ -1,12 +1,20 @@
-# APEX · Riviera Grand Prix 2.5
+# APEX · Riviera Grand Prix 2.6
 
 Race through the streets of Port Azur, climb Col du Vent and slipstream down the long straight at Sirocco Park. Fly over a canyon or a glacier, then take a jet-powered car into orbit. Dive beneath Arctic ice at Borealis Sound. Seven original courses, playable offline.
 
-**[Download APEX Riviera 2.5 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v2.5.0/Apex-Riviera-2.5.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v2.5.0)
+**[Download APEX Riviera 2.6 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v2.6.0/Apex-Riviera-2.6.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v2.6.0)
 
 Extract the **entire ZIP** into a fresh folder, then open **Apex Riviera.exe**. The Windows build is unsigned. GitHub’s source archives omit the executable.
 
 [Graphics and simulation roadmap](ROADMAP.md#graphics-and-simulation) · [Windows releases](https://github.com/Joshbomb75/apex-riviera/releases)
+
+**2.6 · Into the Abyss** Start with **Settings → Graphics → Preset → Ultra+**, then **Borealis Sound → Start event**. Choose Assisted and hold **W** or **RT**. Try the shallow Ice Slot first. On your next lap, tap **Q** between the splash and gate one to dive to 50 metres in the Current Channel. Switch to chase view with **C** to see the jets at work.
+
+Waves reflect the station at the slipways. Foam follows the fractured edge of the ice and water washes across the canopy in both directions. Under the shelf, refracted light crosses the car and seabed. Fish scatter from approaching cars. Look for the humpbacks and the glowing jellyfish in the deep channel. Try **Conditions → Aurora** for a night run.
+
+Depth changes buoyancy and cavitation. Drifting sideways increases drag, and a rival’s jet wake can unsettle the car. The pressure model also drives the sound and bubble trails.
+
+This download includes the 2.2 lighting and materials, 2.3 road physics, 2.4 flight courses and 2.5 Earthrise overhaul. Your existing graphics preset is preserved. Run **Performance test**, then **All seven** on the results screen to check your preferred settings. The 1440p 60 FPS target for Ultra+ still needs physical hardware testing.
 
 **2.5 · Beyond Earth** Select **Earthrise → Start event**. Use the cockpit to watch the sun break over Earth as you leave the station. The sky now combines a 6144 × 3072 relief map, city lights, weather casting shadows on the planet, ocean glints, aurora and the Milky Way. The 49-second lighting cycle deliberately compresses the orbit so the eclipse ends near launch.
 
@@ -172,7 +180,7 @@ Choose **Championship → Start season → Race weekend**. The default six-round
 - Practice freely, try a single flying qualifying lap or start at the back. A qualifying retry replaces the previous attempt, even if you invalidate the new lap.
 - **Live title** shows your projected championship rank and points from the current running order. Your result saves at the flag, before the finish film.
 - Review the grid, final order, times, pit stops and penalties in **Round results**. **Standings** tracks points, wins, podiums and poles. If you leave a race early you can restart that weekend's race from the saved grid.
-- **Riviera Cup** remains a separate sprint series. Versions 0.8 through 2.5 share road progress. First launch reads your previous preferences, wheel calibration, Cup results, standalone qualifying grids and lap records when available. Keep 0.7 in a separate folder if you want to return to it.
+- **Riviera Cup** remains a separate sprint series. Versions 0.8 through 2.6 share road progress. First launch reads your previous preferences, wheel calibration, Cup results, standalone qualifying grids and lap records when available. Keep 0.7 in a separate folder if you want to return to it.
 
 ![The six-round mixed-weather calendar](media/championship-08.jpg)
 
@@ -238,7 +246,7 @@ Place the official Electron 45.7.0 x64 runtime archive in runtime/ beside SHASUM
 ```sh
 curl -fL https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-win32-x64.zip -o runtime/electron-v45.7.0-win32-x64.zip
 npm run package
-unzip -tq Apex-Riviera-2.5.0-Windows-x64.zip
+unzip -tq Apex-Riviera-2.6.0-Windows-x64.zip
 ```
 
 The portable build uses an unmodified runtime executable with a new filename. The game itself is unsigned. The Linux desktop and benchmark smoke tests in tests/ are optional. They expect the matching Electron Linux x64 archive extracted under runtime/linux/ and the unpacked app directory from npm run package.

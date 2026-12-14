@@ -10,6 +10,7 @@ import {createOptics} from '../optics.js';
 
 import {sample,curvature,distance,landing,gates} from './course.js';
 import {createDiveKit,createDiveWheel} from './kit.js';
+import {canopyFilm,bowSpray} from './immersion.js';
 import {createSound} from './sound.js';
 
 const {sin,cos,abs,max}=Math;
@@ -123,8 +124,10 @@ export function createDiveGraphics(canvas,settings){
   sky.direction.set(-.55,.34,-.71).normalize();
   sky.switchSky(night);
   const direction=night?V(-.3,1,-.45).normalize():sky.direction;
-  const sound=createSound(scene,night,quality,sky);
   const cascades=sunCascades(scene,light);
+  const detail=settings.preset===8?4:quality;
+  const sound=createSound(scene,night,quality,sky,detail,budget.reflection);
+  const film=canopyFilm(renderer,sound.grain),spray=bowSpray(scene,sky.wind,detail);
   renderer.shadowMap.enabled=budget.shadow>0;
   renderer.shadowMap.type=T.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate=false;
@@ -196,6 +199,8 @@ export function createDiveGraphics(canvas,settings){
     }
     sky.wind.value=t;
     sound(t,camera,models);
+    spray(models,race.cars);
+    sound.reflect(renderer,camera);
     // Feed only water emerging from the canopy to the existing visor
     // simulation. The aurora setting never implies rainfall on this course.
     const s=distance(p.s)-landing;
@@ -208,6 +213,7 @@ export function createDiveGraphics(canvas,settings){
     if(optics)optics.render(scene,camera,dt,settings,'dive-'+view+'-'+(race.cutTime??p.resets),0,frame);
     else renderer.render(scene,camera);
     if(cockpit){
+      film.draw(t,p);
       if(view!==lastView)mirror=0;
       rear.vibrate(t,p,settings.motion);
       mirror-=dt;
@@ -227,6 +233,8 @@ export function createDiveGraphics(canvas,settings){
   }
   function dispose(){
     removeEventListener('resize',resize);
+    film.dispose();
+    sound.dispose();
     rear.rt.dispose();
     cascades.dispose();
     light.shadow.dispose();

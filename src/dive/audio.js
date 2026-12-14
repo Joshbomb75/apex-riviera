@@ -1,5 +1,6 @@
 // Airborne sound is attenuated through the pressure canopy. Pump vibration
 // and turbulent water coupled into the hull bypass the exterior low-pass.
+import {pressure,cavitation} from './hydrodynamics.js'
 import {RaceAudio} from '../audio.js'
 import {length} from './course.js'
 
@@ -160,11 +161,12 @@ export class DiveAudio{
     set(motor.gain.gain,p.jets*(.056+.18*water+.55*load),.082)
     set(motor.source.playbackRate,.73+.62*load+.16*flow,.143)
     set(motor.filter.frequency,435+load*590)
-    set(bubbles.gain.gain,water*(.08+.17*flow+.22*load))
-    set(bubbles.filter.frequency,860+load*455)
+    const collapse=cavitation(p),eddies=p.turbulence||0
+    set(bubbles.gain.gain,water*(.08+.16*flow+.31*collapse+.11*eddies))
+    set(bubbles.filter.frequency,(890+collapse*702)/pressure(p.y)**.16)
     set(rush.gain.gain,water*(.12+.56*flow+.27*load))
-    set(rush.filter.frequency,125+220*flow)
-    set(wake.gain.gain,.27*flow*(water*.48+(1-water)*p.wetTyres))
+    set(rush.filter.frequency,125+220*flow+80*eddies)
+    set(wake.gain.gain,.27*flow*(water*.48+(1-water)*p.wetTyres)+.32*water*eddies)
     set(wake.filter.frequency,water>0?320+840*load:1800)
 
     // The nearest pump is audible across a passing lane. Use true vertical

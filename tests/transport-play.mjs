@@ -28,11 +28,11 @@ const {outputFiles}=await build({stdin:{resolveDir:process.cwd(),contents:`
   const render=createTransport(hdr,pass,{
     ray:{value:new T.Vector4(1/projection[0],1/projection[5],0,0)},
     nearFar:{value:new T.Vector2(camera.near,camera.near/camera.far)}});
-  function sample(damp,show){
+  function sample(damp,show,reflect=true){
     box.visible=show;
     renderer.setRenderTarget(hdr);
     renderer.render(scene,camera);
-    render(renderer,quad,view,hdr,damp,true,scene,camera);
+    render(renderer,quad,view,hdr,damp,true,scene,camera,reflect);
     const target=renderer.getRenderTarget();
     const pixels=new Uint16Array(target.width*target.height*4);
     renderer.readRenderTargetPixels(target,0,0,target.width,target.height,pixels);
@@ -46,7 +46,7 @@ const {outputFiles}=await build({stdin:{resolveDir:process.cwd(),contents:`
     }
     return {reflected,shadow,invalid};
   }
-  window.stats={empty:sample(1,false),dry:sample(0,true),wet:sample(1,true),
+  window.stats={empty:sample(1,false),dry:sample(0,true),wet:sample(1,true),noSSR:sample(1,true,false),dryAO:sample(0,true,false),
     off:render(renderer,quad,view,hdr,1,false,scene,camera)};
   // A patch of sky and an equally bright foreground billboard have
   // identical radiance. Only the sky can create a solar lens ghost.
@@ -85,8 +85,8 @@ try{
   page.on('pageerror',e=>errors.push(e.message));
   await page.addScriptTag({content:outputFiles[0].text});
   assert.deepEqual(errors,[]);
-  const {empty,dry,wet,off,error,sun,billboard}=await page.evaluate(()=>window.stats);
-  console.log({empty,dry,wet,sun,billboard});
+  const {empty,dry,wet,noSSR,dryAO,off,error,sun,billboard}=await page.evaluate(()=>window.stats);
+  console.log({empty,dry,wet,noSSR,sun,billboard});
   assert.equal(error,0);
   assert.equal(off,null);
   assert.equal(dry.invalid+wet.invalid+empty.invalid,0);
@@ -94,5 +94,9 @@ try{
   assert.ok(wet.reflected>dry.reflected&&dry.reflected>1);
   assert.ok(dry.shadow>empty.shadow+10);
   assert.equal(empty.shadow,0);
+  assert.equal(noSSR.reflected,0);
+  assert.deepEqual(noSSR,dryAO);
+  assert.ok(noSSR.shadow>empty.shadow+10);
+  assert.equal(noSSR.invalid,0);
   assert.ok(sun>billboard+5);
 }finally{await browser.close()}

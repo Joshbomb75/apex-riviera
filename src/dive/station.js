@@ -33,9 +33,13 @@ function tarmac(scene,grain,night){
         if(abs(line-7.9)<.096 || (abs(line-3.9)<.055&&mod(road.y,18.)<5.))base=vec3(.81,.91,.94);
         float grid=min(road.y,abs(road.y-${length.toFixed(3)}));
         if(grid<1.2)base=vec3(mod(floor(line/.6)+floor(road.y/.6),2.)*.82+.07);
+        float drift=texture2D(grit,road*vec2(.038,.004)).r;
+        float shoulder=smoothstep(8.53,9.71,line+.27*salt.r+.53*drift-.43);
+        float snow=shoulder*smoothstep(3.,9.,point.y)*smoothstep(.21,.61,drift+.34*stone.g);
+        base=mix(base,vec3(.77,.91,1.)*(.8+.32*stone.b),snow);
         diffuseColor.rgb=base*mix(1.,.42,aurora?1.:0.);
       `).replace('#include <roughnessmap_fragment>',`
-        float roughnessFactor=mix(.83,.34,puddle)+.16*(stone.g-.5);
+        float roughnessFactor=mix(mix(.83,.34,puddle)+.16*(stone.g-.5),.96,snow);
       `).replace('#include <emissivemap_fragment>',`
         float phase=mod(road.y+11.,22.)-11.;
         float shine=1./(1.+.045*phase*phase+.26*pow(9.5-line,2.));
@@ -86,10 +90,34 @@ function researchBase(structure,x,z,dir,large){
     }
     for(let i=-4;i<=4;i++){
       wall(2*i,h-2,center+14.32,1.62,2.45,.17,0xffb869,.47+rand()*2);
+      wall(2*i,h-2.27,center+14.45,1.75,.101,.12,iron)
+      wall(2*i,h-2,center+14.45,.09,2.45,.12,iron)
+      wall(2*i,h-3.58,center+14.51,1.93,.14,.68,snow)
     }
     for(const d of [-1,1]){
       wall(-9.88,h-2,center+d*13.66,.8,8.3,.78,snow);
       wall(0,h+3,center+d*11,4,1.54,1.96,iron);
+    }
+    for(const d of [-1,1]){
+      wall(d*9.22,h*.48+.51,center+14.43,.49,h*.94,.59,snow)
+      wall(d*8.4,h*.42+.51,center+14.29,.4,h*.79,.36,iron)
+      wall(d*8.4,h-.33,center+14.43,.25,.25,.23,0xff3710,5.6)
+    }
+    wall(0,h-4.36,center+14.29,17.7,.23,.58,iron)
+    wall(0,.21,center+14.29,17.7,.24,.56,snow)
+    // Insulated service catwalks, vertical frame members and steam pipes.
+    wall(-10.5,h-3.74,center,2.19,.28,28.36,iron)
+    for(const y of [h-2.87,h-2.48])wall(-11.46,y,center,.095,.09,28.44,amber)
+    for(let i=-6;i<=6;i++){
+      wall(-11.46,h-3.04,center+2.21*i,.091,1.22,.091,iron)
+      wall(2.15*i,.56,center+14.18,.13,6.91,.19,iron)
+      wall(-9.74,h+.27,center+2.18*i,.18,2.71,.12,snow)
+    }
+    for(const i of [-1,1]){
+      const height=h-5.26+i*.34
+      add(cyl,V(x-10.06*dir,10+height,z+center),.41,28.3,.41,i>0?snow:iron,0,0,PI/2)
+      wall(5.8*i,h+2.89,center,3.7,1.54,8.91,iron)
+      for(let j=-3;j<=3;j++)wall(5.8*i,h+3.76,center+j*1.17,3.71,.16,.38,snow)
     }
     if(j<1)wall(0,h-3,center+16,7.2,3.12,6.6,snow);
     if(j===0){
@@ -100,6 +128,58 @@ function researchBase(structure,x,z,dir,large){
       for(const side of [-1,1])beam(V(x+11*dir,46,z-6),V(x,11,z-6+side*18),.09,.09,iron);
       for(let y=29;y<47;y+=4)wall(11,y-10,-6,.81,1.44,.81,orange);
     }
+  }
+}
+
+// Open parabolic dishes with a segmented back frame, trussed service crane
+// and a pair of navigation masts give the station a recognizable silhouette.
+function equipment(scene,kit){
+  const {add,beam,cyl,box}=kit
+  const dish=new T.LatheGeometry(Array.from({length:12},(_,i)=>{
+    const r=8.6*i/11
+    return new T.Vector2(r,r*r*.032)
+  }),40)
+  const face=new T.MeshStandardMaterial({color:0xddedf2,side:T.DoubleSide,roughness:.48,metalness:.29})
+  for(const [x,z,yaw] of [[-44,-153,.72],[42,-265,-.91],[-62,-1729,1.24],[411,-474,-1.5],[493,-279,.52]]){
+    const panel=new T.Mesh(dish,face)
+    panel.position.set(x,22,z)
+    panel.rotation.set(.86,yaw,0,'YXZ')
+    panel.updateMatrix()
+    panel.receiveShadow=panel.castShadow=true
+    scene.add(panel)
+    const at=(r,a,h)=>V(r*cos(a),h,r*sin(a)).applyMatrix4(panel.matrix)
+    add(cyl,V(x,14,z),2.86,14,2.86,iron)
+    add(cyl,V(x,20,z),4.08,3,4.08,orange)
+    add(cyl,V(x,20,z),4.16,.27,4.16,snow)
+    for(let j=0;j<24;j++){
+      const a=j*PI/12
+      beam(at(8.6,a,2.34),at(8.6,a+PI/12,2.34),.18,.17,iron)
+      beam(at(8.6,a,2.34),at(2.5,a,-.62),.115,.11,navy)
+      if(j%6===0)beam(at(8.6,a,2.34),at(0,0,7.81),.13,.13,iron)
+    }
+    beam(at(0,0,7.11),at(0,0,8.02),.96,.96,orange)
+    beam(at(0,0,8.02),at(0,0,8.24),.68,.68,amber,3.8)
+  }
+  for(const [x,z,sign] of [[-52,-261,1],[44,-1702,-1]]){
+    const at=(a,h,d)=>V(x+sign*a,h,z+d)
+    add(cyl,at(0,17,0),3.6,20,3.6,navy)
+    add(cyl,at(0,26,0),4.8,3.8,4.8,orange)
+    add(box,at(0,30,0),6.1,4.4,4.9,snow)
+    add(box,at(0,30.4,0),6.22,1.87,5.01,navy)
+    for(const d of [-1.25,1.25]){
+      beam(at(-9,33,d),at(29,33,d),.51,.37,orange)
+      beam(at(-9,35,d),at(29,35,d),.42,.32,orange)
+      for(let i=0;i<19;i++){
+        const a=i*2-9
+        beam(at(a,i%2?33:35,d),at(a+2,i%2?35:33,d),.22,.17,orange)
+      }
+      beam(at(0,34,d),at(0,43,d),.53,.53,iron)
+      for(const a of [-9,19,29])beam(at(0,43,d),at(a,35,d),.098,.1,iron)
+      beam(at(24,33,d),at(24,19,0),.1,.1,navy)
+    }
+    add(box,at(-6,31,0),5.8,4.2,4.4,iron)
+    add(box,at(24,19,0),1.2,1.6,1.6,amber)
+    add(cyl,at(0,43,0),.71,.89,.71,0xff5013,8.5)
   }
 }
 
@@ -162,5 +242,6 @@ export function station(scene,grain,night){
   }
   for(const base of [[-32,-99,-1,true],[41,-213,1],[-39,-1665,-1,true],[67,-1825,1],
       [190,-1444,1],[398,-543,-1,true],[463,-333,1],[384,-202,-1]])researchBase(kit,...base);
+  equipment(scene,kit);
   kit.render();
 }

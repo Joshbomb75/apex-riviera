@@ -4,6 +4,8 @@ import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {shell} from '../orbit/kit.js';
 import {createWheel} from '../wheel.js';
+import {random} from './base.js';
+import {cavitation} from './hydrodynamics.js';
 import {diveCue} from './race.js';
 
 const {sin,cos,PI,round,abs}=Math;
@@ -111,26 +113,26 @@ function fairing(kit,model,side,front,color){
 // Air entrained at the nozzle breaks up into a narrow, turbulent wake. The
 // analytic swirl, expansion, buoyancy and lifetime all rewind with the clock.
 function wake(parent,side){
-  const geo=new T.BufferGeometry(),n=364;
-  const seeds=[];
-  for(let i=0;i<n;i++)seeds.push(i/n,(i*.618034)%1,(i*.324718)%1);
+  const geo=new T.BufferGeometry(),n=608;
+  const seeds=[],rand=random(5907+side);
+  for(let i=0;i<n;i++)seeds.push(i/n,rand(),rand());
   geo.setAttribute('position',new T.Float32BufferAttribute(seeds,3));
-  const uniforms={clock:{value:0},power:{value:0},trim:{value:new T.Vector2()}};
+  const uniforms={clock:{value:0},power:{value:0},vapor:{value:0},trim:{value:new T.Vector2()}};
   const mat=new T.ShaderMaterial({
     uniforms,transparent:true,depthWrite:false,
     vertexShader:`
-      uniform float clock,power;
+      uniform float clock,power,vapor;
       uniform vec2 trim;
       varying float alpha;
       void main(){
         float f=fract(position.x+clock*(1.2+.6*position.z));
-        float a=position.y*6.28318+f*2.;
-        float width=(.145+.305*f)*sqrt(position.z);
-        vec3 p=vec3(width*cos(a),width*sin(a)+f*f*.38, f*(1.25+power*3.1));
-        p.xy+=p.z*trim;
+        float a=position.y*6.28318+f*(3.+5.*vapor);
+        float width=(.145+.29*f+.54*f*f*vapor)*sqrt(position.z);
+        vec3 p=vec3(width*cos(a),width*sin(a)+f*f*.48, f*(1.25+power*3.1+7.8*vapor));
+        p.xy+=p.z*trim+f*f*vec2(sin(3.*clock+f*17.),cos(5.*clock+f*14.))*.51*vapor;
         vec4 view=modelViewMatrix*vec4(p,1.);
         float d=max(.01,-view.z);
-        alpha=(.125+.35*power)*(1.-f*f)*smoothstep(0.,.08,f)*(1.-smoothstep(8.,62.,d));
+        alpha=(.111+.23*power+.24*vapor)*(1.-f*f)*smoothstep(0.,.08,f)*(1.-smoothstep(8.,62.,d));
         gl_Position=projectionMatrix*view;
         gl_PointSize=clamp(projectionMatrix[1][1]*(3.+pow(position.z,3.)*22.)/d,1.,16.);
       }`,
@@ -156,6 +158,7 @@ function wake(parent,side){
     bubbles.visible=!!c.air;
     uniforms.clock.value=t+side*.371;
     uniforms.power.value=power;
+    uniforms.vapor.value=cavitation(c);
     uniforms.trim.value.set(-.065*c.jetX,-.075*c.jetY);
   };
 }

@@ -1,6 +1,7 @@
 // Borealis Sound. Contact with a slipway uses the normal four-tyre model.
 // Between the slipways the car can move on three independent axes. World
 // +Y is up and -Z points down the channel. Distances and speeds are SI.
+import {resistance,buoyancy,wakeAt} from './hydrodynamics.js'
 import {Race} from '../physics.js'
 import {resetTyres,wheelbase,wrap} from '../tyres.js'
 import {transmission,resetTransmission} from '../transmission.js'
@@ -30,7 +31,7 @@ function car(id){
     vertical:0,climb:0,alpha:0,ghost:0,resets:0,gates:0,finishTime:null,
     lap:1,aided:false,canopy:0,jets:0,capture:false,thrust:0,reverse:0,
     jetX:0,jetY:0,drift:0,targetSpeed:97,vx:0,vz:0,
-    route:0,selection:0,depth:0,targetDepth:0,covers:0,fins:0,current:0,wetTyres:0
+    route:0,selection:0,turbulence:0,depth:0,targetDepth:0,covers:0,fins:0,current:0,wetTyres:0
   }
 }
 
@@ -63,7 +64,7 @@ function equip(c,p){
 // Use independent damped fins. Guidance can trim a lateral lane and a
 // depth profile, while Direct has only the driver's commands, drag and
 // the slight positive buoyancy of the sealed cockpit.
-function fins(c,p,input,dt,offset){
+function fins(c,p,input,dt,offset,wakeX,wakeY){
   const v=-c.vz,bot=!!c.id,steer=bot?0:input.steer,pitch=bot?0:input.pitch
   let ax,ay
   if(c.aided||c.capture){
@@ -80,9 +81,14 @@ function fins(c,p,input,dt,offset){
       ay=6*(lip-c.y)/(h*h)-(4*c.vertical+2*exitV)/h
     }
   }else{
-    ax=22*steer-2.5*c.vx
-    ay=27*pitch+.36-1.65*c.vertical
+    ax=22*steer-(2.24+.055*abs(c.vx))*c.vx
+    ay=27*pitch+buoyancy(c.y)-(1.49+.028*abs(c.vertical))*c.vertical
   }
+  // Auto-trim counters steady buoyancy, but a jet crossing can still
+  // buffet the car. Blend the disturbance out as the ramp takes over.
+  const wakeForce=4.3*ease((landing-54-p)/26)
+  ax+=wakeForce*wakeX
+  ay+=wakeForce*wakeY
   ax=clamp(ax,-24,24)
   ay=clamp(ay,-28,28)
   c.vx+=dt*ax
@@ -94,11 +100,12 @@ function fins(c,p,input,dt,offset){
 
 // The current acts through relative speed. It can carry a coasting car,
 // but the second dive and climb both spend thrust overcoming cross-flow.
-function swim(c,p,input,dt,{offset,limit}){
+function swim(c,p,input,dt,{offset,limit,wakeX,wakeY,turbulence}){
   const v=-c.vz
   const flow=1.1*deep(p)*ease((-c.y-21)/18)
   const relative=v-flow
-  const drag=.0066*relative*abs(relative)+.013*c.vertical**2+.009*c.vx**2
+  c.turbulence=turbulence
+  const drag=resistance(c,relative)*(1+.047*turbulence)
   const power=14*pace[c.id]**2,boost=c.id?1:input.throttle
   let brake=c.id?0:input.brake,throttle=boost
   if(c.aided){
@@ -111,7 +118,7 @@ function swim(c,p,input,dt,{offset,limit}){
   c.current=flow
   const next=max(0,v+(power*c.thrust-drag-18*brake)*dt)
   c.longG=(next-v)/(dt*g)
-  fins(c,p,input,dt,offset)
+  fins(c,p,input,dt,offset,wakeX,wakeY)
   c.s+=dt*(v+next)*.5
   c.vz=-next
   c.x+=dt*c.vx
@@ -230,11 +237,19 @@ export class DiveRace {
     const narrow=c.air&&c.route===1?ease(min(p-split,merge-p)/130):0
     const offset=c.id?lane(c.id)*(1-.77*narrow):
       input.steer*(c.air?(c.route===2?6.8:5.1)-3.6*narrow:5.8)
-    let limit=110
+    let limit=110,wakeX=0,wakeY=0,turbulence=0
     for(const b of this.cars){
       if(b===c||c.ghost||b.ghost||b.finishTime!==null)continue
       const gap=this.road.gap(c,b)
       if(gap<0||gap>78||gap===0&&c.id<b.id)continue
+      if(c.air){
+        const wake=wakeAt(c,b,gap,this.time)
+        if(wake){
+          wakeX+=wake.x
+          wakeY+=wake.y
+          turbulence=clamp(turbulence+wake.amount)
+        }
+      }
       const sameSlot=narrow>.1&&b.route===1
       const merging=c.air&&b.air&&p>merge-110
       if(c.air&&b.air&&c.route!==b.route&&p<merge-110&&p>split+30)continue
@@ -245,7 +260,7 @@ export class DiveRace {
       const space=merging?14:10
       limit=min(limit,max(0,b.speed+.94*(gap-space)))
     }
-    return {offset,limit}
+    return {offset,limit,wakeX,wakeY,turbulence}
   }
 
   speedLimit(c){
@@ -327,7 +342,7 @@ export class DiveRace {
     c.heading=clamp(atan2(c.vx,max(1,-c.vz)),-.14,.14)
     c.vertical=c.speed*sin(c.pitch)
     c.y=reference(c.s).y
-    c.bank=c.drift=c.vx=c.vz=c.current=0
+    c.bank=c.drift=c.vx=c.vz=c.current=c.turbulence=0
     c.impact=.19
     c.jetX=c.jetY=c.thrust=c.reverse=0
     c.wetTyres=1

@@ -60,6 +60,10 @@ function landscape(scene,grain,quality){
       vec3 ice=mix(vec3(.31,.51,.74),vec3(.91,.985,1.),flakes.g*.35+flakes.r*.39+slab.g*.32);
       vec3 rock=mix(vec3(.022,.038,.057),vec3(.21,.24,.29),slab.r*.61+veins.g*.49);
       float striation=sin(coast.y*2.4+slab.r*22.+veins.b*3.);
+      float runoff=smoothstep(.41,.92,veins.r*slab.g+flakes.b*.34);
+      float glint=pow(max(0.,dot(normalize(cameraPosition-coast),reflect(normalize(vec3(.55,-.34,.71)),n))),16.);
+      ice=ice*(.79+.37*flakes.b)+vec3(.71,.91,1.)*(.13*runoff+.38*glint);
+      rock*=.82+.37*runoff;
       diffuseColor.rgb=mix(rock*(.49+.58*slab.b+.48*veins.g+.14*striation),ice,dust);
     `);
   };
@@ -74,10 +78,10 @@ function landscape(scene,grain,quality){
   }
 }
 
-function lights(scene,grain,clock){
+function lights(scene,grain,clock,night){
   const dome=new T.Mesh(new T.SphereGeometry(1,32,24),new T.ShaderMaterial({
     transparent:true,blending:T.AdditiveBlending,depthWrite:false,side:T.BackSide,
-    uniforms:{clock,noiseMap:{value:grain}},
+    uniforms:{clock,night:{value:night},noiseMap:{value:grain}},
     vertexShader:`
       varying vec3 eye;
       void main(){
@@ -86,26 +90,45 @@ function lights(scene,grain,clock){
         gl_Position=p.xyww;
       }`,
     fragmentShader:`
-      varying vec3 eye;uniform float clock;uniform sampler2D noiseMap;
+      varying vec3 eye;uniform float clock;uniform bool night;uniform sampler2D noiseMap;
       float hash(vec2 p){return fract(7654.*sin(dot(p,vec2(3.21,9.64))));}
       vec3 wave(vec2 uv,float y){
         vec4 phase=texture2D(noiseMap,uv);
-        float h=y-.044-phase.r*.15-.052*phase.g;
+        float ripple=texture2D(noiseMap,vec2(uv.x*2.2+.0015*clock,uv.y)).r;
+        float h=y-.033-phase.r*.16-.047*ripple;
+        float ray=texture2D(noiseMap,vec2(uv.x*4.+.002*clock,uv.y*.67)).b;
+        float curtains=.43+.46*phase.b+.34*ray+.45*pow(phase.g,3.);
         float edge=smoothstep(-.03,.042,h)*(1.-smoothstep(.018,.31,h));
-        vec3 tint=mix(vec3(.015,.93,.54),vec3(.42,.17,.99),smoothstep(.027,.25,h));
-        return tint*edge*(.078+.23*phase.b+.54*phase.a*phase.a);
+        vec3 tint=mix(vec3(.013,1.13,.61),vec3(.59,.12,1.12),smoothstep(.026,.27,h));
+        tint+=vec3(.08,.44,.81)*exp(-abs(h-.024)*39.);
+        return tint*edge*curtains*(.14+.39*phase.b+.21*phase.a*phase.a);
       }
       void main(){
         vec3 d=normalize(eye);
+        if(!night){
+          // A 22-degree ice-crystal halo and a pair of horizontal sun dogs.
+          // Angular masks remain attached to the polar sun in every camera.
+          vec3 sun=normalize(vec3(-.55,.34,-.71));
+          float angle=length(d-sun);
+          float arc=angle-.381;
+          float dogs=exp(-90.*abs(d.y-sun.y)-49.*abs(arc));
+          float wisps=texture2D(noiseMap,d.xz/(.27+max(0.,d.y))*.31+.001*clock).g;
+          vec3 halo=exp(-56.*abs(vec3(arc)+vec3(.005,0.,-.008)));
+          vec3 tint=.14*halo*(.49+.72*wisps)+vec3(1.,.72,.46)*dogs;
+          gl_FragColor=vec4(tint*smoothstep(.05,.21,d.y),1.);
+        }else{
         float a=atan(d.x,d.z)*.159154943;
+        a+=.023*sin(a*31.416+.17*clock)+.015*cos(a*18.85+.085*clock);
         vec2 p=d.xz*65./(d.y+.49);
         float radius=length(fract(p)-.5);
         float stars=step(.959,hash(floor(p)))*(1.-smoothstep(.014,.093,radius));
         float moon=distance(d,normalize(vec3(.34,.35,-.91)));
         vec3 c=wave(vec2(a+.028*d.y,.613+.003*clock),d.y);
-        c+=wave(vec2(a-.019*d.y,.42+.004*clock),d.y-.099)*.43;
+        c+=wave(vec2(a-.019*d.y,.42+.004*clock),d.y-.099)*.52;
+        c+=wave(vec2(a+.061*d.y,.73-.002*clock),d.y-.19)*.31;
         c+=vec3(.6,.94,1.)*(stars+1.35*(1.-smoothstep(.036,.038,moon))+.0017/(moon*moon+.003));
-        gl_FragColor=vec4(c*smoothstep(.03,.17,d.y),1.);
+        gl_FragColor=vec4(c*.84*smoothstep(.03,.17,d.y),1.);
+        }
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
@@ -113,45 +136,8 @@ function lights(scene,grain,clock){
   dome.frustumCulled=false;dome.renderOrder=901;scene.add(dome);
 }
 
-// At the crossing, waves get transparent locally, so the car and the wet
-// ramp remain readable above, below and all the way through the waterline.
-export function sea(scene,grain,clock,night){
-  const mat=new T.MeshBasicMaterial({side:T.DoubleSide,transparent:true,depthWrite:false,forceSinglePass:true});
-  mat.onBeforeCompile=shader=>{
-    shader.uniforms.seaMap={value:grain};shader.uniforms.time=clock;shader.uniforms.night={value:night};
-    shader.vertexShader='varying vec3 surface;\n'+shader.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\nsurface=(modelMatrix*vec4(position,1.)).xyz;');
-    shader.fragmentShader='uniform sampler2D seaMap;uniform float time;uniform bool night;varying vec3 surface;\n'+shader.fragmentShader
-      .replace('#include <color_fragment>',`
-        vec2 a=vec2(.006,-.019)*time,uv=surface.xz;
-        vec4 wide=texture2D(seaMap,uv*vec2(.009,.027)+a);
-        vec4 chop=texture2D(seaMap,uv.yx*.041-a);
-        vec3 eye=normalize(cameraPosition-surface);
-        vec2 n=vec2(-.42)+.22*wide.rg+.34*chop.gr+.28*wide.ba;
-        vec3 r=reflect(-eye,normalize(vec3(n.x,1.,n.y)));
-        float spec=pow(clamp(dot(r,normalize(vec3(-.55,.34,-.71))),0.,1.),145.);
-        float fresnel=.19+.81*pow(1.-abs(eye.y),4.);
-        float sun=night?.07:1.;
-        vec3 base=mix(vec3(.004,.04,.11),vec3(.017,.24,.41),chop.r*wide.r);
-        vec3 sky=mix(vec3(.12,.48,.57),vec3(.73,.9,1.),smoothstep(0.,1.,r.y))*sun;
-        vec3 above=mix(base,sky,fresnel)+vec3(5.,4.6,3.8)*spec*sun;
-        vec3 below=vec3(.017,.31,.53)+vec3(.61,1.,.94)*smoothstep(.13,.84,-eye.y+n.x)*sun;
-        float froth=smoothstep(.59,.84,.4*wide.b+.43*chop.g+.16*chop.a);
-        float dist=distance(cameraPosition,surface);
-        float crest=smoothstep(.66,.93,wide.r*.58+chop.g*.43);
-        above=mix(above,vec3(.67,.87,1.)*sun,crest*.54);
-        diffuseColor.rgb=mix(below,above,smoothstep(-.21,.21,eye.y))+froth*vec3(.47,.64,.68);
-        diffuseColor.a=mix(.094,.996,smoothstep(2.,20.,dist))+min(.026,.05*froth);
-      `);
-  };
-  const water=new T.Mesh(new T.PlaneGeometry(2400,1440),mat);
-  water.rotation.x=-PI/2;water.position.set(-1010,0,-970);
-  water.renderOrder=4;
-  scene.add(water);
-}
-
 export function coast(scene,grain,clock,night,quality){
   landscape(scene,grain,quality);
-  if(night)lights(scene,grain,clock);
+  lights(scene,grain,clock,night);
 
 }
