@@ -241,6 +241,8 @@ function pitStep(s,c,dt){
     if(c.serviceLeft<1e-7){
       c.serviceLeft=0
       if(c.wingChange)replaceWing(c)
+      c.bent?.fill(0)
+      c.toe?.fill(0)
       c.compound=c.replacement
       prepareCompound(c,c.compound==='Wet')
       if(race.surface?.weather){

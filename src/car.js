@@ -425,6 +425,50 @@ function makeWheel(side,front,player) {
   return mesh;
 }
 
+// Both friction faces sit between the spokes and the hub. A single
+// instanced draw per car follows all four uprights, including during a
+// wheel change. Drive linear radiance with actual per-corner temperatures.
+let rotorGeometry,rotorMaterial;
+function brakeDiscs(car,wheels){
+  if(!rotorGeometry){
+    const g=rotorGeometry=new THREE.RingGeometry(.089,.196,64,8);
+    const colors=[];
+    // Hot centre of the swept annulus and cooler edges, with wear rings.
+    const band=[.13,.41,.74,.87,.69,1,.88,.44,.11];
+    for(const k of band)for(let i=0;i<=64;i++){
+      const vent=k<.5 && (i%4===0||i%4===1)?.46:1;
+      colors.push(k*vent,k*k*vent,k*k*vent);
+    }
+    g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+    g.rotateY(Math.PI/2);
+    rotorMaterial=new THREE.MeshBasicMaterial({vertexColors:true});
+  }
+  const discs=new THREE.InstancedMesh(rotorGeometry,rotorMaterial,8);
+  discs.name='Carbon brake discs';
+  discs.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,.36,0),2.45);
+  discs.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const pose=new THREE.Object3D(),color=new THREE.Color();
+  car.add(discs);
+  return c=>{
+    discs.visible=!!c?.brakeTemp && (c.pitPhase==='service'||Math.max(...c.brakeTemp)>445);
+    if(!discs.visible)return;
+    for(const {index,pivot,tire,front} of wheels){
+      const h=THREE.MathUtils.clamp((c.brakeTemp[index]-445)/610,0,1.25);
+      color.setRGB(.018+4*h*h,.014+.83*h**4,.013+.093*h**6);
+      for(const side of sides){
+        const i=2*index+(side>0?1:0);
+        pose.position.set(side*(front?.144:.186),0,0).applyQuaternion(pivot.quaternion).add(pivot.position);
+        pose.rotation.set(tire.rotation.x,side<0?Math.PI:0,0);
+        pose.quaternion.premultiply(pivot.quaternion);
+        pose.updateMatrix();
+        discs.setMatrixAt(i,pose.matrix);
+        discs.setColorAt(i,color);
+      }
+    }
+    discs.instanceMatrix.needsUpdate=discs.instanceColor.needsUpdate=true;
+  };
+}
+
 // One instanced batch per car for the six links, spindle, brake duct
 // and their collars on all four uprights. The inner bearings are anchored
 // to the tub. The outboard joints follow the steered, sprung hub carrier.
@@ -1125,6 +1169,7 @@ export function createCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
   car.userData.mirrors=mirrors;
   car.userData.haloPost=haloPost;
   const updateLinks=suspension(car,wheels,isPlayer);
+  const updateDiscs=brakeDiscs(car,wheels);
   let lastWingTime=-1;
   car.userData.update=(steerRadians=0,wheelSpinRadians=0,time=0,c=null,travel=null,shutter=0)=>{
     const elapsed=time-lastWingTime;
@@ -1148,15 +1193,17 @@ export function createCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
     let changed=false;
     for(const {pivot,tire,front,index,s,tread,markings,contact} of wheels) {
       const stroke=travel?.[index]??0;
-      const steer=front?-steerRadians:0;
+      const steer=(front?-steerRadians:0)-(c?.toe?.[index]??0);
       // Keep the loaded contact patch on the road. Compensate for the
       // mesh's 10 mm floor clearance and ~4 mm of negative camber.
-      const compression=contact?Math.min(.012,(c?.loads?.[index]??1800)/850000):0;
-      const height=.354+stroke-compression;
+      const compression=contact?(c?.deflection?.[index]??Math.min(.012,(c?.loads?.[index]??1800)/850000)):0;
+      // Suspension travel already includes the change in rolling radius
+      // on road cars. Only subtract their static tyre compression here.
+      const height=.354+stroke-(c?.deflection ? 800*9.81*(front?.225:.275)/650000 : compression);
       changed ||= pivot.rotation.order!=='YXZ'||pivot.position.y!==height||pivot.rotation.y!==steer;
       pivot.position.y=height;
       // A little negative camber and camber gain as the upper link folds in.
-      pivot.rotation.set(0,steer,s*((front?.029:.02)+.24*stroke),'YXZ');
+      pivot.rotation.set(0,steer,s*((front?.029:.02)+.24*stroke+.043*(c?.bent?.[index]??0)),'YXZ');
       // Only the rim and tyre come off. The suspension and brake
       // assembly stay connected to the upright while the pit crew works.
       tire.position.set(s*.31*pull,.065*pull,.29*pull*transfer);
@@ -1168,6 +1215,7 @@ export function createCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
       markings.material=lettering[speed<14?0:speed<48?1:speed<112?2:3];
     }
     if(changed)updateLinks();
+    updateDiscs(c);
   };
   car.userData.update();
   return body.finish();

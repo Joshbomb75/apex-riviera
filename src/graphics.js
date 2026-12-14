@@ -308,12 +308,14 @@ export function rearView(car){
     mat.userData.bindGlass(rt.texture,shake[i]);
   });
   function vibrate(t,p,amount){
-    const drive=amount*(Math.min(1,(p.speed/73)**2)+p.shock*.72+p.impact);
+    const drive=amount*(Math.min(1,(p.speed/73)**2)+p.shock*.72+p.impact+.12*p.rpm);
     // UV shifts keep the glass vibrating at display rate even if the
     // reflected image itself is refreshed less often.
     for(let i=0;i<2;i++){
       const phase=t*(i?91:103)+i;
-      shake[i].set(.0016*Math.sin(phase*.72),.008*Math.sin(phase)+.003*Math.sin(t*144+i)).multiplyScalar(drive);
+      const knock=(p.thump?.[i]??0)+(p.shiftTime??0)*2;
+      const flex=.002*Math.sin(phase*.61)*(p.dirtyAir??0);
+      shake[i].set(.0016*Math.sin(phase*.72)+flex,.008*Math.sin(phase)+.003*Math.sin(t*144+i)+.01*knock).multiplyScalar(drive);
     }
   }
   return {rt,camera,vibrate};
@@ -449,7 +451,7 @@ export function createGraphics(canvas,settings){
     helmet.visible=!cockpit;
     helmet.userData.update?.(p,dt);
     if(car.userData.haloPost)car.userData.haloPost.opacity=cockpit?[.17,1,0][settings.halo]:1;
-    if(cockpit)wheel.userData.update(p.steer,Math.round(speed*3.6),p.gear,p.rpm,lap,p,t,wet);
+    if(cockpit)wheel.userData.update(p.steer,Math.round(speed*3.6),p.gear,p.rpm,lap,p,t,wet,0,settings.motion);
     const world=(v,x,y,z)=>v.set(x,y,z).applyQuaternion(car.quaternion).add(car.position);
     const fov=(angle)=>{
       camera.fov=angle;

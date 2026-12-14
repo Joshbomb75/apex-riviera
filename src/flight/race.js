@@ -115,7 +115,7 @@ export class CanyonRace {
     this.wet = wet
     this.assist = assist
     this.totalLaps = laps===3 ? 3 : 1
-    this.road = new Race(track, solo ? 0 : 4, wet)
+    this.road = new Race(track, solo ? 0 : 4, wet, {roadSpec:false})
     this.road.slope = d => { d.grade = -g*sin(rampAngle(d.s)); d.bank = 0 }
     this.cars = this.road.cars.map(d => {
       Object.assign(d,{frontWing:5,rearWing:5,bias:.61,springs:5,pressure:23})

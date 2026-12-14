@@ -158,3 +158,51 @@ test('opposing vehicles lose speed in head-on contact after a spin',()=>{
   assert.ok(p.impact>0 && rival.impact>0)
   assert.ok(Number.isFinite(race.speedLimit(-5000)))
 })
+
+test('rotor work heats the front axle, loses bite when too hot and cools off the pedal',()=>{
+  function stop(t){
+    const {p,run}=rig(90,false,6)
+    p.brakeTemp.fill(t)
+    run(72,{brake:.65,abs:true})
+    return {p,run}
+  }
+  const normal=stop(355),overheated=stop(1260)
+  const peak=normal.p.brakeTemp[0]
+  assert.ok(peak>600 && peak>normal.p.brakeTemp[2])
+  assert.equal(normal.p.brakeFade,0)
+  assert.ok(overheated.p.brakeFade>.3 && overheated.p.speed>normal.p.speed+4)
+  normal.run(120)
+  assert.ok(normal.p.brakeTemp[0]<peak)
+})
+
+test('combined braking warns before the tyres lock and respects the grip ellipse',()=>{
+  const loaded=rig(58,false,6).run(72,{steer:.45,brake:.6,abs:true})
+  const coast=rig(58,false,6).run(72,{steer:.45})
+  assert.ok(loaded.tyreWarning>.4 && loaded.tyreWarning>coast.tyreWarning)
+  assert.ok(loaded.utilisation.every(v=>v>0 && v<=1))
+  assert.ok(loaded.deflection[0]>loaded.deflection[1])
+  assert.equal(loaded.lockup,0)
+})
+
+test('a lock-up leaves a repeating flat spot through recovery and replay, ABS prevents it',()=>{
+  const {p,race,run}=rig(60,false,6)
+  const film=new Recorder(race)
+  for(let i=0;i<72;i++){run(1,{brake:1});film.record(race)}
+  const spot=p.flat[0]
+  assert.ok(spot>.25)
+  assert.ok(rig(60,false,6).run(72,{brake:1,abs:true}).flat.every(x=>x===0))
+  run(40)
+  let max=0,min=1
+  for(let i=0;i<60;i++){
+    run(1)
+    max=Math.max(max,p.thump[0])
+    min=Math.min(min,p.thump[0])
+  }
+  assert.ok(max-min>.2)
+  assert.ok(race.recover())
+  assert.ok(p.flat[0]>=spot)
+  const replay=film.at(film.end).cars[0]
+  assert.ok(replay.flat[0]>.15 && replay.brakeTemp[0]>355)
+  assert.ok(film.at(film.start).cars[0].flat.every(v=>!v))
+  assert.ok(p.flat[0]>=spot)
+})

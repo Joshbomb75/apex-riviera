@@ -4,6 +4,8 @@ const {abs, min, max} = Math
 export function prepareCompound(car, wet) {
   car.compound ??= wet ? 'Wet' : 'Medium'
   car.temps = Array(4).fill(wet ? 60 : 78)
+  car.flat?.fill(0)
+  car.thump?.fill(0)
   car.wear = [0, 0, 0, 0]
   car.water = Array(4).fill(wet ? 1 : 0)
   car.grip = [1, 1, 1, 1]

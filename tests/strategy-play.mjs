@@ -35,7 +35,7 @@ try{
   await click('Race weather');
   await click('Race weather');
   await click('Race distance');
-  await click('Front-wing damage');
+  await click('Collision damage');
   assert.match(await page.locator('#choices').textContent(),/Changing/);
   await click('Start race');
   await page.waitForSelector('#weather');

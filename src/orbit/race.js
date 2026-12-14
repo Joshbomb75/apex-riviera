@@ -139,7 +139,7 @@ export class OrbitRace {
     this.wet=false
     this.assist=assist
     this.totalLaps=laps===3?3:1
-    this.road=new Race(track,solo?0:4,false)
+    this.road=new Race(track,solo?0:4,false,{roadSpec:false})
     this.road.wall=width/2-1.2
     // Grip is provided by the ring's magnetic deck. On the arc, camber
     // supports part of the turn, while the rotating frame pushes outward.

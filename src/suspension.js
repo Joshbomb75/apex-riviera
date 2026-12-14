@@ -19,6 +19,9 @@ export function suspension(c,track,dt){
   // with a delay determined by wheelbase and actual speed.
   let vibration=0,contact=0;
   const stiffness=1+((c.springs??5)-5)*.085;
+  // Opposite links of each anti-roll bar apply equal and opposite
+  // torques. Sample before advancing either side of the axle.
+  const frontBar=c.roadSpec?(d[1]-d[0])*.12:0,rearBar=c.roadSpec?(d[3]-d[2])*.085:0;
   for(let i=0;i<4;i++){
     const side=c.x+xs[i]*cs-zs[i]*sn;
     const s=c.s-zs[i]*cs-xs[i]*sn;
@@ -33,16 +36,21 @@ export function suspension(c,track,dt){
     hub[i]=surface;
     const rest=800*9.81*(i<2?.225:.275);
     const load=(c.loads?.[i]??rest)-rest;
-    const springRate=(i<2?227000:251000)*stiffness;
-    const target=surface-limit(load/springRate,.030);
+    const damage=c.bent?.[i]??0;
+    const springRate=(i<2?227000:251000)*stiffness*(1-.28*damage);
+    const bar=(i<2?frontBar:rearBar)*(i%2?-1:1);
+    const radiusLoss=c.deflection ? c.deflection[i]-rest/650000 : 0;
+    hub[i]-=radiusLoss;
+    const target=hub[i]+bar-limit(load/springRate,.030)-.004*damage;
     const omega=(i<2?33:31)*Math.sqrt(stiffness);
     // Compression above equilibrium increases the normal load. Keep a
     // finite rebound even over the tallest kerbs. The solver consumes this
     // filtered deficit/excess at its next fixed step, one wheel at a time.
     const bump=limit((target-d[i])*.54*springRate,rest*.74);
     c.roadReaction[i]+=(bump-c.roadReaction[i])*(1-Math.exp(-dt*55));
-    contact=Math.max(contact,smooth((surface-d[i]-.024)/.013)*fade);
-    const accel=omega*omega*(target-d[i])-1.34*omega*d[i+4];
+    const clearance=c.roadSpec ? .031 : .024;
+    contact=Math.max(contact,smooth((surface-d[i]-clearance)/.013)*fade);
+    const accel=omega*omega*(target-d[i])-1.34*(1-.53*damage)*omega*d[i+4];
     d[i+4]+=accel*dt;
     d[i]+=d[i+4]*dt;
     vibration+=Math.abs(accel);
@@ -59,8 +67,8 @@ export function suspension(c,track,dt){
 // The driver's helmet has more inertia than the tub. Solve at short substeps
 // so a slow display, a high-refresh panel and replay give comparable motion.
 export class HelmetMotion {
-  constructor(){this.offset=new Float64Array(6)}
-  reset(){this.offset.fill(0)}
+  constructor(){this.offset=new Float64Array(6);this.lean=0}
+  reset(){this.offset.fill(0);this.lean=0}
   update(p,dt){
     const o=this.offset;
     const targetX=limit(-p.latG*.009,.034);
@@ -69,9 +77,12 @@ export class HelmetMotion {
     const n=Math.max(1,Math.ceil(dt*120));
     const h=dt/n;
     for(let i=0;i<n;i++){
+      // Sustained lateral load gradually moves the helmet towards the
+      // bolster, with a little delay as the driver changes direction.
+      this.lean+=(limit(-p.latG*.003,.009)-this.lean)*(1-Math.exp(-3.5*h));
       for(let axis=0;axis<3;axis++){
         const w=axis===1?26:15;
-        const aim=axis===0?targetX:axis===1?targetY:targetZ;
+        const aim=axis===0?targetX+this.lean:axis===1?targetY:targetZ;
         o[axis+3]+=(w*w*(aim-o[axis])-1.56*w*o[axis+3])*h;
         o[axis]+=o[axis+3]*h;
       }

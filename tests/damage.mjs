@@ -182,3 +182,27 @@ if(process.env.DAMAGE_FULL==='1')test('early and late contact trade-offs in a ni
   assert.ok(early[1]<early[0]&&early[2]<early[0])
   assert.ok(late[0]<late[1])
 })
+
+test('heavy wheel contact bends the loaded corner only when enabled and a tyre stop realigns it',()=>{
+  for(const enabled of [false,true]){
+    const s=race(),p=s.player,r=s.race
+    r.damageEnabled=enabled
+    r.cars=[p]
+    Object.assign(p,{x:r.wall-.1,s:10,speed:58,heading:.24,yaw:.24})
+    r.step(step,controls)
+    assert.equal(p.bent[1]>.3,enabled)
+    assert.equal(p.bent[0],0)
+    if(!enabled)continue
+    r.step(step,controls)
+    assert.ok(p.toe[1]>.005)
+    assert.ok(r.recover())
+    assert.ok(p.bent[1]>.3)
+    Object.assign(p,{s:track.length-165,speed:57,repairWing:false})
+    p.flat[0]=.4
+    assert.ok(s.requestPit())
+    for(let i=0;i<30/step&&!p.stops;i++)pits(s,step)
+    assert.equal(p.stops,1)
+    assert.ok([...p.bent,...p.toe,...p.flat].every(x=>x===0))
+    assert.ok(p.wingDamage>0)
+  }
+})

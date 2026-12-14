@@ -9,10 +9,10 @@ const fields=['s','x','speed','spin','steer','yaw','rpm','gear','latG','longG',
   'lockup','wheelspin','understeer','oversteer','beta','yawRate','downforce',
   'absActive','tcActive','ride','roll','pitch','shock','dirtyAir','manual','shiftTime',
   'shiftDirection','shiftDenied','limiter','engineBrake','bottoming','energy','drs','eligible',
-  'deploying','pitting','pitRequested','serviceLeft','wingChange','wingLeft','wingRight','wingDamage','stops','tyreCode','replacementCode','pitCode'];
+  'deploying','pitting','pitRequested','serviceLeft','wingChange','wingLeft','wingRight','wingDamage','brakeFade','tyreWarning','slipFront','slipRear','stops','tyreCode','replacementCode','pitCode'];
 const tyreNames=['','Soft','Medium','Hard','Wet'];
 const pitPhases=['','entry','lane','service','exit','merge','queue'];
-const channels=['loads','travel','temps','wear','skid','spinSlip'];
+const channels=['loads','travel','temps','wear','skid','spinSlip','brakeTemp','flat','thump','deflection','toe','bent','utilisation'];
 const discrete=new Set(['gear','absActive','tcActive','manual','shiftDirection','limiter','drs','eligible','deploying','pitting','pitRequested','wingChange','wingLeft','wingRight','wingDamage','stops','tyreCode','replacementCode','pitCode']);
 const circle=2*Math.PI;
 export class Recorder {

@@ -37,7 +37,11 @@ function motor(ctx, exhaust) {
   }
   let mean = 0, energy = 0
   for (let i = 0; i < out.length; i++) {
-    out[i] = Math.tanh(1.7 * out[i])
+    // Crank and half-order resonances below the primary 450 Hz firing
+    // order. These track the intake and exhaust clocks through gear cuts.
+    const crank = TAU*150*i/hz
+    const chamber = .087*Math.sin(crank)+.058*Math.sin(1.5*crank+.45)+.034*Math.sin(4.5*crank)
+    out[i] = Math.tanh(1.7 * out[i]+chamber*(exhaust ? .74 : 1.18))
     mean += out[i]
     energy += out[i] ** 2
   }
@@ -102,6 +106,19 @@ function thump(ctx, kerb) {
   return buf
 }
 
+// One loop contains exactly ten rotations of a 720 mm tyre at 22.62 m/s.
+// Keeping the impacts in the audio clock avoids hitching or skipping a
+// revolution when the display is slower than the wheel.
+function flatTyre(ctx) {
+  const b = ctx.createBuffer(1, hz, hz)
+  const y = b.getChannelData(0)
+  for (let i=0;i<y.length;i++) {
+    const t=(i%(hz/10))/hz
+    y[i]=(.54*Math.sin(TAU*98*t)+.21*Math.sin(TAU*204*t)+.14*noise())*Math.exp(-67*t)
+  }
+  return b
+}
+
 // Slowly varying shaft harmonics with gear-tooth sidebands. Integer cycles
 // keep both phase and amplitude continuous at the one-second loop boundary.
 function bearings(ctx, turbine) {
@@ -153,7 +170,7 @@ export function gripSounds(p) {
   const peak = Math.max(front, rear)
   // Give early warning on approach to the slip-angle peak. A scrub turns
   // to a brighter howl on lockup, and a lower bark for driven-wheel spin.
-  const slip = Math.max(clip((peak - .018) / .071), .9 * (p.slip || 0))
+  const slip = Math.max(.76*(p.tyreWarning||0),clip((peak - .018) / .071), .9 * (p.slip || 0))
   const lock = p.lockup || 0, spin = p.wheelspin || 0
   const loads = p.loads
   const weight = loads ? (loads[1] + loads[3] - loads[0] - loads[2]) /
@@ -226,6 +243,7 @@ export class RaceAudio {
     this.overrun = this.loop(this.exhaust, 'lowpass', 690, 0, .425, this.bus)
     const mesh = bearings(ctx, false)
     this.gears = this.loop(mesh, 'lowpass', 4700)
+    this.finalDrive = this.loop(mesh, 'bandpass', 1700, .8, .49)
     this.whistle = this.loop(bearings(ctx, true), 'lowpass', 3300, 0, .32, this.bus)
     this.turbo = this.loop(hiss, 'bandpass', 2300, 7, .32)
     this.road = this.loop(hiss, 'bandpass', 235, 1.2, 1.8)
@@ -236,6 +254,7 @@ export class RaceAudio {
     this.tyrePan.connect(this.mix)
     this.scrub = this.loop(hiss, 'bandpass', 1280, 4, .7, this.tyrePan)
     this.howl = this.loop(mesh, 'lowpass', 2280, .1, .21, this.tyrePan)
+    this.flatSpot = this.loop(flatTyre(ctx), 'lowpass', 470, 0, 0, this.tyrePan)
     this.kerb = this.loop(thump(ctx, true), 'lowpass', 1450)
     this.setWet(this.wet)
     this.setVolume(this.volume)
@@ -371,6 +390,10 @@ export class RaceAudio {
     const upshift = gear > this.gear && speed > 5
     if (gear !== this.gear && speed > 5) {
       this.knock(upshift ? .25 : .18, (upshift ? 1.18 : 1.5) * playback + .07 * noise())
+      // Brief dog engagement. The input shaft unloads during an
+      // upshift and accelerates into a lower gear under engine braking.
+      const shaft = Math.max(.4,rate)*playback
+      this.transient(this.gears.source.buffer,shaft*(upshift?1.24:.78),shaft,.18,.104,3900)
       if (!upshift) {
         const blip = Math.min(1.72, rate * 1.19) * playback
         this.transient(this.exhaust, blip, rate * playback, .39, .237, 3800)
@@ -404,6 +427,10 @@ export class RaceAudio {
     const gearHz = 250 * (11 + gear) * rpm
     drive(this.gears, (inside ? .12 : .061) * (.32 + .49 * braking + .54 * torque) * moving,
       gearHz / 1600, 4600 + 1900 * driveline)
+    // Differential stays tied to the rear axle through a clutch cut.
+    drive(this.finalDrive, (.028+.056*braking+.028*torque)*moving, .12+driveline*.95, 470+driveline*1510)
+    const flat = player.flat ? Math.max(...player.flat) : 0
+    drive(this.flatSpot, .38*flat*moving*(1-(player.lockup||0)), Math.max(.15,speed/(10*TAU*.36)), 375+v*640)
     drive(this.wind, (.48 - .07 * film) * v ** 1.51 * (1 - .27 * draft) * (inside ? 1 : .76),
       .86 + .29 * v, 405 + v * 1790, .14)
     drive(this.buffet, (.24 + .12 * (player.dirtyAir || 0)) * v ** 1.8, .75 + .24 * v, 147 + 117 * v)

@@ -1,3 +1,4 @@
+import {fitRunningGear,heatDisc,strikeWheel} from './mechanics.js'
 import {lostAero,replaceWing,strikeWing,noseContact} from './damage.js'
 import {getChassis} from './constructor.js'
 import {prepareRacecraft,zonesFor,detect,hybrid,planOpponent,pitTraffic,followingSpeed} from './racecraft.js'
@@ -106,11 +107,14 @@ function collisionImpulse(c, ds, dx) {
 }
 
 export class Race {
-  constructor(track, n = 6, wet = false) {
+  // Transformation events reuse the road integrator with their own
+  // wheel and aero specifications for each takeoff and landing.
+  constructor(track, n = 6, wet = false, {roadSpec = true} = {}) {
     this.track = track
     this.damageEnabled = false
     this.surface = null
     this.cars = Array.from({ length: n + 1 }, (_, i) => gridCar(i, wet))
+    if (roadSpec) this.cars.forEach(fitRunningGear)
     this.wet = wet
     // Compress tyre life a little more on shorter circuits. The underlying
     // heat and abrasion still come from each wheel's work and distance.
@@ -239,7 +243,11 @@ export class Race {
       const flow = q.pitting ? 0 : clamp(q.speed*cos(q.heading) / 36) * clamp(v*cos(car.heading) / 36)
       const wake = flow * clamp(1 - dx / (2.8 + d * .014))
       draft = max(draft, wake * (1 - d / 90))
-      wash = max(wash, wake * exp(-max(0, d - 5.4) / 32))
+      // The turbulent core trails the leader's velocity, not the
+      // centre of the car. Edges of the plume mix with clean air.
+      const drift = clamp(.56*d*(sin(q.heading)-.5*k*d), -3, 3)
+      const offset = abs(car.x-q.x+drift)/(2.7+d*.023)
+      wash = max(wash, flow*clamp(1-offset*offset)**2*exp(-max(0,d-5.4)/33))
     }
     car.draft = ease(car.draft, draft, dt, 5)
     car.dirtyAir = ease(car.dirtyAir, wash, dt, 6)
@@ -248,7 +256,12 @@ export class Race {
     const grip = min(...car.grip)
     const changing = this.surface?.weather
     const mu = changing ? clamp(grip+.015,.4,1) : 1
-    const pace = changing ? car.pace : car.pace * sqrt(clamp(grip + .042, .46, 1))
+    const envelope = changing ? car.pace : car.pace * sqrt(clamp(grip + .042, .46, 1))
+    // A trailing driver must brake earlier for a corner when the wing
+    // is in turbulent air. Carry a margin for faded brakes or a bent link.
+    const caution = bot ? .025*car.dirtyAir+.012*car.tyreWarning : 0
+    const repairs = car.bent ? .07*max(...car.bent)+.12*car.brakeFade : 0
+    const pace = envelope * (1-caution-repairs)
     const target = this.limitFor(car,car.s,mu) * pace
     car.targetSpeed = target
     const waterDrag = this.wet || changing ? (.00013 * v * v + .08) * .5 * (car.water[0]+car.water[1]) : 0
@@ -334,7 +347,10 @@ export class Race {
     // Allow extra opposite lock to catch a slide even when the ordinary
     // speed-sensitive steering range is narrow.
     if (car.beta * car.lock < 0 && !car.stability) {
-      const correction = max(0, abs(car.beta) - .035)
+      // Lead a growing slide by a fraction of the steering lag. As the
+      // car unwinds, give back the excess lock to avoid a tank-slapper.
+      const growth = sign(car.beta)*(car.yawRate-car.lateral/max(8,v))
+      const correction = max(0, abs(car.beta) - .035 + clamp(.055*growth,-.08,.055))
       car.steer = clamp(car.steer + correction * car.lock * 1.8, -.44, .44)
     }
     if (car.eligible && throttle > .65 && brake < .02 && v >= 27 &&
@@ -386,6 +402,7 @@ export class Race {
       const normalSpeed = side * car.speed * sin(car.heading)
       if (normalSpeed > 0) {
         car.impact = max(car.impact, clamp(normalSpeed / 14))
+        if (this.damageEnabled) strikeWheel(car,normalSpeed,side*cos(car.yaw),side*sin(car.yaw))
         if (this.damageEnabled && side*sin(car.yaw) > .012) {
           strikeWing(car,normalSpeed,side*cos(car.yaw),this.time)
         }
@@ -464,6 +481,8 @@ export class Race {
                   - b.speed*(bS*cos(b.heading)+bX*sin(b.heading))
     if (closing <= 0) return
     if (this.damageEnabled) {
+      strikeWheel(a,closing,nx*cos(yawA)-ns*sin(yawA),ds*cos(yawA)+dx*sin(yawA))
+      strikeWheel(b,closing,-nx*cos(yawB)+ns*sin(yawB),-ds*cos(yawB)-dx*sin(yawB))
       noseContact(a,closing,ds,dx,yawA,ns,nx,this.time)
       noseContact(b,closing,-ds,-dx,yawB,-ns,-nx,this.time)
     }
@@ -482,6 +501,7 @@ export class Race {
         car.drs = car.eligible = car.deploying = false
         car.draft = car.dirtyAir = 0
         car.passing = null
+        if (car.brakeTemp) for (let i=0;i<4;i++) heatDisc(car,i,dt,0,0)
       } else car.drag = this.controls(car, dt, input)
     }
     for (const car of this.cars) if (!car.pitting) this.integrate(car, dt, car.drag)

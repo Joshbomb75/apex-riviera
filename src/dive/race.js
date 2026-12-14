@@ -138,7 +138,7 @@ export class DiveRace {
     this.wet=wet // Aurora variant. Road wetness comes from the slipway.
     this.totalLaps=laps===3?3:1
     this.assist=assist
-    this.road=new Race(track,solo?0:4,false)
+    this.road=new Race(track,solo?0:4,false,{roadSpec:false})
     this.road.wall=width/2-1.2
     this.road.enableWeather()
     // Feed carried water into the actual tyre contact patches. On the

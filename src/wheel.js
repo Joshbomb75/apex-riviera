@@ -108,7 +108,9 @@ function dashboard(rotor, customPage) {
     const kmh = Math.round(Math.abs(speed));
     // Actual driver-aid interventions take precedence over tyre slip.
     const pit=pitSignal(c);
-    const warning=pit||(c.shiftDenied>0?'SHIFT DENIED':c.limiter?'LIMITER':c.absActive?'ABS':c.tcActive?'TC':c.lockup>.18?'LOCK UP':
+    const damage=c.brakeFade>.075?'BRAKE FADE':c.bent?.some(k=>k>.1)?'ALIGNMENT':
+      c.flat?.some(k=>k>.15)?'FLAT SPOT':'';
+    const warning=pit||damage||(c.shiftDenied>0?'SHIFT DENIED':c.limiter?'LIMITER':c.absActive?'ABS':c.tcActive?'TC':c.lockup>.18?'LOCK UP':
       c.wheelspin>.34?'WHEELSPIN':c.oversteer>.59?'OVERSTEER':c.understeer>.64?'UNDERSTEER':c.wingDamage?'WING '+Math.round(100*c.wingDamage)+'%':'');
     const charge=Math.round(100*THREE.MathUtils.clamp(c.energy??1,0,1));
     const brake=Math.round((c.brake||0)*12),power=Math.round((c.throttle||0)*12);
@@ -626,13 +628,21 @@ export function createWheel(liveryIndex=0, customPage) {
 
     const sleeve = new THREE.Mesh(sleeveGeo, cloth);
     assembly.add(sleeve);
-    forearms.push({ sleeve, wrist: new THREE.Vector3(side*169,-21,73),
+    forearms.push({ side, sleeve, wrist: new THREE.Vector3(side*169,-21,73),
       elbow: new THREE.Vector3(side*213,-146,294) });
   }
   for (const [mat, geo] of batches) rotor.add(new THREE.Mesh(mergeGeometries(geo), mat));
 
   const draw = dashboard(rotor, customPage);
-  column.userData.update = (steer, kmh, gear, rpm, lap, currentCar, t=0, wet=false,gateCount=0) => {
+  column.userData.update = (steer, kmh, gear, rpm, lap, currentCar, t=0, wet=false,gateCount=0,motion=1) => {
+    // Submillimetre rack kick and shift pulses share the driver's motion
+    // preference. Tie them to simulation time so seeking is repeatable.
+    const g=THREE.MathUtils.clamp(currentCar?.latG??0,-5,5);
+    const load=THREE.MathUtils.clamp(-(currentCar?.longG??0),-2,5);
+    const thump=currentCar?.thump?Math.max(...currentCar.thump)*Math.min(1,kmh/36):0;
+    const kick=motion*((currentCar?.shock??0)*.9+thump+.17*rpm);
+    assembly.position.y=.816+.0012*kick*Math.sin(123*t);
+    assembly.rotation.z=.002*kick*Math.sin(95*t);
     rotor.rotation.z = -1.15 * Math.tanh(7.8 * steer);
     // Phase follows the drivetrain timer. Replaying, pausing, or rendering
     // at a low frame rate never advances it independently of the car.
@@ -642,12 +652,21 @@ export function createWheel(liveryIndex=0, customPage) {
       const pull=currentCar?.shiftDirection===side?pulse:0;
       lever.rotation.y=-side*.137*pull;
       indexFinger.rotation.y=side*.172*pull;
-      hand.rotation.x=.074*pull;
-      hand.position.set(-side*1.56*pull,1.1*pull,2.4*pull);
+      const brace=motion*(load*.21-g*side*.11);
+      hand.rotation.x=.074*pull+.012*brace;
+      hand.position.set(-side*(1.56*pull+.44*brace),1.1*pull,2.4*pull-1.25*brace);
     }
-    for (const { sleeve, wrist, elbow } of forearms) {
-      sleeve.position.copy(wrist).applyQuaternion(rotor.quaternion);
-      sleeve.quaternion.setFromUnitVectors(forward, direction.subVectors(elbow, sleeve.position).normalize());
+    for (const { side, sleeve, wrist, elbow } of forearms) {
+      // Keep the fingertips planted, let the shoulder tuck the outside
+      // elbow and follow the raised wrist, then aim the cuff back at it.
+      const pull=currentCar?.shiftDirection===side?pulse:0;
+      sleeve.position.copy(wrist);
+      sleeve.position.z+=2.4*pull;
+      sleeve.position.applyQuaternion(rotor.quaternion);
+      const lift=sleeve.position.y-wrist.y;
+      elbow.set(side*(213+Math.abs(lift)*.13)-g*motion*3,
+        -146+.45*lift+motion*load*1.6,294-.09*lift-motion*load*3);
+      sleeve.quaternion.setFromUnitVectors(forward,direction.subVectors(elbow,sleeve.position).normalize());
     }
     draw(kmh, gear, rpm, lap,currentCar,t,wet,gateCount);
   };

@@ -1,12 +1,18 @@
-# APEX · Riviera Grand Prix 2.2
+# APEX · Riviera Grand Prix 2.3
 
 Race through the streets of Port Azur, climb Col du Vent and slipstream down the long straight at Sirocco Park. Fly over a canyon or a glacier, then take a jet-powered car into orbit. Dive beneath Arctic ice at Borealis Sound. Seven original courses, playable offline.
 
-**[Download APEX Riviera 2.2 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v2.2.0/Apex-Riviera-2.2.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v2.2.0)
+**[Download APEX Riviera 2.3 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v2.3.0/Apex-Riviera-2.3.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v2.3.0)
 
 Extract the **entire ZIP** into a fresh folder, then open **Apex Riviera.exe**. The Windows build is unsigned. GitHub’s source archives omit the executable.
 
 [Graphics and simulation roadmap](ROADMAP.md#graphics-and-simulation) · [Windows releases](https://github.com/Joshbomb75/apex-riviera/releases)
+
+**2.3 · Driving dynamics** Try a dry road race and press **T** to monitor tyre loads and all four brake temperatures. Repeated heavy braking can make the discs glow and reduce stopping power. Switch ABS off in **Settings → Driving aids**, lock a front wheel and listen for the rhythmic thump. Fresh tyres remove the flat spot. The recovery key leaves wear and damage intact.
+
+Steering now responds to tyre deformation, combined cornering and braking, ride height and the wake of the car ahead. The driver braces under load and the steering wheel responds to rack forces. High revs, gear changes and tyre scrub have new audio cues. Compatible wheels and gamepads transmit steering and tyre vibration.
+
+Enable **Collision damage** in a road race to risk bent suspension as well as front-wing damage. Check the wheel and tyre display after a heavy side impact. A tyre stop corrects the alignment. Front-wing replacement is still optional. Flight, orbit and dive retain their own handling.
 
 **2.2 · Light and materials** Select **Settings → Graphics → Preset → Ultra+**. Try sunny Port Azur first and watch the low sun filter through the palm crowns at Golden hour. Two overlapping sun shadow maps keep cockpit detail sharp while distant buildings cast longer shadows. Screen-space ambient occlusion and reflections add contact and reflected colour in the cockpit and on the road. Volumetric clouds, a new asphalt grain, tar repairs, tyre rubber and lacquer respond to the light.
 
@@ -48,7 +54,7 @@ Stay shallow for the mint **Ice Slot**. Tap **Q** underwater before the first ga
 
 [Chase camera under the ice](media/borealis-19.jpg)
 
-**1.8 · Damage and pit decisions** Switch on **Front-wing damage** in **Race weekend** or **Settings → Driving aids**. Contact can bend one or both endplates and reduce front grip at speed. Listen for the engineer’s estimate, then open **Esc → Pit strategy → Front wing**. A replacement adds four seconds to a tyre stop. Rivals make the same decision. The option starts off and time trials stay damage-free.
+**1.8 · Damage and pit decisions** Switch on **Collision damage** in **Race weekend** or **Settings → Driving aids**. Contact can bend one or both endplates and reduce front grip at speed. Listen for the engineer’s estimate, then open **Esc → Pit strategy → Front wing**. A replacement adds four seconds to a tyre stop. Rivals make the same decision. The option starts off and time trials stay damage-free.
 
 ![Wing inspection and replacement choice in the pit strategy menu](media/repairs-18.jpg)
 
@@ -152,7 +158,7 @@ Choose **Championship → Start season → Race weekend**. The default six-round
 - Practice freely, try a single flying qualifying lap or start at the back. A qualifying retry replaces the previous attempt, even if you invalidate the new lap.
 - **Live title** shows your projected championship rank and points from the current running order. Your result saves at the flag, before the finish film.
 - Review the grid, final order, times, pit stops and penalties in **Round results**. **Standings** tracks points, wins, podiums and poles. If you leave a race early you can restart that weekend's race from the saved grid.
-- **Riviera Cup** remains a separate sprint series. Versions 0.8 through 2.2 share road progress. First launch reads your previous preferences, wheel calibration, Cup results, standalone qualifying grids and lap records when available. Keep 0.7 in a separate folder if you want to return to it.
+- **Riviera Cup** remains a separate sprint series. Versions 0.8 through 2.3 share road progress. First launch reads your previous preferences, wheel calibration, Cup results, standalone qualifying grids and lap records when available. Keep 0.7 in a separate folder if you want to return to it.
 
 ![The six-round mixed-weather calendar](media/championship-08.jpg)
 
@@ -218,7 +224,7 @@ Place the official Electron 45.7.0 x64 runtime archive in runtime/ beside SHASUM
 ```sh
 curl -fL https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-win32-x64.zip -o runtime/electron-v45.7.0-win32-x64.zip
 npm run package
-unzip -tq Apex-Riviera-2.2.0-Windows-x64.zip
+unzip -tq Apex-Riviera-2.3.0-Windows-x64.zip
 ```
 
 The portable build uses an unmodified runtime executable with a new filename. The game itself is unsigned. The Linux desktop and benchmark smoke tests in tests/ are optional. They expect the matching Electron Linux x64 archive extracted under runtime/linux/ and the unpacked app directory from npm run package.

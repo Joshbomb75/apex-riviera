@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 2.2.0 | Offline
+Windows x64 | 2.3.0 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -18,6 +18,13 @@ For a quick comparison use Performance test. On the results screen,
 select All seven to include four complete laps with transformations.
 Esc cancels the run and restores your starting circuit and camera.
 
+DRIVING DYNAMICS
+In a road race, T shows disc temperatures, brake fade, flat spots and
+alignment. Ease off the brake if you lock a tyre. On a slide unwind the
+steering as the car straightens. R restores control when the road clears.
+Use a tyre stop to clear flat spots or repair alignment. A stop does not
+replace the brakes. Give overheated discs time to cool.
+
 GOLDEN HOUR
 Cycle Conditions to Golden hour to race from afternoon into sunset.
 Sunny day keeps a fixed sun. The two conditions have separate records.
@@ -27,7 +34,7 @@ seconds of warm-up and reports each phase separately. Esc cancels.
 A dash in the GPU column means no timing was available.
 
 FRONT-WING DAMAGE
-Enable Front-wing damage in Race weekend or Settings > Driving aids.
+Enable Collision damage in Race weekend or Settings > Driving aids.
 Contact can fold a wingtip and reduce front grip. After a hit, pause
 and choose Pit strategy > Front wing to keep the wing or replace it.
 Replacement takes four seconds on top of a tyre stop. Choose Request

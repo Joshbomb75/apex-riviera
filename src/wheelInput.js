@@ -205,7 +205,11 @@ export class WheelTorque {
     const load = sqrt(clamp(front / 3532, 0, 4))
     const trail = 1 / (1 + (slip / .135) ** 2)
     const grip = clamp(1 - .68*(car.understeer ?? 0) - .57*(car.lockup ?? 0), .12, 1)
-    const align = -.48 * load * sin(1.45 * atan(18 * slip)) * trail * grip
+    // The road solver integrates left and right trail independently.
+    // Normalise its moment by the approximate front acceleration at 1 g.
+    const align = car.brakeTemp && finite(car.rack)
+      ? -.48 * car.rack / (8.46 * Math.max(.5,load)) * grip
+      : -.48 * load * sin(1.45 * atan(18 * slip)) * trail * grip
     const caster = -.13 * wheel * (.65 + .35 * load)
     const damping = -.029 * this.rate
 
@@ -213,7 +217,9 @@ export class WheelTorque {
     // every two metres in suspension.js, so its phase follows track distance.
     const bump = ((car.roadReaction?.[0] ?? 0) - (car.roadReaction?.[1] ?? 0)) / 1800
     const kerb = clamp(car.curb ?? 0) * sin(PI * (car.s ?? 0)) * sign(car.x ?? 1)
-    const road = .105 * clamp(bump, -1, 1) + .135 * kerb
+    const flat = (car.thump?.[0]??0)-(car.thump?.[1]??0)
+    const pulse = car.absActive ? .047*sin(PI*(car.s??0)*.6) : 0
+    const road = .105 * clamp(bump, -1, 1) + .135 * kerb + .22*flat + pulse
 
     const fade = clamp((car.speed - .5) / 10)
     const cap = clamp(strength) * fade * fade * (3 - 2 * fade)

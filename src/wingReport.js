@@ -31,6 +31,7 @@ export function wingReport(s,row){
   return '<aside class="wingReport">'+
     row('Front wing',damaged?Math.round(100*p.wingDamage)+'% damage':'Intact')+
     diagram(p)+
+    (p.bent?.some(v=>v>0)?row('Suspension','Fix with tyres',true):'')+
     (damaged?row('Estimated loss','+'+s.race.wingDelta(p).toFixed(1)+' s / lap')+
       row('Repair advice',wingPlan(p,s.race),true):'')+
     row('Time in box',service.toFixed(1)+' s')+'</aside>'

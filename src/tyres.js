@@ -1,3 +1,4 @@
+import {floorEfficiency,heatDisc,brakeLoss,contactAngle,updateTyre} from './mechanics.js'
 import {lostAero} from './damage.js'
 import {xs, zs} from './suspension.js'
 import {compoundGrip, heat} from './compound.js'
@@ -17,6 +18,10 @@ const spin = ['spinFL', 'spinFR', 'spinRL', 'spinRR']
 const omega = ['omegaFL', 'omegaFR', 'omegaRL', 'omegaRR']
 
 export function resetTyres(c) {
+  c.thump?.fill(0)
+  c.relaxedSlip?.fill(0)
+  c.utilisation?.fill(0)
+  c.rack = c.tyreWarning = c.brakeFade = 0
   c.dirtyAir = c.turn = c.beta = c.yawRate = c.understeer = c.oversteer = c.lockup = c.wheelspin = 0
   c.downforce = c.rollLoad = c.pitchLoad = c.lateral = c.longG = c.latG = 0
   c.slip = c.slipFront = c.slipRear = c.grade = c.bank = 0
@@ -44,7 +49,7 @@ export function tyreForces(c, model, wet, dt, waterMap) {
   // a rival disturbs the front wing more than the floor and rear wing.
   const alignment = cos(c.beta)
   const pressure = g*model.aeroGrip/model.staticGrip*v2*(.08+.92*max(0,alignment)**2)
-  const floor = 1-.13*c.bottoming
+  const floor = c.roadSpec ? floorEfficiency(c) : 1-.13*c.bottoming
   const nose = front*pressure*floor*(1+.030*(c.frontWing-5))*(1-.24*c.dirtyAir)*(1-lostAero*(c.wingDamage||0))
   const tail = (1-front)*pressure*floor*(1+.034*(c.rearWing-5))*(1-.08*c.dirtyAir)
   const aero = nose+tail
@@ -78,6 +83,8 @@ export function tyreForces(c, model, wet, dt, waterMap) {
   const towards = sin(c.yaw), line = cos(c.yaw)
   let longitudinal = 0, lateral = 0, torque = 0, frontSlip = 0, rearSlip = 0
   let spinMax = 0, lockMax = 0, scrub = 0
+  let warning = 0
+  c.rack = c.brakeFade = 0
   c.tcActive = c.absActive = false
   for (let i = 0; i < 4; i++) {
     const steerAxle = i < 2
@@ -93,17 +100,20 @@ export function tyreForces(c, model, wet, dt, waterMap) {
     // A pair with unequal loads has slightly less combined grip than a
     // balanced pair. The axle reference includes the aero load.
     const reference = .5*total*(steerAxle ? front : 1-front)
-    const grip = normal*surface*compoundGrip(c,i,wet,weather)*clamp(1-.10*(normal/reference-1), .78, 1.11)
+    if (c.roadSpec) updateTyre(c,i,dt,c[spin[i]],forward-side*c.yawRate)
+    const condition = c.roadSpec ? 1-.055*c.flat[i]-.06*c.thump[i]-.085*c.bent[i] : 1
+    const grip = condition*normal*surface*compoundGrip(c,i,wet,weather)*clamp(1-.10*(normal/reference-1), .78, 1.11)
     // Slightly wider rear tyres. The rain compound has a higher drive
     // coefficient along the tread than across it.
     const peakY = grip*muY*(steerAxle ? 1 : 1.045)
     const peakX = grip*muX*(wet && !steerAxle && drive > pedal ? 1.11 : 1)
-    const steer = steerAxle ? c.steer : 0
+    const steer = (steerAxle ? c.steer : 0)+(c.toe?.[i]??0)
     const u = forward-side*c.yawRate
     const w = sideways+z*c.yawRate
     const cs = cos(steer), ss = sin(steer)
     const rolling = u*cs+w*ss, sliding = w*cs-u*ss
-    const alpha = -atan(sliding/max(abs(rolling), 6))
+    const angle = -atan(sliding/max(abs(rolling), 6))
+    const alpha = c.roadSpec ? contactAngle(c,i,angle,rolling,dt) : angle
     if (steerAxle) frontSlip += .5*alpha
     else rearSlip += .5*alpha
     const fraction = lateralFraction(alpha, wet)
@@ -111,7 +121,10 @@ export function tyreForces(c, model, wet, dt, waterMap) {
     // heavily loaded rear wheel. Wheel braking opposes rotation even
     // while the car is sliding backwards after a spin.
     const propulsive = steerAxle ? 0 : drive*(.15+.70*normal/rearLoad)
-    const brakingForce = pedal*.5*(steerAxle ? c.bias : 1-c.bias)+(steerAxle ? 0 : c.engineBrake*.5)
+    const fade = c.roadSpec ? brakeLoss(c.brakeTemp[i]) : 0
+    c.brakeFade = max(c.brakeFade,fade)
+    const hydraulic = pedal*.5*(steerAxle ? c.bias : 1-c.bias)*(1-fade)
+    const brakingForce = hydraulic+(steerAxle ? 0 : c.engineBrake*.5)
     const braking = brakingForce > propulsive
     const direction = rolling < 0 ? -1 : 1
     let ask = propulsive-brakingForce
@@ -139,9 +152,27 @@ export function tyreForces(c, model, wet, dt, waterMap) {
     // a launch while allowing heavy wheelspin to break away in a turn.
     const stiffness = .19+.60*clamp(overload*6)*clamp(1-abs(alpha)/.045)
     const scrubLimit = braking ? 0 : abs(fraction)*stiffness
-    const capacity = max(scrubLimit, sqrt(1-use*use))
     let fx = use*peakX*(1-.045*c.spinSlip[i])*sqrt(1-scrubLimit*scrubLimit)
-    let fy = clamp(fraction, -capacity, capacity)*peakY
+    let fy
+    if (c.roadSpec) {
+      // Blend into the edge of the friction ellipse rather than clipping
+      // steering abruptly when the driver carries brake into a corner.
+      // Scale the projected lateral request with the actual tread force.
+      const x = fx/peakX
+      const room = sqrt(max(0,1-x*x))
+      const y = abs(fraction)
+      const band = .12*room*abs(x)
+      const blend = y-room+band
+      const demand = blend<=0 ? y : blend>=2*band ? room : y-blend*blend/(4*band)
+      fy = (fraction<0 ? -1 : 1)*peakY*demand
+      c.utilisation[i] = min(1,sqrt(x*x+demand*demand))
+      // Pneumatic trail falls with steering saturation and combined load.
+      if (steerAxle) c.rack += fy*(1-c.skid[i])/(1+(alpha/.128)**2)*(.95-.38*x*x)
+      warning = max(warning,clamp((c.utilisation[i]-.78)/.22)*clamp(abs(alpha)*34))
+    } else {
+      const capacity = max(scrubLimit, sqrt(1-use*use))
+      fy = clamp(fraction, -capacity, capacity)*peakY
+    }
     if (c.skid[i] > .001) {
       // A locked tyre cannot steer, but it still resists sideways motion
       // during a spin. Its kinetic friction opposes the entire slip vector.
@@ -155,11 +186,16 @@ export function tyreForces(c, model, wet, dt, waterMap) {
     lateral += across
     torque += z*across-side*along
     const treadSpeed = rolling*(1-c.skid[i])+c.spinSlip[i]*max(5, v*.36)
+    if (c.roadSpec) {
+      const discShare = hydraulic/max(.001,brakingForce)
+      heatDisc(c,i,dt,discShare*min(brakingForce,abs(fx-propulsive)),treadSpeed)
+    }
     heat(c,i,dt,fx,fy,rolling,sliding,treadSpeed,weather)
     c[omega[i]] = treadSpeed/radius
     c[spin[i]] = (c[spin[i]]+dt*c[omega[i]])%revolution
     scrub = max(scrub, clamp((abs(alpha)-.059)*10))
   }
+  c.tyreWarning = ease(c.tyreWarning,warning*clamp(v/14),dt,18)
   c.lockup = lockMax
   c.wheelspin = spinMax
   c.slipFront = frontSlip

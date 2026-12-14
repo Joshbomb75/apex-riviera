@@ -134,3 +134,21 @@ test('damaged tips deform on all chassis and replay restores the original geomet
     assert.deepEqual(vertices(),bent)
   }
 }))
+
+test('a hot rotor glows independently and follows the upright when the tyre comes off',()=>withCanvas(()=>{
+  const car=createCar(0,true)
+  const discs=car.getObjectByName('Carbon brake discs')
+  const hub=car.getObjectByName('FL upright')
+  const c={brakeTemp:[355,355,325,325],toe:[.015,0,0,0]}
+  car.userData.update(0,0,0,c)
+  assert.equal(discs.visible,false)
+  assert.equal(hub.rotation.y,-.015)
+  c.brakeTemp[0]=950
+  car.userData.update(0,0,.2,c)
+  assert.ok(discs.visible)
+  assert.ok(discs.instanceColor.array[0]>1 && discs.instanceColor.array[6]<.1)
+  const x=discs.instanceMatrix.array[12]
+  car.userData.update(0,0,.5,{...c,pitPhase:'service',serviceLeft:1.25})
+  assert.ok(Math.abs(hub.children[0].position.x)>.3)
+  assert.equal(discs.instanceMatrix.array[12],x)
+}))

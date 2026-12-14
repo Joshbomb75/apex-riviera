@@ -330,8 +330,8 @@ function weekend(index=0){
     weekend(settings.wet?4:5);
   },null,changing?'Changing':conditions(),settings.golden?'Dry race from late afternoon to sunset. Expect moving shadows and low sun.':changing?'Qualify in the sun. Expect a shower and a drying line during the race.':'Select Changing for a daytime shower during the race.']);
   const damageIndex=items.length;
-  items.push(option('Front-wing damage','damage',[false,true],['Off','On'],()=>weekend(damageIndex)));
-  items.at(-1)[4]='Race only. Contact can bend the front wing. Replacement adds '+wingTime+' s to a tyre stop.';
+  items.push(option('Collision damage','damage',[false,true],['Off','On'],()=>weekend(damageIndex)));
+  items.at(-1)[4]='Race only. Tyre stops fix bent suspension. A new front wing adds '+wingTime+' s.';
   items.push(linkHome);
   panel('weekend','Race weekend',g.track.name+'   /   '+(changing?'Sun · Rain · Sun':conditions()),items,stats,'Return to the main menu.',index);
 }
@@ -553,7 +553,7 @@ function settingsMenu(index=0){
     ['Restore defaults',()=>{keyboard.clear();Object.assign(settings,defaults,{wet:settings.wet,golden:settings.golden,venue:settings.venue,chassis:settings.chassis,livery:settings.livery});wheel.connect();save();g.updateSettings();settingsMenu(8)},'retry'],
     ['Back',back,'back']
   ];
-  panel('settings','Settings','Garage   /   2.2',items,'','Left / right to adjust   •   Autosaved',index);
+  panel('settings','Settings','Garage   /   2.3',items,'','Left / right to adjust   •   Autosaved',index);
 }
 function option(name,prop,values,labels,after,unit=''){
   const current=values.indexOf(settings[prop]);
@@ -596,7 +596,7 @@ function setup(id,index=0){
     change('Gamepad vibration','rumble',[0,.5,1],amount);
     change('Stick dead zone','deadzone',[.04,.08,.12,.16,.2],['4%','8%','12%','16%','20%']);
     change('Corner guide','coach');
-    change('Front-wing damage','damage');
+    change('Collision damage','damage');
     const notes=['Assists with braking, steering and yaw stability. You still choose the line.',
       'Reduces brake pressure at a tyre about to lock.',
       'Limits torque when a driven tyre loses grip.',
@@ -606,7 +606,7 @@ function setup(id,index=0){
       'For gamepads with dual rumble. Reacts to kerbs, slip and contact.',
       'Raise this if the car steers with the stick at rest.',
       'Shows the next turn and suggested speed based on grip. The guide never steers or brakes for you.',
-      'Applies from your next road race. Contact can cost front grip. Choose repairs in Pit strategy.',
+      'Road race contact can bend the wing and suspension. Tyre stops reset alignment.',
       'Driving aids are saved on this device.'];
     items.forEach((item,i)=>item[4]=notes[i]);
     note=notes.at(-1);
