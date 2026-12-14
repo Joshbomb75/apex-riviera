@@ -8,6 +8,7 @@
 | [3.3](releases/3.3.0.md) | Driver controls | Try Direct with Approach set to Assist at Borealis Sound. Clear the last gate, ease off the stick and let the fins guide you up the slipway. |
 | [3.4](releases/3.4.0.md) | Borealis Sound | Choose Aurora, start in cockpit view, then switch to chase on the slipway to see the wakes fan out behind the field. |
 | [3.5](releases/3.5.0.md) | Long views | Watch the shadows on the Port Azur straight, then approach the end of the Canyon bridge in cockpit view. On Earthrise, follow the illuminated rails into the final braking zone. |
+| [3.6](releases/3.6.0.md) | Night Ferry | Open Settings → Sound & radio to adjust Music volume and Replay music. Start a replay, press A to change speed and use the D-pad to seek. |
 <!-- guide -->
 
 ## Refinement series

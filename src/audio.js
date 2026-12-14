@@ -347,6 +347,12 @@ export class RaceAudio {
 
   // Pause preserves the radio history. Only a session exit should forget
   // the driver and the track referenced by the engineer.
+  resetReplay() {
+    // A seek near a stationary car can jump several seconds while moving
+    // fewer than 16 metres. Re-seed shift and impact detectors on the cut.
+    this.prevPlayer=null
+  }
+
   releaseSession() {
     this.engineer.silence()
     this.engineer.session = this.prevPlayer = null

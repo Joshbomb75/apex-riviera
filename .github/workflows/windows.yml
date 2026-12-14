@@ -44,6 +44,8 @@ jobs:
           CHROME=$(which google-chrome) node tests/flight-audio.mjs
           CHROME=$(which google-chrome) node tests/orbit-audio.mjs
           CHROME=$(which google-chrome) node tests/dive-audio.mjs
+          CHROME=$(which google-chrome) node tests/replay-audio.mjs
+          CHROME=$(which google-chrome) node tests/music-audio.mjs
           runtime=electron-v45.7.0-win32-x64.zip
           curl -fsSL --retry 3 "https://github.com/electron/electron/releases/download/v45.7.0/$runtime" -o "runtime/$runtime"
           version=$(node -p "require('./package.json').version")

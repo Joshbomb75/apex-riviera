@@ -19,6 +19,7 @@ import {Feedback,gripDisplay} from './feedback.js';
 import {Recorder,introLength,finishLength} from './film.js';
 import {Benchmark} from './benchmark.js';
 import {createGraphics} from './graphics.js';
+import {Music} from './music.js';
 import {RaceAudio} from './audio.js';
 import {Session,duration,drivers,step} from './session.js';
 import {createHud} from './hud.js';
@@ -32,9 +33,11 @@ const el=id=>document.getElementById(id);
 const app=navigator.userAgent.includes('Electron/');
 // Keep the original 0.7 records available if the player returns to that release.
 const prefs='riviera-08';
+const music=new Music();
+addEventListener('pagehide',()=>music.dispose(),{once:true});
 const feedback=new Feedback(),tyrePanel=gripDisplay(el('grip'));
 const defaults={...wheelDefaults,...baseline,venue:"azur",chassis:0,livery:0,distance:3,golden:false,dynamic:false,startingTyre:"Medium",manual:false,coach:false,radio:true,helmet:false,dirt:true,hud:true,
-  damage:false,preset:2,shadows:-1,mirrors:-1,reflections:-1,taa:true,goal:60,quality:2,profile5060:true,scale:1,seat:0,reach:0,apex:1,abs:true,tc:true,nintendo:false,rumble:.5,telemetry:false,deadzone:.08,view:0,motion:1,fov:63,assist:true,halo:0,volume:70,fps:false,wet:true,blur:.65,films:true};
+  damage:false,preset:2,shadows:-1,mirrors:-1,reflections:-1,taa:true,goal:60,quality:2,profile5060:true,scale:1,seat:0,reach:0,apex:1,abs:true,tc:true,nintendo:false,rumble:.5,telemetry:false,deadzone:.08,view:0,motion:1,fov:63,assist:true,halo:0,volume:70,music:60,replayMusic:false,fps:false,wet:true,blur:.65,films:true};
 const loaded=loadSave({getItem:k=>localStorage.getItem(k)},prefs,defaults);
 const {settings,records,qualifications}=loaded;
 let {cup:history,season}=loaded;
@@ -639,7 +642,7 @@ function settingsMenu(index=0){
     ['Restore defaults',()=>resetPrompt(false),'retry'],
     ['Back',back,'back']
   ];
-  panel('settings','Settings','Garage   /   3.5',items,'','Left / right to adjust   •   Autosaved',index);
+  panel('settings','Settings','Garage   /   3.6',items,'','Left / right to adjust   •   Autosaved',index);
 }
 function option(name,prop,values,labels,after,unit=''){
   const current=values.indexOf(settings[prop]);
@@ -670,7 +673,13 @@ function setup(id,index=0){
     title='Sound & radio';
     change('Master volume','volume',Array.from({length:11},(_,i)=>10*i),null,'%');
     change('Engineer radio','radio');
-    note='Your engineer calls out race events. Radio is silent in replays and performance tests.';
+    change('Music volume','music',Array.from({length:11},(_,i)=>10*i),null,'%');
+    change('Replay music','replayMusic');
+    items[0][4]='Overall level for the car, environment, radio and soundtrack.';
+    items[1][4]='Your engineer calls out race events. Radio is silent in replays and performance tests.';
+    items[2][4]='Night Ferry  /  Original score. Set to 0% to switch music off. Races are always music-free.';
+    items[3][4]='Add a quiet instrumental track to the recorded race sounds. Pausing stops both.';
+    note='Music and radio settings are saved on this device.';
   }else if(id==='driving'){
     title='Driving aids';
     change('Braking & steering assist','assist');
@@ -987,11 +996,12 @@ function filmInput(code){
     el('filmSub').textContent=replayCameras[film.view]||'Director';
   }
   if(code==='Space'){
-    if(film.paused&&film.time>=film.length)film.time=0;
+    if(film.paused&&film.time>=film.length){film.time=0;audio.resetReplay()}
     film.paused=!film.paused;dirty=true;
     audio.setVolume(film.paused?0:settings.volume/100);
   }
   if(code==='ArrowLeft'||code==='ArrowRight'){
+    audio.resetReplay();
     film.time=Math.max(0,Math.min(film.length,film.time+(code==='ArrowLeft'?-3:3)));
   }
   if(code==='Enter')film.rate=nextSpeed(film.rate);
@@ -1021,7 +1031,19 @@ function drawFilm(dt){
   g.draw(advance,intro?clock:race.time,race,session.solo?lap:Math.min(session.totalLaps,lap),false,false,film);
 }
 
+function soundtrack(){
+  if(tour||benchmark||mode==='loading'||mode==='drive'||mode==='sky'||mode==='skyReport'||mode==='tests')return 'off';
+  if(mode==='skyReplay')return flight.replayRunning?'replay':'off';
+  if(mode==='film')return film.paused?'off':film.kind==='finish'?'results':film.kind;
+  if(mode==='finish')return prev==='report'?'off':'results';
+  if(mode==='skyResults'||mode==='standings'||mode==='worldResults')return 'results';
+  if(mode==='venues'||mode==='hangar'||mode==='flightHelp'||mode==='weekend')return 'circuit';
+  if(mode==='pause'||mode==='skyPause'||mode==='strategy'||mode==='lab')return 'off';
+  if(mode==='car'||mode==='settings'||mode==='gamepad'||mode==='keyboard'||mode==='wheel'||groups.includes(mode))return 'garage';
+  return 'menu';
+}
 function loop(now){
+  music.update(soundtrack(),settings);
   if(mode==='loading'||document.hidden){requestAnimationFrame(loop);return}
   readPad(now);
   wheel.poll(mode==='sky'||mode==='drive'&&!benchmark,press,()=>{

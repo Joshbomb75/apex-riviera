@@ -1,8 +1,8 @@
-# APEX · Riviera Grand Prix 3.5
+# APEX · Riviera Grand Prix 3.6
 
 Race through the streets of Port Azur, climb Col du Vent and slipstream down the long straight at Sirocco Park. Fly over a canyon or a glacier, then take a jet-powered car into orbit. Dive beneath Arctic ice at Borealis Sound. Seven original courses, playable offline.
 
-**[Download APEX Riviera 3.5.0 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v3.5.0/Apex-Riviera-3.5.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v3.5.0)
+**[Download APEX Riviera 3.6.0 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v3.6.0/Apex-Riviera-3.6.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v3.6.0)
 
 Extract the **entire ZIP** into a fresh folder, then open **Apex Riviera.exe**. The Windows build is unsigned. GitHub’s source archives omit the executable.
 
@@ -11,6 +11,12 @@ Extract the **entire ZIP** into a fresh folder, then open **Apex Riviera.exe**. 
 [![Cockpit view at golden hour in Port Azur](media/refinement/port-azur.jpg)](PLAYTEST.md)
 
 <!-- releases -->
+
+**3.6 · Night Ferry** **Night Ferry** is an original score for the main menu, circuit browser, garage, race introduction and results. It fades out when you drive. Music starts at 60% of the master level and can be turned off. Replay music starts off.
+
+Instant replay now brings back the mechanical sounds, traffic, wind, waterjets and orbital thrusters on all four special circuits. Speed changes affect the sound of the race. Pausing silences it, and jumping around the replay resets the one-off sounds.
+
+This Windows build includes the 3.2–3.5 changes. Try **Circuit & car → Borealis Sound → Open event → Guidance → Direct → Approach → Assist** to guide the last part of a dive. Clear all three gates, keep the throttle on and ease the stick towards centre. Your existing records and championship saves carry over.
 
 **3.5 · Long views** The shadow maps now fade at their outer edges. Ultra+ also shifts the existing distant map forward, keeping the near shadows sharp. Road surfaces hold their detail for longer and thinner branches keep their shape in the distance.
 
@@ -235,7 +241,7 @@ Choose **Championship → Start season → Race weekend**. The default six-round
 - Practice freely, try a single flying qualifying lap or start at the back. A qualifying retry replaces the previous attempt, even if you invalidate the new lap.
 - **Live title** shows your projected championship rank and points from the current running order. Your result saves at the flag, before the finish film.
 - Review the grid, final order, times, pit stops and penalties in **Round results**. **Standings** tracks points, wins, podiums and poles. If you leave a race early you can restart that weekend's race from the saved grid.
-- **Riviera Cup** remains a separate sprint series. Versions 0.8 through 3.5 share road progress. First launch reads your previous preferences, wheel calibration, Cup results, standalone qualifying grids and lap records when available. Keep 0.7 in a separate folder if you want to return to it.
+- **Riviera Cup** remains a separate sprint series. Versions 0.8 through 3.6 share road progress. First launch reads your previous preferences, wheel calibration, Cup results, standalone qualifying grids and lap records when available. Keep 0.7 in a separate folder if you want to return to it.
 
 ![The six-round mixed-weather calendar](media/championship-08.jpg)
 
@@ -303,7 +309,7 @@ Place the official Electron 45.7.0 x64 runtime archive in runtime/ beside SHASUM
 ```sh
 curl -fL https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-win32-x64.zip -o runtime/electron-v45.7.0-win32-x64.zip
 npm run package
-unzip -tq Apex-Riviera-3.5.0-Windows-x64.zip
+unzip -tq Apex-Riviera-3.6.0-Windows-x64.zip
 ```
 
 The portable build uses an unmodified runtime executable with a new filename. The game itself is unsigned. The Linux desktop and benchmark smoke tests in tests/ are optional. They expect the matching Electron Linux x64 archive extracted under runtime/linux/ and the unpacked app directory from npm run package.

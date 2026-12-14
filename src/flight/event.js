@@ -302,6 +302,7 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
       round?.receipt??status);
   }
   function watch(){
+    sound.start();
     replay={clip,time:clip.start,view:1,speed:1,paused:false,hidden:false,frame:{}};
     activate('skyReplay');
   }
@@ -314,10 +315,14 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
       if(code==='Space'){
         if(r.paused&&r.time===clip.end)r.time=clip.start;
         r.paused=!r.paused;
+        if(r.paused)sound.mute();else sound.start();
       }
       if(code==='Enter')r.speed=nextSpeed(r.speed);
       if(code==='KeyC')r.view=(r.view+1)%4;
-      if(code==='ArrowLeft'||code==='ArrowRight')r.time=clamp(r.time+(code==='ArrowLeft'?-3:3),clip.start,clip.end);
+      if(code==='ArrowLeft'||code==='ArrowRight'){
+        sound.mute();
+        r.time=clamp(r.time+(code==='ArrowLeft'?-3:3),clip.start,clip.end);
+      }
       return;
     }
     if(code==='Escape'||code==='KeyP')pause();
@@ -329,12 +334,13 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
     if(replay){
       if(!replay.paused){
         replay.time+=dt*replay.speed;
-        if(replay.time>=clip.end){replay.time=clip.end;replay.paused=true}
+        if(replay.time>=clip.end){replay.time=clip.end;replay.paused=true;sound.mute()}
       }
       // Keep a stable race identity between cuts so the temporal AA history
       // survives consecutive frames. Seeks reset it via the renderer clock.
       if(!replay.paused||refresh||replay.lastTime!==replay.time||replay.lastView!==replay.view){
         Object.assign(replay.frame,clip.at(replay.time));
+        if(!replay.paused)sound.update(dt,replay.frame,replay.view,settings.volume/100,replay.speed);
         graphics.draw(dt,replay.frame,replay.view);
         replay.lastTime=replay.time;
         replay.lastView=replay.view;
@@ -372,5 +378,5 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
     trace?.show(race);
     if(!sample&&race.finishTime!==null)finish();
   }
-  return {menu,selectCourse,summary,briefing,surveyLap,startRound,home,press,exit,pause,resume,frame,failed,get active(){return !!graphics}};
+  return {menu,selectCourse,summary,briefing,surveyLap,startRound,home,press,exit,pause,resume,frame,failed,get active(){return !!graphics},get replayRunning(){return !!replay&&!replay.paused}};
 }

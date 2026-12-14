@@ -30,6 +30,8 @@ export class FlightAudio {
     this.rivals=[]
     this.race=null
     this.muted=true
+    this.lastRate=this.playback=1
+    this.tones=new Set()
 
     // Fade contact sounds together without cutting the engine or individual
     // rain impacts on the visor. The normal V6 and turbo keep running.
@@ -57,19 +59,22 @@ export class FlightAudio {
   tone(hz, level, span, delay=0) {
     const {ctx,mix}=this.mix
     const osc=ctx.createOscillator(), envelope=ctx.createGain()
-    const t=ctx.currentTime+delay
-    osc.frequency.value=hz
+    const rate=this.playback
+    const t=ctx.currentTime+delay/rate
+    osc.frequency.value=hz*rate
     envelope.gain.setValueAtTime(0,t)
-    envelope.gain.linearRampToValueAtTime(level,t+.008)
-    envelope.gain.linearRampToValueAtTime(level*.78,t+.055)
-    envelope.gain.exponentialRampToValueAtTime(.0001,t+span)
+    envelope.gain.linearRampToValueAtTime(level,t+.008/rate)
+    envelope.gain.linearRampToValueAtTime(level*.78,t+.055/rate)
+    envelope.gain.exponentialRampToValueAtTime(.0001,t+span/rate)
     osc.connect(envelope).connect(mix)
+    this.tones.add(osc)
+    osc.onended=()=>this.tones.delete(osc)
     osc.start(t)
-    osc.stop(t+span)
+    osc.stop(t+span/rate)
   }
 
   events(race,p,dt) {
-    const mix=this.mix, lamps=Math.ceil(race.countdown)
+    const mix=this.mix, lamps=Math.ceil(race.countdown), rate=this.playback
     const first=race!==this.race || race.time<this.time
     const recovered=!first && p.resets!==this.resets
     const continuous=!first && !this.muted && !recovered &&
@@ -81,18 +86,18 @@ export class FlightAudio {
       if (recovered && !this.muted) this.tone(247,.085,.29)
     } else {
       if (this.deploy===0 && p.deploy>0) {
-        mix.knock(.21,1.64)
-        mix.transient(mix.hiss,.64,1.49,.51,.51,1950)
+        mix.knock(.21,1.64*rate)
+        mix.transient(mix.hiss,.64*rate,1.49*rate,.51,.51,1950)
       }
       // The hatch stops first, then two cross-bolts seat in the spar.
       // Trigger on crossings so a stopped car cannot repeat the sounds.
-      if (this.deploy<.146 && p.deploy>=.146) mix.knock(.11,1.91)
-      if (this.deploy<.785 && p.deploy>=.785) mix.latch(.15,1.73)
-      if (this.deploy>.704 && p.deploy<=.704) mix.latch(.13,1.66,true)
-      if (this.deploy>.032 && p.deploy<=.032) mix.knock(.11,1.51)
+      if (this.deploy<.146 && p.deploy>=.146) mix.knock(.11,1.91*rate)
+      if (this.deploy<.785 && p.deploy>=.785) mix.latch(.15,1.73*rate)
+      if (this.deploy>.704 && p.deploy<=.704) mix.latch(.13,1.66*rate,true)
+      if (this.deploy>.032 && p.deploy<=.032) mix.knock(.11,1.51*rate)
       if ((p.deploy===1 && this.deploy<1) || (p.deploy===0 && this.deploy>0))
-        mix.latch(.24,p.deploy===1?1.23:1.05,p.deploy===0)
-      if (!this.air && p.air) mix.transient(mix.hiss,1.28,.52,.64,.74,680)
+        mix.latch(.24,(p.deploy===1?1.23:1.05)*rate,p.deploy===0)
+      if (!this.air && p.air) mix.transient(mix.hiss,1.28*rate,.52*rate,.64,.74,680)
       if (p.gates>this.gates) {
         const root=p.gates===1 ? 784 : p.gates===2 ? 988 : 1175
         this.tone(root,.125,.34)
@@ -102,8 +107,8 @@ export class FlightAudio {
         // The solver zeros vertical velocity at contact. Use the last sink
         // rate as well as the attenuated chassis impulse on the new frame.
         const sink=clamp(max(p.impact || 0,-this.vertical/9))
-        mix.knock(.17+.33*sink,.66+.18*sink)
-        mix.transient(mix.hiss,1.7,.67,.47+.38*sink,.34,1320)
+        mix.knock(.17+.33*sink,(.66+.18*sink)*rate)
+        mix.transient(mix.hiss,1.7*rate,.67*rate,.47+.38*sink,.34,1320)
       }
       if (p.stall && p.air && race.time>=this.stallAt) {
         this.tone(523,.135,.16)
@@ -150,17 +155,25 @@ export class FlightAudio {
       const across=dx*cos(p.heading || 0)-ds*sin(p.heading || 0)
       const side=(across*cos(bank)+dy*sin(bank))/range
       pan.pan.setTargetAtTime(side,t,.027)
-      voice.source.playbackRate.setTargetAtTime(pitch,t,.027)
+      voice.source.playbackRate.setTargetAtTime(pitch*this.playback,t,.027)
       voice.filter.frequency.setTargetAtTime(1050+proximity*3350,t,.035)
       voice.gain.gain.setTargetAtTime((.115+.16*car.throttle)*proximity,t,.042)
     }
     for (;i<this.rivals.length;i++) this.rivals[i].voice.gain.gain.setTargetAtTime(0,t,.05)
   }
 
-  update(dt,race,view=0,volume=1) {
+  update(dt,race,view=0,volume=1,rate=1) {
     const mix=this.mix
     if (!mix) return
-    if (!(volume>0) || !race?.player || race.replay) return this.mute()
+    if (!(volume>0) || !race?.player) return this.mute()
+    // Derivatives use simulation seconds. The Web Audio clock stays in
+    // real seconds, so change the pitch of each voice only once.
+    this.playback=race.replay?rate:1
+    dt*=this.playback
+    if (race.replay) {
+      if (!(dt>0) || (race===this.race && race.time===this.time)) return this.mute()
+      if (race===this.race && abs(race.time-this.time-dt)>.025) this.mute()
+    }
     if (!(dt>0)) return
     const p=race.player, airborne=Number(p.air), inside=view===0
     this.events(race,p,dt)
@@ -177,12 +190,17 @@ export class FlightAudio {
     d.curb=tyres?.curb || 0; d.draft=tyres?.draft || 0; d.shock=p.shock
     d.slip=p.slip; d.slipFront=tyres?.slipFront; d.slipRear=tyres?.slipRear
     d.lockup=tyres?.lockup; d.wheelspin=tyres?.wheelspin; d.loads=tyres?.loads
-    mix.update(dt,d,noTraffic,null,false,view)
+    mix.update(dt,d,noTraffic,null,false,view,this.playback)
     this.traffic(race.cars,p,inside,mix.trackLength)
 
     const t=mix.ctx.currentTime
     const set=(param,v,response=.046)=>param.setTargetAtTime(v,t,response)
     set(this.ground.gain,1-airborne,.026)
+    if (this.lastRate!==this.playback) {
+      for (const voice of [this.servo,this.airflow,this.vortex,this.shudder])
+        set(voice.source.playbackRate,this.playback)
+      this.lastRate=this.playback
+    }
     if (p.air && mix.wet) set(mix.water.gain.gain,0,.045)
     for (const wall of mix.walls) set(wall.early.gain.gain,p.air?.01:.095,.12)
 
@@ -195,7 +213,7 @@ export class FlightAudio {
     set(this.servo.gain.gain,abs(this.motion)*(.34+.39*extension))
     set(this.servo.filter.frequency,530+410*p.deploy+290*extension)
     set(this.drive.gain.gain,abs(this.motion)*(.11+.09*extension))
-    set(this.drive.source.playbackRate,.32+.15*p.deploy+.09*extension)
+    set(this.drive.source.playbackRate,(.32+.15*p.deploy+.09*extension)*this.playback)
     set(this.wingPan.pan,clamp(p.bank*.56-wind*.28,-.74,.74))
     set(this.airflow.gain.gain,p.deploy*speed**1.5*(.14+.31*airborne+.12*buffet+.08*abs(wind)))
     set(this.airflow.filter.frequency,780+1160*speed+430*abs(p.bank)+210*abs(wind))
@@ -211,6 +229,9 @@ export class FlightAudio {
     if (!this.mix || this.muted) return
     this.muted=true
     this.mix.setVolume(0)
+    // A delayed second note from before a seek must not follow the cut.
+    for (const osc of this.tones) osc.stop()
+    this.tones.clear()
   }
 
   dispose() {

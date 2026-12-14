@@ -1,8 +1,8 @@
-# APEX Riviera 3.1 playtest
+# APEX Riviera playtest
 
-[Windows x64 game](https://github.com/Joshbomb75/apex-riviera/releases/download/v3.5.0/Apex-Riviera-3.5.0-Windows-x64.zip) · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v3.5.0) · [Controls](PLAY.txt)
+[Windows x64 game](https://github.com/Joshbomb75/apex-riviera/releases/download/v3.6.0/Apex-Riviera-3.6.0-Windows-x64.zip) · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v3.6.0) · [Controls](PLAY.txt)
 
-## Seven circuits at 1440p
+## 3.1 reference views at 1440p
 
 These are in-game captures using **Ultra+**. Open a picture for the full 2560 × 1440 frame. The captures use scripted starting positions to make comparisons repeatable.
 

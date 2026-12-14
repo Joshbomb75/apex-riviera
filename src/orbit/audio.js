@@ -35,6 +35,9 @@ export class OrbitAudio {
     mix.setVolume(0)
     mix.start()
     this.muted=true
+    this.lastRate=this.playback=1
+    this.tones=new Set()
+    this.driver={draft:0}
     this.race=null
     const ctx=mix.ctx
     // Place the entire exterior mix upstream of the seal filter so an
@@ -64,21 +67,23 @@ export class OrbitAudio {
   // The instruments are heard inside the sealed shell even on the chase cam.
   cue(hz,level,duration,delay=0){
     const {ctx,limiter,hit}=this.mix
-    const t=ctx.currentTime+delay
+    const rate=this.playback,t=ctx.currentTime+delay/rate
     const source=hz?ctx.createOscillator():ctx.createBufferSource()
-    if(hz)source.frequency.value=hz
-    else source.buffer=hit
+    if(hz)source.frequency.value=hz*rate
+    else {source.buffer=hit;source.playbackRate.value=rate}
     const gain=ctx.createGain()
     gain.gain.setValueAtTime(0,t)
-    gain.gain.linearRampToValueAtTime(level,t+.006)
-    gain.gain.exponentialRampToValueAtTime(.0001,t+duration)
+    gain.gain.linearRampToValueAtTime(level,t+.006/rate)
+    gain.gain.exponentialRampToValueAtTime(.0001,t+duration/rate)
     source.connect(gain).connect(limiter)
+    this.tones.add(source)
+    source.onended=()=>this.tones.delete(source)
     source.start(t)
-    source.stop(t+duration)
+    source.stop(t+duration/rate)
   }
 
   events(race,p,dt){
-    const lamps=Math.ceil(race.countdown)
+    const lamps=Math.ceil(race.countdown),rate=this.playback
     const first=this.race!==race||race.time<this.time
     const reset=!first&&p.resets!==this.resets
     const live=!first&&!reset&&!this.muted&&abs(p.s-this.s)<max(18,dt*130)
@@ -90,17 +95,17 @@ export class OrbitAudio {
     }else{
       this.travel=clamp((abs(p.canopy-this.canopy)+.74*abs(p.jets-this.jets))/dt)
       if(this.canopy<1&&p.canopy===1){
-        this.mix.latch(.35,1.02)
+        this.mix.latch(.35,1.02*rate)
         this.cue(880,.065,.32,.11)
       }
       // The hatch catches at full swing. The heavier runners hit their
       // stops before the sharp final click of the bayonet locks.
-      if(this.jets<.26&&p.jets>=.26)this.mix.latch(.12,1.27)
-      if(this.jets<.66&&p.jets>=.66)this.mix.latch(.162,.81)
-      if(this.jets<1&&p.jets===1)this.mix.latch(.26,1.56)
-      if(this.jets>.18&&p.jets<=.18)this.mix.latch(.105,1.31,true)
-      if(this.jets>0&&p.jets===0)this.mix.latch(.17,.86,true)
-      if(this.canopy>0&&p.canopy===0)this.mix.latch(.18,1.42,true)
+      if(this.jets<.26&&p.jets>=.26)this.mix.latch(.12,1.27*rate)
+      if(this.jets<.66&&p.jets>=.66)this.mix.latch(.162,.81*rate)
+      if(this.jets<1&&p.jets===1)this.mix.latch(.26,1.56*rate)
+      if(this.jets>.18&&p.jets<=.18)this.mix.latch(.105,1.31*rate,true)
+      if(this.jets>0&&p.jets===0)this.mix.latch(.17,.86*rate,true)
+      if(this.canopy>0&&p.canopy===0)this.mix.latch(.18,1.42*rate,true)
       if(!this.air&&p.air){
         this.cue(220,.12,.72)
         this.cue(330,.083,.9,.092)
@@ -138,26 +143,41 @@ export class OrbitAudio {
     this.pressure=differential(p)
   }
 
-  update(dt,race,view=0,volume=1){
+  update(dt,race,view=0,volume=1,rate=1){
     const mix=this.mix
     if(!mix)return
-    if(!(volume>0)||!race?.player||race.replay)return this.mute()
+    if(!(volume>0)||!race?.player)return this.mute()
+    this.playback=race.replay?rate:1
+    dt*=this.playback
+    if(race.replay){
+      if(!(dt>0)||(race===this.race&&race.time===this.time))return this.mute()
+      if(race===this.race&&abs(race.time-this.time-dt)>.025)this.mute()
+    }
     if(!(dt>0))return
     const p=race.player
     this.events(race,p,dt)
     this.muted=false
     if(mix.volume!==volume)mix.setVolume(volume)
     if(!p.air){
-      const deck=race.road.cars
+      // Replays keep poses, not the tyre solver. Maintain one driver
+      // identity for shift detection and reconstruct its velocity axis.
+      const deck=race.replay?race.cars:race.road.cars
+      const driver=race.replay?Object.assign(this.driver,p,{
+        yaw:p.heading,heading:p.heading+p.drift
+      }):deck[p.id]
       const others=deck.filter(d=>{
         const c=race.cars[d.id]
-        return !c.air&&!c.ghost&&c.finishTime===null
+        return d.id!==p.id&&!c.air&&!c.ghost&&c.finishTime===null
       })
-      mix.update(dt,deck[p.id],others,null,false,view)
+      mix.update(dt,driver,others,null,false,view,this.playback)
     }
     const t=mix.ctx.currentTime
     const set=(param,value,response=.04)=>param.setTargetAtTime(value,t,response)
     const {seal,outside,slide,vents,pumps,burn,retro,trim,pan,shell,locking}=this.cabin
+    if(this.lastRate!==this.playback){
+      for(const voice of [burn,retro,shell,trim])set(voice.source.playbackRate,this.playback)
+      this.lastRate=this.playback
+    }
     const closed=p.canopy*(view===0?1:.61)
     set(seal.frequency,18500*.055**closed,.073)
     // Lose the outside mix as the pressure falls in the launch lock.
@@ -165,13 +185,13 @@ export class OrbitAudio {
     const exchange=4*pressure*(1-pressure)
     set(outside.gain,p.air?0:(1-.51*closed)*(1-pressure),p.air?.029:.067)
     set(slide.gain.gain,.24*this.travel)
-    set(slide.source.playbackRate,.27+.24*p.canopy+.13*p.jets)
+    set(slide.source.playbackRate,(.27+.24*p.canopy+.13*p.jets)*this.playback)
     set(vents.gain.gain,.086*p.canopy+.32*this.travel+.18*exchange)
     // A pressurising seal whistles as the last gap closes, then
     // settles to the low cabin ventilation note as pressure equalises.
     set(vents.filter.frequency,510+1080*this.travel+740*exchange,.074)
     set(vents.filter.Q,.75+.92*exchange)
-    set(vents.source.playbackRate,.87+.14*pressure+.28*this.travel)
+    set(vents.source.playbackRate,(.87+.14*pressure+.28*this.travel)*this.playback)
 
     // Coasting should sound different from a powered pass at identical
     // speed. Drive the vibration from the actual burn, including the
@@ -182,7 +202,7 @@ export class OrbitAudio {
     const capture=Number(p.capture)
     const power=clamp(forward+.81*back+.48*jets)
     set(pumps.gain.gain,.081*p.jets+.41*power+.27*capture,.095)
-    set(pumps.source.playbackRate,.83+.69*forward+.41*back+.18*jets+.25*capture,.157)
+    set(pumps.source.playbackRate,(.83+.69*forward+.41*back+.18*jets+.25*capture)*this.playback,.157)
     set(burn.gain.gain,.61*forward+.33*back+.26*capture)
     set(burn.filter.frequency,148+294*forward+64*capture)
     set(retro.gain.gain,.41*back)
@@ -195,7 +215,7 @@ export class OrbitAudio {
     set(shell.gain.gain,.31*power+.34*coils,.021)
     set(shell.filter.frequency,78+63*power+41*coils)
     set(locking.gain.gain,.28*coils,.021)
-    set(locking.source.playbackRate,.22+.73*field)
+    set(locking.source.playbackRate,(.22+.73*field)*this.playback)
     set(trim.gain.gain,.295*jets,.022)
     set(trim.filter.frequency,840+870*abs(p.jetY)+316*jets)
   }
@@ -204,6 +224,8 @@ export class OrbitAudio {
     if(!this.mix||this.muted)return
     this.muted=true
     this.mix.setVolume(0)
+    for(const source of this.tones)source.stop()
+    this.tones.clear()
   }
 
   dispose(){
@@ -211,6 +233,6 @@ export class OrbitAudio {
     this.mute()
     this.mix.output.disconnect()
     if(this.mix.ctx.state!=='closed')this.mix.ctx.close()
-    this.mix=this.cabin=this.race=null
+    this.mix=this.cabin=this.race=this.driver=null
   }
 }
