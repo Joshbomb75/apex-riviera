@@ -87,7 +87,7 @@ const shadowGLSL=`
 `
 
 function sandstone(noise,projection,clock){
-  const mat=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true,flatShading:true})
+  const mat=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true,flatShading:false})
   mat.onBeforeCompile=shader=>{
     shader.uniforms.stoneNoise={value:noise}
     shader.uniforms.clock=clock
@@ -101,6 +101,9 @@ function sandstone(noise,projection,clock){
         #include <color_fragment>
         vec3 n=abs(normalize(cross(dFdx(rock),dFdy(rock))));
         vec3 weights=n*n;
+        // The same slope is used for projections and weathering. Retain
+        // some outcrop facets in the lighting without exposing the mesh.
+        vec3 facet=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));
         vec4 grit=weights.x*texture2D(stoneNoise,rock.zy*.035)
                  +weights.y*texture2D(stoneNoise,rock.xz*.035)
                  +weights.z*texture2D(stoneNoise,rock.xy*.035);
@@ -130,7 +133,34 @@ function sandstone(noise,projection,clock){
         bed*=1.-.33*lip*wall*(1.-smoothstep(.25,1.6,fwidth(h)));
         bed+=vec3(.15,.11,.06)*wall*smoothstep(.55,.91,rill.g);
         vec3 cap=mix(vec3(.58,.254,.108),vec3(.94,.605,.31),grit.x*.3+.7*cliff.x);
-        diffuseColor.rgb*=mix(bed,cap,smoothstep(.36,.9,n.y))*max(.29,shade);
+        // Planar fractures stop or change direction at the harder beds.
+        // Taper their width into the distance to keep the horizon stable.
+        float faultCoord=face.x*.29+sin(h*.32)*.16+cliff.g+.3*grit.r;
+        float footprint=fwidth(faultCoord);
+        float fault=1.-smoothstep(.01,.083+.3*footprint,abs(fract(faultCoord)-.5));
+        fault*=wall*(1.-smoothstep(.13,.9,footprint))*smoothstep(.24,.68,rill.r);
+        float relief=.41*grit.r+.23*grit.g+.15*sediment.y+.27*cliff.g
+                     -.49*fault-.24*lip*wall-.15*seam;
+        vec3 mineral=mix(bed,cap,smoothstep(.36,.9,n.y))*max(.29,shade);
+        mineral*=1.-.51*fault;
+        // Mineral varnish around the wet mouths and dark waterline.
+        float wetFace=min(distance(rock.xz,vec2(75.,-208.)),distance(rock.xz,vec2(-90.,-393.)));
+        float stain=(1.-smoothstep(18.,39.,wetFace+grit.r*3.))*wall*(1.-smoothstep(31.,52.,rock.y));
+        mineral*=mix(vec3(1.),vec3(.35,.47,.57),stain*(.57+.37*rill.r));
+        mineral*=.62+.38*smoothstep(-105.,-102.8,rock.y+.32*grit.g);
+        diffuseColor.rgb*=mineral;
+      `)
+      .replace('#include <normal_fragment_begin>',`
+        #include <normal_fragment_begin>
+        // Differential bump mapping uses the existing sediment samples.
+        // Clamp the relief near silhouettes where the projected slope
+        // loses precision or the face is nearly tangential.
+        vec3 vx=-dFdx(vViewPosition),vy=-dFdy(vViewPosition);
+        vec3 rockNormal=normalize(mix(normal,facet,.32));
+        vec3 ax=cross(vy,rockNormal),ay=cross(rockNormal,vx);
+        float det=dot(vx,ax);
+        vec3 gradient=(ax*dFdx(relief)+ay*dFdy(relief))*sign(det)/max(1.e-6,abs(det));
+        normal=normalize(rockNormal-.51*gradient/(1.+length(gradient)));
       `)
       .replace('#include <lights_fragment_end>',`
         #include <lights_fragment_end>
@@ -238,7 +268,7 @@ function shelves(stone,course){
 // A squared-off, scalloped cross section gives the buttes alternating
 // buttresses, shelves and hard capstones. The same profile scales down to
 // the pinnacles on the canyon rim and simplifies in the far distance.
-function buttes(stone,rand,course){
+function buttes(stone,rand,course,quality){
   const profile=[
     [0,1.36],[.126,1.13],[.245,.88],[.28,.81],[.31,.75],[.395,.74],[.416,.79],
     [.439,.72],[.46,.57],[.56,.56],[.593,.61],[.624,.54],[.64,.51],[.808,.47],
@@ -271,19 +301,26 @@ function buttes(stone,rand,course){
       const a=start+TAU*i/n
       return [square(cos(a)),square(sin(a))]
     })
+    // Eroded ribs between the original survey points. Only nearby
+    // outcrops need the narrow fluting visible through the cockpit.
+    const divisions=max(1,quality-lod),cols=n*divisions
     const cap=[]
-    stone.grid(n,rings.length-1,(i,j)=>{
-      const k=i%n,[a,b]=shape[k],[t,scale]=rings[j]
-      const crown=lod===2?1+t*(.63*cos(x*.09)-.21):1
-      const radius=scale*crown*(.76+.33*ridge[k]+.047*cos(k*7+t*11)+.033*sin(4*k+38*t))
-      const y=t+(tilt*a+.029*(ridge[k]-.47))*smooth(t*2)
+    stone.grid(cols,rings.length-1,(i,j)=>{
+      const u=i%cols/divisions,k=floor(u),m=(k+1)%n,f=u-k
+      const [t,scale]=rings[j]
+      const a=shape[k][0]*(1-f)+shape[m][0]*f,b=shape[k][1]*(1-f)+shape[m][1]*f
+      const crag=ridge[k]*(1-f)+ridge[m]*f
+      const crown=lod===2?1+t*(.35*cos(x*.09)+.18):1
+      const flute=sin(PI*f)*(.034*sin(16*u+x+2*t)+.029*cos(9*u+5*t))
+      const radius=scale*crown*(.76+.33*crag+.047*cos(u*7+t*11)+.033*sin(4*u+38*t)+flute)
+      const y=t+(tilt*a+.029*(crag-.47)+.009*sin(21*u)*sin(PI*f))*smooth(t*2)
       const p=v(x+w*(a*radius+lean*t),base+h*y,z+d*b*radius)
       if(j===rings.length-1)cap.push(p)
-      const exposure=.63+.37*ridge[k]-.19*(j>0&&rings[j-1][1]<scale?1:0)
+      const exposure=.63+.37*crag+1.8*flute-.19*(j>0&&rings[j-1][1]<scale?1:0)
       return [p,color(0xfff1e1,strength*exposure*(.6+.45*smooth(3*t)))]
     })
-    const center=v(x+w*lean,base+h*1.015,z)
-    for(let i=0;i<n;i++)stone.tri(cap[i],cap[i+1],center,color(0xffeec2,strength))
+    const center=v(x+w*lean,base+h*(lod===2?.986:1.015),z)
+    for(let i=0;i<cols;i++)stone.tri(cap[i],cap[i+1],center,color(0xffeec2,strength))
   }
 
   // Climbing fins on the approach and beyond the landing frame both views.
@@ -547,7 +584,7 @@ function details(stone,plants,rand,channel,surface,course){
 
 // Two tributaries in hanging valleys. The falling sheets start out flat,
 // curl over an undercut lip and accelerate into the channel at -105 m.
-function cascades(scene,stone,noise,clock,wet){
+function cascades(scene,stone,noise,clock,wet,quality){
   const water=new Surface(),spray=new Surface()
   for(const [side,x,z,height,width,reach] of [[1,75,-208,36,23,37],[-1,-90,-393,53,29,41]]){
     const rand=random(z+948)
@@ -571,18 +608,30 @@ function cascades(scene,stone,noise,clock,wet){
       })
       for(let j=0;j<24;j++)stone.tri(cap[j],cap[j+1],v(x+left+side*27,tall,at),color(0xd7b687))
     }
-    water.grid(42,28,(i,j)=>{
-      const u=i/42-.5,t=(j-5)/23
-      const a=max(0,t)
-      const ledge=x-side*(t*reach*(t<0?2.6:1)+1.36*sin(17*u)+.85*a*sin(52*u))
-      return [v(ledge,height-(105+height)*a*a+.17*sin(27*u),z+u*width*(1+.29*a)+.35*sin(29*u+3*a)),
-        new T.Color(u+.5,a,t)]
-    })
+    // Separate streams strike the river at different distances. Retain
+    // a continuous ribbon into the outlet, then peel narrower veils off
+    // the lip with independent fall speeds and a little wind drift.
+    const sheets=3+quality*2
+    for(let strip=0;strip<=sheets;strip++){
+      const core=strip===0,cols=core?40+12*quality:3+2*quality,rows=core?24+8*quality:14+4*quality
+      const centre=core?0:((strip-.5)/sheets-.5)*.954+.046*(rand()-.5)
+      const span=core?1:.055+.142*rand()
+      const offset=core?0:(strip%2?1:-1)*(1.2+6.8*rand())
+      water.grid(cols,rows,(i,j)=>{
+        const u=centre+span*(i/cols-.5),t=core?(j-6)/(rows-6):j/rows
+        const a=max(0,t)
+        const run=t*reach*(t<0?2.6:1)+1.36*sin(17*u)+a*(1.74*sin(52*u)+.65*sin(115*u)+offset)
+        const ledge=x-side*run
+        const curl=(core?.07:.47)*width*a*a*sin(strip*19+1.6*a)
+        const p=v(ledge,height-(106+height)*a*a+.33*sin(27*u)-1.7*max(0,-t*7),z+u*width*(1+.29*a)+.35*sin(29*u+3*a)+curl)
+        return [p,new T.Color(i/cols,strip,t)]
+      })
+    }
     // Mist plume at the plunge pool. It is separate from the stream so
     // its outer silhouette dissipates as it rises.
-    for(let i=0;i<6;i++){
-      const a=i*2.4,cx=x-side*reach+8*cos(a),cz=z+8*sin(a)
-      spray.grid(1,1,(j,k)=>[v(cx+(j-.5)*57*cos(a),-110+42*k,cz+(j-.5)*57*sin(a)),
+    for(let i=0;i<8;i++){
+      const a=i*2.4,cx=x-side*reach+9*cos(a),cz=z+9*sin(a)
+      spray.grid(1,1,(j,k)=>[v(cx+(j-.5)*68*cos(a),-110+(37+i*3)*k,cz+(j-.5)*68*sin(a)),
         new T.Color(j,k,i*.17)])
     }
   }
@@ -591,9 +640,16 @@ function cascades(scene,stone,noise,clock,wet){
     transparent:true,forceSinglePass:true,depthWrite:false,side:T.DoubleSide,
     vertexShader:`
       varying vec3 stream;
+      uniform float clock;
       void main(){
         stream=color;
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        vec3 p=position;
+        #ifndef MIST
+          float fall=max(stream.z,0.);
+          float phase=18.*stream.y+5.*stream.x-1.7*clock;
+          p.xz+=fall*fall*vec2(1.2*sin(phase),1.47*cos(phase-12.*fall));
+        #endif
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
     fragmentShader:`
       varying vec3 stream;
@@ -603,22 +659,36 @@ function cascades(scene,stone,noise,clock,wet){
       void main(){
         #ifdef MIST
           vec2 d=stream.xy-vec2(.5,.15);
-          vec4 grit=texture2D(noise,stream.xy*.21+vec2(stream.z+.016*clock,-.092*clock));
-          float haze=smoothstep(.0,.76,.6*grit.r+.39*grit.g-2.3*d.x*d.x-d.y*d.y);
-          vec3 col=vec3(.75,.92,1.);
-          float opacity=haze*.64;
+          vec4 grit=texture2D(noise,stream.xy*.25+vec2(stream.z+.016*clock,-.057*clock));
+          vec4 micro=texture2D(noise,stream.xy*.56+vec2(stream.z-.031*clock,-.088*clock));
+          float haze=smoothstep(.06,.74,.54*grit.r+.31*grit.g+.27*micro.r-2.3*d.x*d.x-d.y*d.y);
+          vec3 col=mix(vec3(.37,.66,.77),vec3(1.45,1.51,1.37),micro.r);
+          float opacity=haze*.54*(1.-smoothstep(.35,.5,abs(d.x)))*(1.-smoothstep(.43,.84,d.y));
         #else
-          float t=stream.z-.24*clock;
-          vec4 wave=texture2D(noise,vec2(.28*stream.x,t*.11));
-          vec4 curtain=texture2D(noise,vec2(.89*stream.x+.003*wave.y,t*.21));
-          float w=.56*wave.r+.44*curtain.g;
-          vec4 channels=texture2D(noise,vec2(1.73*stream.x+.01*curtain.r,t*.038));
-          float gaps=smoothstep(.38,.87,.64*channels.r+.36*wave.g);
-          float edge=smoothstep(0.,.092,min(stream.x,1.-stream.x)+.06*(w-.65));
-          float bubbles=smoothstep(.29,.89,w+.14*stream.y+.087*channels.g);
-          vec3 col=mix(vec3(.05,.29,.32),vec3(1.1,1.31,1.35),bubbles)*(.58+.32*curtain.b+.29*wave.g);
-          col*=mix(vec3(.51,.72,.8),vec3(1.),smoothstep(-.02,.44,stream.z));
-          float opacity=edge*(.46+.54*bubbles)*(1.-.73*gaps);
+          // Local time is proportional to sqrt(fall distance), so
+          // air pockets elongate as the stream accelerates downwards.
+          float u=stream.x,a=max(0.,stream.z),veer=stream.y;
+          float t=stream.z-clock*(.18+.002*veer);
+          float rim=min(1.,veer);
+          vec2 q=vec2((u+1.53*veer)*(.44/(1.+min(1.,veer)*2.)),t*.33);
+          vec4 wave=texture2D(noise,q);
+          vec4 split=texture2D(noise,q*vec2(2.13,.36)+.03*wave.rg);
+          vec4 foam=texture2D(noise,vec2(4.*q.x+.051*split.g,.54*t-.071*clock));
+          float filament=dot(split.rgb,vec3(.59,.27,.14));
+          float lace=dot(foam.rga,vec3(.41,.46,.13));
+          float d=min(u,1.-u)+(.38*a+.055)*(wave.g-.57);
+          float edge=smoothstep(0.,.13,d)*smoothstep(0.,.071,min(u,1.-u));
+          float torn=smoothstep(.29,.82,filament+.27*wave.g+.51*a*(lace-.66));
+          // A layer of detached whitewater appears as moving knots
+          // of spray instead of continuous rods from crest to pool.
+          float knots=smoothstep(.41,.81,.61*wave.r+.32*split.g+.26*foam.r);
+          float vapour=mix(1.,knots,rim*smoothstep(.02,.31,a));
+          float aeration=smoothstep(.39,.94,.54*filament+.23*wave.r+.35*lace+.13*a+.10*rim);
+          vec3 col=mix(vec3(.025,.14,.186),vec3(1.14,1.32,1.45),aeration);
+          col*=.51+.57*lace+.25*wave.b;
+          col*=mix(vec3(.52,.73,.82),vec3(1.),smoothstep(-.02,.39,a));
+          float opacity=edge*mix(.38+.57*torn,.55*torn,rim)*vapour;
+          opacity*=1.-smoothstep(.80,1.,a)*.62;
         #endif
         gl_FragColor=vec4(night?col*vec3(.12,.2,.38):col,opacity);
         #include <tonemapping_fragment>
@@ -671,17 +741,17 @@ function eagles(scene){
   })
 }
 
-export function createCanyon(scene,{course=false,wet=false}={}){
+export function createCanyon(scene,{course=false,wet=false,quality=course?2:0}={}){
   const seed=random(572843)
   const stone=new Surface(),water=new Surface(),plants=new Surface()
   const noise=noiseTexture(),clock={value:0}
   if(course)ridgeMist(scene,noise,clock,wet,false)
   const surface=shelves(stone,course)
-  buttes(stone,seed,course)
+  buttes(stone,seed,course,quality)
   bridges(stone,course)
   const channel=gorge(stone,water)
   details(stone,plants,seed,channel,surface,course)
-  if(course)cascades(scene,stone,noise,clock,wet)
+  if(course)cascades(scene,stone,noise,clock,wet,quality)
   const soar=course?eagles(scene):null
   const projection=bakeSun(stone)
   const cliffs=sandstone(noise,projection,clock)

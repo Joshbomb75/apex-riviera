@@ -60,6 +60,18 @@ function deckFinish(){
       for(let i=0;i<12;i++)c.fillRect(x-5,200+i*10,10,3);
       c.fillStyle='#ffffff';c.fillRect(x-2,340,4,48);
     }
+    // Recessed inspection covers, tie-downs and hazard paint sit outside
+    // the wheel paths on the two deck shoulders.
+    for(const x of [72,952])for(let j=0;j<8;j++){
+      const y=j*128+53;
+      c.fillStyle='#101927';c.fillRect(x-13,y-16,26,38);
+      c.fillStyle='#808b9f';c.fillRect(x-12,y-15,24,35);
+      c.fillStyle='#353f52';c.fillRect(x-11,y-14,22,34);
+      c.fillStyle='#1b2435';c.fillRect(x-7,y-4,14,13);
+      c.fillStyle='#a9b6c2';c.fillRect(x-5,y+1,10,3);
+      c.fillStyle=j%4?'#cbd8e1':'#ff8633';
+      for(let i=0;i<4;i++)c.fillRect(x-11,y+28+6*i,22,3);
+    }
     for(const x of [512,320,704])for(const sign of [-1,1]){
       c.fillStyle='#0a122609';
       for(let i=0;i<50;i++)c.fillRect(x+sign*(24+random()*22),random()*h,1,random()*300);
@@ -110,6 +122,30 @@ function ribbon(scene,x1,x2,y,mat,repeat=24){
 function framework(scene){
   const cube=new T.BoxGeometry(1,1,1);
   const metal=std(0xffffff),light=new T.MeshBasicMaterial({color:new T.Color(2.8,2.8,2.8)});
+  // Measure each exposed box face in metres using its instance transform.
+  // Engrave face plates and edge seams directly in the existing material,
+  // filtering each recess out once it falls below pixel size.
+  metal.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec4 plate;\n'+shader.vertexShader.replace('#include <uv_vertex>',`
+      #include <uv_vertex>
+      vec3 dims=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
+      vec2 faceSize=abs(normal.x)>.5?dims.zy:abs(normal.y)>.5?dims.xz:dims.xy;
+      plate=vec4(uv*faceSize,faceSize);
+    `);
+    shader.fragmentShader='varying vec4 plate;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      vec2 scale=plate.zw/max(vec2(1.),floor(plate.zw*.39+.5));
+      vec2 sd=abs(fract(plate.xy/scale+.5)-.5)*scale;
+      float edge=min(sd.x,sd.y);
+      vec2 span=fwidth(plate.xy);
+      float fade=(1.-smoothstep(.034,.151,max(span.x,span.y)))*smoothstep(.18,.64,min(scale.x,scale.y));
+      float recess=1.-smoothstep(.017,.038,edge);
+      float lip=1.-smoothstep(.006,.023,abs(edge-.053));
+      float bolt=1.-smoothstep(.022,.043,length(sd-.129));
+      diffuseColor.rgb*=1.-fade*(.68*recess+.66*bolt-.31*lip);
+      diffuseColor.rgb+=vec3(.05,.061,.077)*lip*fade;
+    `);
+  };
   const dark=[],lit=[];
   function beam(a,b,w,h,color,glow=false,roll=0){
     const obj=new T.Object3D();
@@ -165,7 +201,7 @@ function lettering(scene){
   };
 }
 
-function decks(scene,structure,sign){
+function decks(scene,structure,sign,quality){
   const {beam,finish}=structure;
   ribbon(scene,-half,half,0,deckFinish());
   for(const side of [-1,1]){
@@ -193,6 +229,20 @@ function decks(scene,structure,sign){
         beam(X(12.29,1.29),Y(12.29,1.29),.14,.105,ice,true);
         beam(X(14.1,1),Y(14.1,1),.71,1.6,steel);
         beam(X(13.72,1.85),Y(13.72,1.85),.32,.13,blue);
+        if(quality>=2){
+          // A pair of recessed coolant conduits run beneath the light
+          // rail. Leave the centre of the deck clear even at peak bank.
+          beam(X(12.14,.68),Y(12.14,.68),.11,.41,ink);
+          beam(X(12.07,.59),Y(12.07,.59),.09,.107,steel);
+          beam(X(12.07,.74),Y(12.07,.74),.09,.063,amber);
+          for(const fp of [f,m]){
+            const v=(x,y)=>fp(nudge(x),y);
+            beam(v(12.05,.41),v(12.05,.92),.14,.27,blue);
+            beam(v(12.13,.88),v(12.34,1.14),.18,.27,steel);
+          }
+          beam(X(13.33,1.72),Y(13.33,1.72),.083,.14,ceramic);
+          beam(X(13.31,.94),X(13.31,1.78),.15,.25,blue);
+        }
       }
       if(enclosed){
         // Window bays give a deliberate alternation of shadow and light
@@ -259,6 +309,16 @@ function decks(scene,structure,sign){
       beam(p(16,3),p(15,6),.89,1.76,amber);
       beam(p(10,12.4),p(0,12.4),3.2,1.95,ceramic);
       beam(p(10,11.21),p(0,11.21),.84,.48,ink);
+      if(quality>=2){
+        // Cross ties and ribbing on the angled gantry shoulders.
+        for(let j=0;j<6;j++){
+          const d=j*.7;
+          beam(p(13.76-d,7.6+d),p(14.72-d,8.63+d),.18,.22,ceramic);
+          beam(p(9.3-1.47*j,11.36),p(9.3-1.47*j,12.92),.24,3.42,blue);
+        }
+        beam(p(13.46,3.8),p(13.46,5.4),.35,2.51,ink);
+        for(let j=0;j<5;j++)beam(p(13.22,4+j*.29),p(13.6,4+j*.29),.127,1.88,steel);
+      }
       beam(p(9.22,10.92),p(2,10.92),.72,.21,accent?gold:ice,true);
     }
     if(label)sign(label,f(0,11.84,-1.96),yaw,16,2.66,accent?'#ff872a':'#64eafc',-bank(s));
@@ -279,12 +339,34 @@ function decks(scene,structure,sign){
 }
 
 
+// One instanced draw for an entire string of chase lights. Time comes
+// from the race clock, so cycling the replay restores every lamp phase.
+export function chaseLights(scene,shape,lamps,speed,period,duty){
+  const lights=new T.InstancedMesh(shape,new T.MeshBasicMaterial(),lamps.length);
+  lights.name='Sequenced landing lights';
+  const transform=new T.Matrix4(),shade=new T.Color();
+  lamps.forEach(({p},i)=>lights.setMatrixAt(i,transform.makeTranslation(p.x,p.y,p.z)));
+  scene.add(lights);
+  function update(t){
+    for(let i=0;i<lamps.length;i++){
+      const {phase,color}=lamps[i];
+      const x=T.MathUtils.euclideanModulo(phase-t*speed,period);
+      const gain=T.MathUtils.smoothstep(x,0,period*.055)*
+        (1.-T.MathUtils.smoothstep(x,duty,duty+period*.101));
+      lights.setColorAt(i,shade.copy(color).multiplyScalar(.08+.92*gain));
+    }
+    lights.instanceColor.needsUpdate=true;
+  }
+  update(0);
+  return update;
+}
+
 // The two docking pylons sit outside the full capture envelope. The
 // beacons illuminate in sequence from the edge towards the wheel locks.
 function approach(scene,structure,sign){
   const {beam,finish}=structure,rows=[];
   const bulb=new T.BoxGeometry(.58,.24,1.93);
-  const hot=new T.MeshBasicMaterial({color:new T.Color(.23,2.2,3.37)});
+  const hot=new T.Color(.23,2.2,3.37);
   for(const [s,inbound] of [[dock,true],[length+launch,false]]){
     const f=frame(s),dir=inbound?1:-1;
     for(const side of [-1,1]){
@@ -307,9 +389,7 @@ function approach(scene,structure,sign){
         }
       }
       for(let d=0;d<60;d+=4){
-        const b=new T.Mesh(bulb,hot);
-        b.position.copy(point(12.97,.43,d));scene.add(b);
-        rows.push([b,d*dir]);
+        rows.push({p:point(12.97,.43,d),phase:d*dir,color:hot});
       }
     }
     beam(f(-16,-2.1),f(16,-2.1),4.1,3.75,ink);
@@ -321,9 +401,7 @@ function approach(scene,structure,sign){
     }
   }
   finish();
-  return t=>{
-    for(const [lamp,d] of rows)lamp.visible=(d-t*51+24000)%24<11;
-  };
+  return chaseLights(scene,bulb,rows,51,24,11);
 }
 
 function solarArray(){
@@ -333,7 +411,16 @@ function solarArray(){
     fill.addColorStop(0,'#605794');fill.addColorStop(.29,'#283c78');
     fill.addColorStop(.73,'#31558f');fill.addColorStop(1,'#5d4387');
     c.fillStyle=fill;
-    for(let i=0;i<16;i++)for(let j=0;j<32;j++)c.fillRect(32*i+1,32*j+1,30,30);
+    for(let i=0;i<16;i++)for(let j=0;j<32;j++){
+      const x=32*i,y=32*j;
+      c.fillStyle=fill;c.fillRect(x+1,y+1,30,30);
+      c.fillStyle=(i*31+19*j)%13<4?'#2e4a870b':'#00082029';
+      c.fillRect(x+2,y+2,28,28);
+      c.fillStyle='#141f40';
+      for(const sx of [1,31])for(const sy of [1,31]){
+        c.beginPath();c.arc(x+sx,y+sy,2.7,0,tau);c.fill();
+      }
+    }
     c.fillStyle='#b2ccff40';
     for(let x=8;x<w;x+=8)c.fillRect(x,0,1,h);
     c.fillStyle='#edab6344';
@@ -352,6 +439,7 @@ function solarArray(){
 function habitat(scene,structure){
   const {beam,block,finish}=structure;
   const cells=solarArray(),panel=new T.BoxGeometry(36,88,1.2);
+  cells.emissive.setScalar(.21);
   const silver=std(0xd5e0eb),dark=std(ink),brass=std(0xe0995e);
   function drum(x,y,z,r,h,mat){
     const m=new T.Mesh(new T.CylinderGeometry(r,r,h,64),mat);
@@ -369,6 +457,14 @@ function habitat(scene,structure){
       }
       block(V(x+i,y,z),2,13,14,blue);
       block(V(x+i,y+7,z),2,1,9,ice,true);
+      // Exposed rails, copper busbars and driver-side cable junctions.
+      for(const side of [-1,1]){
+        block(V(x+i+10,y-3.7,z+side*5.64),20,.48,.46,steel);
+        block(V(x+i+10,y+3.7,z+side*5.64),20,.72,.5,blue);
+        block(V(x+i+10,y+2.78,z+side*5.74),20,.29,.24,amber);
+        block(V(x+i,y,z+side*7.06),1.46,4,.47,ink);
+        block(V(x+i,y,z+side*7.39),.62,2.15,.25,steel);
+      }
     }
   }
   for(const z of [147,376])spine(310,-11,z,640);
@@ -405,17 +501,31 @@ function habitat(scene,structure){
   for(const [x,y,z,span] of [[310,-42,8,820],[310,14,246,400],[310,73,448,420],
     [-246,28,204,300],[866,48,164,320],[310,-104,-273,380]]){
     spine(x,y,z,span);
+    const panels=new T.InstancedMesh(panel,cells,2*Math.floor(span/43));
+    panels.name='Photovoltaic wings';
+    const transform=new T.Matrix4().makeRotationX(.16);
+    let count=0;
     for(let i=0;i<Math.floor(span/43);i++){
       const u=x+(i+.5)*43-span*.5;
       if(abs(u)<51||abs(620-u)<51)continue;
       for(const side of [-1,1]){
-        const sheet=new T.Mesh(panel,cells);
-        sheet.position.set(u,y+side*50,z+side*8);sheet.rotation.x=.16;
-        scene.add(sheet);
-        for(const dy of [6,94])block(V(u,y+dy*side,z+dy*.16*side),38,1.7,2,steel);
-        beam(V(u-18,y+side*6,z+side),V(u-18,y+94*side,z+15*side),1.3,1.5,brass.color);
+        panels.setMatrixAt(count++,transform.setPosition(u,y+side*50,z+side*8));
+        for(const dy of [6,50,94])block(V(u,y+dy*side,z+dy*.16*side),38,1.15,2,steel);
+        for(const s of [-1,1]){
+          beam(V(u+18*s,y+side*6,z+side),V(u+18*s,y+94*side,z+15*side),1.22,1.42,s<0?brass.color:blue);
+          for(const k of [6,50,94]){
+            block(V(u+18*s,y+side*k,z+k*.16*side),2.67,3.46,3.1,blue);
+            block(V(u+18*s,y+side*k,z+k*.16*side),2.82,1.3,3.3,steel);
+          }
+        }
+        for(const delta of [-1,1]){
+          block(V(u,y+side*6,z+side+delta*1.75),9.45,2,1.78,ink);
+          block(V(u,y+side*6,z+side+delta*2.59),6.63,.82,.66,amber);
+        }
       }
     }
+    panels.count=count;
+    scene.add(panels);
     finish(false);
   }
 }
@@ -558,15 +668,15 @@ function beacons(scene,structure,sign,quality){
         tint===ice||tint===gold?new T.MeshBasicMaterial({color:tint}):std(tint));
       m.position.z=d;group.add(m);
     }
-    const rotor=new T.Group();
+    const rotor=new T.InstancedMesh(new T.TorusGeometry(r+3.27,.16,5,12,tau/16),
+      new T.MeshBasicMaterial({color:ice}),12);
     group.add(rotor);rotating.push(rotor);
     for(let j=0;j<12;j++){
       const a=j*tau/12;
       beam(p(a,r+.08),p(a,r+3.1),3.27,3.81,j%3?ceramic:amber);
       beam(p(a,r+3.1),p(a,r+4.2),2.1,2.74,ink);
       beam(p(a,r+4.2),p(a,r+4.7),1.8,2.24,j%3?ice:gold,true);
-      const m=new T.Mesh(new T.TorusGeometry(r+3.27,.16,5,12,tau/16),new T.MeshBasicMaterial({color:ice}));
-      m.rotation.z=a;rotor.add(m);
+      rotor.setMatrixAt(j,new T.Matrix4().makeRotationZ(a));
     }
     if(quality){
       // Radial struts, paired service rails and lock indicators. All
@@ -592,8 +702,6 @@ function beacons(scene,structure,sign,quality){
   for(let s=launch+44,i=0;s<dock;s+=48,i++){
     if(gates.some(g=>abs(g.s-s)<8))continue;
     const {x,y}=reference(s),f=frame(s);
-    const flare=new T.Group();
-    flare.position.copy(f(x,y-6));flare.rotation.y=sample(s).yaw;
     for(const side of [-1,1]){
       const u=side*20;
       const p=(d,h,along=0)=>f(x+u+side*d,y-6+h,along);
@@ -601,22 +709,26 @@ function beacons(scene,structure,sign,quality){
       beam(p(0,0,3),p(0,0,4),.74,.74,ice,true);
       beam(p(0,0,-3),p(0,0,-3.26),.91,.91,side<0?gold:ice,true);
       beam(p(0,0),p(0,1.46),.64,.6,ceramic);
-      const bulb=new T.Mesh(new T.SphereGeometry(.57,8,6),
-        new T.MeshBasicMaterial({color:side<0?gold:ice}));
-      bulb.position.set(u,1.84,0);flare.add(bulb);
+      beam(p(0,1.19),p(0,1.46),.96,.91,ink);
+      if(quality>=2){
+        for(const z of [-2.25,0,2.25])beam(p(0,0,z-.13),p(0,0,z+.13),1.32,1.32,steel);
+        beam(p(-.63,0,-2.03),p(-.63,0,2.03),.11,.18,side<0?gold:ice,true);
+        for(const z of [-1,1])beam(p(0,.6,z*1.9),p(0,1.31),.16,.23,steel);
+      }
+      flares.push({phase:s,p:p(0,1.84),color:new T.Color(side<0?gold:ice).multiplyScalar(1.66)});
     }
-    scene.add(flare);flares.push([s,flare]);
   }
   finish(false);
+  const pulse=chaseLights(scene,new T.SphereGeometry(.57,12,8),flares,155,240,190);
   return t=>{
     for(const r of rotating)r.rotation.z=t*.37;
-    for(const [s,f] of flares)f.visible=(s-t*155+48000)%240<190;
+    pulse(t);
   };
 }
 
 export function createStation(scene,{quality=2,preset}={}){
   const structure=framework(scene),sign=lettering(scene);
-  decks(scene,structure,sign);
+  decks(scene,structure,sign,quality);
   habitat(scene,structure);
   const navigate=beacons(scene,structure,sign,quality),capture=approach(scene,structure,sign);
   const move=traffic(scene,quality,preset===8),lock=coils(scene,structure);

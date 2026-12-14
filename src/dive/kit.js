@@ -123,26 +123,32 @@ function wake(parent,side){
     vertexShader:`
       uniform float clock,power,vapor;
       uniform vec2 trim;
-      varying float alpha;
+      varying float alpha,ratio;
       void main(){
         float f=fract(position.x+clock*(1.2+.6*position.z));
         float a=position.y*6.28318+f*(3.+5.*vapor);
         float width=(.145+.29*f+.54*f*f*vapor)*sqrt(position.z);
-        vec3 p=vec3(width*cos(a),width*sin(a)+f*f*.48, f*(1.25+power*3.1+7.8*vapor));
+        // Distinct impeller eddies merge as the wake slows. Larger
+        // pockets rise faster and flatten as pressure drops.
+        float size=pow(fract(position.y*13.+position.z*31.),2.);
+        float swirl=a+f*(.85+.34*sin(clock*3.1+position.y*9.));
+        vec3 p=vec3(width*cos(swirl),width*sin(swirl)+f*f*(.26+.49*size), f*(1.25+power*3.1+7.8*vapor));
+        ratio=1.+size*(.22+.16*sin(27.*f+swirl));
         p.xy+=p.z*trim+f*f*vec2(sin(3.*clock+f*17.),cos(5.*clock+f*14.))*.51*vapor;
         vec4 view=modelViewMatrix*vec4(p,1.);
         float d=max(.01,-view.z);
         alpha=(.111+.23*power+.24*vapor)*(1.-f*f)*smoothstep(0.,.08,f)*(1.-smoothstep(8.,62.,d));
         gl_Position=projectionMatrix*view;
-        gl_PointSize=clamp(projectionMatrix[1][1]*(3.+pow(position.z,3.)*22.)/d,1.,16.);
+        gl_PointSize=clamp(projectionMatrix[1][1]*(3.+size*(11.+9.*vapor))/d,1.,16.);
       }`,
     fragmentShader:`
-      varying float alpha;
+      varying float alpha,ratio;
       void main(){
         vec2 p=2.*gl_PointCoord-1.;
+        p.y*=ratio;
         float r=dot(p,p);
         if(r>1.)discard;
-        float gleam=smoothstep(.1,.85,-dot(p,vec2(.62,.78)));
+        float gleam=smoothstep(.29,.86,-dot(p,vec2(.62,.78)))+.36*smoothstep(.35,.81,p.y);
         gl_FragColor=vec4(mix(vec3(.29,.69,.9),vec3(1.4,1.8,1.9),gleam),
           alpha*(.12+.64*r+.35*gleam)*(1.-smoothstep(.7,1.,r)));
         #include <tonemapping_fragment>

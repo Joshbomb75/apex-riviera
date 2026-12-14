@@ -55,18 +55,24 @@ function plume(parent,point,axis,radius,reverse=false){
         float angular=6.2831853*vUv.x;
         float ion=sin(angular*7.+z*22.-time*19.)*.083+
           sin(angular*13.+z*14.+time*24.)*.037;
-        float stream=.77+.14*sin(z*44.-time*9.)+.08*sin(z*27.+time*15.);
-        float film=smoothstep(.05,.71,f+ion)*pow(1.-z,1.37);
-        float core=smoothstep(.63,.97,f+.11*sin(z*37.-time*5.)+ion*.45-.21*z);
-        float tail=pow(1.-z,.65)*core;
-        vec3 glow=mix(tint*2.4,vec3(1.28,2.18,2.71),core);
-        gl_FragColor=vec4(glow,power*stream*(film*.71+tail*.89));
+        float stream=.79+.108*sin(z*44.-time*9.)+.049*sin(z*27.+time*15.);
+        // A narrow ion beam inside a diffuse, fainter sheath. Letting
+        // both decay continuously avoids a hard-edged cone at full power.
+        float falloff=max(0.,1.-z);
+        float film=smoothstep(.07,.8,f+ion*.62)*falloff*falloff;
+        float core=smoothstep(.68,.99,f+.061*sin(z*37.-time*5.)+ion*.46-.12*z);
+        float tail=pow(falloff,.71)*core;
+        float stripe=pow(.5+.5*cos(angular*10.+z*4.),4.);
+        float glow=.32+.68*smoothstep(.03,.89,f);
+        vec3 colour=mix(tint*2.1,vec3(.96,1.92,2.68),core*glow);
+        float intensity=film*(.55+.31*stripe)+tail*.95;
+        gl_FragColor=vec4(colour,power*stream*intensity);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
     transparent:true,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide,forceSinglePass:true
   });
-  const geo=new T.CylinderGeometry(.24,1,1,20,1,true).translate(0,.5,0);
+  const geo=new T.CylinderGeometry(.12,1,1,radius>.1?32:14,1,true).translate(0,.5,0);
   const jet=new T.Mesh(geo,mat);
   jet.position.copy(point);
   jet.quaternion.setFromUnitVectors(up,axis);
@@ -100,17 +106,31 @@ export function shell(kit,side,alloy,ceramic,light){
     return V(side*(x-.45),y,f.z);
   };
   const positions=[],indices=[],tex=[];
-  for(let i=0;i<=32;i++)for(let j=0;j<=12;j++){
-    const u=i/32,v=j/12,a=i*13+j;
+  const rings=44,segments=20,stride=segments+1;
+  for(let i=0;i<=rings;i++)for(let j=0;j<=segments;j++){
+    const u=i/rings,v=j/segments,a=i*stride+j;
     positions.push(...point(u,v).toArray());tex.push(u,v);
-    if(i*j)indices.push(a-14,a-1,a,a-14,a,a-13);
+    if(i*j)indices.push(a-stride-1,a-1,a,a-stride-1,a,a-stride);
   }
   const geo=new T.BufferGeometry();
   geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
   geo.setAttribute('uv',new T.Float32BufferAttribute(tex,2));
   geo.setIndex(indices);geo.computeVertexNormals();
-  const glass=material(0x6adeff,.36,.145);
-  Object.assign(glass,{opacity:.095,transparent:true,side:T.DoubleSide,depthWrite:false,forceSinglePass:true});
+  const glass=material(0x78caff,.31,.108);
+  glass.name='Pressure glazing';
+  Object.assign(glass,{opacity:.052,transparent:true,side:T.DoubleSide,depthWrite:false,forceSinglePass:true});
+  // Keep a clear field ahead of the driver. The coating shows a cool
+  // reflection near the rim and a thin warm fringe at grazing angles.
+  glass.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float angle=clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.);
+      float rim=pow(1.-angle,3.);
+      float edge=1.-smoothstep(.0,.17,angle);
+      outgoingLight+=rim*mix(vec3(.035,.37,.69),vec3(.55,.24,.112),edge);
+      diffuseColor.a+=.49*rim+.1*smoothstep(.42,1.6,length(totalSpecular));
+      #include <opaque_fragment>
+    `);
+  };
   add(glass,geo);
   function rail(mat,r,fn){
     const points=Array.from({length:33},(_,i)=>fn(i/32));
@@ -123,6 +143,14 @@ export function shell(kit,side,alloy,ceramic,light){
   rail(light,.003,u=>point(.17+u*.55,.083));
   rail(alloy,.01,u=>point(.36+u*.63,.992));
   rail(alloy,.009,u=>point(.093,u));
+  // Rubber seals and metal locking dogs along the lower sill.
+  rail(alloy,.009,u=>point(.14+u*.69,.062));
+  for(const u of [.22,.35,.49,.63,.74]){
+    const at=point(u,.04);
+    add(alloy,new T.BoxGeometry(.026,.041,.047).translate(...at.toArray()));
+    add(ceramic,new T.CylinderGeometry(.009,.009,.031,8)
+      .rotateZ(PI*.5).translate(...at.toArray()));
+  }
   finish();
   // First lift out of the side rails, then sweep over the driver.
   return amount=>{
@@ -142,6 +170,26 @@ function pod(kit,side,paint,alloy,ceramic,light){
   const out=V(side,0,0);
   const rim=new T.MeshBasicMaterial(),core=new T.MeshBasicMaterial();
   const plasma=new T.MeshBasicMaterial();
+  // The accelerator has a dark throat and a bright ionisation annulus.
+  // Fade the lattice into its mean at distance so it never aliases.
+  core.name='Ion accelerator';
+  core.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec2 disk;\n'+shader.vertexShader.replace('#include <uv_vertex>',
+      '#include <uv_vertex>\ndisk=uv*2.-1.;');
+    shader.fragmentShader='varying vec2 disk;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      float r=length(disk);
+      float detail=1.-smoothstep(.024,.21,fwidth(r));
+      float annulus=exp(-56.*(r-.71)*(r-.71));
+      float lattice=cos(disk.x*35.)*cos(disk.y*35.);
+      float light=.21+.42*annulus+.16*r;
+      diffuseColor.rgb*=mix(.49,light*(1.-.24*lattice*detail),detail);
+      diffuseColor.rgb+=vec3(.012,.22,.51)*annulus;
+    `);
+  };
+  // Bounce from the powered coils reaches the outer shroud only.
+  const collar=material(0x416080,.8,.24);
+  collar.name='Nozzle shroud';
   function cone(mat,point,axis,r1,r2,depth,place=add){
     const q=new T.Quaternion().setFromUnitVectors(up,axis);
     const p=point.clone().addScaledVector(axis,depth*.5);
@@ -155,14 +203,20 @@ function pod(kit,side,paint,alloy,ceramic,light){
   hull(ceramic,.19,.198,.587,.665);
   hull(steel,.19,.152,.665,.752);
   hull(light,.16,.165,.752,.775);
-  hull(alloy,.163,.206,.775,.98);
+  hull(collar,.163,.206,.775,.98);
   hull(steel,.208,.21,.97,1);
   // Recessed accelerator rings keep the nacelle readable at idle. The
   // inner emitter and extraction ring respond to delivered thrust.
   hull(alloy,.182,.182,.999,1.002);
   hull(core,.113,.113,1.002,1.005);
   add(plasma,new T.TorusGeometry(.151,.012,6,32).translate(0,0,1.01));
-  add(plasma,new T.TorusGeometry(.068,.007,6,24).translate(0,0,1.013));
+  add(plasma,new T.TorusGeometry(.068,.005,6,32).translate(0,0,1.013));
+  add(collar,new T.TorusGeometry(.123,.009,6,32).translate(0,0,1.011));
+  for(let i=0;i<16;i++){
+    const a=i*PI/8;
+    add(steel,new T.BoxGeometry(.025,.04,.013).translate(0,.181,1.005).rotateZ(a));
+    add(collar,new T.BoxGeometry(.017,.033,.017).translate(0,.182,1.007).rotateZ(a));
+  }
   hull(ceramic,.112,.112,-.938,-.92);
   hull(rim,.093,.092,-.943,-.932);
   add(steel,new T.TorusGeometry(.054,.006,6,24).translate(0,0,-.944));
@@ -228,7 +282,8 @@ function pod(kit,side,paint,alloy,ceramic,light){
     const burn=c.air?c.thrust:0;
     const power=Math.sqrt(burn)*(.92+.08*sin(t*111));
     core.color.setRGB(.008+power,.067+3*power,.18+6*power);
-    plasma.color.setRGB(.038+.57*power,.7+1.62*power,1.8+4.1*power);
+    plasma.color.setRGB(.038+.49*power,.47+1.16*power,1.45+3.5*power);
+    collar.emissive.setRGB(.015+.023*power,.037+.16*power,.085+.71*power);
     rim.color.setRGB(.4+3.55*c.reverse,.043+.72*c.reverse,.012+.13*c.reverse);
     main(burn,t);
     retro(c.reverse,t);

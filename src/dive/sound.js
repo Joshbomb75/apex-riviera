@@ -22,7 +22,7 @@ export function createSound(scene,night,quality,sky,detail=quality,reflection=0)
   coast(surface,grain,clock,night,quality);
   polarWeather(surface,clock,grain,night,detail);
   const focus=causticTexture(),flecks=detail>=2?projector(scene,focus,night):null;
-  const shoreMap=shelf(scene,grain,clock,night,focus,detail);
+  const shoreMap=shelf(scene,grain,clock,night,focus,detail,ocean);
   const waves=sea(scene,grain,clock,night,detail,reflection,shoreMap);
   guidance(ocean);shafts(ocean,grain,clock,detail,night);
   bloom(ocean,clock,detail);

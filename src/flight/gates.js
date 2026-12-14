@@ -16,7 +16,7 @@ function ring(scene,{s,x,y,radius},index,wet,launch){
   const metal=new T.MeshStandardMaterial({color:0x172431,metalness:.35,roughness:.44});
   for(const [r,w,mat] of [[1.28,1.0,metal],[.31,.31,rim],[2.46,.23,trim]])
     gate.add(new T.Mesh(new T.TorusGeometry(radius+r,w,10,96),mat));
-  const blocks=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshLambertMaterial(),96);
+  const blocks=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshLambertMaterial(),96+4+16*5);
   const bars=new T.InstancedMesh(new T.BoxGeometry(),rim,48);
   function segment(mesh,i,a,r,w,h,z,d){
     const transform=new T.Matrix4().makeRotationZ(a);
@@ -31,6 +31,24 @@ function ring(scene,{s,x,y,radius},index,wet,launch){
     blocks.setColorAt(i+48,new T.Color(0x263747));
     segment(bars,i,a,radius+1.34,1.48,.135,1.16,.11);
   }
+  // Bolt saddles on the outside of the luminous rim. The board has
+  // a physical rear panel and a pair of mounts visible in replays.
+  let n=96;
+  function plate(a,r,w,h,z,d,colour){
+    segment(blocks,n,a,r,w,h,z,d);
+    blocks.setColorAt(n++,new T.Color(colour));
+  }
+  for(let i=0;i<16;i++){
+    const a=tau*i/16;
+    plate(a,radius+2.63,.32,1.58,.14,1.83,0x252f3e);
+    for(const sign of [-1,1]){
+      plate(a+.029*sign,radius+1.86,.41,.22,1.09,.19,0xadbed1);
+      plate(a+.035*sign,radius+2.59,.56,.15,.91,.17,0x879aac);
+    }
+  }
+  plate(PI*.5,radius+2.86,4.29,14.17,.97,.67,0x152930);
+  plate(PI*.5,radius+5.08,.23,14.27,1.01,.87,orange);
+  for(const sign of [-1,1])plate(PI*.5+sign*.38,radius+2.41,2.59,.44,.01,1.67,0x394d5e);
   gate.add(blocks,bars);
   // A physical billboard with a high-contrast gate index.
   const canvas=document.createElement('canvas');canvas.width=768;canvas.height=224;

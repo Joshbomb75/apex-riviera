@@ -93,9 +93,15 @@ export function sea(scene,grain,clock,night,detail,reflection,shoreMap){
       }
       vec3 above=mix(base,sky,fresnel);
       above+=vec3(5.,4.6,3.8)*(pow(spec,145.)+.34*pow(spec,34.))*(night?.019:1.);
-      float window=smoothstep(.56,.73,-dot(eye,waterNormal));
+      // From below, only directions within Snell's window receive
+      // direct skylight. Use ripple normals for a soft critical angle.
+      float window=smoothstep(.595,.731,-dot(eye,waterNormal));
       vec3 below=mix(vec3(.012,.17,.26),vec3(.58,1.,1.2),window);
       below*=.59+.68*wide.r+.41*chop.g;
+      // Attenuate the bright surface through the water column, and
+      // cross-fade with the sky over the same span in both directions.
+      below*=exp(-max(0.,-cameraPosition.y)*vec3(.056,.022,.009));
+      if(night)below*=.34;
       float foam=smoothstep(.49,.76,.28*wide.b+.47*chop.g+.22*ripple.b+.3*surface.y);
       // Crest froth curls back off the ice. Keep the contact band fixed
       // to the shelf as individual filaments drift with the swell.
@@ -106,7 +112,6 @@ export function sea(scene,grain,clock,night,detail,reflection,shoreMap){
       foam=max(foam,froth*smoothstep(.12,.58,wash)*smoothstep(-.6,.55,cameraPosition.y));
       vec3 color=mix(below,above,smoothstep(-.4,.4,cameraPosition.y));
       diffuseColor.rgb=mix(color,vec3(.8,.94,1.),foam*(night?.16:.81));
-      if(night&&cameraPosition.y<0.)diffuseColor.rgb*=.34;
       diffuseColor.a=mix(.11,.995,smoothstep(2.,19.,dist))+min(.07,.17*foam);
     `)
   }

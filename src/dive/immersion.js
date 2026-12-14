@@ -17,14 +17,14 @@ export function filmAt(s){
 
 export function canopyFilm(renderer,grain){
   const scene=new T.Scene(),camera=new T.Camera()
-  const u={screen:{value:null},grain:{value:grain},clock:{value:0},phase:{value:new T.Vector4()},
+  const u={crossing:{value:0},screen:{value:null},grain:{value:grain},clock:{value:0},phase:{value:new T.Vector4()},
     aspect:{value:1}}
   const mat=new T.ShaderMaterial({
     uniforms:u,depthTest:false,depthWrite:false,toneMapped:false,
     vertexShader:'varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}',
     fragmentShader:`
       uniform sampler2D screen,grain;
-      uniform float clock,aspect;
+      uniform float clock,aspect,crossing;
       uniform vec4 phase;
       varying vec2 st;
       // Randomly offset spherical caps in cells. Distort each normal
@@ -49,7 +49,11 @@ export function canopyFilm(renderer,grain){
         vec2 flow=vec2(p.x,p.y-.84*t-.41*p.x*p.x);
         vec4 foam=texture2D(grain,flow*.37);
         vec4 wash=texture2D(grain,flow*vec2(.71,.11)+foam.rg*.019);
-        float front=smoothstep(.45,1.12,1.48*splash-p.y+foam.r*.44);
+        // The waterline climbs to eye level on entry and drains down
+        // again at the slipway. Match the band to this camera's height.
+        float meniscus=p.y+crossing+.11*(wash.g-.5)+.055*(foam.b-.5);
+        float line=(1.-smoothstep(.012,.091,abs(meniscus)))*max(splash,sheet);
+        float front=1.-smoothstep(-.07,.21,meniscus-.09-.44*splash);
         float draining=smoothstep(.34,.67,sheet*.82+.47*edge+.35*wash.r-.29);
         float film=max(front*splash,draining*sheet);
         vec2 bead=vec2(p.x,p.y-.19*p.x*p.x);
@@ -60,10 +64,11 @@ export function canopyFilm(renderer,grain){
         // the dry side of the shell. Leave a sight line to the road as
         // the film thins out from the centre after the break-through.
         float glass=smoothstep(.32,.49+.06*abs(p.x),st.y);
-        float clearing=mix(.68,1.,edge);
+        float clearing=mix(.44,.97,edge);
         film*=glass*clearing;
         lens*=glass;
-        vec2 bend=(foam.gb+wash.gr-1.)*film*.043+lens.xy*.009;
+        vec2 bend=(foam.gb+wash.gr-1.)*film*.032+lens.xy*.008;
+        bend.y+=glass*.027*line*meniscus/(.048+abs(meniscus));
         vec3 c=texture2D(screen,clamp(st+bend/vec2(aspect,1.),0.,1.)).rgb;
         float white=smoothstep(.43,.79,.4*wash.g+.39*foam.b+.21*foam.a);
         vec3 froth=mix(vec3(.21,.51,.65),vec3(.95,1.,1.),white);
@@ -71,6 +76,7 @@ export function canopyFilm(renderer,grain){
         // Shining upper rim and a narrow shadow at the base of each bead.
         c+=vec3(.66,.89,1.)*(lens.z*.44+.49*lens.y);
         c+=film*smoothstep(.58,.86,wash.g)*.25;
+        c+=glass*vec3(.33,.51,.62)*line*(.36+.54*foam.g);
         gl_FragColor=vec4(c,1.);
       }`
   })
@@ -78,7 +84,7 @@ export function canopyFilm(renderer,grain){
   quad.frustumCulled=false
   scene.add(quad)
   const size=new T.Vector2()
-  function draw(t,car){
+  function draw(t,car,eye){
     const {spray,bubbles,sheet,beads}=filmAt(car.s)
     if(!car.canopy||!(spray+bubbles+sheet+beads))return
     renderer.getDrawingBufferSize(size)
@@ -88,6 +94,7 @@ export function canopyFilm(renderer,grain){
       const frame=u.screen.value=new T.FramebufferTexture(size.x,size.y)
       frame.magFilter=frame.minFilter=T.LinearFilter
     }
+    u.crossing.value=eye*.71
     u.clock.value=t
     u.aspect.value=size.x/size.y
     u.phase.value.set(spray,bubbles,sheet,beads)

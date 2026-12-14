@@ -213,7 +213,7 @@ export function createDiveGraphics(canvas,settings){
     if(optics)optics.render(scene,camera,dt,settings,'dive-'+view+'-'+(race.cutTime??p.resets),0,frame);
     else renderer.render(scene,camera);
     if(cockpit){
-      film.draw(t,p);
+      film.draw(t,p,camera.position.y);
       if(view!==lastView)mirror=0;
       rear.vibrate(t,p,settings.motion);
       mirror-=dt;

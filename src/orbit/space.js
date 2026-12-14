@@ -20,31 +20,9 @@ function maps(){
     texture.generateMipmaps=texture.needsUpdate=true;
   }
   grain.wrapT=T.RepeatWrapping;
-  // Sparse bright points and a faint lane of distant stars. Longitude
-  // stretches near the poles, so seed uniformly in solid angle.
-  const canvas=document.createElement('canvas');
-  const w=3072,h=1536;
-  canvas.width=w;canvas.height=h;
-  const c=canvas.getContext('2d',{alpha:false});
-  c.fillStyle='#000';c.fillRect(0,0,w,h);
-  for(let i=0;i<32000;i++){
-    const x=random()*w;
-    let y=h*Math.acos(2*random()-1)/Math.PI;
-    if(i>=21500)y=h*(.53+.21*Math.sin(x/w*6.283)+.116*(random()+random()+random()-1.5));
-    const diameter=.38+Math.pow(random(),9)*1.85;
-    const color=random();
-    c.fillStyle=color<.11?'#ffdbba':color>.55?'#b5d6ff':'#ecf6ff';
-    c.globalAlpha=(.26+.74*random())*(i<21500?1:.32);
-    c.fillRect(x,y,diameter,diameter);
-    if(diameter>1.85){
-      c.globalAlpha*=.12;
-      c.fillRect(x-1.4,y-1.4,diameter+2.8,diameter+2.8);
-      c.globalAlpha*=.28;
-      c.fillRect(x-5,y-5,diameter+10,diameter+10);
-    }
-  }
-  const stars=new T.CanvasTexture(canvas);
-  stars.wrapS=T.RepeatWrapping;
+  // Keep the location and pattern of city lights independent of the
+  // number of stars drawn in each quality mode.
+  seed=290524;
   const atlas=new T.TextureLoader().load(relief);
   atlas.flipY=false;
   atlas.wrapS=T.RepeatWrapping;
@@ -83,12 +61,84 @@ function maps(){
   lights.magFilter=T.LinearFilter;
   lights.minFilter=T.LinearMipMapLinearFilter;
   lights.generateMipmaps=lights.needsUpdate=true;
-  return {coast,grain,stars,lights,atlas};
+  return {coast,grain,lights,atlas};
+}
+
+// One direction per star. Sampling the sky at the native framebuffer
+// resolution avoids rectangular atlas texels and elongated polar stars.
+// Position and luminosity are deterministic across quality modes.
+export function starCatalogue(count){
+  const geometry=new T.BufferGeometry();
+  const directions=new Float32Array(3*count),spectra=new Float32Array(3*count);
+  let seed=28229;
+  const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
+  for(let i=0;i<count;i++){
+    const arc=random()*2*Math.PI,lane=i%3===2;
+    const y=lane?Math.cos(Math.PI*(.53+.21*Math.sin(arc)+.119*(random()+random()+random()-1.5))):random()*2-1;
+    const q=Math.sqrt(1-y*y);
+    directions[3*i]=-Math.sin(arc)*q;
+    directions[3*i+1]=y;
+    directions[3*i+2]=-Math.cos(arc)*q;
+    const flux=(.034+.34*random()**3+3.45*random()**16)*(lane?.37:1);
+    const temp=random();
+    spectra[3*i]=flux*(temp>.6?.6:1);
+    spectra[3*i+1]=flux*(temp<.16?.66:.9);
+    spectra[3*i+2]=flux*(temp<.16?.34:1.16);
+  }
+  geometry.setAttribute('position',new T.BufferAttribute(directions,3));
+  geometry.setAttribute('radiance',new T.BufferAttribute(spectra,3));
+  return geometry;
+}
+
+function starField(uniforms,quality){
+  const scale={value:1};
+  const material=new T.ShaderMaterial({
+    uniforms:{earth:uniforms.earth,sun:uniforms.sun,scale},
+    transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    vertexShader:`attribute vec3 radiance;
+      uniform vec3 earth,sun;
+      uniform float scale;
+      varying vec3 flux;
+      varying float halo;
+      void main(){
+        vec4 p=projectionMatrix*vec4(mat3(modelViewMatrix)*position,1.);
+        // A little limb extinction also masks the sky just beyond Earth.
+        float k=dot(earth,position);
+        float fade=1.-smoothstep(.583,.6144,k);
+        float glare=1.-smoothstep(.935,1.,dot(position,sun));
+        flux=radiance*fade*glare;
+        halo=smoothstep(.26,3.2,radiance.g);
+        gl_Position=k>.615?vec4(2.,2.,2.,1.):p.xyww;
+        gl_PointSize=(4.6+7.5*halo)*scale;
+      }`,
+    fragmentShader:`varying vec3 flux;
+      varying float halo;
+      void main(){
+        vec2 v=gl_PointCoord*2.-1.;
+        float r2=dot(v,v);
+        float spot=exp(-r2*(9.+19.*halo));
+        float haloLight=.065*halo*exp(-4.*r2);
+        gl_FragColor=vec4(flux*(spot+haloLight)*(1.-smoothstep(.56,1.,r2)),1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
+  });
+  const points=new T.Points(starCatalogue(quality>=2?31500:16800),material);
+  points.name='Earthrise star field';
+  points.frustumCulled=false;
+  // Draw after the opaque sky and before the transparent pressure canopy.
+  points.renderOrder=-10;
+  const view=new T.Vector4();
+  points.onBeforeRender=renderer=>{
+    renderer.getCurrentViewport(view);
+    scale.value=T.MathUtils.clamp(Math.sqrt(view.w/840),.54,1.75);
+  };
+  return points;
 }
 
 const shader=`
 varying vec3 ray;
-uniform sampler2D coast,grain,stars,surface,lights;
+uniform sampler2D coast,grain,surface,lights;
 uniform float visibility,clock;
 uniform vec3 sun;
 uniform mat3 geo;
@@ -124,13 +174,20 @@ vec2 weather(vec2 uv){
   uv=twist(uv,vec2(.436,.321),2.4);
   uv=twist(uv,vec2(.561,.255),-1.8);
   uv=twist(uv,vec2(.421,.61),5.2);
+  // Shear the cloud bands along the jet stream at mid latitudes.
+  uv.y+=.0018*sin(uv.x*161.+uv.y*57.+clock*.014)
+    +.0043*sin(uv.x*69.+uv.y*28.);
+
   vec2 p=uv*vec2(245.,150.);
   vec2 air=cloudNoise(p*.52+clock*.005);
   vec2 cumulus=cloudNoise(p*2.5+2.3*(air-.5));
   float cover=.76*cumulus.x+.29*air.y+.12*cumulus.y;
   cover+=.21*(noise4(p*.117).r-.5);
-  return vec2(smoothstep(.611,.79,cover),
-    smoothstep(.641,.794,air.x*.58+cumulus.y*.49));
+  // Wide plumes of high cirrus have fine filaments parallel to the
+  // moving front. Shadows and cloud tops share this wind field.
+  vec2 shear=p*vec2(.68,6.4)+air.yx*2.36;
+  float cirrus=air.x*.54+cumulus.y*.4+.16*noise4(shear).b;
+  return vec2(smoothstep(.61,.79,cover),smoothstep(.638,.78,cirrus));
 }
 vec3 earthColor(vec3 n,vec3 d,float facing){
   vec3 globe=geo*n;
@@ -163,8 +220,18 @@ vec3 earthColor(vec3 n,vec3 d,float facing){
   float shadowReach=sqrt(.789*.789*mu*mu+depth)-.789*mu;
   vec2 shadowUV=spherical(geo*normalize(.789*n+sun*min(.062,shadowReach)));
   vec2 cloud=weather(spherical(geo*cloudNormal));
-  float density=clamp(cloud.x+.41*cloud.y,0.,1.);
-  float shadow=weather(shadowUV).x;
+  float density=clamp(cloud.x+.38*cloud.y,0.,1.);
+  vec2 occ=weather(shadowUV);
+  float shadow=clamp(occ.x+.26*occ.y,0.,1.);
+  // Screen derivatives estimate the sun-facing ridges of clouds from
+  // their optical thickness. Restrict relief near the horizon where a
+  // pixel covers a long strip of the surface.
+  vec3 dx=dFdx(cloudNormal),dy=dFdy(cloudNormal);
+  vec3 tangentX=cross(dy,cloudNormal),tangentY=cross(cloudNormal,dx);
+  float det=dot(tangentX,dx);
+  vec3 slope=(tangentX*dFdx(cloud.x)+tangentY*dFdy(cloud.x))
+    *sign(det)/max(abs(det),1.e-9);
+  float detail=clamp(.00165*dot(sun,slope),-.43,.43)*smoothstep(.06,.42,facing);
   float gloss=max(.0,dot(n,normalize(sun-d)));
   float reflection=pow(gloss,72.)*.36+pow(gloss,490.)*1.41;
   vec3 col=albedo*(.014+light*(1.-.71*shadow));
@@ -172,7 +239,10 @@ vec3 earthColor(vec3 n,vec3 d,float facing){
   vec3 clouds=mix(vec3(.49,.61,.77),vec3(.98),smoothstep(.15,.87,density+.23*cloud.y));
   float solar=dot(cloudNormal,sun);
   clouds*=vec3(.007,.013,.03)+vec3(1.06,1.,.93)*sqrt(max(.0,solar+.051))*1.56;
-  clouds+=vec3(.66,.165,.042)*exp(-abs(solar+.036)*20.);
+  clouds*=1.-detail;
+  clouds+=vec3(.79,.246,.082)*exp(-abs(solar+.025)*24.);
+  // The soft underside of the layer scatters warm light from cities.
+  clouds+=vec3(.061,.021,.012)*shadow*(1.-day);
   // Road grids, point emitters and a broader amber glow through cloud.
   float city=textureGrad(lights,uv,du,dv).r;
   float halo=textureLod(lights,uv,2.7).r;
@@ -203,7 +273,6 @@ vec3 earthColor(vec3 n,vec3 d,float facing){
 void main(){
   vec3 d=normalize(ray);
   vec2 uv=spherical(d);
-  vec3 starsRGB=texture2D(stars,vec2(uv.x,1.-uv.y)).rgb;
   float band=uv.y-.53-.21*sin(uv.x*6.283);
   vec2 p=d.xy+vec2(d.z*.67,d.z*.45);
   vec2 filaments=cloudNoise(p*vec2(25.,19.));
@@ -212,7 +281,6 @@ void main(){
     *(1.-.91*exp(-dark*dark*1350.));
   vec3 gas=mix(vec3(.009,.017,.044),vec3(.073,.047,.028),smoothstep(.45,.78,filaments.y));
   vec3 c=vec3(.0008,.0016,.0041)+dust*gas;
-  c+=starsRGB*starsRGB*vec3(2.42,2.27,2.58);
   const float radius=.789;
   float along=dot(d,earth);
   float h=radius*radius-1.+along*along;
@@ -227,11 +295,18 @@ void main(){
     vec3 limb=normalize(d*along-earth+vec3(.000001));
     float zenith=dot(limb,sun);
     float k=abs(h);
-    // Rayleigh at high altitude, white Mie fringe low over the ocean.
-    float scatter=.034+.965*smoothstep(-.41,.22,zenith);
-    c+=scatter*(vec3(.03,.165,.69)*exp(-k*27.)+
-      vec3(.085,.64,1.82)*exp(-k*116.)+vec3(1.,1.56,1.97)*exp(-k*806.));
-    c+=vec3(2.74,.53,.083)*exp(-k*107.-r*5.2-abs(zenith)*5.);
+    // At the limb k measures the squared closest approach to the ground.
+    // Thin mesosphere, blue stratosphere, then a tight aerosol band.
+    // Swell the band on the ground side where the ray crosses more air.
+    float scatter=.012+.982*smoothstep(-.29,.24,zenith);
+    float veil=k*(planet?.77:1.);
+    c+=scatter*(vec3(.011,.127,.56)*exp(-veil*36.)+
+      vec3(.036,.62,1.99)*exp(-veil*158.)+vec3(.79,1.47,2.1)*exp(-veil*980.));
+    float dusk=exp(-abs(zenith+.016)*12.)*(.58+1.72*exp(-r*2.9));
+    c+=dusk*(vec3(2.42,.83,.098)*exp(-veil*623.)
+       +vec3(.164,.051,.037)*exp(-veil*115.));
+    // Faint green airglow above the unlit limb.
+    c+=vec3(.009,.115,.088)*(1.-scatter)*exp(-abs(h+.017)*380.);
   }
   if(!planet){
     float glare=.00168/(.00056+r*r)+1.61*exp(-r*18.);
@@ -270,10 +345,10 @@ export function orbitSky(scene,renderer,settings={}){
   const basis=new T.Matrix4().makeBasis(east,north,earth.clone().negate()).transpose();
   const geo=new T.Matrix3().setFromMatrix4(
     new T.Matrix4().makeRotationY(.175).multiply(new T.Matrix4().makeRotationX(-.60)).multiply(basis));
-  const {coast,grain,stars,lights,atlas}=maps();
+  const {coast,grain,lights,atlas}=maps();
   const uniforms={surface:{value:atlas},lights:{value:lights},clock:{value:0},visibility:{value:1},
     earth:{value:earth},sun:{value:sun},geo:{value:geo},
-    coast:{value:coast},grain:{value:grain},stars:{value:stars},probe:{value:true}};
+    coast:{value:coast},grain:{value:grain},probe:{value:true}};
   const mat=new T.ShaderMaterial({
     defines:{OCTAVES:settings.preset===8?9:settings.quality>=2?7:5,
       AURORA:settings.preset===8?12:settings.quality>=2?8:4},
@@ -296,6 +371,8 @@ export function orbitSky(scene,renderer,settings={}){
   const env=pmrem.fromScene(probe,.016,.1,10,{size:128});
   pmrem.dispose();
   uniforms.probe.value=false;
+  const stars=starField(uniforms,settings.quality);
+  sky.add(stars);
   scene.add(sky);
   scene.environment=env.texture;
   scene.environmentIntensity=.83;
@@ -314,7 +391,8 @@ export function orbitSky(scene,renderer,settings={}){
     },
     dispose(){
       env.dispose();
-      for(const t of [stars,coast,grain,atlas,lights])t.dispose();
+      stars.geometry.dispose();stars.material.dispose();
+      for(const t of [coast,grain,atlas,lights])t.dispose();
     }
   };
 }

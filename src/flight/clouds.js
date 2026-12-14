@@ -65,18 +65,34 @@ export function cloudBank(scene,route,{wet,quality,preset},direction){
       uniform float clock;
       varying vec3 p;
       varying vec2 depthAB;
+      float envelope(vec3 v,vec3 falloff){
+        return 1.-dot(v*v,falloff);
+      }
       float density(vec3 pos){
         vec3 d=pos/radii;
-        vec3 q=(pos+vec3(-2.24,.11,.27)*clock)*.0083;
-        float n=texture(mist,q).r+.33*texture(mist,q*3.21+vec3(0.,clock*.006,0.)).r;
-        float cover=1.-dot(d,d)+1.31*(n-.72);
-        return smoothstep(.07,.72,cover)*smoothstep(.28,.86,n)
-          * (1.-smoothstep(.8,1.,max(abs(d.z),max(abs(d.x),abs(d.y)))));
+        // Cooler air spreads along the canyon floor. Three rising
+        // cells shear at different heights, keeping some sky visible
+        // between the crowns and the last gate as the wind changes.
+        vec3 q=(pos+vec3(-2.24,.11,.27)*clock)*.012;
+        q.x-=.19*d.y;
+        float broad=texture(mist,q).r;
+        float curl=texture(mist,q*3.44+vec3(.15*broad,clock*.013,0.)).r;
+        float n=.68*broad+.32*curl;
+        float core=envelope(d-vec3(.08,-.22,0.),vec3(1.34,9.8,1.48));
+        float west=envelope(d-vec3(-.43,.15,-.16),vec3(6.4,4.1,3.6));
+        float east=envelope(d-vec3(.36,.26,.11),vec3(8.1,3.1,2.65));
+        float crown=envelope(d-vec3(-.03,.06,.18),vec3(12.,7.3,3.9));
+        float cover=max(max(core,crown),max(west,east))+2.27*(n-.55);
+        return smoothstep(.03,.71,cover)*smoothstep(.24,.74,n)
+          * (1.-smoothstep(.76,1.,max(abs(d.z),max(abs(d.x),abs(d.y)))));
       }
       void main(){
         vec3 origin=cameraPosition-centre,ray=normalize(p-cameraPosition);
-        vec3 farSide=(sign(ray)*radii-origin)/ray;
-        vec3 nearSide=(-sign(ray)*radii-origin)/ray;
+        // Axis-aligned replay cameras can be parallel to a box face.
+        vec3 side=step(vec3(0.),ray)*2.-1.;
+        vec3 inverseRay=side/max(abs(ray),vec3(1.e-6));
+        vec3 farSide=(side*radii-origin)*inverseRay;
+        vec3 nearSide=(-side*radii-origin)*inverseRay;
         // Leave the camera car and its instruments clear inside the mist.
         float start=max(14.,max(nearSide.x,max(nearSide.y,nearSide.z)));
         float end=min(farSide.x,min(farSide.y,farSide.z));
@@ -90,8 +106,8 @@ export function cloudBank(scene,route,{wet,quality,preset},direction){
           if(mass>.005){
             first=min(first,dot(pt-origin,ray));
             float shadow=density(pt+sun*13.);
-            float scatter=1.-exp(-.089*stepSize*mass);
-            float l=clamp(.62+.34*pt.y/radii.y+.66*(mass-shadow)-.52*shadow,0.,1.);
+            float scatter=1.-exp(-.073*stepSize*mass);
+            float l=clamp(.61+.32*pt.y/radii.y+.73*(mass-shadow)-.58*shadow,0.,1.);
             light+=attenuation*scatter*l;
             attenuation*=1.-scatter;
             if(attenuation<.01)break;
@@ -108,8 +124,9 @@ export function cloudBank(scene,route,{wet,quality,preset},direction){
         #if NIGHT
           vec3 colour=mix(vec3(.012,.024,.065),vec3(.15,.3,.45),l*l);
         #else
-          vec3 colour=mix(vec3(.21,.34,.51),vec3(1.96,1.74,1.43),l*l);
-          colour+=vec3(.86,.61,.37)*pow(max(0.,dot(ray,sun)),5.)*(l+.25);
+          vec3 colour=mix(vec3(.23,.32,.48),vec3(1.86,1.65,1.41),l*l);
+          float rim=pow(max(0.,dot(ray,sun)),6.)*(1.42-.91*opacity);
+          colour+=vec3(.91,.65,.42)*rim*(l+.25);
         #endif
         gl_FragColor=vec4(colour,opacity);
         #include <tonemapping_fragment>

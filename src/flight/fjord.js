@@ -37,7 +37,8 @@ function topography(route){
     const couloir=1-abs(noise((x+z*.53)/59,z/103));
     const spine=.12+1.06*ridge**3+.6*fold**2+.21*couloir**3;
     const profile=spine*min(632,distance*.82);
-    const y=profile*(.83+.28*noise(x/227,z/320))+grain;
+    const rake=1-abs(noise((x+z*.31)/105,z/167));
+    const y=profile*(.79+.28*noise(x/227,z/320)+.13*rake**3)+grain;
     const slope=max(0,y)*smooth(distance,24,128);
     const bed=lerp(-.66,slope,smooth(distance,13,19));
     return lerp(sea-19,bed,smooth(edge,-11,4));
@@ -67,7 +68,13 @@ function coast(scene,shore,span,noiseMap,clock){
         vec4 furrow=texture2D(geology,vec2(p.x+.48*p.z-.4*p.y,p.y)*vec2(.013,.003));
         float crest=smoothstep(24.,340.,p.y);
         dust+=.17*(furrow.g-.41);
-        float cold=smoothstep(.71,.82,n.y+dust+crest*.55);
+        // Drift lines build up in the lee of the ridge. Use the
+        // continuous vertex slope to avoid snow in triangular patches.
+        vec3 terrain=normalize(vNormal*mat3(viewMatrix));
+        vec3 slope=normalize(mix(terrain,n,.26));
+        float lee=dot(slope,vec3(-.65,0.,.76));
+        float drift=.5+.5*sin(p.y*.76+p.x*.18+seams.r*2.8);
+        float cold=smoothstep(.67,.88,slope.y+dust+.52*crest+.14*lee+.09*drift);
         cold*=smoothstep(-29.,-3.,p.y+stone.g*12.);
         vec3 rock=mix(vec3(.034,.055,.084),vec3(.216,.218,.242),seams.g*seams.g);
         vec3 snow=mix(vec3(.42,.63,.78),vec3(.92,.972,1.),smoothstep(.34,.84,crust.r+stone.b*.28));
@@ -78,7 +85,10 @@ function coast(scene,shore,span,noiseMap,clock){
         tint=mix(tint,snow,rime*.79);
         vec4 mist=texture2D(geology,(p.xz+p.y*vec2(-1.49,1.87)-3.*clock)*.00037);
         tint*=mix(vec3(1.),vec3(.46,.57,.78),smoothstep(.49,.92,mist.r*.71+mist.g*.29));
-        tint+=vec3(1.,.91,.78)*cold*.42*pow(max(0.,dot(n,normalize(vec3(.58,.39,-.73)))),5.);
+        float gully=1.-smoothstep(.004,.07+fwidth(furrow.r)*.47,abs(furrow.r-.48+.16*seams.g));
+        tint*=1.-.49*gully*(1.-cold);
+        tint+=vec3(1.,.91,.78)*cold*.42*pow(max(0.,dot(slope,normalize(vec3(.58,.39,-.73)))),5.);
+        tint+=vec3(.074,.12,.18)*cold*drift;
         float wet=smoothstep(-46.,-37.,p.y+stone.b*1.8);
         diffuseColor.rgb=tint*mix(vec3(.22,.39,.44),vec3(1.),wet);
         `);
@@ -135,9 +145,12 @@ function coast(scene,shore,span,noiseMap,clock){
 
 // Build individual asymmetric stacks in a single draw. The top cap slopes
 // with the wind, while submerged vertices taper out into the water.
-function stacks(scene,map,span,shore,clock){
+function stacks(scene,map,span,shore,clock,quality){
   const points=[],colors=[],blocks=[],indices=[],rng=random(5929);
-  const size=768,foam=new Uint8Array(size*size);
+  // One two-metre atlas describes the shore for both the breakers and
+  // the reflected view. G measures metres above sea level / 384.
+  // B separates ice from rock, A carries the sloping snow line.
+  const size=768,foam=new Uint8Array(size*size*4);
   // Include the actual cut coastline in the breaker lookup. High cliffs
   // occupy the landward side while the wet rock fringe receives foam.
   for(let j=0;j<size;j++){
@@ -145,7 +158,10 @@ function stacks(scene,map,span,shore,clock){
     if(z<-160&&z>160-span)continue;
     for(let i=0;i<size;i++){
       const y=shore(i*2-600,z);
-      foam[i+j*size]=255*smooth(y,sea-19,sea+2);
+      const at=4*(i+j*size);
+      foam[at]=255*smooth(y,sea-19,sea+2);
+      foam[at+1]=255*min(1,max(0,(y-sea)/384));
+      foam[at+3]=255*smooth(y,-6,52);
     }
   }
   function rock(x,z,rx,rz,top,ice=false,plate=false){
@@ -158,28 +174,54 @@ function stacks(scene,map,span,shore,clock){
       for(let i=max(0,floor(u-rx));i<min(size,u+rx);i++){
         const r=hypot((i-u)/(.58*rx),(j-v)/(.58*rz));
         const q=1-smooth(r,.6,1.58);
-        foam[i+j*size]=max(foam[i+j*size],255*q);
+        const at=4*(i+j*size);
+        foam[at]=max(foam[at],255*q);
+        const h=min(1,(top-sea)/384)*(1-smooth(r,.55,1.68));
+        if(255*h>foam[at+1]){
+          foam[at+1]=255*h;
+          foam[at+2]=ice?255:0;
+          foam[at+3]=ice?224:63;
+        }
       }
     const base=points.length/3;
     const tilt=(.68*rng()-.34)*(plate?.18:1);
     const scale=Array.from({length:segments},()=>.66+rng()*.59);
     const layers=ice?[-.17,.14,.67,.95,1]:[-.08,.04,.14,.24,.36,.47,.52,.64,.71,.77,.82,.85,.87,.95,1];
     const bowl=plate?[1.02,1,1,.99,.03]:ice?[1.15,1,.91,.68,.04]:[1.38,1.12,1.05,1.08,1,.91,.97,.94,.81,.79,.88,.83,.78,.64,.06];
-    for(let j=0;j<layers.length;j++){
-      const h=layers[j], blend=ice?h:j>=layers.length-2?1:0;
-      for(let i=0;i<segments;i++){
-        const a=2*PI*i/segments,d=scale[i]*(.92+rng()*.17)*bowl[j];
-        const k=base+i+j*segments,p=k+1-(i===segments-1?segments:0);
-        // Every moving plate shares one heave phase and roll axis.
-        blocks.push(x,z,ice&&rx<30?1:0,ice?1:0);
-        points.push(x+rx*(d*cos(a)+tilt*h),sea+(top-sea)*(h+.042*rng()+.12*d*sin(a+shift)),z+rz*d*sin(a));
-        const cold=new T.Color(ice?0x2398be:0x334554);
-        cold.lerp(new T.Color(0xdcf5ff),blend).multiplyScalar(.65+.59*rng()).toArray(colors,k*3);
-        if(j)indices.push(k-segments,k,p,p,p-segments,k-segments);
+    // Preserve the original seeded outlines, even for the ice plates.
+    // Only exposed faces above the water get additional ridges. Each
+    // ridge is anchored to its column so it stays coherent up the cliff.
+    const ridges=!ice?1+quality:top>sea+24&&quality>1?2:1;
+    const strata=!ice&&quality>=2?2:top>sea+24?max(1,quality):1;
+    const around=segments*ridges,rows=(layers.length-1)*strata;
+    const rings=layers.map((h,j)=>Array.from({length:segments},(_,i)=>{
+      const d=scale[i]*(.92+rng()*.17)*bowl[j];
+      const y=h+.042*rng()+.12*d*sin(i*2*PI/segments+shift);
+      return [d,y,.65+.59*rng()];
+    }));
+    const cold=new T.Color(ice?0x2398be:0x334554),white=new T.Color(0xdcf5ff),c=new T.Color();
+    for(let j=0;j<=rows;j++){
+      const low=floor(j/strata),high=min(layers.length-1,low+1),v=j/strata-low;
+      const h=lerp(layers[low],layers[high],v);
+      const blend=ice?max(h,0):smooth(h,.85,.96);
+      for(let i=0;i<around;i++){
+        const a=2*PI*i/around,m=floor(i/ridges),n=(m+1)%segments,u=i/ridges-m;
+        const sample=key=>lerp(lerp(rings[low][m][key],rings[low][n][key],u),
+            lerp(rings[high][m][key],rings[high][n][key],u),v);
+        const ridge=sin(u*PI)*(.058*cos(13*i+3*h)+.047*sin(6*i+11*h+shift));
+        const scree=.027*sin(PI*v)*sin(7.2*j+3*a);
+        const d=sample(0)*(1+ridge+scree),y=sample(1)+.006*ridge;
+        const k=base+i+j*around,p=k+1-(i===around-1?around:0);
+        // The shallow bits of ice heave with a common phase. The tall
+        // seracs of the glacier must never wobble with the loose pack.
+        blocks.push(x,z,ice&&top<sea+24?1:0,ice?1:0);
+        points.push(x+rx*(d*cos(a)+tilt*h),sea+(top-sea)*y,z+rz*d*sin(a));
+        c.copy(cold).lerp(white,blend).multiplyScalar(sample(2)+ridge).toArray(colors,k*3);
+        if(j)indices.push(k-around,k,p,p,p-around,k-around);
       }
     }
-    const cap=base+(layers.length-1)*segments;
-    for(let i=2;i<segments;i++)indices.push(cap,cap+i,cap+i-1);
+    const cap=base+rows*around;
+    for(let i=2;i<around;i++)indices.push(cap,cap+i,cap+i-1);
   }
   for(const r of [[-98,-156,39,72,75],[138,-249,54,86,125],[-144,-386,22,46,33],
     [83,-578,29,47,68],[118,-612,25,33,57],[-115,-712,43,45,103],
@@ -211,7 +253,7 @@ function stacks(scene,map,span,shore,clock){
   geometry.setAttribute('block',new T.Float32BufferAttribute(blocks,4));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  const material=new T.MeshLambertMaterial({vertexColors:true,flatShading:true,side:T.DoubleSide});
+  const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
   material.onBeforeCompile=shader=>{
     shader.uniforms.ice={value:map};shader.uniforms.clock=clock;
     shader.vertexShader='attribute vec4 block;varying vec3 cliff;varying float frozen;uniform float clock;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
@@ -232,10 +274,15 @@ function stacks(scene,map,span,shore,clock){
         diffuseColor.rgb*=.29+.98*floes.r+.36*floes.g+.48*grain.b+.22*grain.a;
         diffuseColor.rgb*=mix(stratum,1.16,smoothstep(.04,.32,diffuseColor.b));
         diffuseColor.rgb*=1.-.34*vein;
+        vec3 facet=normalize(cross(dFdx(cliff),dFdy(cliff)));
+        vec3 slope=normalize(mix(normalize(vNormal*mat3(viewMatrix)),facet,.45));
+        float coast=cliff.y+46.;
+        float tide=1.-smoothstep(0.,3.7,coast+floes.g*1.3);
+        float mottle=dot(grain.rgb,vec3(.44,.34,.22));
         if(frozen>.5){
           // A view-dependent refracted layer beneath the outer faults
           // creates parallax through the ice without a screen capture.
-          vec3 n=normalize(cross(dFdx(cliff),dFdy(cliff)));
+          vec3 n=slope;
           vec3 eye=normalize(cameraPosition-cliff);
           vec3 ray=refract(-eye,n,1./1.31);
           vec2 uv=vec2(cliff.x+cliff.z,cliff.y-.22*cliff.z);
@@ -248,24 +295,47 @@ function stacks(scene,map,span,shore,clock){
           vec3 abyss=mix(vec3(.004,.117,.29),vec3(.055,.69,.96),deep.r);
           vec3 interior=mix(abyss,vec3(.74,.97,1.),.34*core+.2*deep.b);
           vec3 surface=mix(interior,diffuseColor.rgb,.24+.55*frost);
-          surface*=1.-.64*split;
-          diffuseColor.rgb=surface+vec3(.36,.55,.67)*(edge+.54*core+.13*grain.a);
+          float plane=face.x*.126+face.y*.041+.14*floes.r+.025*mottle;
+          float seam=abs(fract(plane)-.5);
+          float cut=(1.-smoothstep(.008,.038+.28*fwidth(plane),seam))
+                     *smoothstep(.26,.81,deep.b)*(1.-smoothstep(.26,.75,fwidth(plane)));
+          surface*=1.-.53*split;
+          surface=mix(surface,vec3(.002,.11,.21),.82*cut);
+          float snow=smoothstep(.41,.92,n.y+.39*(floes.g-.51)+.22*mottle);
+          surface=mix(surface,vec3(.58,.81,.92)*(.66+.56*mottle),snow);
+          diffuseColor.rgb=surface+vec3(.34,.52,.61)*(edge+.43*core+.09*grain.a);
+          diffuseColor.rgb*=mix(vec3(1.),vec3(.18,.51,.61),tide);
           // Teal light escapes shadowed facets, especially at the keel.
           totalEmissiveRadiance+=vec3(.0,.056,.079)*deep.r*(1.-frost);
+        }else{
+          // Vertical fissures and flaking basalt, with snow trapped
+          // on ledges rather than a single horizontal white cap.
+          vec4 striae=texture2D(ice,vec2(face.x*.027+.008*floes.r,cliff.y*.003));
+          float cleft=abs(striae.r+.22*striae.g-.61+.077*(grain.b-.5));
+          float cut=1.-smoothstep(.008,.064+fwidth(cleft)*.42,cleft);
+          float crust=smoothstep(.45,.82,slope.y+.39*(floes.r-.64)+.23*grain.g);
+          crust*=smoothstep(.6,15.,coast);
+          float layer=.42+.42*striae.r+.46*floes.g+.19*striae.b;
+          vec3 basalt=mix(vec3(.016,.026,.052),vec3(.18,.196,.21),mottle*mottle)*layer;
+          basalt*=1.-.57*cut;
+          basalt*=mix(vec3(1.),vec3(.22,.42,.54),tide);
+          vec3 snow=vec3(.54,.73,.82)*(.61+.8*mottle);
+          diffuseColor.rgb=mix(basalt,snow,crust);
         }
       `);
   };
   const mesh=new T.Mesh(geometry,material);
   mesh.name='Calving shelf';
   scene.add(mesh);
-  const atlas=new T.DataTexture(foam,size,size,T.RedFormat);
+  const atlas=new T.DataTexture(foam,size,size,T.RGBAFormat);
   atlas.minFilter=atlas.magFilter=T.LinearFilter;
   atlas.needsUpdate=true;
   return atlas;
 }
 
-function sound(scene,span,map,clock,wet,atlas){
+function sound(scene,span,map,clock,wet,atlas,quality){
   const material=new T.MeshBasicMaterial({color:0xffffff});
+  material.defines={...material.defines,REFLECTION_STEPS:[0,4,6,8][quality]};
   material.onBeforeCompile=shader=>{
     shader.uniforms.foam={value:atlas};shader.uniforms.water={value:map};shader.uniforms.t=clock;shader.uniforms.night={value:wet};
     shader.vertexShader='varying vec3 wave;uniform float t;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
@@ -285,22 +355,49 @@ function sound(scene,span,map,clock,wet,atlas){
       vec3 n=normalize(vec3(r.x,1.,r.y)+.69*normalize(cross(dFdx(wave),dFdy(wave)))-vec3(0.,.69,0.));
       vec3 ray=reflect(-eye,n);
       float fresnel=pow(1.-clamp(dot(n,eye),0.,1.),4.);
-      float shoal=texture2D(foam,(wave.xz+vec2(600.,1240.)+r*6.)/1536.).r;
-      float foamBand=smoothstep(.19,.83,shoal+.39*(longWave.a-.5));
+      vec2 coord=(wave.xz+vec2(600.,1240.))/1536.;
+      float margin=1.-smoothstep(.44,.5,max(abs(coord.x-.5),abs(coord.y-.5)));
+      float shoal=texture2D(foam,coord+r*.005).r*margin;
+      float foamBand=smoothstep(.21,.87,shoal+.33*(longWave.b-.5));
       vec4 chop=texture2D(water,uv*4.12+r*.061-t*.018);
       float rip=smoothstep(.76,.95,.67*longWave.r+.26*chop.g+.13*shortWave.b);
-      float ripple=sin(29.*shoal+t*2.9+longWave.b*2.);
-      float breaker=foamBand*smoothstep(.04,.43,shortWave.a-.25+.15*ripple);
+      float ripple=sin(14.*shoal+t*1.87+chop.g*5.+shortWave.b*3.);
+      float spume=smoothstep(.39,.86,.42*chop.r+.4*chop.g+.38*longWave.b);
+      float breaker=foamBand*spume*smoothstep(.35,.69,shortWave.g+.21*ripple);
       float spec=pow(max(0.,dot(ray,normalize(vec3(.58,.39,-.73)))),170.);
       vec3 base=mix(vec3(.004,.045,.094),vec3(.008,.256,.323),.17+.6*longWave.r*shortWave.r);
       vec3 sky=mix(vec3(.021,.084,.16),vec3(.47,.79,1.),smoothstep(-.22,.99,ray.y));
-      diffuseColor.rgb=night?base*.31+vec3(.02,.16,.18)*fresnel:mix(base,sky,fresnel)+vec3(6.,5.,3.)*spec;
-      float ring=foamBand*(.37+.43*ripple)*smoothstep(.21,.72,chop.r+chop.g*.29);
-      vec3 whitecap=vec3(.61,.91,.99)*(breaker+ring+rip)+vec3(.015,.142,.144)*foamBand;
+      // Trace a reflected view through the local height atlas instead
+      // of redrawing the fjord from a second camera. Avoid hard bands
+      // by fading oblique hits near the silhouette of each obstruction.
+      vec3 reflected=night?vec3(.024,.139,.184):sky;
+      float visible=1.;
+      #if REFLECTION_STEPS > 0
+        for(int i=0;i<REFLECTION_STEPS;i++){
+          float f=(float(i)+.42+.23*chop.g)/float(REFLECTION_STEPS);
+          float reach=5.+247.*f*f;
+          vec2 uvHit=coord+ray.xz*reach/1536.;
+          vec3 sampleRock=texture2D(foam,uvHit).gba;
+          float h=sampleRock.x*384.;
+          float block=smoothstep(.3,2.4,h)*smoothstep(-4.,6.,h-reach*max(.01,ray.y));
+          block*=1.-smoothstep(.48,.5,max(abs(uvHit.x-.5),abs(uvHit.y-.5)));
+          vec3 rock=mix(vec3(.018,.041,.078),vec3(.087,.36,.48),sampleRock.y);
+          rock=mix(rock,vec3(.39,.69,.8),sampleRock.z*smoothstep(.47,1.04,ray.y*reach/max(h,.01)));
+          reflected+=visible*block*((night?.19:1.)*rock-reflected);
+          visible*=1.-block;
+        }
+      #endif
+      float gloss=(.13+.73*fresnel)*(1.-.19*foamBand);
+      diffuseColor.rgb=mix(night?base*.29:base,reflected,gloss);
+      diffuseColor.rgb*=.57+.43*visible;
+      if(!night)diffuseColor.rgb+=vec3(5.,4.,2.)*spec*visible;
+      float ring=foamBand*(.35+.28*ripple)*spume;
+      vec3 whitecap=vec3(.56,.83,.94)*min(1.,breaker+ring+rip)+vec3(.015,.095,.108)*foamBand;
       diffuseColor.rgb+=night?.18*whitecap:whitecap;
     `);
   };
   const water=new T.Mesh(new T.PlaneGeometry(6000,span+630,320,144),material);
+  water.name='Frostfjord sound';
   water.rotation.x=-PI/2;
   water.position.set(0,sea,-span*.5);
   scene.add(water);
@@ -479,8 +576,8 @@ export function createFjord(scene,route,{wet,quality=2,preset}){
   ridgeMist(scene,map,clock,wet,true);
   const shore=topography(route);
   coast(scene,shore,span,map,clock);
-  const atlas=stacks(scene,map,span,shore,clock);
-  sound(scene,span,map,clock,wet,atlas);
+  const atlas=stacks(scene,map,span,shore,clock,quality);
+  sound(scene,span,map,clock,wet,atlas,quality);
   if(wet)aurora(scene,map,clock);
   spindrift(scene,clock,quality,wet,preset);
   outposts(scene,route,shore,wet);

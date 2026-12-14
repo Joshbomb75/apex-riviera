@@ -27,6 +27,25 @@ function asphalt(fjord){
     }
   }
   ctx.putImageData(image,0,0);
+  // Overlapping passes leave a dark racing line. The edges feather out
+  // before the longitudinal seam so the tiled surface has no hard end.
+  ctx.save();
+  ctx.globalCompositeOperation='multiply';
+  for(let i=0;i<660;i++){
+    const markWidth=1+3.5*random();
+    const x=w*.5+(i%2?1:-1)*(39+(random()+random()+random()-1.5)*36);
+    const y=random()*h,run=72+random()**3*860;
+    const drift=18*(random()-.5);
+    ctx.strokeStyle='rgba(15,21,33,'+(.022+random()*.034)+')';
+    ctx.lineWidth=markWidth;
+    for(const start of [y-h,y]){
+      ctx.beginPath();
+      ctx.moveTo(x,start);
+      ctx.bezierCurveTo(x+drift,start+run*.3,x+drift,start+run*.6,x+drift*.3,start+run);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
   for(const side of [-1,1]){
     ctx.save();
     if(side===1){ctx.translate(w,0);ctx.scale(-1,1)}
@@ -160,6 +179,18 @@ function bridge({box,beam}){
           for(let n=-19;n<=19;n++)box(centre+n*.49,.01,joint,.26,.012,.36,0x798993);
         }
       }
+      // Maintenance walkways on the tower face. Guard rails and
+      // landing brackets belong to the existing steelwork batches.
+      for(const face of [-1,1]){
+        const zz=z+face*3.66;
+        for(const h of [14.9,43.9,61.9]){
+          for(const post of [-2.29,-1.12,0,1.12,2.29])
+            box(x+post,h+.67,zz,.087,1.14,.088,white);
+          box(x,h+1.25,zz,4.73,.084,.091,0xe79439);
+          box(x,h+.65,zz,4.73,.068,.085,steel);
+          for(const n of [-1,1])beam(V(x+1.66*n,h-1.24,z+face*3),V(x+2.22*n,h,zz),.146,.156,steel);
+        }
+      }
       box(x,71,z,1.4,.54,1.4,amber,true);
       box(x-side*1.85,35,z,.22,61,.58,amber,true);
       if(side>0){
@@ -225,6 +256,10 @@ function viaduct({beam},track){
         beam(a.clone().add(V(-side*.68,0,0)),b.clone().add(V(-side*.68,0,0)),.17,.16,cyan,true);
         if(j){
           beam(point(s,x,0),a,.16,.16,steel);
+          // Each cable terminates in a darker clevis and a reflector.
+          beam(point(s,x,-.6),point(s,x,1.28),.43,.44,stone);
+          beam(point(s,x,.9),point(s,x,1.05),.51,.53,amber,true);
+          if(j%3===0)beam(a.clone().add(V(0,-1.29,0)),a,.37,.41,steel);
           if(j%3===0&&side>0&&h>12){
             beam(point(s,-x+h*.09,h),a,.65,.65,stone);
             beam(point(s,-x+h*.09,h-.36),point(s,x-h*.09,h-.36),.08,.08,white,true);
@@ -282,6 +317,17 @@ function signs(scene,structure,track){
     for(const sign of [-1,1]){
       beam(col(sign*10.91,-.26),col(sign*10.91,9.4),.88,.88,steel);
       beam(col(sign*10.45,1),col(sign*10.45,8),.12,.52,color,true);
+      for(const h of [1.1,3.4,5.7,7.9]){
+        beam(col(sign*10.91,h-.13),col(sign*10.91,h+.13),1.04,1.06,0x677787);
+      }
+      beam(col(sign*10.91,5.29),col(sign*8.47,7.32),.41,.41,steel);
+      const rail=x=>col(x,9.71);
+      beam(rail(0),rail(sign*11),.46,.18,0x8ba1ab);
+      for(let i=0;i<4;i++){
+        const x=sign*(i*2.95+1.93);
+        beam(col(x,9.74),col(x,10.08),.51,.51,steel);
+        beam(col(x,10.08),col(x,10.21),.41,.41,amber,true);
+      }
     }
     beam(col(-11.6,8.4),col(11.6,8.4),1.22,2.45,steel);
     beam(col(-11,7.08),col(11,7.08),.58,.19,color,true);
@@ -326,6 +372,9 @@ function roadFurniture(scene,track,structure,wet){
         const height=1.93;
         beam(post,post.clone().add(V(0,height,0)),.26,.24,steel);
         beam(post.clone().add(V(0,height,0)),post.clone().add(V(0,height+1.27,0)),.23,.24,cyan,true);
+        for(const h of [1.2,height,height+1.27])
+          beam(post.clone().add(V(0,h-.097,0)),post.clone().add(V(0,h+.097,0)),.35,.33,h===1.2?stripe:steel);
+        beam(post.clone().add(V(0,.5,0)),post.clone().add(V(0,1.07,0)),.44,.41,0xa6afb3);
       }
     }
   }
@@ -339,6 +388,12 @@ function roadFurniture(scene,track,structure,wet){
     for(const sign of [-1,1]){
       const p=(x,y,z=0)=>pos.clone().addScaledVector(right,x*sign).addScaledVector(forward,z).add(V(0,y,0));
       beam(p(10.58,0),p(10.58,7.5),.22,.21,steel);
+      beam(p(10.58,0),p(10.58,1.58),.46,.44,0x63727b);
+      beam(p(10.58,1.19),p(10.58,1.49),.48,.46,stripe);
+      beam(p(10.58,5.81),p(8.41,8.94),.096,.094,0x839099);
+      beam(p(10.58,7.34),p(10.58,7.71),.33,.34,0x947565);
+      beam(p(7.26,8.94),p(7.26,8.44),.35,.36,steel);
+      beam(p(7.26,8.48),p(7.26,8.29),.42,.43,stripe);
       beam(p(10.58,7.4),p(8.8,8.94),.19,.19,steel);
       beam(p(8.8,8.94),p(5.35,8.94),.19,.19,steel);
       beam(p(5.35,8.78,-1.35),p(5.35,8.78,1.35),1.26,.35,steel);
@@ -360,8 +415,14 @@ function roadFurniture(scene,track,structure,wet){
     for(let i=0;i<6;i++)box(side*(1.13+i*1.19),.004,threshold-8,.68,.008,13,white);
     box(side*5,-.16,threshold+.1,9.9,.23,.25,cyan,true);
     for(let i=0;i<4;i++){
-      box(side*(11+i*2),1.2,threshold-2,.18,2.9,.15,steel);
-      box(side*(11+i*2),2.9,threshold-2,1.19,.52,.4,i<2?white:amber,true);
+      const x=side*(11+i*2),z=threshold-2;
+      box(x,1.13,z,.19,3.28,.22,steel);
+      box(x,.1,z,1.42,1.51,1.08,0x91a4ae);
+      box(x,1.28,z,.21,.36,.24,stripe);
+      box(x,2.9,z,1.54,.84,.86,0x1d2730);
+      box(x,3.37,z+.22,1.63,.14,1.36,stripe);
+      for(const lens of [-1,1])box(x+lens*.33,2.9,z+.45,.54,.46,.094,i<2?white:amber,true);
+      for(const edge of [-1,1])beam(V(x,1.83,z),V(x+edge*.69,2.55,z),.12,.13,steel);
     }
     for(let i=0;i<11;i++){
       const z=12+i*13;

@@ -215,7 +215,7 @@ export function createFlightGraphics(canvas,settings){
   light.shadow.mapSize.set(budget.shadow,budget.shadow);
   Object.assign(light.shadow.camera,{left:-radius,right:radius,top:radius,bottom:-radius});
   light.shadow.camera.updateProjectionMatrix();
-  const terrain=fjord?createFjord(scene,route,settings):createCanyon(scene,{course:true,wet});
+  const terrain=fjord?createFjord(scene,route,settings):createCanyon(scene,{course:true,wet,quality});
   const track=buildCircuit(scene,settings,terrain.shade);
   const clouds=cloudBank(scene,route,settings,direction);
   const touchdown=contactEffects(scene,route,settings);

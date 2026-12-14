@@ -42,12 +42,12 @@ function schools(scene,clock,detail){
   material.onBeforeCompile=shader=>{
     shader.uniforms.clock=clock
     shader.uniforms.hulls={value:cars}
-    shader.vertexShader='uniform float clock;uniform vec3 hulls[5];\n'+shader.vertexShader.replace('#include <begin_vertex>',`
-      vec3 transformed=position;
+    shader.vertexShader='uniform float clock;uniform vec3 hulls[5];\n'+shader.vertexShader
+      .replace('#include <beginnormal_vertex>',`
+      #include <beginnormal_vertex>
       vec3 home=instanceMatrix[3].xyz;
-      // The closest approaching hull triggers each fish individually.
-      // Elongate the recovery region downstream to keep the school clear
-      // of following cars without carrying mutable state across a replay.
+      // Widen the downstream buffer after a pass. Compute the lean and
+      // turn once, then transform both skin and normal with that pose.
       float alarm=0.;
       for(int i=0;i<5;i++){
         vec3 delta=home-hulls[i];
@@ -56,13 +56,24 @@ function schools(scene,clock,detail){
         alarm=max(alarm,1.-smoothstep(6.,31.,length(delta)));
       }
       float seed=home.z+home.y*.65;
-      float stroke=sin(clock*9.7-seed);
-      transformed.z+=smoothstep(-.34,.51,position.x)*(.096+.14*alarm)*stroke;
+      float shoal=clock*.87+home.z*.21;
+      float flex=clock*(9.7+.6*sin(seed))-seed-position.x*5.;
+      float pitch=alarm*(.45+.22*sin(seed))+.13*sin(shoal);
+      float turn=-alarm*(2.2+.19*cos(seed))+.2*cos(shoal);
+      mat2 dip=mat2(cos(pitch),sin(pitch),-sin(pitch),cos(pitch));
+      mat2 steer=mat2(cos(turn),-sin(turn),sin(turn),cos(turn));
+      objectNormal.xy=dip*objectNormal.xy;
+      objectNormal.xz=steer*objectNormal.xz;
+    `).replace('#include <begin_vertex>',`
+      vec3 transformed=position;
+      // Propagate a wave from the trunk to the tail. Do not rotate the
+      // displacement from the schooling motion when steering away.
+      transformed.z+=smoothstep(-.34,.51,position.x)*(.096+.14*alarm)*sin(flex);
+      transformed.xy=dip*transformed.xy;
+      transformed.xz=steer*transformed.xz;
       transformed.x+=sin(clock*.46+seed*.01)*1.47;
-      transformed.y+=sin(clock*1.24+seed)*.32;
-      float turn=alarm*(.84+.17*sin(seed));
-      transformed.xy=mat2(cos(turn),sin(turn),-sin(turn),cos(turn))*transformed.xy;
-      vec3 escape=vec3(5.7*sign(home.x),-3.2+3.4*sin(seed),3.8*cos(seed))*alarm;
+      transformed.y+=sin(shoal+seed*.18)*.32;
+      vec3 escape=vec3(6.2*sign(home.x),-2.9+2.7*sin(seed),3.8*cos(seed))*alarm;
       mat3 basis=mat3(instanceMatrix);
       transformed+=transpose(basis)*escape/dot(basis[0],basis[0]);
     `)
@@ -159,21 +170,28 @@ function humpbacks(scene,clock,grain){
     shader.vertexShader='uniform float clock;varying vec3 skin;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       skin=position;
       vec3 transformed=position;
-      float phase=clock*1.59-position.x*.32;
+      float phase=clock*1.59-position.x*.32+modelMatrix[3].y*.39;
       transformed.y+=.24*sin(phase)+smoothstep(.6,8.1,position.x)*1.24*sin(phase);
-      transformed.y+=smoothstep(1.4,4.75,abs(position.z))*.61*sin(phase*.76);
+      float flipper=smoothstep(1.4,4.75,abs(position.z))*(1.-smoothstep(1.,3.,position.x));
+      transformed.y+=flipper*.61*sin(phase*.76+.51*sign(position.z));
+      transformed.x+=flipper*.42*cos(phase*.76);
+      transformed.z+=.14*sin(phase*.6)*smoothstep(-4.,6.,position.x);
     `);
   };
   const family=[];
-  for(const [x,y,z,scale,yaw] of [[-22,-14,-550,1.31,.31],[-28,-20,-556,.72,.41],[22,-47,-1138,1.29,-2.79]]){
+  for(const [x,y,z,scale,offset] of [[-29,-14,-550,1.31,.3],[-36,-19,-554,.72,.56],[29,-45,-1141,1.29,-1.8]]){
     const whale=new T.Mesh(geo,mat);whale.name='Humpback';
-    whale.scale.setScalar(scale);whale.rotation.y=yaw;
-    family.push({x,y,z,whale});scene.add(whale);
+    whale.scale.setScalar(scale);
+    family.push({x,y,z,offset,whale});scene.add(whale);
   }
   return t=>{
-    for(const {x,y,z,whale} of family){
-      whale.position.set(x*(1.02+.08*sin(t*.32)),y+.95*sin(t*.56),z+5*cos(t*.29));
-      whale.rotation.z=.19*sin(t*.49);
+    // Face the direction of travel around a slow ellipse within the
+    // two open bays. The calf follows slightly behind the adult.
+    for(const {x,y,z,offset,whale} of family){
+      const a=t*.136-offset,side=Math.sign(x)
+      const dx=side*5*cos(a),dz=-18*sin(a),dy=3.6*cos(a*2)
+      whale.position.set(x+side*5*sin(a),y+1.8*sin(a*2),z+18*cos(a));
+      whale.rotation.set(.135*sin(a*2.3),Math.atan2(dz,-dx),-Math.atan2(dy,Math.hypot(dx,dz)),'YZX');
     }
   };
 }
@@ -188,34 +206,43 @@ export function current(scene,clock,quality,grain){
     uniforms:{clock},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
     vertexShader:`
       uniform float clock;
-      varying float a,sediment;
+      varying float a,sediment,air;
       void main(){
         // Wrap the field around the viewer on whole-cell boundaries.
         vec3 extent=vec3(50.,38.,107.);
         vec3 w=extent*position;
-        // Use the particle's own depth to choose its current so diving
-        // cannot drag the entire bubble field along with the camera.
-        float y=cameraPosition.y+mod(w.y-cameraPosition.y+19.,38.)-19.;
-        float speed=.4+smoothstep(21.,44.,-y)*2.4;
-        w+=vec3(sin(position.z*103.+clock*.42),.81*sin(clock*.62+position.x*23.),-clock*speed);
+        // A size-dependent rise separates trapped air from settling grit.
+        // Seed a different drift for each particle. Computing speed from
+        // wrapped Y made the whole column lurch after a long submersion.
+        air=smoothstep(.66,.92,fract(position.x*17.+position.z*31.));
+        float rise=mix(-.082,.23+.33*position.y,air);
+        float speed=.32+.51*position.z;
+        w+=vec3(sin(position.z*103.+clock*.42),rise*clock+.38*sin(clock*.62+position.x*23.),-clock*speed);
         vec3 point=cameraPosition+mod(w-cameraPosition+extent*.5,extent)-extent*.5;
         vec4 p=viewMatrix*vec4(point,1.);
         gl_Position=projectionMatrix*p;
         float d=length(p.xyz);
         a=smoothstep(2.5,6.,d)*(1.-smoothstep(9.,43.,d))*smoothstep(0.,3.,-point.y);
-        sediment=smoothstep(24.,55.,-point.y)*position.x;
-        gl_PointSize=clamp((6.+position.y*28.)/max(.1,d),1.,7.);
+        a*=1.-smoothstep(13.,18.9,abs(point.y-cameraPosition.y));
+        a*=1.-smoothstep(20.,24.9,abs(point.x-cameraPosition.x));
+        sediment=smoothstep(24.,55.,-point.y)*(1.-air);
+        gl_PointSize=clamp((6.+position.y*28.+air*16.)/max(.1,d),1.,9.);
       }`,
     fragmentShader:`
-      varying float a,sediment;
+      varying float a,sediment,air;
       void main(){
-        float r=length(gl_PointCoord-.5)*2.;
-        gl_FragColor=vec4(mix(vec3(.51,.79,1.),vec3(.45,.29,.66),sediment),a*.47*(1.-smoothstep(.55,1.,r)));
+        vec2 uv=2.*gl_PointCoord-1.;
+        float r=length(uv);
+        float edge=smoothstep(.29,.73,r);
+        float glint=smoothstep(.19,.79,-dot(uv,vec2(.65,.76)));
+        float shape=mix(.51,.08+.47*edge+.76*glint,air);
+        gl_FragColor=vec4(mix(vec3(.51,.79,1.),vec3(.45,.29,.66),sediment),a*shape*(1.-smoothstep(.6,1.,r)));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
   });
-  const bubbles=new T.Points(geometry,material);bubbles.frustumCulled=false;
+  const bubbles=new T.Points(geometry,material);
+  bubbles.name='Drifting sediment and entrained air';bubbles.frustumCulled=false;
   scene.add(bubbles);
   const fish=schools(scene,clock,quality),whales=humpbacks(scene,clock,grain);
   return (t,models)=>{fish(models);whales(t)};

@@ -1,0 +1,76 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import * as T from 'three'
+import {starCatalogue} from '../src/orbit/space.js'
+import {chaseLights} from '../src/orbit/station.js'
+import {createOrbitalKit} from '../src/orbit/kit.js'
+
+test('Earthrise stars keep their bearings and brightness between quality modes',()=>{
+  const economical=starCatalogue(16800),full=starCatalogue(31500)
+  for(const key of ['position','radiance']){
+    const attrib=full.getAttribute(key),small=economical.getAttribute(key)
+    assert.equal(attrib.count,31500)
+    assert.equal(small.count,16800)
+    assert.deepEqual(small.array,attrib.array.subarray(0,small.array.length))
+  }
+  const p=new T.Vector3(),colour=new T.Vector3()
+  let bright=0,warm=0
+  for(let i=0;i<full.attributes.position.count;i++){
+    p.fromBufferAttribute(full.attributes.position,i)
+    assert.ok(Math.abs(p.length()-1)<1e-6)
+    colour.fromBufferAttribute(full.attributes.radiance,i)
+    assert.ok(colour.toArray().every(x=>x>0&&x<5))
+    if(colour.y>1)bright++
+    if(colour.x>colour.z)warm++
+  }
+  assert.ok(bright>0&&bright<full.attributes.position.count/8)
+  assert.ok(warm>0&&warm<full.attributes.position.count/2)
+  economical.dispose();full.dispose()
+})
+
+test('the two chase light sequences wrap at negative times and restore on replay seek',()=>{
+  const shape=new T.BoxGeometry(),scene=new T.Scene()
+  for(const [speed,period,duty] of [[51,24,11],[155,240,190]]){
+    const lamps=Array.from({length:24},(_,i)=>({
+      phase:period*(i-12)/24,p:new T.Vector3(0,i,-i),color:new T.Color(.25,.5,2)
+    }))
+    const update=chaseLights(scene,shape,lamps,speed,period,duty)
+    const lights=scene.children.at(-1)
+    assert.ok(lights.isInstancedMesh&&lights.count===lamps.length)
+    update(-1)
+    const past=lights.instanceColor.array.slice()
+    assert.ok(past.every(v=>v>0&&v<=2))
+    update(4.125)
+    assert.notDeepEqual(lights.instanceColor.array,past)
+    update(-1)
+    assert.deepEqual(lights.instanceColor.array,past)
+    update(-1+period/speed)
+    lights.instanceColor.array.forEach((v,i)=>assert.ok(Math.abs(v-past[i])<1.e-6))
+    lights.material.dispose();lights.dispose()
+  }
+  shape.dispose()
+})
+
+test('pressure glazing closes centrally and both ion collars cool on a backward seek',()=>{
+  const car=new T.Group(),pose=createOrbitalKit(car,0xff6a15)
+  const surfaces=[]
+  car.traverse(o=>{if(o.isMesh)surfaces.push(o)})
+  const panes=surfaces.filter(o=>o.material.name==='Pressure glazing')
+  const collars=surfaces.filter(o=>o.material.name==='Nozzle shroud')
+  assert.equal(panes.length,2)
+  assert.equal(collars.length,2)
+  const state={canopy:1,jets:1,air:true,thrust:0,reverse:0,alpha:0,
+    pitch:0,bank:0,jetX:0,jetY:0,climb:0}
+  pose(state,1)
+  car.updateMatrixWorld(true)
+  const atRest=collars.map(m=>m.material.emissive.b)
+  const bounds=panes.map(m=>new T.Box3().setFromObject(m,true))
+  assert.ok(Math.abs(bounds[0].max.x-bounds[1].min.x)<.0001)
+  for(const box of bounds)assert.ok(box.max.y>1.46&&box.max.y<1.51)
+  pose({...state,thrust:1},10)
+  collars.forEach((m,i)=>assert.ok(m.material.emissive.b>atRest[i]+.5))
+  pose(state,1)
+  assert.deepEqual(collars.map(m=>m.material.emissive.b),atRest)
+  pose({...state,canopy:0,jets:0},0)
+  assert.equal(car.getObjectByName('Orbital flight kit').visible,false)
+})

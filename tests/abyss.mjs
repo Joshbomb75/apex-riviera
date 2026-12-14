@@ -95,3 +95,80 @@ test('foaming waterline follows sea-level intersections and excludes submerged i
   assert.equal(sample(-13,-500),0)
   field.dispose()
 })
+
+import {Scene,Vector3,Matrix4} from 'three'
+import {columns,floorHeight,seabed} from '../src/dive/basalt.js'
+import {current} from '../src/dive/current.js'
+
+test('The basalt escarpment and glacial till leave the deep route and gate clear on every preset',()=>{
+  for(let level=0;level<=4;level++){
+    const stage=new Scene()
+    seabed(stage,null,level)
+    columns(stage,null,level)
+    const strips=stage.getObjectsByProperty('name','Glacial silt')
+    assert.equal(strips.length,9)
+    const p=new Vector3(),m=new Matrix4()
+    for(const [i,strip] of strips.entries()){
+      const pos=strip.geometry.attributes.position
+      for(let j=0;j<pos.count;j++){
+        p.fromBufferAttribute(pos,j)
+        assert.ok(Math.abs(p.y-floorHeight(p.x,p.z))<.0001)
+        if(Math.abs(p.x)<19)assert.ok(p.y< -72)
+      }
+      if(i){
+        const cols=strip.geometry.parameters.widthSegments+1
+        for(const key of ['position','normal']){
+          const a=strip.geometry.attributes[key],b=strips[i-1].geometry.attributes[key]
+          for(let j=0;j<cols;j++){
+            p.fromBufferAttribute(a,a.count-cols+j)
+            assert.ok(p.distanceTo(new Vector3().fromBufferAttribute(b,j))<.0001)
+          }
+        }
+      }
+    }
+    const blocks=stage.getObjectsByProperty('name','Columnar basalt')
+    assert.equal(blocks.length,level===0?0:4)
+    for(const {geometry:g} of blocks){
+      const pos=g.attributes.position
+      for(let j=0;j<pos.count;j++)assert.ok(Math.abs(pos.getX(j))>18)
+    }
+    for(const stones of stage.getObjectsByProperty('name','Glacial till')){
+      const pos=stones.geometry.attributes.position
+      for(let i=0;i<stones.count;i++){
+        stones.getMatrixAt(i,m)
+        for(let j=0;j<pos.count;j++){
+          p.fromBufferAttribute(pos,j).applyMatrix4(m)
+          assert.ok(Math.abs(p.x)>18||p.y< -70)
+        }
+      }
+    }
+  }
+})
+
+test('Humpbacks follow their heading, clear the racing corridor and rewind on a seek',()=>{
+  const scene=new Scene(),tick=current(scene,{value:0},1,null)
+  const whales=scene.getObjectsByProperty('name','Humpback')
+  assert.equal(whales.length,3)
+  const sample=t=>{
+    tick(t,[])
+    return whales.map(w=>[...w.position,...w.quaternion])
+  }
+  const ref=sample(7.43)
+  const p=new Vector3()
+  for(let t=0;t<47;t+=.48){
+    tick(t-.001,[])
+    const previous=whales.map(w=>w.position.clone())
+    tick(t,[])
+    for(const [i,w] of whales.entries()){
+      const direction=w.position.clone().sub(previous[i]).normalize()
+      assert.ok(direction.dot(new Vector3(-1,0,0).applyQuaternion(w.quaternion))>.999)
+      w.updateMatrixWorld()
+      const pos=w.geometry.attributes.position
+      for(let j=0;j<pos.count;j+=7){
+        p.fromBufferAttribute(pos,j).applyMatrix4(w.matrixWorld)
+        assert.ok(Math.abs(p.x)>16)
+      }
+    }
+  }
+  assert.deepEqual(sample(7.43),ref)
+})
