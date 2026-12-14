@@ -8,6 +8,12 @@ Extract the **entire ZIP** into a fresh folder, then open **Apex Riviera.exe**. 
 
 [Graphics and simulation roadmap](ROADMAP.md#graphics-and-simulation) · [Windows releases](https://github.com/Joshbomb75/apex-riviera/releases)
 
+![Earthrise above the Mediterranean as the five-car field approaches gate two](media/ultra/earthrise.jpg)
+
+[View the in-game screenshots](PLAYTEST.md) · [Download the offline comparison viewer](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/Riviera-Ultra-Comparison.zip)
+
+The viewer compares **2.1 Ultra** with **Ultra+** in 16 matched views across all seven circuits. Extract the viewer ZIP and open its HTML file to drag between the two versions. The separate Windows game download above includes all five updates.
+
 **2.6 · Into the Abyss** Start with **Settings → Graphics → Preset → Ultra+**, then **Borealis Sound → Start event**. Choose Assisted and hold **W** or **RT**. Try the shallow Ice Slot first. On your next lap, tap **Q** between the splash and gate one to dive to 50 metres in the Current Channel. Switch to chase view with **C** to see the jets at work.
 
 Waves reflect the station at the slipways. Foam follows the fractured edge of the ice and water washes across the canopy in both directions. Under the shelf, refracted light crosses the car and seabed. Fish scatter from approaching cars. Look for the humpbacks and the glowing jellyfish in the deep channel. Try **Conditions → Aurora** for a night run.
@@ -15,6 +21,8 @@ Waves reflect the station at the slipways. Foam follows the fractured edge of th
 Depth changes buoyancy and cavitation. Drifting sideways increases drag, and a rival’s jet wake can unsettle the car. The pressure model also drives the sound and bubble trails.
 
 This download includes the 2.2 lighting and materials, 2.3 road physics, 2.4 flight courses and 2.5 Earthrise overhaul. Your existing graphics preset is preserved. Run **Performance test**, then **All seven** on the results screen to check your preferred settings. The 1440p 60 FPS target for Ultra+ still needs physical hardware testing.
+
+![The 50-metre route under the ice in Borealis Sound](media/ultra/channel.jpg)
 
 **2.5 · Beyond Earth** Select **Earthrise → Start event**. Use the cockpit to watch the sun break over Earth as you leave the station. The sky now combines a 6144 × 3072 relief map, city lights, weather casting shadows on the planet, ocean glints, aurora and the Milky Way. The 49-second lighting cycle deliberately compresses the orbit so the eclipse ends near launch.
 
@@ -29,6 +37,8 @@ The terrain and city positions use public-domain [Natural Earth](https://www.nat
 Two waterfalls feed the river between the sandstone walls. Look for soaring birds, shifting light and the bridge cables on the way back. Frostfjord adds fractured glacier faces, drifting sea ice, snow and glacial water under the aurora at night.
 
 In Direct, watch for rising air and short rolling gusts. Fly through a cloud bank after the last gate, then level out in ground effect over the runway. Tyre smoke and skid sparks respond to touchdown and follow the replay clock.
+
+![Canyon Flight banking through the first gate](media/ultra/canyon.jpg)
 
 **2.3 · Driving dynamics** Try a dry road race and press **T** to monitor tyre loads and all four brake temperatures. Repeated heavy braking can make the discs glow and reduce stopping power. Switch ABS off in **Settings → Driving aids**, lock a front wheel and listen for the rhythmic thump. Fresh tyres remove the flat spot. The recovery key leaves wear and damage intact.
 
@@ -225,7 +235,7 @@ The earlier game snapshots are tagged [v0.1.0](https://github.com/Joshbomb75/ape
 
 ### Source build
 
-Use Node.js 24 and npm. The Windows packaging step uses the command line tools zip, unzip and the MinGW-w64 x64 C++ compiler on Linux or WSL. On Ubuntu install the package `g++-mingw-w64-x86-64-posix`. Set MINGW_CXX to override the compiler executable. No external model or texture downloads are required. The track, vehicles, scenery and sounds are made procedurally.
+Use Node.js 24 and npm. The Windows packaging step uses the command line tools zip, unzip and the MinGW-w64 x64 C++ compiler on Linux or WSL. On Ubuntu install the package `g++-mingw-w64-x86-64-posix`. Set MINGW_CXX to override the compiler executable. No external model or texture downloads are required. The game creates its tracks, vehicles and audio locally and includes the Earth data in the source tree.
 
 ```sh
 npm ci
@@ -235,9 +245,11 @@ npm run build
 
 Open dist/index.html in a WebGL 2 browser to play locally. On systems with Chromium installed, set CHROME to the browser executable path and run npm run test:play for an optional headless software-rendering test. This can take several minutes. The default browser executable is /usr/bin/chromium. Run npm run test:render for deterministic race, camera and quality checks and JPEG output under /tmp/.
 
-`npm test` covers driving physics, race timing, recording, suspension, head movement, visor simulation, gamepad feedback, profile scaling and benchmark measurements. Set WIDTH=1600 for larger render captures. Run `node tests/paddock.mjs` after building to check the selector, live car changes, session flow, pit stops and venue switching in Chromium. Run `npm run test:wheel` after building for simulated device, menu and disconnect tests. Run `npm run test:season` to drive the real season menus and sessions in Chromium with rendering stubbed out. Run `npm run test:landscapes` for 27 WebGL captures under dist/views including both weather settings, motion and low quality. Use `npm run test:flight` for the full event and control flow with a simulated clock and `npm run test:canyon` for 26 WebGL views including wet flight and replays. Set `COURSE=fjord` to repeat the camera tests on the ice course. Run `node tests/orbit-views.mjs` for the orbital camera sweep, `node tests/orbit-audio.mjs` for audio, and `node tests/driver-views.mjs` after building to play through the HUD and menus with real WebGL and a controlled clock. These tests do not measure RTX 5060 performance.
+`npm test` covers driving physics, race timing, recording, suspension, head movement, visor simulation, gamepad feedback, profile scaling and benchmark measurements. Set WIDTH=1600 for larger render captures. Run `node tests/paddock.mjs` after building to check the selector, live car changes, session flow, pit stops and venue switching in Chromium. Run `npm run test:wheel` after building for simulated device, menu and disconnect tests. Run `npm run test:season` to drive the real season menus and sessions in Chromium with rendering stubbed out. Run `npm run test:landscapes` for WebGL captures under dist/views including both weather settings, motion and low quality. Use `npm run test:flight` for the full event and control flow with a simulated clock and `npm run test:canyon` for WebGL views including wet flight and replays. Set `COURSE=fjord` to repeat the camera tests on the ice course. Run `node tests/orbit-views.mjs` for the orbital camera sweep, `node tests/orbit-audio.mjs` for audio, and `node tests/driver-views.mjs` after building to play through the HUD and menus with real WebGL and a controlled clock. These tests do not measure RTX 5060 performance.
 
-The coastline mask in `src/orbit/coast.js` uses public-domain [Natural Earth](https://www.naturalearthdata.com/) country outlines. The atmosphere, surface colour, cloud patterns and star field are generated locally.
+The coastline mask, shaded relief and city locations in `src/orbit/` use public-domain [Natural Earth](https://www.naturalearthdata.com/) data. The atmosphere, clouds, weather and star field are generated locally.
+
+Use `PROFILE=8` with the landscape, canyon, orbit or dive capture scripts to select Ultra+. `node tests/transport-play.mjs` checks screen-space lighting against a controlled WebGL scene. To build an offline comparison, pass `node scripts/gallery22.mjs manifest.json comparison.html` a JSON array of entries with `name`, `location`, `caption`, `before`, `after` and `afterVersion`. The two image fields are JPEG paths relative to the manifest.
 
 ### Windows packaging
 

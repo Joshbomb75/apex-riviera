@@ -1,4 +1,64 @@
-# APEX Riviera 2.1 playtest
+# APEX Riviera 2.6 playtest
+
+[Windows x64 download](https://github.com/Joshbomb75/apex-riviera/releases/download/v2.6.0/Apex-Riviera-2.6.0-Windows-x64.zip) · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v2.6.0) · [Controls](PLAY.txt) · [Compare 16 views offline](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/Riviera-Ultra-Comparison.zip)
+
+![Banking above the Mediterranean and approaching the second orbital gate](media/ultra/earthrise.jpg)
+
+## Five drives to try
+
+Choose **Settings → Graphics → Preset → Ultra+**. If you already have a save, the game keeps your previous preset until you change it.
+
+| Drive | Try this |
+| --- | --- |
+| [2.2 · Light and materials](https://github.com/Joshbomb75/apex-riviera/releases/tag/v2.2.0) | At Port Azur, cycle Conditions to Sunny day. Compare the palm shadows, road surface and car reflections as you approach the Ferris wheel. Repeat at Golden hour. |
+| [2.3 · Driving dynamics](https://github.com/Joshbomb75/apex-riviera/releases/tag/v2.3.0) | In a road race, press **T**. Try a hard stop with anti-lock brakes off. Check which wheel locked and whether the tyre developed a flat spot. New tyres remove it. |
+| [2.4 · Into the Clouds](https://github.com/Joshbomb75/apex-riviera/releases/tag/v2.4.0) | Select **Canyon Flight → Circuit**. Hold **W** or **RT** in Assisted. Press **C** to watch the wings in the turn. Check the landing in the replay. Repeat over Frostfjord in night rain. |
+| [2.5 · Beyond Earth](https://github.com/Joshbomb75/apex-riviera/releases/tag/v2.5.0) | In Earthrise, select the cockpit and press **H** to hide the HUD. Watch the pressure difference build on the wheel, then listen as the outside sounds drop away. |
+| [2.6 · Into the Abyss](https://github.com/Joshbomb75/apex-riviera/releases/tag/v2.6.0) | In Borealis Sound, choose Assisted and three laps. Hold **W** or **RT** on lap one. On lap two tap **Q** after entry and before gate one. Watch the depth readout reach 50 metres in the Current Channel, then brake for the [exit ramp](media/ultra/ramp.jpg). |
+
+| Sunny Port Azur | Canyon Flight |
+| --- | --- |
+| ![Traffic at the Ferris wheel](media/ultra/daylight.jpg) | ![Flying between two waterfalls](media/ultra/canyon.jpg) |
+| **Frostfjord** | **Earthrise** |
+| ![Gate over the sea ice](media/ultra/fjord.jpg) | ![Jets firing as the eclipse ends](media/ultra/eclipse.jpg) |
+| **Orbital instruments** | **Arctic starting grid** |
+| ![Pressure and flight data on the steering wheel](media/ultra/instruments.jpg) | ![Aurora above the station](media/ultra/aurora.jpg) |
+| **Water entry** | **Current Channel** |
+| ![Diving beside a school of cod](media/ultra/entry.jpg) | ![Blue light and glowing jellyfish at 50 metres](media/ultra/channel.jpg) |
+
+## Comparing the graphics
+
+Extract the [comparison ZIP](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/Riviera-Ultra-Comparison.zip) and open **Riviera-Ultra-Comparison.html** in a browser. Drag the divider, tap either version for the full view or use the arrow keys to change scenes and adjust the split. Press **F** to enlarge the image. The viewer includes the images and fonts and works offline.
+
+The left side uses 2.1 Ultra. The right side uses Ultra+ from the indicated release, with the same circuit, camera, conditions and distance marker. Handling changes can shift cars and moving objects slightly between captures. These 1280 × 720 images come from the game’s WebGL renderer in Chromium with SwiftShader. The viewer demonstrates the combined change in game version and preset. It cannot predict frame rates.
+
+## Testing on your graphics card
+
+Set your preferred resolution and 100% render scale. Run **Performance test** from the main menu. On the first results screen choose **All seven** for three 20-second road samples and four full laps with traffic. The full laps include deployment, flight or dive, return and the final road section. Press **Esc** to cancel. Choose **All circuits** instead to repeat the original six dry and wet road runs.
+
+Check GPU p95 against the frame budget, then look at the 1% low and the number of frames over 33 ms. At 60 FPS the budget is 16.7 ms. A steady 60 on a 60 Hz display can hide changes in GPU load. A dash means the driver did not supply a GPU timing. Use **Test full lap** in a special event to see individual section timings.
+
+The 1440p 60 FPS Ultra+ target has not been measured on an RTX 5060. If frame times rise, compare Ultra+ with reflections off, then switch to Ultra or the original RTX 5060 preset. The game uses WebGL 2. Screen-space reflections rely on what the camera can see. The wet road and sea also have dedicated reflected views.
+
+## Automated checks
+
+The 2.6 build passed 276 Node tests. The Chromium World Tour test drove all 21 laps with simulated inputs and a controlled clock. It checked standings, replays, reloads and separate saves. A second pass through the menus checked all seven benchmark runs and a cancellation during flight. These exercises stubbed the renderers. Separate real WebGL captures checked the graphics. The audio tests measured engine, jet, water and cabin output and verified silence when muted.
+
+| Circuit | Three-lap simulated race time |
+| --- | ---: |
+| Port Azur | 172.161 s |
+| Col du Vent | 288.950 s |
+| Sirocco Park | 281.937 s |
+| Canyon Flight | 147.328 s |
+| Frostfjord | 202.743 s |
+| Earthrise | 144.197 s |
+| Borealis Sound | 206.186 s |
+
+The times are regression checks for the scripted driver. Physical steering-wheel feedback and frame pacing need a real device. The Windows workflow tests the executable and the DirectInput helper with software graphics.
+
+## Earlier playtests
+
+## APEX Riviera 2.1 playtest
 
 **[Download 2.1 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v2.1.0/Apex-Riviera-2.1.0-Windows-x64.zip)** · [Vehicle transformation with sound](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/v1.9.0/media/Borealis-Transformation.mp4) · [Driving guide](PLAY.txt)
 

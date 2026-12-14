@@ -2,7 +2,7 @@
 
 ## Graphics and simulation
 
-The five milestones below share the same offline game and save files. Check the [release list](https://github.com/Joshbomb75/apex-riviera/releases) to see which builds are available.
+All five milestones are included in **2.6**. The same offline game and save files work across the series. See the [in-game views and playtest notes](PLAYTEST.md) or browse the [release list](https://github.com/Joshbomb75/apex-riviera/releases).
 
 | Version | Focus | What to try |
 | --- | --- | --- |
