@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 1.7.0 | Offline
+Windows x64 | 1.8.0 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -18,6 +18,14 @@ Sunny day keeps a fixed sun. The two conditions have separate records.
 In any flight event, Test full lap drives a complete lap after two
 seconds of warm-up and reports each phase separately. Esc cancels.
 A dash in the GPU column means no timing was available.
+
+FRONT-WING DAMAGE
+Enable Front-wing damage in Race weekend or Settings > Driving aids.
+Contact can fold a wingtip and reduce front grip. After a hit, pause
+and choose Pit strategy > Front wing to keep the wing or replace it.
+Replacement takes four seconds on top of a tyre stop. Choose Request
+stop or press X on the keyboard before pit entry. A recovery leaves
+the damage in place. Time trial remains damage-free.
 
 EARTHRISE
 Select Earthrise > Start event. The default is Assisted and Cockpit.

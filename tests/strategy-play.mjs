@@ -12,7 +12,9 @@ function createGraphics(el,settings){
 }
 `);
 const timing=`
-window.inspect=()=>({mode,settings,next:session.nextCompound,stage:session.stage,weather:session.weather});
+import {strikeWing} from './damage.js';
+window.contact=()=>strikeWing(session.player,11,.9,session.race.time);
+window.inspect=()=>({mode,settings,damage:session.race.damageEnabled,next:session.nextCompound,stage:session.stage,weather:session.weather});
 `;
 const bundle=await build({stdin:{contents:js+timing,resolveDir:process.cwd()+'/src'},bundle:true,write:false});
 const html=file('dist/index.html','utf8').replace(/<meta http-equiv=.*?>/,'')
@@ -33,14 +35,33 @@ try{
   await click('Race weather');
   await click('Race weather');
   await click('Race distance');
+  await click('Front-wing damage');
   assert.match(await page.locator('#choices').textContent(),/Changing/);
   await click('Start race');
   await page.waitForSelector('#weather');
+  assert.equal(await page.evaluate(()=>inspect().damage),true);
+  await page.evaluate(()=>window.contact());
+  await page.waitForSelector('#wingHealth');
   assert.match(await page.locator('#weather').textContent(),/Rain in/);
   assert.equal(await page.evaluate(()=>inspect().settings.distance),9);
   await page.keyboard.press('Escape');
   await click('Pit strategy');
   assert.match(await page.locator('#extra').textContent(),/Forecast/);
+  assert.match(await page.locator('.wingReport').textContent(),/6.6 s/);
+  await click('Front wing');
+  assert.match(await page.locator('.wingReport').textContent(),/2.6 s/);
+  await click('Front wing');
+  for(const [width,height] of [[800,500],[1280,720],[3440,1440]]){
+    await page.setViewportSize({width,height});
+    const fits=await page.evaluate(()=>{
+      const box=q=>document.querySelector(q).getBoundingClientRect();
+      const report=box('.wingReport'),commands=box('#choices');
+      return report.left>commands.right&&report.right<innerWidth&&report.top>0&&
+        report.bottom<box('#footer').top&&commands.bottom<box('#footer').top;
+    });
+    assert.ok(fits,'strategy layout at '+width);
+    if(process.env.SHOTS&&width===1280)await page.screenshot({path:process.env.SHOTS+'/repairs.jpg',quality:95});
+  }
   await click('Next tyres');
   await click('Next tyres');
   assert.equal(await page.evaluate(()=>inspect().next),'Wet');
@@ -51,6 +72,7 @@ try{
   await click('Grand Prix');
   await page.waitForSelector('#hud');
   assert.equal(await page.locator('#weather').isVisible(),false);
+  assert.equal(await page.locator('#wingHealth').isVisible(),false);
   assert.deepEqual(errors,[]);
   console.log('Race weekend, changing skies, forecast, strategy selection and return to fixed conditions passed.');
 }finally{await browser.close()}

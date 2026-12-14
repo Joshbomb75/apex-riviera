@@ -104,7 +104,7 @@ function dashboard(rotor) {
     // Actual driver-aid interventions take precedence over tyre slip.
     const pit=pitSignal(c);
     const warning=pit||(c.shiftDenied>0?'SHIFT DENIED':c.limiter?'LIMITER':c.absActive?'ABS':c.tcActive?'TC':c.lockup>.18?'LOCK UP':
-      c.wheelspin>.34?'WHEELSPIN':c.oversteer>.59?'OVERSTEER':c.understeer>.64?'UNDERSTEER':'');
+      c.wheelspin>.34?'WHEELSPIN':c.oversteer>.59?'OVERSTEER':c.understeer>.64?'UNDERSTEER':c.wingDamage?'WING '+Math.round(100*c.wingDamage)+'%':'');
     const charge=Math.round(100*THREE.MathUtils.clamp(c.energy??1,0,1));
     const brake=Math.round((c.brake||0)*12),power=Math.round((c.throttle||0)*12);
     const tyre=[0,1,2,3].map(i=>Math.round(c.temps?.[i]??(wet?60:78)));

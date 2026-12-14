@@ -1,5 +1,6 @@
 // Garage models. Local +Y is up and -Z is forward. All dimensions are in metres.
 import * as THREE from 'three';
+import {wingService,tyreTime} from './damage.js';
 import {bodyPlan, getChassis, getLivery} from './constructor.js';
 import { mirrorGlass, enamel, tyreSurface } from './coachwork.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -604,6 +605,39 @@ function coolingPod(plan,scheme,s,side,add,m){
   }
 }
 
+// Flex the outer elements and fold the endplates only when damage changes.
+// Always start from an untouched mesh, including when rewinding the replay.
+function fitFrontWing(car,wing){
+  wing.name='Front wing';
+  car.add(wing);
+  let previousLeft=0,previousRight=0,original;
+  return (c,remaining)=>{
+    const job=c?.wingChange?wingService(remaining):null;
+    wing.position.set(0,.27*(job?.lift||0),job?.z||0);
+    const fitted=c?.wingChange && c.pitPhase==='service' && (job?.fresh||remaining<=tyreTime);
+    const left=fitted?0:c?.wingLeft||0,right=fitted?0:c?.wingRight||0;
+    if(left===previousLeft&&right===previousRight)return;
+    previousLeft=left;
+    previousRight=right;
+    original??=wing.children.map(m=>{
+      const {position,normal}=m.geometry.attributes;
+      return {xyz:position.array.slice(),normals:normal.array.slice()};
+    });
+    wing.children.forEach(({geometry},i)=>{
+      const {xyz,normals}=original[i];
+      const {position,normal}=geometry.attributes;
+      for(let j=0;j<xyz.length;j+=3){
+        const x=xyz[j],y=xyz[j+1],z=xyz[j+2];
+        const fold=THREE.MathUtils.smoothstep(Math.abs(x),.49,.99)*(x<0?left:right);
+        position.setXYZ(j/3,x*(1-fold*.38*y),y+fold*(.11-.23*(z+2.4)),z+.12*fold);
+      }
+      position.needsUpdate=true;
+      if(left||right)geometry.computeVertexNormals();
+      else{normal.array.set(normals);normal.needsUpdate=true}
+    });
+  };
+}
+
 export function createCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0){
   shared??=materials();
   const frame=getChassis(isPlayer?chassisIndex:0);
@@ -694,27 +728,30 @@ export function createCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
     .translate(0,y0+.35*grade+.0054,-1.31),m.number);
 
   // High downforce front wing with staggered flaps and endplates.
-  if(kestrel||manta)frontWing(plan,scheme,add,m);
+  const wing=assembly();
+  if(kestrel||manta)frontWing(plan,scheme,wing.add,m);
   else for(let i=0;i<4;i++){
-    add(block([0,.108+i*.053,-2.603+i*.107],[1.946,.031,.176],isPlayer?.012:0,-.26),i===2?m.paint:m.metal,i===2?color:dark);
+    wing.add(block([0,.108+i*.053,-2.603+i*.107],[1.946,.031,.176],isPlayer?.012:0,-.26),i===2?m.paint:m.metal,i===2?color:dark);
   }
   for(const s of sides){
     if(!kestrel&&!manta){
-      add(block([s*.967,.181,-2.398],[.026,.213,.592],isPlayer?.011:0,-.13),m.metal,dark);
-      add(block([s*.967,.284,-2.395],[.029,.02,.585],isPlayer?.007:0,-.13),m.paint,color);
-      add(block([s*.707,.179,-2.468],[.018,.087,.447],0,-.422),m.metal,dark);
+      wing.add(block([s*.967,.181,-2.398],[.026,.213,.592],isPlayer?.011:0,-.13),m.metal,dark);
+      wing.add(block([s*.967,.284,-2.395],[.029,.02,.585],isPlayer?.007:0,-.13),m.paint,color);
+      wing.add(block([s*.707,.179,-2.468],[.018,.087,.447],0,-.422),m.metal,dark);
       if(isPlayer){
-        add(new THREE.PlaneGeometry(.432,.068).rotateY(s*Math.PI/2).rotateX(-.13).translate(s*.981,.184,-2.398),m.brand);
+        wing.add(new THREE.PlaneGeometry(.432,.068).rotateY(s*Math.PI/2).rotateX(-.13).translate(s*.981,.184,-2.398),m.brand);
         for(let i=0;i<4;i++){
-          add(block([s*(.844-i*.014),.121+i*.053,-2.598+i*.107],[.02,.008,.172],0,-.26,-s*.12),m.paint,trim);
-          add(block([s*(.891-i*.014),.121+i*.053,-2.598+i*.107],[.063,.01,.172],0,-.26,-s*.12),m.paint,i===2?dark:color);
+          wing.add(block([s*(.844-i*.014),.121+i*.053,-2.598+i*.107],[.02,.008,.172],0,-.26,-s*.12),m.paint,trim);
+          wing.add(block([s*(.891-i*.014),.121+i*.053,-2.598+i*.107],[.063,.01,.172],0,-.26,-s*.12),m.paint,i===2?dark:color);
         }
         for(let i=0;i<3;i++){
-          add(block([s*(.41+.013*i),.115+i*.055,-2.55+i*.107],[.012,.031,.092],0,-.85),m.metal,slate);
+          wing.add(block([s*(.41+.013*i),.115+i*.055,-2.55+i*.107],[.012,.031,.092],0,-.85),m.metal,slate);
         }
       }
     }
-
+  }
+  const updateWing=fitFrontWing(car,wing.finish());
+  for(const s of sides){
     // Cockpit surrounds and bolsters.
     const side = (rows,mat,tint,exp=.53)=>add(shell(rows.map(([z,w,a,b,x])=>[z,w,a,b,s*x]),shellRes,exp),mat,tint);
     side([[-.56,.013,.42,.661,.292],[-.436,.072,.166,.791,.279],[-.275,.062,.12,.787,.309],[.18,.065,.124,.771,.328],[.555,.097,.084,.753,.316],[.8,.083,.071,.644,.309]],m.paint,color);
@@ -1100,6 +1137,7 @@ export function createCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
     // Match the wheel guns on track. Time comes from the pit clock so
     // scrubbing through a stop also moves the tyres back onto their hubs.
     const remaining=c?.pitPhase==='service' ? (c.serviceLeft??0) : 0;
+    updateWing(c,remaining);
     const {smoothstep}=THREE.MathUtils;
     const pull=remaining>0 ? smoothstep(2-remaining,0,.48)*smoothstep(remaining,.52,1.07) : 0;
     const transfer=pull ? smoothstep(remaining,1.07,1.52)*2-1 : 0;

@@ -1,3 +1,4 @@
+import {lostAero} from './damage.js'
 import {xs, zs} from './suspension.js'
 import {compoundGrip, heat} from './compound.js'
 
@@ -44,7 +45,7 @@ export function tyreForces(c, model, wet, dt, waterMap) {
   const alignment = cos(c.beta)
   const pressure = g*model.aeroGrip/model.staticGrip*v2*(.08+.92*max(0,alignment)**2)
   const floor = 1-.13*c.bottoming
-  const nose = front*pressure*floor*(1+.030*(c.frontWing-5))*(1-.24*c.dirtyAir)
+  const nose = front*pressure*floor*(1+.030*(c.frontWing-5))*(1-.24*c.dirtyAir)*(1-lostAero*(c.wingDamage||0))
   const tail = (1-front)*pressure*floor*(1+.034*(c.rearWing-5))*(1-.08*c.dirtyAir)
   const aero = nose+tail
   const total = g+aero

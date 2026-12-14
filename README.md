@@ -1,12 +1,18 @@
-# APEX · Riviera Grand Prix 1.7
+# APEX · Riviera Grand Prix 1.8
 
 Race through the streets of Port Azur, climb Col du Vent and slipstream down the long straight at Sirocco Park. Fly over a canyon or a glacier, then take a jet-powered car into orbit. Six original courses, playable offline.
 
-**[Download APEX Riviera 1.7 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v1.7.0/Apex-Riviera-1.7.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v1.7.0)
+**[Download APEX Riviera 1.8 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v1.8.0/Apex-Riviera-1.8.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v1.8.0)
 
 Extract the **entire ZIP** into a fresh folder, then open **Apex Riviera.exe**. The Windows build is unsigned. GitHub’s source archives omit the executable.
 
 [Explore the proposed 1.7–2.1 roadmap and the Borealis Sound underwater circuit concept](ROADMAP.md#next-five-releases)
+
+**1.8 · Damage and pit decisions** Switch on **Front-wing damage** in **Race weekend** or **Settings → Driving aids**. Contact can bend one or both endplates and reduce front grip at speed. Listen for the engineer’s estimate, then open **Esc → Pit strategy → Front wing**. A replacement adds four seconds to a tyre stop. Rivals make the same decision. The option starts off and time trials stay damage-free.
+
+![Wing inspection and replacement choice in the pit strategy menu](media/repairs-18.jpg)
+
+[The pit crew lifting the wing away in rain](media/wing-change-18.jpg)
 
 **1.7 · Golden Hour** Select **Conditions → Golden hour** for a dry race that runs from afternoon into sunset. Watch the sunlight change on the buildings, bodywork and track. Sunny day remains available for fixed lighting.
 
@@ -106,7 +112,7 @@ Choose **Championship → Start season → Race weekend**. The default six-round
 - Practice freely, try a single flying qualifying lap or start at the back. A qualifying retry replaces the previous attempt, even if you invalidate the new lap.
 - **Live title** shows your projected championship rank and points from the current running order. Your result saves at the flag, before the finish film.
 - Review the grid, final order, times, pit stops and penalties in **Round results**. **Standings** tracks points, wins, podiums and poles. If you leave a race early you can restart that weekend's race from the saved grid.
-- **Riviera Cup** remains a separate sprint series. Versions 0.8 through 1.7 share road progress. First launch reads your previous preferences, wheel calibration, Cup results, standalone qualifying grids and lap records when available. Keep 0.7 in a separate folder if you want to return to it.
+- **Riviera Cup** remains a separate sprint series. Versions 0.8 through 1.8 share road progress. First launch reads your previous preferences, wheel calibration, Cup results, standalone qualifying grids and lap records when available. Keep 0.7 in a separate folder if you want to return to it.
 
 ![The six-round mixed-weather calendar](media/championship-08.jpg)
 
@@ -172,7 +178,7 @@ Place the official Electron 45.7.0 x64 runtime archive in runtime/ beside SHASUM
 ```sh
 curl -fL https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-win32-x64.zip -o runtime/electron-v45.7.0-win32-x64.zip
 npm run package
-unzip -tq Apex-Riviera-1.7.0-Windows-x64.zip
+unzip -tq Apex-Riviera-1.8.0-Windows-x64.zip
 ```
 
 The portable build uses an unmodified runtime executable with a new filename. The game itself is unsigned. The Linux desktop and benchmark smoke tests in tests/ are optional. They expect the matching Electron Linux x64 archive extracted under runtime/linux/ and the unpacked app directory from npm run package.

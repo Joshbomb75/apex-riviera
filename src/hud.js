@@ -93,6 +93,12 @@ export function createHud(track){
     print('battery',(p.deploying?'Boost  ':'ERS  ')+Math.round(100*(p.energy??1))+'%');
     print('stint',p.pitting?(p.pitPhase==='service'?'Service  '+p.serviceLeft.toFixed(1)+' s':'Pit lane   /   60 km/h'):
       p.pitRequested?'Box   /   '+s.nextCompound:(s.stage==='qualifying'?'Quali':s.stage==='practice'?'Practice':p.compound||'')+'   /   '+Math.round(100*Math.max(...p.wear))+'% wear');
+    el('wingHealth').hidden=!p.wingDamage;
+    if(p.wingDamage){
+      const tip=Math.abs(p.wingLeft-p.wingRight)<.05?'Wing':p.wingLeft>p.wingRight?'Wing L':'Wing R';
+      const action=(p.pitting?p.wingChange:p.pitRequested&&p.repairWing)?'Replace':'+'+race.wingDelta(p).toFixed(1)+' s/lap';
+      print('wingHealth',tip+'  ·  '+action);
+    }
     const notice=p.invalidLap&&s.solo?'Lap invalid':p.penalty?'Penalty   +'+p.penalty+' s':p.warnings?'Limits   '+p.warnings:'';
     el('officials').hidden=!notice;
     print('officials',notice);

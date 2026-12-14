@@ -466,7 +466,7 @@ export function createGraphics(canvas,settings){
       // Overhead garage camera follows the jack and the near tyre crew.
       const elapsed=2.6-p.serviceLeft;
       world(camera.position,-4.15,3.42,-3.3+elapsed*.64);
-      world(look,0,.44,.26);
+      world(look,0,.44,.26+.91*Math.min(0,elapsed));
       camera.up.copy(Y);
       camera.lookAt(look);
       fov(61);

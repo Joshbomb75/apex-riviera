@@ -1,3 +1,4 @@
+import {lostAero,replaceWing,strikeWing,noseContact} from './damage.js'
 import {getChassis} from './constructor.js'
 import {prepareRacecraft,zonesFor,detect,hybrid,planOpponent,pitTraffic,followingSpeed} from './racecraft.js'
 import {wheelbase,resetTyres,tyreForces,wrap} from './tyres.js'
@@ -61,6 +62,7 @@ function gridCar(id, wet) {
     slip: 0, curb: 0, impact: 0, draft: 0, targetSpeed: 0,
     lock: 0, lateral: 0, wallTimer: 0,
   }
+  replaceWing(c)
   prepareRacecraft(c)
   prepareCompound(c, wet)
   prepareRide(c)
@@ -106,6 +108,7 @@ function collisionImpulse(c, ds, dx) {
 export class Race {
   constructor(track, n = 6, wet = false) {
     this.track = track
+    this.damageEnabled = false
     this.surface = null
     this.cars = Array.from({ length: n + 1 }, (_, i) => gridCar(i, wet))
     this.wet = wet
@@ -134,6 +137,36 @@ export class Race {
       const i = min(5,Math.floor(u))
       return levels[i](s)*(i+1-u) + levels[i+1](s)*(u-i)
     }
+  }
+
+  enableDamage() {
+    if (!this.grandPrix || this.damageEnabled) return
+    // A second braking curve localises the pace loss to fast corners and
+    // their approaches. Straight-line engine power is unchanged. Integrate
+    // time over the two profiles for a comparable clean-lap estimate.
+    this.damageEnabled = true
+    const model = {...this.tyres, aeroGrip:this.tyres.aeroGrip * (1-lostAero)}
+    model.lateralGrip = v => model.staticGrip + model.aeroGrip*v*v
+    model.peakBraking = v => this.tyres.peakBraking(v) - lostAero*.45*model.aeroGrip*v*v
+    const damaged = brakingProfile(this.track, model)
+    let loss = 0
+    for (let s=0; s<this.track.length; s+=4) {
+      loss += 4 * (1/min(90,damaged(s)) - 1/min(90,this.speedLimit(s)))
+    }
+    this.wingLoss = loss
+    this.wingProfile = s => max(0, this.speedLimit(s) - damaged(s))
+  }
+
+  limitFor(c,s,mu=1) {
+    const limit = this.speedLimit(s,mu)
+    // A slower, wetter approach puts less load on the front wing.
+    if (!this.damageEnabled || !c.wingDamage) return limit
+    return limit - c.wingDamage*this.wingProfile(s)*mu
+  }
+
+  wingDelta(c) {
+    if (!this.damageEnabled || !c.wingDamage) return 0
+    return this.wingLoss*c.wingDamage
   }
 
   // Compare even lapped cars using the shorter path around the circuit.
@@ -216,7 +249,7 @@ export class Race {
     const changing = this.surface?.weather
     const mu = changing ? clamp(grip+.015,.4,1) : 1
     const pace = changing ? car.pace : car.pace * sqrt(clamp(grip + .042, .46, 1))
-    const target = this.speedLimit(car.s,mu) * pace
+    const target = this.limitFor(car,car.s,mu) * pace
     car.targetSpeed = target
     const waterDrag = this.wet || changing ? (.00013 * v * v + .08) * .5 * (car.water[0]+car.water[1]) : 0
     const wingDrag = 1 + .013 * (car.frontWing - 5) + .027 * (car.rearWing - 5)
@@ -231,7 +264,7 @@ export class Race {
         const risk = clamp((2.35 - margin + .62*outward) / 2.5)
         if (risk > 0) trafficSpeed = min(trafficSpeed, target * (1 - .24*risk))
       }
-      const preview = this.speedLimit(car.s + 3,mu) * pace
+      const preview = this.limitFor(car,car.s + 3,mu) * pace
       const slope = (preview * preview - target * target) / 6
       const accel = min((target - v) * 6 + slope, (trafficSpeed - v) * 4)
       throttle = min(throttle, clamp((accel + drag) / power))
@@ -353,6 +386,9 @@ export class Race {
       const normalSpeed = side * car.speed * sin(car.heading)
       if (normalSpeed > 0) {
         car.impact = max(car.impact, clamp(normalSpeed / 14))
+        if (this.damageEnabled && side*sin(car.yaw) > .012) {
+          strikeWing(car,normalSpeed,side*cos(car.yaw),this.time)
+        }
         // Friction follows the normal impulse. A graze no longer costs a
         // fixed fraction of speed or kicks the car back across the circuit.
         const tangent = car.speed * cos(car.heading)
@@ -427,6 +463,10 @@ export class Race {
     const closing = a.speed*(aS*cos(a.heading)+aX*sin(a.heading))
                   - b.speed*(bS*cos(b.heading)+bX*sin(b.heading))
     if (closing <= 0) return
+    if (this.damageEnabled) {
+      noseContact(a,closing,ds,dx,yawA,ns,nx,this.time)
+      noseContact(b,closing,-ds,-dx,yawB,-ns,-nx,this.time)
+    }
     const impulse = closing*.53
     collisionImpulse(a, -aS*impulse, -aX*impulse)
     collisionImpulse(b, bS*impulse, bX*impulse)

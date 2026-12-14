@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { rainSurface, drySurface, lampBloom, mistBanks, wetEnamel, signFinish } from './wetroad.js'
 
+import {tyreTime,wingService} from './damage.js'
 import {circuits, elevation} from './circuits.js'
 
 const {sin, cos, abs, floor, ceil, PI, max, min} = Math
@@ -984,7 +985,7 @@ function buildCrew(scene,track) {
   }
   // Local coordinates are depth toward the vehicle, height and shoulder
   // offset. The wheel crews kneel while the jack operators lean forward.
-  function mechanic(x,z,dx,dz,crouch,reach,jack){
+  function mechanic(x,z,dx,dz,crouch,reach,jack,wing){
     const at=(d,h,w=0)=>new V(x+d*dx-w*dz,h,z+d*dz+w*dx)
     const hip=.88-.42*crouch, shoulder=hip+.47-.09*crouch
     const lean=.06+.18*crouch
@@ -996,7 +997,7 @@ function buildCrew(scene,track) {
     oval(at(lean+.045,head+.045),.161,.136,.161,suit)
     oval(at(lean+.111,head-.005),.128,.068,.128,visor)
     oval(at(lean+.123,head+.049),.118,.013,.118,seam)
-    const lift=jack?.70-.26*reach:.77-.395*crouch
+    const lift=wing?.78-.51*reach+.27*wing.lift:jack?.70-.26*reach:.77-.395*crouch
     const push=jack?.51+.07*reach:.44+.21*crouch+.08*reach
     for(const side of [-1,1]){
       const leg=.124*side
@@ -1012,6 +1013,7 @@ function buildCrew(scene,track) {
       rod(elbow,hand,.065,black)
       oval(hand,.079,.078,.079,seam)
     }
+    if(wing)return
     if(jack){
       rod(at(push,lift,-.2),at(push,lift,.2),.026,black)
       rod(at(push,lift),at(.8,.06),.033,metal)
@@ -1026,11 +1028,12 @@ function buildCrew(scene,track) {
   let last
   track.updatePit=cars=>{
     const car=cars.find(c=>c.pitPhase==='service')
-    const frame=car?Math.round(car.serviceLeft*60): -1
+    const frame=car?Math.round(car.serviceLeft*60)+(car.wingChange?500:0): -1
     if(frame===last)return
     last=frame
     shapes.count=rods.count=0
-    const elapsed=car?2.6-car.serviceLeft:0
+    const wing=car?.wingChange?wingService(car.serviceLeft):null
+    const elapsed=car?tyreTime-car.serviceLeft:0
     const reach=smooth(elapsed/.33)*smooth((2.6-elapsed)/.35)
     const pull=smooth((elapsed-.6)/.48)*smooth((2.08-elapsed)/.55)
     const bend=reach*(1-.22*pull)
@@ -1038,6 +1041,10 @@ function buildCrew(scene,track) {
       for(const axle of [-1.63,1.855]){
         const x=side*(1.51-.24*reach+.19*pull)
         mechanic(x,axle,-side,0,bend,reach,false)
+      }
+      if(wing) {
+        const crouch=wing.reach*(1-.47*wing.lift)
+        mechanic(side*(1.02-.34*wing.reach),-3.22+wing.z,0,1,crouch,wing.reach,false,wing)
       }
       // Jack operators clear the release path before service ends.
       mechanic(1.48*(1-reach),side*3.43,0,-side,reach*.76,reach,true)

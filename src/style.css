@@ -210,10 +210,21 @@ body.tuning #lens{display:none}
 #flap{color:#9cb2c2;padding:.08rem .32rem;background:#f1fbff14}
 #flap.ready{color:var(--a)}
 #flap.open{color:var(--dark);background:var(--a)}
+#systems #wingHealth{margin-top:.48rem;padding:.29rem .34rem;color:#ffca82;background:#42291bc9;letter-spacing:.04em;font-size:.74rem}
 #officials{color:#ffb96c;margin-top:.52rem;display:block}
 #panel:is(.strategy,.weekend,.pause) .sheet{width:27rem}
 #panel:is(.strategy,.weekend,.pause) button{height:2.69rem}
 #panel:is(.weekend,.strategy) #note{font-size:.95rem;text-transform:none;min-height:3.2em;letter-spacing:.025em}
+#panel.strategy .sheet{position:relative}
+#panel.strategy .wingReport{position:absolute;left:calc(100% + 6vw);top:48%;transform:translateY(-50%);background:linear-gradient(132deg,#142e3cf7,#071522ee);border-top:.18rem solid var(--a);width:27rem;padding:1.5rem 1.8rem;font-variant-numeric:tabular-nums}
+#panel.strategy .wingReport .row:first-child{font-weight:700;text-transform:uppercase;letter-spacing:.07em}
+#panel.strategy .wingReport svg{width:100%;margin:1rem 0 .5rem}
+#panel.strategy .wingReport text{font:700 13px var(--reg);fill:white;letter-spacing:.1em}
+#panel.strategy .row{line-height:1.86}
+#panel.strategy .wingReport .row{line-height:2.65}
+#panel.weekend button{height:2.5rem}
+#panel.driving nav{gap:.30rem}
+@media(max-width:710px){#panel.strategy .wingReport{left:calc(100% + 2vw);width:min(44vw,26rem);padding:1rem}}
 #panel.help .row{line-height:1.72}
 /* Riviera Cup paddock */
 #panel.home nav{gap:.23rem}

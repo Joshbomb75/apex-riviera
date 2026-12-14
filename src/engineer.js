@@ -57,6 +57,7 @@ export class Engineer {
     this.pass = 0
     this.wake = 0
     this.seen = new Set()
+    this.wingReported = -1
     this.weatherAfter = this.next
     this.last = s.solo || s.lap === (s.totalLaps || 3)
     this.initial = s.race.time < 1
@@ -83,6 +84,16 @@ export class Engineer {
       this.last = true
       this.next = this.weatherAfter = time + 11
       return 'last'
+    }
+    // Speak once per severity band. Re-arm after a wing replacement.
+    if (!p.wingDamage) this.wingReported = -1
+    else if (!p.pitting && time >= this.weatherAfter) {
+      const loss = Math.min(6,Math.round(s.race.wingDelta(p)))
+      if (loss !== this.wingReported) {
+        this.wingReported = loss
+        this.next = this.weatherAfter = time + 4
+        return 'wing' + loss
+      }
     }
     // Weather can pre-empt routine chatter, but never cut off another
     // sentence. A short sprint can reach the pit gate within one cooldown.

@@ -19,6 +19,8 @@ import {createGraphics} from './graphics.js';
 import {RaceAudio} from './audio.js';
 import {Session,duration,drivers,step} from './session.js';
 import {createHud} from './hud.js';
+import {wingReport} from './wingReport.js';
+import {wingTime} from './damage.js';
 
 const el=id=>document.getElementById(id);
 const app=navigator.userAgent.includes('Electron/');
@@ -26,7 +28,7 @@ const app=navigator.userAgent.includes('Electron/');
 const prefs='riviera-08';
 const feedback=new Feedback(),tyrePanel=gripDisplay(el('grip'));
 const defaults={...wheelDefaults,...baseline,venue:"azur",chassis:0,livery:0,distance:3,golden:false,dynamic:false,startingTyre:"Medium",manual:false,coach:false,radio:true,helmet:false,dirt:true,hud:true,
-  preset:2,shadows:-1,mirrors:-1,reflections:-1,taa:true,goal:60,quality:2,profile5060:true,scale:1,seat:0,reach:0,apex:1,abs:true,tc:true,rumble:.5,telemetry:false,deadzone:.08,view:0,motion:1,fov:63,assist:true,halo:0,volume:70,fps:false,wet:true,blur:.65,films:true};
+  damage:false,preset:2,shadows:-1,mirrors:-1,reflections:-1,taa:true,goal:60,quality:2,profile5060:true,scale:1,seat:0,reach:0,apex:1,abs:true,tc:true,rumble:.5,telemetry:false,deadzone:.08,view:0,motion:1,fov:63,assist:true,halo:0,volume:70,fps:false,wet:true,blur:.65,films:true};
 const loaded=loadSave({getItem:k=>localStorage.getItem(k)},prefs,defaults);
 const {settings,records,qualifications}=loaded;
 let {cup:history,season}=loaded;
@@ -293,6 +295,9 @@ function weekend(index=0){
     session=new Session(g.track,false,settings.wet);
     weekend(settings.wet?4:5);
   },null,changing?'Changing':conditions(),settings.golden?'Dry race from late afternoon to sunset. Expect moving shadows and low sun.':changing?'Qualify in the sun. Expect a shower and a drying line during the race.':'Select Changing for a daytime shower during the race.']);
+  const damageIndex=items.length;
+  items.push(option('Front-wing damage','damage',[false,true],['Off','On'],()=>weekend(damageIndex)));
+  items.at(-1)[4]='Race only. Contact can bend the front wing. Replacement adds '+wingTime+' s to a tyre stop.';
   items.push(linkHome);
   panel('weekend','Race weekend',g.track.name+'   /   '+(changing?'Sun · Rain · Sun':conditions()),items,stats,'Return to the main menu.',index);
 }
@@ -314,11 +319,18 @@ function pitMenu(index=0){
   const s=session,p=s.player;
   const items=[[p.pitRequested?'Cancel stop':'Request stop',()=>{s.requestPit();drive()},'race']];
   if(!settings.wet)items.push(['Next tyres',d=>{s.cycleCompound(d);pitMenu(1)},null,s.nextCompound]);
+  const assessment=s.race.damageEnabled?wingReport(s,row):'';
+  if(p.wingDamage){
+    const slot=items.length;
+    items.push(['Front wing',()=>{p.repairWing=!p.repairWing;pitMenu(slot)},null,
+      p.repairWing?'Replace  +'+wingTime+' s':'Keep']);
+  }
   items.push(['Back',pauseMenu,'back']);
   panel('strategy','Pit strategy',g.track.name+'   /   Lap '+s.lap+' of '+s.totalLaps,items,
-    (s.weather?row('Forecast',s.weather.forecast)+row('Engineer',s.weather.advice,true):'')+
+    assessment+(s.weather?row('Forecast',s.weather.forecast)+row('Tyre advice',s.weather.advice,true):'')+
     row('On the car',p.compound)+row('Next set',s.nextCompound,true)+row('Tyre wear',Math.round(Math.max(...p.wear)*100)+'%')+
     row('Stops',p.stops)+row('Warnings',p.warnings)+row('Time penalty','+'+p.penalty+' s'),
+    p.wingDamage?'Choose whether to fit a fresh wing at your tyre stop. Request a stop before pit entry.':
     'Call before the pit entry. The crew takes over at 60 km/h. Choose a new compound before entry.',index);
 }
 function pause(){
@@ -480,7 +492,7 @@ function settingsMenu(index=0){
     ['Restore defaults',()=>{keyboard.clear();Object.assign(settings,defaults,{wet:settings.wet,golden:settings.golden,venue:settings.venue,chassis:settings.chassis,livery:settings.livery});wheel.connect();save();g.updateSettings();settingsMenu(8)},'retry'],
     ['Back',back,'back']
   ];
-  panel('settings','Settings','Garage   /   1.7',items,'','Left / right to adjust   •   Autosaved',index);
+  panel('settings','Settings','Garage   /   1.8',items,'','Left / right to adjust   •   Autosaved',index);
 }
 function option(name,prop,values,labels,after,unit=''){
   const current=values.indexOf(settings[prop]);
@@ -523,6 +535,7 @@ function setup(id,index=0){
     change('Gamepad vibration','rumble',[0,.5,1],amount);
     change('Stick dead zone','deadzone',[.04,.08,.12,.16,.2],['4%','8%','12%','16%','20%']);
     change('Corner guide','coach');
+    change('Front-wing damage','damage');
     const notes=['Assists with braking, steering and yaw stability. You still choose the line.',
       'Reduces brake pressure at a tyre about to lock.',
       'Limits torque when a driven tyre loses grip.',
@@ -532,6 +545,7 @@ function setup(id,index=0){
       'For gamepads with dual rumble. Reacts to kerbs, slip and contact.',
       'Raise this if the car steers with the stick at rest.',
       'Shows the next turn and suggested speed based on grip. The guide never steers or brakes for you.',
+      'Applies from your next road race. Contact can cost front grip. Choose repairs in Pit strategy.',
       'Driving aids are saved on this device.'];
     items.forEach((item,i)=>item[4]=notes[i]);
     note=notes.at(-1);
@@ -627,6 +641,7 @@ function start(solo,short=false,stage,round=null){
   }
   if(stage==='cup')session.stage='cup';
   if(stage==='race'||stage==='cup')session.setCompound(settings.startingTyre);
+  if(settings.damage&&!solo)session.race.enableDamage();
   session.player.manual=settings.manual;
   lab.start(session);
   recording=new Recorder(session.race);

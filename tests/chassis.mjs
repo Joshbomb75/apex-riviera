@@ -107,3 +107,30 @@ test('cockpit supports telemetry without race fields and prioritizes pit instruc
   assert.ok(labels.includes('STOP 2.7 s'));
   assert.ok(!labels.includes('LIMITER'));
 }));
+
+test('damaged tips deform on all chassis and replay restores the original geometry',()=>withCanvas(()=>{
+  for(const i of chassis.keys()){
+    const car=createCar(0,true,0,i)
+    const wing=car.getObjectByName('Front wing')
+    const vertices=()=>wing.children.flatMap(m=>Array.from(m.geometry.attributes.position.array))
+    const base=vertices()
+    const hit={wingLeft:1,wingRight:0}
+    car.userData.update(0,0,1,hit)
+    const bent=vertices()
+    assert.notDeepEqual(bent,base)
+    for(let j=0;j<base.length;j+=3){
+      if(base[j]>0)assert.deepEqual(bent.slice(j,j+3),base.slice(j,j+3))
+    }
+    const job={...hit,wingChange:true,pitPhase:'service'}
+    car.userData.update(0,0,2,{...job,serviceLeft:5.2})
+    assert.ok(wing.position.z<-.8)
+    assert.deepEqual(vertices(),bent)
+    car.userData.update(0,0,4,{...job,serviceLeft:1.5})
+    assert.equal(wing.position.length(),0)
+    assert.deepEqual(vertices(),base)
+    car.userData.update(0,0,3,{...job,serviceLeft:6})
+    assert.deepEqual(vertices(),bent)
+    car.userData.update(0,0,7,{...hit,wingChange:true,pitPhase:''})
+    assert.deepEqual(vertices(),bent)
+  }
+}))

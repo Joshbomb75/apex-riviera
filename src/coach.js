@@ -10,8 +10,8 @@ export function nextCorner(track,race,p){
   const grip=Math.sqrt(Math.min(1,Math.max(.46,Math.min(...p.grip)+.042)));
   const apex=(t.start+t.end)*.5;
   const speed=s=>race.surface?.weather?
-    race.speedLimit(s,Math.max(.4,Math.min(1,Math.min(...p.grip)+.015)))*p.pace:
-    race.speedLimit(s)*p.pace*grip;
+    race.limitFor(p,s,Math.max(.4,Math.min(1,Math.min(...p.grip)+.015)))*p.pace:
+    race.limitFor(p,s)*p.pace*grip;
   const target=Math.round(Math.min(94,speed(apex))*3.6);
   const early=speed(p.s+p.speed*.22);
   const brake=p.speed>early+.45&&p.speed*3.6>target+3;

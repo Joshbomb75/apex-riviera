@@ -1,3 +1,4 @@
+import {wingTime,tyreTime,replaceWing} from './damage.js'
 import {forecastStop,updateStrategy} from './weather.js'
 // Pit coordinates are shared by all circuits. s=0 is the last grid row,
 // s=85 is the timing line. The lane opens on the right from -104 to -52
@@ -50,32 +51,52 @@ export function requestPit(s){
   }
   c.pitRequested=true
   c.pitLap=lap
-  s.notify('Box on lap '+lap+'   /   '+s.nextCompound,2.5)
+  s.notify('Box on lap '+lap+'   /   '+s.nextCompound+(c.wingDamage&&c.repairWing?' + wing':''),2.5)
   return true
 }
 
 // Plan by stint distance instead of a prescribed lap, since the three
 // circuits differ greatly in length. A damaged tread can bring the stop
 // forward. The final short stint can favour fresh soft tyres.
-function strategy(c,race,lap){
-  if(race.surface?.weather){
-    const next=forecastStop(c,race,lap)
-    if(next){
-      c.replacement=next
-      c.pitRequested=true
-    }
-    return
-  }
+function tyreChoice(c,race,lap,eta=0){
+  if(race.surface?.weather)return forecastStop(c,race,lap,eta)
   const worn=max(...c.wear)
   const remaining=(race.totalLaps-lap)*race.track.length
   if(race.totalLaps<=3&&worn<.64)return
   const km=c.compound==='Soft'?11:c.compound==='Medium'?14:c.compound==='Hard'?17:15
   const stagger=(c.id%3-1)*.85
-  const scheduled=c.s-c.stintStart+350>=(km+stagger)*1000
+  const scheduled=lap*race.track.length+gate-c.stintStart+350>=(km+stagger)*1000
   if(worn>.56||(remaining>4000&&(scheduled||worn>.47))){
-    c.pitRequested=true
-    c.replacement=race.wet?'Wet':remaining<10600?'Soft':remaining<15800?'Medium':'Hard'
+    return race.wet?'Wet':remaining<10600?'Soft':remaining<15800?'Medium':'Hard'
   }
+}
+
+// Compare the estimated lost time up to the next tyre stop or the flag
+// with the time in the box. An unscheduled visit also costs lane transit.
+// A due tyre change absorbs that cost. Use identical advice for both sides.
+export function wingPlan(c,race,lap=max(1,Math.ceil((c.s-gate)/race.track.length))){
+  if(!c.wingDamage||lap>=race.totalLaps)return 'Stay out'
+  const loss=race.wingDelta(c)
+  const lapTime=race.surface?.weather?.lapTime||race.track.length/54
+  const eta=max(0,lap*race.track.length+gate-c.s)/race.track.length*lapTime
+  const laps=race.totalLaps-lap
+  if(laps*loss<=wingTime)return 'Keep wing'
+  if(tyreChoice(c,race,lap,eta))return 'Combine now'
+  for(let wait=1;wait<laps;wait++){
+    if(tyreChoice(c,race,lap+wait,eta+lapTime*wait)){
+      const repairLater=min(wingTime,(laps-wait)*loss)
+      return wait*loss+repairLater>wingTime+18?'Box now':'Wait for tyres'
+    }
+  }
+  return laps*loss>wingTime+18?'Box now':'Stay out'
+}
+
+function strategy(c,race,lap){
+  const next=tyreChoice(c,race,lap)
+  const plan=c.wingDamage?wingPlan(c,race,lap):null
+  c.repairWing=plan==='Combine now'||plan==='Box now'
+  c.pitRequested=!!next||plan==='Box now'
+  if(c.pitRequested)c.replacement=next||c.compound
 }
 
 // Check the approach before committing. A car already alongside on the
@@ -132,6 +153,7 @@ function enter(s,c,lap){
   c.pitting=true
   c.pitPhase='entry'
   c.pitServiced=false
+  c.wingChange=!!(c.wingDamage&&c.repairWing)
   c.invalidLap=true
   c.passing=null
   c.drs=c.eligible=c.deploying=false
@@ -214,10 +236,11 @@ function pitStep(s,c,dt){
     v=0
     next=box
     c.pitPhase='service'
-    if(!c.serviceLeft)c.serviceLeft=2.6
+    if(!c.serviceLeft)c.serviceLeft=tyreTime+(c.wingChange?wingTime:0)
     c.serviceLeft=max(0,c.serviceLeft-dt)
     if(c.serviceLeft<1e-7){
       c.serviceLeft=0
+      if(c.wingChange)replaceWing(c)
       c.compound=c.replacement
       prepareCompound(c,c.compound==='Wet')
       if(race.surface?.weather){
@@ -228,7 +251,7 @@ function pitStep(s,c,dt){
       c.stops++
       c.stintStart=c.s
       c.pitPhase='exit'
-      if(!c.id)s.notify('Tyres fitted   /   '+c.compound,2)
+      if(!c.id)s.notify((c.wingChange?'New wing':'Tyres fitted')+'   /   '+c.compound,2)
     }
   }else c.pitPhase=desired<.1?'queue':next< -52?'entry':next>=70?'merge':c.pitServiced?'exit':'lane'
 
