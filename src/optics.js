@@ -25,6 +25,8 @@ export function createOptics(renderer){
     uniform bool first;
     vec3 tap(vec2 d){
       vec3 a=texture2D(src,v+offset*d).rgb;
+      // Invalid HDR samples must not poison every coarser bloom level.
+      if(any(isnan(a))||any(isinf(a)))return vec3(0.);
       if(!first)return a;
       float brightness=max(max(a.x,a.y),a.z);
       // A soft knee around white keeps small chrome glints without making
