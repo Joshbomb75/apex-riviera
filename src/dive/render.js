@@ -1,3 +1,4 @@
+import {prepareCar} from '../flight/prepare.js';
 import {releaseScene} from '../sceneResources.js';
 import {sunCascades} from '../cascades.js';
 import * as T from 'three';
@@ -37,7 +38,7 @@ function makeCar(scene,id,settings){
     const lateral=c.x;
     model.position.set(x+lateral*cos(yaw),c.y+c.ride+.017,z-lateral*sin(yaw));
     model.rotation.set(c.pitch,yaw-c.heading,c.bank,'YXZ');
-    const spin=c.speed/.36;
+    const spin=c.wheelOmega;
     rolling.omegaFL=rolling.omegaFR=rolling.omegaRL=rolling.omegaRR=spin;
     // Keep tyre contact planted through suspension dive, roll and touchdown.
     for(let j=0;j<4;j++)travel[j]=c.air?-.03:clamp(
@@ -245,5 +246,5 @@ export function createDiveGraphics(canvas,settings){
     renderer.dispose();
     renderer.forceContextLoss();
   }
-  return {draw,resize,dispose,renderer,scene,camera};
+  return {draw,resize,dispose,renderer,scene,camera,prepare:()=>prepareCar(renderer,scene,camera,car,sky)};
 }

@@ -40,6 +40,7 @@ const {outputFiles}=await build({bundle:true,write:false,stdin:{resolveDir:proce
   applyProfile(settings,profiles[window.profile]);
   const canvas=document.querySelector('canvas');
   const g=createOrbitGraphics(canvas,settings);
+  window.ready=g.prepare();
   const relief=g.scene.getObjectByName('Orbital sky and Earth').material.uniforms.surface.value;
   window.atlasReady=()=>relief.image?.width===6144;
   const gl=g.renderer.getContext(),race=new OrbitRace({assist:true});
@@ -102,6 +103,7 @@ try{
   await page.setContent('<canvas></canvas>');
   await page.evaluate(options=>Object.assign(window,options),{profile});
   await page.addScriptTag({content:outputFiles[0].text});
+  await page.evaluate(()=>window.ready);
   assert.deepEqual(errors,[]);
   await page.waitForFunction(()=>window.atlasReady());
   assert.equal(await page.evaluate(()=>window.clearance()),null);

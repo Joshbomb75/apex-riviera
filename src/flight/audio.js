@@ -84,6 +84,12 @@ export class FlightAudio {
         mix.knock(.21,1.64)
         mix.transient(mix.hiss,.64,1.49,.51,.51,1950)
       }
+      // The hatch stops first, then two cross-bolts seat in the spar.
+      // Trigger on crossings so a stopped car cannot repeat the sounds.
+      if (this.deploy<.146 && p.deploy>=.146) mix.knock(.11,1.91)
+      if (this.deploy<.785 && p.deploy>=.785) mix.latch(.15,1.73)
+      if (this.deploy>.704 && p.deploy<=.704) mix.latch(.13,1.66,true)
+      if (this.deploy>.032 && p.deploy<=.032) mix.knock(.11,1.51)
       if ((p.deploy===1 && this.deploy<1) || (p.deploy===0 && this.deploy>0))
         mix.latch(.24,p.deploy===1?1.23:1.05,p.deploy===0)
       if (!this.air && p.air) mix.transient(mix.hiss,1.28,.52,.64,.74,680)

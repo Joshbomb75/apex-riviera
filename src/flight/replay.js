@@ -17,14 +17,14 @@ function format(orbit,dive=false) {
     'drift','targetSpeed','vx','vz'] : [...common,'wind','wake','load','flex','flexRate','aileron','contactTime','sink']
   const transitions = orbit ? ['air','gates','lap','capture'] : ['air','gates','lap']
   if (dive) {
-    motion.push('depth','wetTyres','covers','fins','current','targetDepth')
+    motion.push('depth','wetTyres','covers','fins','current','targetDepth','wheelOmega','impeller')
     transitions.push('route','selection')
   }
   const fields = [...motion,...discrete,...flags]
   const finish = fields.length, cut = finish+1, air = cut+1
   return {motion,fields,transitions,finish,cut,air,stride:air+2*transitions.length,
     resets:fields.indexOf('resets'),speed:fields.indexOf('speed'),
-    height:fields.indexOf('y'),deploy:fields.indexOf('deploy')}
+    height:fields.indexOf('y'),deploy:fields.indexOf('deploy'),omega:fields.indexOf('wheelOmega')}
 }
 const wing = format(false), orbit = format(true), dive = format(true,true)
 
@@ -103,7 +103,7 @@ export class FlightReplay {
     const span = this.times[b]-this.times[a]
     const mix = span ? (time-this.times[a])/span : 0
     const data = this.frames, cars = []
-    const {motion,transitions,speed,finish,cut,air,height,deploy,stride} = this.format
+    const {motion,transitions,speed,finish,cut,air,height,deploy,omega,stride} = this.format
     for (let n=0;n<this.count;n++) {
       const from = a*this.width+n*stride, to = b*this.width+n*stride
       // A recovery snaps only the affected car. Rivals continue moving.
@@ -123,10 +123,18 @@ export class FlightReplay {
         if (key==='heading'||key==='drift') delta -= circle*Math.round(delta/circle)
         if (key==='spin') {
           // A fast wheel makes more than a complete turn in one frame.
-          const expected = (data[from+speed]+data[to+speed])*.5*span/.36
+          // A fast submersible can also have stationary wheels. Recover
+          // wraps using axle velocity instead of jet-driven hull speed.
+          const expected = omega<0 ? (data[from+speed]+data[to+speed])*.5*span/.36 :
+            (data[from+omega]+data[to+omega])*.5*span
           delta += circle*Math.round((expected-delta)/circle)
         }
-        c[key] = f===0 ? x : f===1 ? y : x+delta*f
+        if (omega>=0 && (key==='spin'||key==='wheelOmega') &&
+            data[from+air] && !data[to+air] && jump<=this.times[a]) {
+          // Keep wheels still right up to the exact slipway contact tick.
+          const contact = data[to+air+1]
+          c[key] = time<=contact ? x : x+delta*(time-contact)/(this.times[b]-contact)
+        } else c[key] = f===0 ? x : f===1 ? y : x+delta*f
       }
       let i = nearest+motion.length
       for (const key of discrete) c[key] = data[i++]

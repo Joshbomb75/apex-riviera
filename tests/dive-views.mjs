@@ -20,6 +20,7 @@ const {outputFiles}=await build({bundle:true,write:false,stdin:{resolveDir:proce
   applyProfile(settings,profiles[window.profile]);
   const canvas=document.querySelector('canvas');
   const g=createDiveGraphics(canvas,settings);
+  window.ready=g.prepare();
   const gl=g.renderer.getContext(),race=new DiveRace({assist:true,wet:settings.wet,solo:window.solo});
   const kits=[];
   window.take=({s,view})=>{
@@ -50,6 +51,7 @@ try{
   await page.setContent('<canvas></canvas>');
   await page.evaluate(options=>Object.assign(window,options),{profile,night,deep,solo});
   await page.addScriptTag({content:outputFiles[0].text});
+  await page.evaluate(()=>window.ready);
   assert.deepEqual(errors,[]);
   for(const [name,s,view] of [
     ['grid',0,0],['base',106,1],['seal',184,3],['cover',268,1],['extend',331,1],['ramp',373,0],

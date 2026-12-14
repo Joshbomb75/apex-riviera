@@ -93,7 +93,12 @@ export class OrbitAudio {
         this.mix.latch(.35,1.02)
         this.cue(880,.065,.32,.11)
       }
+      // The hatch catches at full swing. The heavier runners hit their
+      // stops before the sharp final click of the bayonet locks.
+      if(this.jets<.26&&p.jets>=.26)this.mix.latch(.12,1.27)
+      if(this.jets<.66&&p.jets>=.66)this.mix.latch(.162,.81)
       if(this.jets<1&&p.jets===1)this.mix.latch(.26,1.56)
+      if(this.jets>.18&&p.jets<=.18)this.mix.latch(.105,1.31,true)
       if(this.jets>0&&p.jets===0)this.mix.latch(.17,.86,true)
       if(this.canopy>0&&p.canopy===0)this.mix.latch(.18,1.42,true)
       if(!this.air&&p.air){

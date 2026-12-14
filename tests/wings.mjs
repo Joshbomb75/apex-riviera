@@ -81,3 +81,61 @@ test('bank commands opposite flaperon corrections and seeking restores the exact
   seek(0);
   assert.deepEqual(sample(.7),first);
 });
+
+test('flush sidepod doors open before the rack lifts, return around the struts and stow cleanly',()=>{
+  const car=new Group(),pose=createWings(car,{body:car});
+  const part=name=>car.getObjectByName(name);
+  function seek(p){
+    pose(p,.37,7.2);
+    car.updateMatrixWorld(true);
+    const matrices=[];
+    car.traverse(o=>matrices.push(...o.matrixWorld.elements));
+    return matrices;
+  }
+  const road=seek(0);
+  assert.equal(part('AX-27 flight kit').visible,false);
+  for(const side of ['Port','Starboard']){
+    const lid=part(side+' upper hatch');
+    assert.ok(lid.visible&&lid.parent.visible&&lid.parent.parent.parent===car);
+    assert.equal(lid.rotation.z,0);
+  }
+  const open=seek(.16);
+  for(const side of ['Port','Starboard']){
+    const lid=part(side+' upper hatch'),lower=part(side+' lower hatch');
+    assert.ok(lid.rotation.z>1.6&&lower.rotation.z< -1.5);
+    assert.ok(lid.position.z>.06&&lower.position.z>.06);
+    const top=lid.localToWorld(new Vector3(.01,-.171,0));
+    const bottom=lower.localToWorld(new Vector3(.01,.171,0));
+    assert.ok(top.y>.56&&bottom.y<.23);
+    assert.ok(Math.abs(top.x)>1&&Math.abs(bottom.x)>1);
+    assert.ok(Math.sign(top.x)===(side==='Port'?-1:1));
+    assert.equal(part(side+' carrier').position.y,.323);
+  }
+  seek(.33);
+  assert.ok(part('Starboard carrier').position.x>1.17);
+  seek(.55);
+  assert.equal(part('Port upper hatch').rotation.z,0);
+  assert.ok(part('Port carrier').position.y>.66);
+  seek(1);
+  assert.deepEqual(seek(.16),open);
+  assert.deepEqual(seek(0),road);
+});
+
+test('locks wait for the fold and the two control surfaces respond independently under load',()=>{
+  const {part,seek}=kit();
+  const bolts=part('Port spar locks');
+  seek(.701);
+  assert.equal(bolts.position.x,-.135);
+  seek(.744);
+  assert.ok(bolts.position.x>-.11&&bolts.position.x<-.02);
+  seek(.786);
+  assert.ok(Math.abs(bolts.position.x)<1e-8);
+  const inner=part('Starboard flaperon 1'),outer=part('Starboard flaperon 2');
+  seek(1,0,0,{air:true,alpha:.2,brake:.2,aileron:0});
+  assert.ok(inner.quaternion.x>outer.quaternion.x);
+  seek(1,0,0,{air:true,alpha:0,brake:0,aileron:1});
+  assert.ok(outer.quaternion.x>inner.quaternion.x);
+  assert.ok(part('Port flaperon 2').quaternion.x<0);
+  seek(.702);
+  assert.equal(bolts.position.x,-.135);
+});

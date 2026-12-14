@@ -63,50 +63,62 @@ function fairing(kit,model,side,front,color){
   carrier.name=key+' fairing';
   kit.add(carrier);
   const half=front?.154:.196;
-  const hub=batch(carrier);
-  for(const [offset,r,d,col] of [[.021,.131,.021,alloy],[.035,.101,.012,steel],[.044,.077,.01,seal],[.049,.048,.011,strip]]){
-    hub.add(col,new T.CylinderGeometry(r,r,d,20).rotateZ(PI/2).translate(side*(half+offset),0,0),col===strip);
+  const cap=new T.Group();
+  carrier.add(cap);
+  const hub=batch(cap);
+  for(const [offset,r,d,col] of [[.026,.132,.04,alloy],[.05,.101,.012,steel],[.06,.077,.01,seal],[.067,.048,.011,strip]]){
+    hub.add(col,new T.CylinderGeometry(r,r,d,24).rotateZ(PI/2).translate(side*(half+offset),0,0),col===strip);
+  }
+  for(let i=0;i<6;i++){
+    hub.add(seal,new T.CylinderGeometry(.009,.009,.006,6).rotateZ(PI/2)
+      .translate(side*(half+.056),.089,0).rotateX(i*PI/3));
   }
   hub.finish();
-  const panels=[-1,1].map(direction=>{
+  // Two pairs of nested shutters slide out of a cassette above the hub.
+  // Each sector retains its radius as the farther pair sweeps around the
+  // axle. Leave 70 degrees of tread exposed for rolling on the slipway.
+  const panels=[];
+  for(const direction of [-1,1])for(const outer of [0,1]){
     const leaf=new T.Group();
+    leaf.name=key+' skirt shutter';
     carrier.add(leaf);
     const {add,finish}=batch(leaf);
-    // Front shell nests just outside the rear one. Leave a contact patch
-    // exposed until the car is floating and let the hub cap hide the pivot.
-    const h=half+(direction===1?.016:.027);
-    const arc=(col,profile,start,end,n=20)=>{
+    const h=half+.016+.017*outer,r=.38+.013*outer;
+    const arc=(col,profile,start=0,end=1.28,n=12)=>{
       add(col,skin(profile,n,([x,r],u)=>{
         const angle=direction*(start+(end-start)*u);
         return [side*x,r*cos(angle),r*sin(angle)];
       }),col===strip);
     };
-    const r=direction===1?.383:.395;
-    arc(color,[[h+.005,.102],[h+.009,.265],[h,.34],[h-.01,r-.025],
-      [h-.04,r-.002],[.015,r],[-h+.042,r-.002],[-h+.018,r-.014],[-h,.33],[-h,.266]],0,2.53);
-    arc(seal,[[h+.008,.104],[h+.011,.17],[h+.009,.185]],0,2.53);
-    arc(ceramic,[[h+.011,.177],[h+.013,.207],[h+.011,.24]],0,2.53);
-    arc(strip,[[h+.011,.31],[h+.006,.324]],.105,1.97);
-    arc(steel,[[h+.009,.327],[h+.002,.35],[h-.022,r],[-h+.024,r+.003],[-h-.002,.339]],0,.048,2);
-    arc(seal,[[h-.02,r+.002],[h-.071,r+.005]],.05,2.31);
-    arc(strip,[[h-.039,r+.005],[h-.052,r+.007]],.16,1.63);
-    // Recesses at the trailing edge let water drain on rollout.
-    for(let i=0;i<4;i++){
-      const a=1.76+i*.126;
-      arc(seal,[[h-.079,r+.004],[-h+.072,r+.004]],a,a+.057,2);
+    arc(color,[[h+.003,.108],[h+.006,.265],[h,.34],[h-.01,r-.025],
+      [h-.04,r-.002],[.015,r],[-h+.042,r-.002],[-h+.018,r-.014],[-h,.33],[-h,.266]]);
+    arc(seal,[[h+.008,.11],[h+.011,.17],[h+.009,.185]]);
+    arc(ceramic,[[h+.011,.177],[h+.013,.207],[h+.011,.24]]);
+    arc(steel,[[h+.009,.327],[h+.002,.35],[h-.022,r],[-h+.024,r+.003],[-h-.002,.339]],0,.04,2);
+    arc(seal,[[h-.02,r+.002],[h-.071,r+.005]],.05,1.24);
+    if(outer){
+      arc(strip,[[h+.011,.31],[h+.006,.324]],.09,1.09);
+      arc(strip,[[h-.039,r+.005],[h-.052,r+.007]],.08,.52);
+      for(let i=0;i<4;i++){
+        const a=.63+i*.137;
+        arc(seal,[[h-.079,r+.004],[-h+.072,r+.004]],a,a+.057,2);
+      }
     }
     finish();
-    return leaf;
-  });
+    panels.push({leaf,direction,outer});
+  }
   return amount=>{
     carrier.visible=amount>0;
     if(!carrier.visible)return;
     carrier.position.copy(upright.position);
     carrier.quaternion.copy(upright.quaternion);
-    const emerge=smoothstep(amount,0,.33);
-    carrier.scale.set(.72+.28*emerge,.77+.23*emerge,.77+.23*emerge);
-    panels[0].rotation.x=2.53*(1-smoothstep(amount,.13,1));
-    panels[1].rotation.x=.18*(1-smoothstep(amount,.04,.69));
+    cap.position.x=-side*.116*(1-smoothstep(amount,0,.29));
+    const tucked=1-smoothstep(amount,.09,.42);
+    const sweep=smoothstep(amount,.36,1);
+    for(const {leaf,direction,outer} of panels){
+      leaf.position.set(-side*.075*tucked,-.116*tucked,0);
+      leaf.rotation.x=direction*(1.25*outer*sweep-.62*tucked);
+    }
   };
 }
 
@@ -158,7 +170,7 @@ function wake(parent,side){
   const bubbles=new T.Points(geo,mat);
   bubbles.name='Waterjet wake';
   bubbles.frustumCulled=false;
-  bubbles.position.z=.994;
+  bubbles.position.z=.354;
   parent.add(bubbles);
   return (c,t,power)=>{
     bubbles.visible=!!c.air;
@@ -172,81 +184,151 @@ function wake(parent,side){
 function hydroplane(pod,side,color){
   const vane=new T.Group();
   vane.name='Dive plane';
-  vane.position.set(0,.156,.12);
+  vane.position.set(side*.061,.194,-.151);
   pod.add(vane);
   const {add,finish}=batch(vane);
-  // A swept, tapered foil with a blunt leading edge and a thin trailing edge.
+  // A swept foil with a knuckle on the pump crown. Stow it in a vertical
+  // pocket alongside the impeller shaft and feather under fin load.
   const section=[[0,0],[.086,.027],[.24,.036],[.51,.03],[1,.004],[1,-.004],[.25,-.027],[.07,-.021],[0,0]];
   function foil(col,x1,x2){
     add(col,skin(section,5,([z,y],u)=>{
       const q=x1+(x2-x1)*u;
-      return [side*q*.439,y*(1-.36*q),q*.54+z*(.667-.416*q)];
+      return [side*q*.383,y*(1-.36*q),q*.54+z*(.667-.416*q)];
     }),col===strip);
   }
   foil(color,0,.69);
   foil(alloy,.69,.86);
   foil(ceramic,.86,.955);
   foil(strip,.955,1);
-  add(alloy,new T.CylinderGeometry(.044,.044,.694,12).rotateX(PI/2).translate(0,0,.33));
+  add(steel,new T.CylinderGeometry(.039,.039,.699,16).rotateX(PI/2).translate(0,0,.33));
+  for(const z of [.05,.42,.61]){
+    add(alloy,new T.CylinderGeometry(.048,.048,.08,16).rotateX(PI/2).translate(0,0,z));
+  }
   finish();
   return c=>{
     vane.visible=c.fins>0;
     const f=smoothstep(c.fins,0,1);
-    vane.scale.x=.025+.975*f;
-    vane.rotation.z=side*(-.62+1.2*f);
-    vane.rotation.x=.19*c.jetY+side*.12*c.jetX;
+    vane.rotation.z=side*(-PI/2+(PI/2+.42)*f+.14*c.jetX*side*f);
+    vane.rotation.x=f*(.24*c.jetY+side*.16*c.jetX);
+  };
+}
+
+// A longitudinal hinge runs along the inboard lip of the pump bay. The
+// hatch first lifts off its seal, swings clear and re-seats over the spars.
+function bay(kit,side,color){
+  const hatch=new T.Group();
+  hatch.name='Pump bay hatch';
+  kit.add(hatch);
+  const {add,finish}=batch(hatch);
+  const profile=[[0,0],[.13,.015],[.36,.01],[.46,-.023],[.485,-.071],
+    [.48,-.104],[.452,-.112],[.425,-.068],[.35,-.028],[.08,-.032],[0,0]];
+  const plate=(col,section)=>add(col,skin(section,18,([x,y],u)=>{
+    const taper=1-.28*u*u;
+    return [side*x*taper,y-.249*u*u,.02+u*1.22];
+  }),col===strip);
+  plate(color,profile);
+  plate(alloy,[[.482,-.072],[.489,-.09],[.482,-.11],[.451,-.119]]);
+  plate(strip,[[.4,.002],[.419,-.005]]);
+  plate(seal,[[.012,-.023],[.31,-.036],[.413,-.065]]);
+  for(const z of [.14,.54,.88,1.14]){
+    const y=-.249*((z-.02)/1.22)**2;
+    add(steel,new T.CylinderGeometry(.026,.026,.11,14).rotateX(PI/2).translate(0,y,z));
+    add(alloy,new T.BoxGeometry(.28,.023,.032).translate(side*.158,y-.042,z));
+  }
+  finish();
+  return jets=>{
+    const lift=smoothstep(jets,0,.115)*(1-smoothstep(jets,.93,1));
+    const angle=smoothstep(jets,.045,.304)*(1-smoothstep(jets,.71,.97));
+    hatch.visible=jets>0;
+    hatch.position.set(side*.414,.466+.164*lift,0);
+    hatch.rotation.z=side*1.43*angle;
+  };
+}
+
+// Two shrouded slide rails share a common axis. The moving section hides
+// inside the fixed sleeve, leaving a short lap joint even at full stroke.
+function rails(kit,side){
+  const root=new T.Group(),slide=new T.Group();
+  root.name='Pump yoke';
+  root.add(slide);
+  kit.add(root);
+  const tube=batch(root),rod=batch(slide);
+  for(const z of [.304,.85]){
+    tube.add(alloy,new T.BoxGeometry(.478,.114,.125).translate(side*.239,0,z));
+    tube.add(seal,new T.BoxGeometry(.061,.126,.14).translate(side*.45,0,z));
+    tube.add(strip,new T.BoxGeometry(.226,.012,.024).translate(side*.307,.058,z));
+    for(const end of [-1,1]){
+      rod.add(steel,new T.CylinderGeometry(.025,.025,.536,12).rotateZ(PI/2)
+        .translate(-side*.268,0,z+end*.032));
+    }
+    rod.add(alloy,new T.CylinderGeometry(.073,.073,.169,14).translate(-side*.134,0,z));
+  }
+  tube.finish();
+  rod.finish();
+  root.position.set(side*.355,.315,0);
+  return (dx,dy)=>{
+    root.visible=dx>.35;
+    root.rotation.z=side*Math.atan2(dy,dx);
+    slide.position.x=side*Math.hypot(dx,dy);
   };
 }
 
 function waterjet(kit,side,color){
-  const pump=new T.Group(),spar=new T.Group();
+  const pump=new T.Group(),nozzle=new T.Group(),rotor=new T.Group();
   pump.name=(side<0?'Port':'Starboard')+' waterjet';
-  kit.add(pump,spar);
-  const {add,finish}=batch(pump);
-  const duct=(col,profile)=>add(col,skin(profile,28,([z,r],u)=>[r*cos(2*PI*u),r*sin(2*PI*u),z]),col===strip);
-  // Ram intake, stator grille, drive casing and contracting outlet throat.
+  nozzle.name='Vector nozzle';
+  rotor.name='Pump impeller';
+  kit.add(pump);
+  pump.add(nozzle);
+  nozzle.add(rotor);
+  const {add,finish}=batch(pump),tail=batch(nozzle),blades=batch(rotor);
+  const duct=(col,profile,target=add)=>target(col,skin(profile,32,([z,r],u)=>
+    [r*cos(2*PI*u),r*sin(2*PI*u),z]),col===strip);
+  // Ram intake and stator grille. The exhaust bell sits on a spherical
+  // swivel so the wake follows both pitch and yaw of the outlet.
   duct(seal,[[-.68,.09],[-.815,.143],[-.81,.158]]);
   duct(steel,[[-.811,.144],[-.825,.152],[-.818,.165],[-.756,.189]]);
-  duct(color,[[-.756,.189],[-.46,.228],[.04,.231],[.4,.216],[.64,.18]]);
+  duct(color,[[-.756,.189],[-.46,.228],[.04,.231],[.4,.216],[.581,.193]]);
   duct(ceramic,[[-.622,.21],[-.581,.216],[-.54,.22]]);
-  duct(alloy,[[.616,.187],[.736,.187],[.84,.16],[.934,.18]]);
-  duct(steel,[[.927,.18],[.973,.18],[.981,.171],[.973,.145]]);
-  duct(seal,[[.975,.146],[.766,.122],[.764,0]]);
-  duct(strip,[[.906,.181],[.929,.185]]);
-  duct(strip,[[.805,.125],[.923,.13]]);
-  duct(steel,[[.74,.064],[.846,.067],[.947,.021],[.959,0]]);
+  duct(steel,[[.55,.2],[.589,.202],[.611,.193],[.616,.169]]);
+  duct(seal,[[.542,.157],[.641,.182],[.69,.164],[.75,.119]]);
+  duct(alloy,[[.005,.183],[.096,.187],[.2,.16],[.294,.18]],tail.add);
+  duct(steel,[[.287,.18],[.333,.18],[.341,.171],[.333,.145]],tail.add);
+  duct(seal,[[.335,.146],[.126,.122],[.124,0]],tail.add);
+  duct(strip,[[.266,.181],[.289,.185]],tail.add);
+  duct(strip,[[.165,.125],[.283,.13]],tail.add);
+  duct(steel,[[.1,.064],[.206,.067],[.307,.021],[.319,0]],blades.add);
   for(let i=0;i<7;i++){
     const x=(i-3)*.036;
     add(alloy,new T.BoxGeometry(.009,2*Math.sqrt(.148**2-x*x),.025).translate(x,0,-.805));
+    blades.add(steel,new T.BoxGeometry(.04,.091,.012).rotateY(-.71)
+      .translate(0,.082,.246).rotateZ(i*2*PI/7));
   }
   for(let i=0;i<12;i++){
     const a=i*PI/6;
-    add(steel,new T.BoxGeometry(.029,.018,.19).rotateX(.143).translate(0,.184,.711).rotateZ(a));
-    add(alloy,new T.BoxGeometry(.026,.075,.012).rotateY(-.71).translate(0,.093,.847).rotateZ(a));
+    tail.add(steel,new T.BoxGeometry(.029,.018,.19).rotateX(.143).translate(0,.184,.071).rotateZ(a));
   }
   for(const y of [-.06,.06]){
     add(seal,new T.BoxGeometry(.028,.048,.87).translate(side*.218,y,-.046));
     add(strip,new T.BoxGeometry(.015,.018,.63).translate(side*.231,y,-.14));
   }
   finish();
-  const arm=batch(spar);
-  for(const z of [.304,.812]){
-    arm.add(alloy,new T.BoxGeometry(.86,.111,.156).translate(side*.43,0,z));
-    arm.add(steel,new T.BoxGeometry(.53,.069,.098).translate(side*.735,0,z));
-    arm.add(strip,new T.BoxGeometry(.54,.013,.051).translate(side*.407,.056,z));
-  }
-  arm.finish();
-  spar.position.set(side*.511,.427,0);
-  const plane=hydroplane(pump,side,color),trail=wake(pump,side);
+  tail.finish();
+  blades.finish();
+  const hatch=bay(kit,side,color),spar=rails(kit,side);
+  const plane=hydroplane(pump,side,color),trail=wake(nozzle,side);
   return (c,t)=>{
-    pump.visible=spar.visible=c.jets>0;
+    const j=c.jets;
+    hatch(j);
+    const spread=smoothstep(j,.19,.82),lift=smoothstep(j,.41,.87);
+    const dx=.066+.836*spread,dy=.015+.238*lift;
+    spar(dx,dy);
+    pump.visible=j>.19;
     if(!pump.visible)return;
-    const spread=smoothstep(c.jets,0,.87),lift=smoothstep(c.jets,.43,1);
-    const dx=.128+.581*spread,dy=.141*lift;
-    pump.position.set(side*(.511+dx),.427+dy,.63+.073*lift);
-    pump.scale.set(.26+.74*spread,.26+.74*spread,.42+.58*lift);
-    spar.scale.x=Math.hypot(dx,dy);
-    spar.rotation.z=side*Math.atan2(dy,dx);
+    pump.position.set(side*(.355+dx),.315+dy,.579+.067*lift);
+    nozzle.position.z=.345+.295*smoothstep(j,.52,1);
+    nozzle.rotation.set(.135*c.jetY,-.145*c.jetX,0);
+    rotor.rotation.z=side*c.impeller;
     plane(c);
     trail(c,t,clamp(c.thrust+.62*c.reverse+.13*abs(c.jetX),0,1));
   };

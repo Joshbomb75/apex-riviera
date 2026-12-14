@@ -74,3 +74,42 @@ test('pressure glazing closes centrally and both ion collars cool on a backward 
   pose({...state,canopy:0,jets:0},0)
   assert.equal(car.getObjectByName('Orbital flight kit').visible,false)
 })
+
+test('Earthrise unfolds rigid hardware in order and restores the complete pose on seek',()=>{
+  const car=new T.Group(),pose=createOrbitalKit(car,0xff6a15)
+  const state={jetX:1,jetY:-.5,thrust:.8,reverse:0,alpha:0,pitch:0,bank:0,climb:0}
+  const parts=name=>car.getObjectsByProperty('name',name)
+  function sample(canopy,jets,air=false){
+    pose({...state,canopy,jets,air},1.75)
+    car.updateMatrixWorld()
+    const snapshot=[]
+    car.traverseVisible(o=>{
+      if(!o.material?.isShaderMaterial)assert.deepEqual(o.scale.toArray(),[1,1,1])
+      snapshot.push(...o.matrixWorld.elements)
+    })
+    assert.ok(snapshot.every(Number.isFinite))
+    return snapshot
+  }
+  const rolling=sample(.54,0)
+  assert.ok(parts('Pressure leaf').every(o=>Math.abs(o.rotation.z)>1))
+  const hatch=sample(1,.18)
+  assert.ok(parts('Bay door').every(o=>Math.abs(o.rotation.z)>2))
+  assert.ok(parts('Orbital nacelle').every(o=>Math.abs(o.position.x)<.55))
+  const travel=sample(1,.5)
+  assert.ok(parts('Orbital nacelle').every(o=>Math.abs(o.position.x)>1))
+  assert.ok(parts('Thrust sleeve').every(o=>o.position.z<-.5))
+  const extended=sample(1,.88)
+  assert.ok(parts('Thrust sleeve').every(o=>o.position.z===0))
+  assert.ok(parts('Bayonet lock').every(o=>Math.abs(o.rotation.z)<.7))
+  sample(1,1,true)
+  assert.ok(parts('Bayonet lock').every(o=>Math.abs(o.rotation.z)===Math.PI/2))
+  assert.equal(parts('Vector bell').length,2)
+  for(const bell of parts('Vector bell')){
+    const direction=bell.getWorldDirection(new T.Vector3())
+    assert.ok(direction.x<-.1&&direction.y>.05&&direction.z>.95)
+  }
+  assert.deepEqual(sample(1,.88),extended)
+  assert.deepEqual(sample(1,.5),travel)
+  assert.deepEqual(sample(1,.18),hatch)
+  assert.deepEqual(sample(.54,0),rolling)
+})

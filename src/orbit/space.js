@@ -23,7 +23,9 @@ function maps(){
   // Keep the location and pattern of city lights independent of the
   // number of stars drawn in each quality mode.
   seed=290524;
-  const atlas=new T.TextureLoader().load(relief);
+  let complete;
+  const ready=new Promise(resolve=>{complete=resolve});
+  const atlas=new T.TextureLoader().load(relief,()=>complete(true),undefined,()=>complete(false));
   atlas.flipY=false;
   atlas.wrapS=T.RepeatWrapping;
   const rgb=new Uint8Array(4096*2048);
@@ -61,7 +63,7 @@ function maps(){
   lights.magFilter=T.LinearFilter;
   lights.minFilter=T.LinearMipMapLinearFilter;
   lights.generateMipmaps=lights.needsUpdate=true;
-  return {coast,grain,lights,atlas};
+  return {coast,grain,lights,atlas,ready};
 }
 
 // One direction per star. Sampling the sky at the native framebuffer
@@ -345,7 +347,7 @@ export function orbitSky(scene,renderer,settings={}){
   const basis=new T.Matrix4().makeBasis(east,north,earth.clone().negate()).transpose();
   const geo=new T.Matrix3().setFromMatrix4(
     new T.Matrix4().makeRotationY(.175).multiply(new T.Matrix4().makeRotationX(-.60)).multiply(basis));
-  const {coast,grain,lights,atlas}=maps();
+  const {coast,grain,lights,atlas,ready}=maps();
   const uniforms={surface:{value:atlas},lights:{value:lights},clock:{value:0},visibility:{value:1},
     earth:{value:earth},sun:{value:sun},geo:{value:geo},
     coast:{value:coast},grain:{value:grain},probe:{value:true}};
@@ -379,6 +381,7 @@ export function orbitSky(scene,renderer,settings={}){
   const direction=sun.clone();
   return {
     direction,
+    async prepare(){if(await ready)renderer.initTexture(atlas)},
     update(t){
       const eclipse=sunlight(t);
       uniforms.clock.value=t;

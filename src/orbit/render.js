@@ -1,3 +1,4 @@
+import {prepareCar} from '../flight/prepare.js';
 import {releaseScene} from '../sceneResources.js';
 import {sunCascades} from '../cascades.js';
 import * as T from 'three';
@@ -231,5 +232,5 @@ export function createOrbitGraphics(canvas,settings){
     renderer.dispose();
     renderer.forceContextLoss();
   }
-  return {draw,resize,dispose,renderer,scene,camera};
+  return {draw,resize,dispose,renderer,scene,camera,prepare:()=>prepareCar(renderer,scene,camera,car,sky)};
 }

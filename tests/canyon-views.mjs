@@ -23,6 +23,7 @@ const {outputFiles}=await build({bundle:true,write:false,stdin:{resolveDir:proce
   applyProfile(settings,profiles[window.profile]);
   const canvas=document.querySelector('canvas');
   const g=createFlightGraphics(canvas,settings);
+  window.ready=g.prepare();
   const gl=g.renderer.getContext(),race=new CanyonRace({course:window.course,wet:settings.wet,assist:true});
   const tape=new FlightReplay(),input={steer:0,pitch:0,digital:true,throttle:1,brake:0};
   const kits=[];
@@ -75,6 +76,7 @@ try{
     await page.setContent('<canvas></canvas>');
     await page.evaluate(options=>Object.assign(window,options),{wet,profile,course});
     await page.addScriptTag({content:outputFiles[0].text});
+    await page.evaluate(()=>window.ready);
     assert.deepEqual(errors,[]);
     if(!wet)assert.equal(await page.evaluate(()=>window.clearance()),null);
     for(const [name,s,view,replay=false] of course==='fjord'?[

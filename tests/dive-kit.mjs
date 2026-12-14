@@ -80,3 +80,42 @@ test('The wheel gives depth, signed rise rate and a route cue without a screen H
   divePage(ctx,c,145,3)
   for(const label of ['18','+12','ICE SLOT','LAP 3','145'])assert.ok(lines.includes(label))
 })
+
+test('Rigid pump bay, skirt shutters and planes follow reversible linkages and trim',()=>{
+  const {kit,render}=fixture()
+  const c={...new DiveRace().player,canopy:1}
+  const port=kit.getObjectByName('Port waterjet')
+  const hatch=kit.getObjectByName('Pump bay hatch')
+  const shutter=kit.getObjectByName('FL skirt shutter')
+  const fin=kit.getObjectByName('Dive plane')
+  const nozzle=port.getObjectByName('Vector nozzle')
+  const rotor=port.getObjectByName('Pump impeller')
+  const unit=new T.Vector3(1,1,1)
+  const sample=(covers,jets,fins)=>{
+    Object.assign(c,{covers,jets,fins})
+    const state=render(c,4)
+    for(const part of [port,hatch,shutter,fin,nozzle,rotor]){
+      assert.ok(part.scale.equals(unit),part.name+' must not stretch')
+    }
+    return state
+  }
+  sample(.13,0,0)
+  const tucked=shutter.position.clone()
+  sample(.8,.32,0)
+  assert.ok(shutter.position.distanceTo(tucked)>.08)
+  assert.ok(Math.abs(hatch.rotation.z)>1.35)
+  const stowed=port.position.clone()
+  const mid=sample(1,.77,.42),angle=fin.rotation.z
+  sample(1,1,1)
+  assert.ok(port.position.distanceTo(stowed)>.7)
+  assert.ok(Math.abs(fin.rotation.z-angle)>1)
+  assert.equal(Math.abs(hatch.rotation.z),0)
+  c.jetX=.6
+  c.jetY=-.8
+  c.impeller=2
+  sample(1,1,1)
+  assert.ok(nozzle.rotation.x<0&&nozzle.rotation.y<0&&fin.rotation.x<0)
+  assert.equal(rotor.rotation.z,-2)
+  c.jetX=c.jetY=c.impeller=0
+  assert.deepEqual(sample(1,.77,.42),mid)
+})

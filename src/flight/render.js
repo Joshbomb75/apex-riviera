@@ -1,3 +1,4 @@
+import {prepareCar} from '../flight/prepare.js';
 import {releaseScene} from '../sceneResources.js';
 import {sunCascades} from '../cascades.js';
 import * as T from 'three';
@@ -29,7 +30,7 @@ function makeCar(scene,id,settings,{sample,rampAngle}){
   const player=id===0,primary=player?getLivery(settings.livery).primary:colors[id];
   const model=createCar(primary,player,id,settings.chassis,settings.livery);
   model.userData.setWet(settings.wet);
-  const pose=createWings(model,{
+  const pose=createWings(model,{body:model,
     color:'#'+new T.Color(primary).getHexString(),
     number:model.name.split('#').pop(),model:getChassis(settings.chassis).code,
     scale:player&&settings.quality>1?1:player?.5:.25
@@ -326,5 +327,5 @@ export function createFlightGraphics(canvas,settings){
     renderer.dispose();
     renderer.forceContextLoss();
   }
-  return {draw,resize,dispose,renderer,scene,camera};
+  return {draw,resize,dispose,renderer,scene,camera,prepare:()=>prepareCar(renderer,scene,camera,car,sky)};
 }

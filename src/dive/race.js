@@ -16,7 +16,7 @@ const clamp=(x,low=0,high=1)=>max(low,min(x,high))
 const ease=t=>clamp(t)**2*(3-2*clamp(t))
 const approach=(v,target,k,dt)=>v+(target-v)*(1-exp(-k*dt))
 const track={length,width,curvature}
-const roadFields=['s','x','speed','steer','spin','gear','rpm','throttle','brake',
+const roadFields=['s','x','speed','steer','gear','rpm','throttle','brake',
   'impact','latG','longG','ride','shock','slip']
 const pace=[1,.982,.953,1.006,.968]
 const g=9.81,seal=104,lane=id=>id?(id%2?-4:4):0
@@ -26,13 +26,22 @@ const deep=s=>ease(min(s-split,merge-s)/200)
 function car(id){
   return {
     id,s:id*13,x:lane(id),y:quay,speed:0,heading:0,pitch:0,bank:0,
-    spin:0,steer:0,brake:0,throttle:0,gear:1,rpm:.26,ride:0,shock:0,
+    spin:0,wheelOmega:0,impeller:0,steer:0,brake:0,throttle:0,gear:1,rpm:.26,ride:0,shock:0,
     slip:0,latG:0,longG:0,impact:0,air:false,deploy:0,stall:false,
     vertical:0,climb:0,alpha:0,ghost:0,resets:0,gates:0,finishTime:null,
     lap:1,aided:false,canopy:0,jets:0,capture:false,thrust:0,reverse:0,
     jetX:0,jetY:0,drift:0,targetSpeed:97,vx:0,vz:0,
     route:0,selection:0,turbulence:0,depth:0,targetDepth:0,covers:0,fins:0,current:0,wetTyres:0
   }
+}
+
+// Track a free wheel independently of the vehicle. Water drag dissipates
+// the initial rotation and the brake holds it until slipway contact.
+function roll(c,dt,grounded){
+  const initial=c.wheelOmega
+  c.wheelOmega=grounded?approach(initial,c.speed/.36,36,dt):
+    max(0,(initial+2)*exp(-14*dt)-2)
+  c.spin=(c.spin+.5*(initial+c.wheelOmega)*dt)%(2*PI)
 }
 
 // Estimate where drag will arrest vertical motion if the fins go neutral.
@@ -136,7 +145,9 @@ function swim(c,p,input,dt,{offset,limit,wakeX,wakeY,turbulence}){
   c.ride*=exp(-10*dt)
   c.slip*=exp(-12*dt)
   c.impact*=exp(-6*dt)
-  c.spin=(c.spin+c.speed*dt/.36)%(2*PI)
+  roll(c,dt,false)
+  // Keep an unwrapped shaft angle for interpolation at replay sample rate.
+  c.impeller+=dt*2*PI*(4+28*c.thrust+14*c.reverse)
 }
 
 export class DiveRace {
@@ -211,6 +222,7 @@ export class DiveRace {
       c.vz=-speed
       c.jets=c.deploy=c.canopy=c.covers=c.fins=c.wetTyres=1
     }else{
+      c.wheelOmega=speed/.36
       c.pitch=atan(slope(c.s))
       equip(c,checkpoint)
       this.attach(c)
@@ -308,6 +320,7 @@ export class DiveRace {
     this.road.integrate(d,dt,drag)
     suspension(d,track,dt)
     for(const k of roadFields)c[k]=d[k]
+    roll(c,dt,true)
     c.heading=d.yaw
     c.bank=d.roll
     c.drift=wrap(d.heading-d.yaw)

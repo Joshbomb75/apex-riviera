@@ -1,5 +1,12 @@
 # APEX Riviera roadmap
 
+## Player feedback series
+
+| Version | Focus | What to try |
+| --- | --- | --- |
+| [3.2](releases/3.2.0.md) | Mechanical transformations | Watch a launch in chase view, then replay it at quarter speed to see each mechanism lock. |
+<!-- guide -->
+
 ## Refinement series
 
 Start with [3.1.1 for Windows](https://github.com/Joshbomb75/apex-riviera/releases/tag/v3.1.1) for the full series. These builds keep your existing local records, championship saves and graphics preset.

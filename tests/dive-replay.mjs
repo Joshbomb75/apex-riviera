@@ -26,3 +26,45 @@ test('Dive replay retains the chosen line, panel poses and submerged tyre contac
     if(!p.air&&p.y<0)assert.ok(q.y<0)
   }
 })
+
+test('All five cars coast to a wheel lock, then spin up only after contact, also between replay samples',()=>{
+  const race=new DiveRace(),clip=new FlightReplay(),records=race.cars.map(()=>({}))
+  for(let i=0;i<5400&&race.time<36;i++){
+    race.tick(1/120,{throttle:1})
+    clip.record(race)
+    for(const c of race.cars){
+      const r=records[c.id]
+      if(c.air){
+        if(!r.entry){
+          r.entry=race.time
+          r.initial=c.wheelOmega
+          assert.ok(r.initial>50)
+        }
+        if(race.time-r.entry>.06&&race.time-r.entry<.1)
+          assert.ok(c.wheelOmega>0&&c.wheelOmega<.6*r.initial)
+        if(race.time-r.entry>.5){
+          r.angle??=c.spin
+          assert.equal(c.wheelOmega,0)
+          assert.equal(c.spin,r.angle)
+        }
+      }else if(r.entry){
+        if(!r.contact){
+          r.contact=race.time
+          assert.equal(c.wheelOmega,0)
+        }
+        if(race.time-r.contact>.13)assert.ok(c.wheelOmega>c.speed/.36*.96)
+      }
+    }
+  }
+  for(const [i,r] of records.entries()){
+    assert.ok(r.contact>r.entry+12)
+    for(const t of [r.contact-.001,r.entry+7.018,r.entry+.925]){
+      const c=clip.at(t).cars[i]
+      assert.ok(c.air&&c.speed>35)
+      assert.equal(c.spin,r.angle)
+      assert.equal(c.wheelOmega,0)
+      assert.ok(c.impeller>0)
+    }
+    assert.ok(clip.at(r.contact+.12).cars[i].wheelOmega>80)
+  }
+})

@@ -89,7 +89,7 @@ function plume(parent,point,axis,radius,reverse=false){
 
 export function shell(kit,side,alloy,ceramic,light){
   const leaf=new T.Group();
-  leaf.position.set(side*.45,.73,-.03);
+  leaf.name='Pressure leaf';
   kit.add(leaf);
   const {add,finish}=assembly(leaf);
   // A curved windscreen with an unbroken central field of view. The hinge
@@ -151,22 +151,62 @@ export function shell(kit,side,alloy,ceramic,light){
     add(ceramic,new T.CylinderGeometry(.009,.009,.031,8)
       .rotateZ(PI*.5).translate(...at.toArray()));
   }
+  // Paired bearing races travel with the leaf as it rolls out of the sill.
+  for(const z of [-.34,.15]){
+    add(alloy,new T.CylinderGeometry(.034,.034,.14,16).rotateX(PI/2).translate(0,0,z));
+    for(const end of [-1,1]){
+      add(ceramic,new T.CylinderGeometry(.038,.038,.021,16).rotateX(PI/2).translate(0,0,z+end*.063));
+      add(light,new T.CylinderGeometry(.035,.035,.008,16).rotateX(PI/2).translate(0,0,z+end*.042));
+    }
+  }
   finish();
   // First lift out of the side rails, then sweep over the driver.
   return amount=>{
     leaf.visible=amount>0;
-    const lift=smoothstep(amount,0,.63);
-    leaf.scale.set(.2+.8*smoothstep(amount,.19,.99),.015+.985*lift,1);
-    leaf.position.y=.54+.19*lift;
-    leaf.rotation.z=-side*(1-smoothstep(amount,.27,1))*.72;
+    const lift=smoothstep(amount,0,.49),sweep=smoothstep(amount,.32,.97);
+    // The rigid glass nests nearly flat in the sidepod. Raise the pivots
+    // clear of the hoop before rolling the two roof seals together.
+    leaf.position.set(side*(-.094+.544*lift),.126+.604*lift,-.03);
+    leaf.rotation.z=-side*(2.13-.67*lift)*(1-sweep);
   };
 }
 
 function pod(kit,side,paint,alloy,ceramic,light){
-  const root=new T.Group(),arm=new T.Group();
-  kit.add(root,arm);
-  const {add,finish}=assembly(root);
   const steel=material(0x94acc7,.83,.22);
+  const bay=new T.Group();
+  bay.name='Engine bay';
+  kit.add(bay);
+  function mount(parent,name){
+    const part=new T.Group();
+    part.name=name;
+    parent.add(part);
+    return part;
+  }
+  const root=mount(bay,'Orbital nacelle');
+  const arm=mount(bay,'Outrigger');
+  const hinge=mount(bay,'Door hinge');
+  const door=mount(hinge,'Bay door');
+  const forward=mount(root,'Retro sleeve');
+  const aft=mount(root,'Thrust sleeve');
+  const bell=mount(aft,'Vector bell');
+  const ring=mount(root,'Bayonet lock');
+  // A single painted mesh per moving part. Keep glazing, light strips
+  // and the powered throat separate so their optical responses survive.
+  const enamel=material(0xffffff,.45,.26);
+  enamel.vertexColors=true;
+  const panels=new Set([alloy,steel,ceramic,paint]);
+  function hardware(node){
+    const batch=assembly(node);
+    return {finish:batch.finish,add(mat,geo){
+      if(!panels.has(mat))return batch.add(mat,geo);
+      const n=geo.attributes.position.count,color=new Float32Array(n*3);
+      for(let i=0;i<n;i++)mat.color.toArray(color,i*3);
+      geo.setAttribute('color',new T.BufferAttribute(color,3));
+      batch.add(enamel,geo);
+    }};
+  }
+  const {add,finish}=hardware(root);
+  const nose=hardware(forward),tail=hardware(aft),exhaust=hardware(bell),lock=hardware(ring);
   const out=V(side,0,0);
   const rim=new T.MeshBasicMaterial(),core=new T.MeshBasicMaterial();
   const plasma=new T.MeshBasicMaterial();
@@ -195,91 +235,160 @@ function pod(kit,side,paint,alloy,ceramic,light){
     const p=point.clone().addScaledVector(axis,depth*.5);
     place(mat,new T.CylinderGeometry(r2,r1,depth,24).applyQuaternion(q).translate(...p.toArray()));
   }
-  function hull(mat,r1,r2,z1,z2){cone(mat,V(0,0,z1),back,r1,r2,z2-z1)}
-  hull(alloy,.123,.211,-.922,-.67);
-  hull(ceramic,.211,.214,-.67,-.62);
-  hull(paint,.215,.21,-.62,.315);
-  hull(alloy,.214,.19,.315,.587);
-  hull(ceramic,.19,.198,.587,.665);
-  hull(steel,.19,.152,.665,.752);
-  hull(light,.16,.165,.752,.775);
-  hull(collar,.163,.206,.775,.98);
-  hull(steel,.208,.21,.97,1);
-  // Recessed accelerator rings keep the nacelle readable at idle. The
-  // inner emitter and extraction ring respond to delivered thrust.
-  hull(alloy,.182,.182,.999,1.002);
-  hull(core,.113,.113,1.002,1.005);
-  add(plasma,new T.TorusGeometry(.151,.012,6,32).translate(0,0,1.01));
-  add(plasma,new T.TorusGeometry(.068,.005,6,32).translate(0,0,1.013));
-  add(collar,new T.TorusGeometry(.123,.009,6,32).translate(0,0,1.011));
-  for(let i=0;i<16;i++){
-    const a=i*PI/8;
-    add(steel,new T.BoxGeometry(.025,.04,.013).translate(0,.181,1.005).rotateZ(a));
-    add(collar,new T.BoxGeometry(.017,.033,.017).translate(0,.182,1.007).rotateZ(a));
-  }
-  hull(ceramic,.112,.112,-.938,-.92);
-  hull(rim,.093,.092,-.943,-.932);
-  add(steel,new T.TorusGeometry(.054,.006,6,24).translate(0,0,-.944));
-  hull(ceramic,.214,.214,.222,.258);
-  hull(ceramic,.214,.214,.279,.294);
-  hull(alloy,.218,.218,-.583,-.523);
+  const hull=(target,offset=0)=>(mat,r1,r2,z1,z2)=>
+    cone(mat,V(0,0,z1-offset),back,r1,r2,z2-z1,target);
+  const barrel=hull(add),intake=hull(nose.add),sleeve=hull(tail.add);
+  const pivot=.754,nozzle=hull(exhaust.add,pivot);
+  bell.position.z=pivot;
+  // The barrel remains fixed on its outrigger. Both ends telescope out
+  // once the short transport package has cleared the rear tyres.
+  barrel(paint,.227,.222,-.502,.315);
+  barrel(alloy,.233,.233,-.509,-.452);
+  barrel(ceramic,.23,.23,-.447,-.428);
+  barrel(alloy,.227,.227,.223,.322);
+  intake(alloy,.123,.207,-.922,-.67);
+  intake(ceramic,.207,.214,-.67,-.62);
+  intake(steel,.214,.214,-.62,-.463);
+  intake(alloy,.219,.219,-.595,-.543);
+  intake(ceramic,.112,.112,-.938,-.92);
+  intake(rim,.093,.092,-.943,-.932);
+  nose.add(steel,new T.TorusGeometry(.054,.006,6,24).translate(0,0,-.944));
+  nose.finish();
+  sleeve(alloy,.205,.19,.285,.587);
+  sleeve(ceramic,.19,.198,.587,.665);
+  sleeve(steel,.19,.152,.665,.752);
+  sleeve(light,.16,.165,.739,.759);
   for(let i=0;i<12;i++){
     const a=i*PI/6;
-    add(steel,new T.BoxGeometry(.021,.019,.28).translate(0,.2,.46).rotateX(-.068).rotateZ(a));
-    add(ceramic,new T.BoxGeometry(.028,.021,.191).rotateX(-.19).translate(0,.186,.879).rotateZ(a));
+    tail.add(steel,new T.BoxGeometry(.021,.019,.264).rotateX(.056).translate(0,.198,.455).rotateZ(a));
+  }
+  tail.finish();
+  // A quarter-turn lock cams home onto the extended thrust sleeve.
+  const signal=new T.MeshBasicMaterial();
+  const race=hull(lock.add);
+  race(steel,.233,.235,-.04,.04);
+  race(signal,.237,.237,-.018,.018);
+  for(let i=0;i<8;i++){
+    const a=i*PI/4;
+    lock.add(alloy,new T.BoxGeometry(.103,.027,.108).translate(0,.233,0).rotateZ(a));
+    lock.add(ceramic,new T.BoxGeometry(.033,.012,.075).translate(0,.25,.021).rotateZ(a));
+  }
+  lock.finish();
+  // The entire bell, including the extraction rings and the plume, pivots
+  // about the throat. The spherical joint keeps the throat sealed at trim.
+  exhaust.add(alloy,new T.SphereGeometry(.163,24,12));
+  nozzle(collar,.163,.206,.75,.98);
+  nozzle(steel,.208,.21,.97,1);
+  nozzle(alloy,.182,.182,.999,1.002);
+  nozzle(core,.113,.113,1.002,1.005);
+  exhaust.add(plasma,new T.TorusGeometry(.151,.012,6,32).translate(0,0,1.01-pivot));
+  exhaust.add(plasma,new T.TorusGeometry(.068,.005,6,32).translate(0,0,1.013-pivot));
+  exhaust.add(collar,new T.TorusGeometry(.123,.009,6,32).translate(0,0,1.011-pivot));
+  for(let i=0;i<16;i++){
+    const a=i*PI/8;
+    exhaust.add(steel,new T.BoxGeometry(.025,.04,.013).translate(0,.181,1.005-pivot).rotateZ(a));
+    exhaust.add(collar,new T.BoxGeometry(.017,.033,.017).translate(0,.182,1.007-pivot).rotateZ(a));
+    exhaust.add(ceramic,new T.BoxGeometry(.028,.021,.19).rotateX(-.2).translate(0,.186,.879-pivot).rotateZ(a));
   }
   for(const angle of [-1.05,-.61,.61,1.05]){
-    const tube=new T.CylinderGeometry(.012,.012,.853,8).rotateX(PI/2);
-    add(steel,tube.translate(0,.217,-.104).rotateZ(angle));
-    for(const z of [-.453,-.198,.087,.242]){
+    exhaust.add(paint,new T.BoxGeometry(.078,.019,.125).rotateX(-.2).translate(0,.2,.87-pivot).rotateZ(angle));
+    add(steel,new T.CylinderGeometry(.012,.012,.78,8).rotateX(PI/2).translate(0,.225,-.104).rotateZ(angle));
+    for(const z of [-.395,-.198,.087]){
       const clamp=new T.CylinderGeometry(.019,.019,.027,10).rotateX(PI/2);
-      add(ceramic,clamp.translate(0,.217,z).rotateZ(angle));
+      add(ceramic,clamp.translate(0,.225,z).rotateZ(angle));
     }
-    add(paint,new T.BoxGeometry(.078,.019,.125).translate(0,.2,.87).rotateZ(angle));
   }
-  // Retract the manoeuvring ports below the outer skin until the pods
-  // have cleared the wheels. The paired side jets help read the turn.
-  const ports=new T.Group(),nozzles=[];
-  root.add(ports);
-  const outlets=assembly(ports);
-  for(const [axis,z] of [[up,-.425],[down,-.425],[out,-.425],[out,.425],[up,.425],[down,.425]]){
+  exhaust.finish();
+  add(ceramic,new T.BoxGeometry(.086,.035,.55).translate(0,.216,-.104));
+  add(light,new T.BoxGeometry(.024,.008,.482).translate(0,.235,-.106));
+  finish();
+  // Front and rear trim ports ride on matching radial guides. Keep their
+  // order identical to systems.ports, which also drives the audio.
+  const nozzles=[];
+  for(const [axis,z] of [[up,-.36],[down,-.36],[out,-.36],[out,.479],[up,.479],[down,.479]]){
+    const port=mount(z>0?aft:root,'Attitude port'),outlet=hardware(port);
     const origin=V(0,0,z);
-    cone(alloy,origin,axis,.09,.077,.235,outlets.add);
-    cone(steel,origin.addScaledVector(axis,.235),axis,.056,.065,.04,outlets.add);
+    cone(alloy,origin,axis,.085,.07,.235,outlet.add);
+    cone(steel,origin.addScaledVector(axis,.235),axis,.056,.065,.04,outlet.add);
     const ignition=new T.MeshBasicMaterial();
-    cone(ignition,origin.addScaledVector(axis,.04),axis,.052,.052,.003,outlets.add);
-    const jet=plume(ports,origin,axis,.055);
-    nozzles.push((power,t)=>{
+    cone(ignition,origin.addScaledVector(axis,.04),axis,.052,.052,.003,outlet.add);
+    outlet.finish();
+    const jet=plume(port,origin,axis,.055);
+    nozzles.push((power,t,ready)=>{
+      port.position.copy(axis).multiplyScalar((ready-1)*.094);
       ignition.color.setRGB(.023+power,.14+power*2.4,.34+power*4.);
       jet(power,t);
     });
   }
-  outlets.finish();
-  add(ceramic,new T.BoxGeometry(.085,.045,1.05).translate(0,.2,-.099));
-  add(light,new T.BoxGeometry(.024,.008,.715).translate(0,.224,-.028));
-  finish();
-  const supports=assembly(arm);
-  for(const z of [-.25,.22]){
-    supports.add(alloy,new T.BoxGeometry(.78,.13,.19).translate(side*.39,0,z));
-    supports.add(steel,new T.BoxGeometry(.46,.1,.16).translate(side*.82,0,z));
-    supports.add(light,new T.BoxGeometry(.47,.014,.06).translate(side*.46,.07,z));
+  // Each gullwing hatch rolls up from the sidepod then folds in against
+  // the cockpit. The two runners stay below its hinge through the stroke.
+  const bracket=hardware(hinge);
+  bracket.add(alloy,new T.CylinderGeometry(.03,.03,.91,16).rotateX(PI/2));
+  for(const z of [-.34,.34]){
+    // Seat both hinge ends into a gusset on the body, including where
+    // the cooling duct slopes down toward the rear axle.
+    bracket.add(steel,new T.BoxGeometry(.306,.043,.112)
+      .rotateZ(side*.827).translate(-side*.099,-.109,z));
+    bracket.add(alloy,new T.CylinderGeometry(.045,.045,.247,16).rotateX(PI/2).translate(0,0,z));
   }
-  supports.finish();
-  arm.position.set(side*.5,.475,.683);
-  const main=plume(root,V(0,0,1.01),back,.185);
-  const retro=plume(root,V(0,0,-.95),front,.103,true);
+  bracket.finish();
+  const cover=hardware(door);
+  cover.add(paint,new T.BoxGeometry(.03,.31,.972).translate(0,-.155,0));
+  cover.add(alloy,new T.BoxGeometry(.022,.264,.911).translate(-side*.017,-.153,0));
+  cover.add(ceramic,new T.BoxGeometry(.041,.027,.97).translate(0,-.296,0));
+  cover.add(light,new T.BoxGeometry(.057,.01,.79).translate(0,-.27,0));
+  for(const z of [-.34,.34]){
+    cover.add(alloy,new T.CylinderGeometry(.049,.049,.218,16).rotateX(PI/2).translate(0,0,z));
+    for(const end of [-1,1]){
+      cover.add(ceramic,new T.CylinderGeometry(.052,.052,.032,16).rotateX(PI/2).translate(0,0,z+end*.086));
+    }
+  }
+  for(let i=0;i<6;i++){
+    cover.add(ceramic,new T.BoxGeometry(.055,.081,.018).rotateX(.45).translate(0,-.162,.12+i*.047));
+  }
+  cover.finish();
+  const stages=[];
+  for(let i=0;i<3;i++){
+    const slide=mount(arm,'Rail slide'),parts=hardware(slide);
+    for(const z of [-.25,.22]){
+      parts.add(i===1?steel:alloy,new T.BoxGeometry(.31,.127-i*.024,.195-i*.038).translate(side*.155,0,z));
+      parts.add(ceramic,new T.BoxGeometry(.04,.14-i*.024,.205-i*.038).translate(side*.283,0,z));
+      parts.add(light,new T.BoxGeometry(.23,.011,.032).translate(side*.14,.064-i*.012,z));
+    }
+    parts.finish();
+    stages.push(slide);
+  }
+
+  const main=plume(bell,V(0,0,1.01-pivot),back,.185);
+  const retro=plume(forward,V(0,0,-.95),front,.103,true);
   return (c,t)=>{
-    root.visible=arm.visible=c.jets>0;
-    if(!root.visible)return;
-    const open=smoothstep(c.jets,0,.67),lift=smoothstep(c.jets,.29,1);
-    const dx=.197+.61*open,dy=.202*lift;
-    root.position.set(side*(.5+dx),.475+dy,.684+.141*lift);
-    root.scale.set(.2+.8*open,.2+.8*open,.42+.58*lift);
-    const spread=.63+.37*smoothstep(c.jets,.71,1);
-    ports.scale.set(spread,spread,1);
-    arm.scale.x=Math.hypot(dx,dy);
+    bay.visible=c.jets>0;
+    if(!bay.visible)return;
+    // One reversible stroke. Stagger the lid, carriage, sleeves, lock
+    // and verniers. Seeking to any point reconstructs every joint.
+    const phase=c.jets;
+    const hatch=smoothstep(phase,0,.26),travel=smoothstep(phase,.18,.66);
+    const lift=smoothstep(phase,.41,.76),extend=smoothstep(phase,.55,.88);
+    const seated=smoothstep(phase,.82,.99),ready=smoothstep(phase,.84,1);
+    hinge.position.set(side*(.515+.269*smoothstep(phase,0,.12)),.405+.203*hatch,.624);
+    door.rotation.z=side*3.86*hatch;
+    const dx=.035+.772*travel,dy=.282*lift;
+    const base=.354+.146*smoothstep(phase,.14,.394);
+    const height=.337+.058*travel;
+    root.position.set(side*(base+dx),height+dy,.624+.201*lift);
+    arm.position.set(side*base,height,root.position.z);
     arm.rotation.z=side*Math.atan2(dy,dx);
-    const burn=c.air?c.thrust:0;
+    const span=Math.max(0,Math.hypot(dx,dy)-.31);
+    stages[1].position.x=side*Math.min(.275,span);
+    stages[2].position.x=side*span;
+    forward.position.z=.45*(1-smoothstep(phase,.52,.82));
+    aft.position.z=-.605*(1-extend);
+    ring.position.z=.168+.146*seated;
+    ring.rotation.z=side*seated*PI/2;
+    signal.color.setRGB(2.5-2.43*seated,.35+1.65*seated,.025+3.97*seated);
+    const trim=c.air&&!c.capture?ready:0;
+    bell.rotation.set(.195*trim*(c.jetY??0),-.195*trim*(c.jetX??0),0);
+      const burn=c.air?c.thrust:0;
     const power=Math.sqrt(burn)*(.92+.08*sin(t*111));
     core.color.setRGB(.008+power,.067+3*power,.18+6*power);
     plasma.color.setRGB(.038+.49*power,.47+1.16*power,1.45+3.5*power);
@@ -288,7 +397,7 @@ function pod(kit,side,paint,alloy,ceramic,light){
     main(burn,t);
     retro(c.reverse,t);
     const powerSplit=manifold(c,side);
-    nozzles.forEach((fire,i)=>fire(powerSplit[i],t+.019*i));
+    nozzles.forEach((fire,i)=>fire(powerSplit[i],t+.019*i,ready));
   };
 }
 

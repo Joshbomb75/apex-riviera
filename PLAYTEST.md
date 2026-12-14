@@ -1,6 +1,6 @@
 # APEX Riviera 3.1 playtest
 
-[Windows x64 game](https://github.com/Joshbomb75/apex-riviera/releases/download/v3.1.1/Apex-Riviera-3.1.1-Windows-x64.zip) · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v3.1.1) · [Controls](PLAY.txt) · [Offline comparison](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/Riviera-Refinement.zip)
+[Windows x64 game](https://github.com/Joshbomb75/apex-riviera/releases/download/v3.2.0/Apex-Riviera-3.2.0-Windows-x64.zip) · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v3.2.0) · [Controls](PLAY.txt)
 
 ## Seven circuits at 1440p
 
@@ -30,9 +30,7 @@ At Frostfjord the full-size view shows the daylight route. To fly the night appr
 
 ## Compare 2.6 with 3.1
 
-[![Drag the divider to compare Canyon Flight at gate one](media/refinement/comparison.jpg)](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/Riviera-Refinement.zip)
-
-Extract the [viewer ZIP](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/Riviera-Refinement.zip) and open **Riviera-Refinement.html**. The 15 pairs share the same cameras, conditions, 1024 × 576 capture size and Ultra+ preset. Drag the divider, tap a version or use **1** and **2** to switch. **0** restores the split. **D** zooms in on the detail described below each scene. The viewer works offline.
+![Canyon Flight at gate one in both builds](media/refinement/comparison.jpg)
 
 ## Measure your own system
 

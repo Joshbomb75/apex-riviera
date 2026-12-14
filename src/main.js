@@ -624,7 +624,7 @@ function settingsMenu(index=0){
     ['Restore defaults',()=>resetPrompt(false),'retry'],
     ['Back',back,'back']
   ];
-  panel('settings','Settings','Garage   /   3.1',items,'','Left / right to adjust   •   Autosaved',index);
+  panel('settings','Settings','Garage   /   3.2',items,'','Left / right to adjust   •   Autosaved',index);
 }
 function option(name,prop,values,labels,after,unit=''){
   const current=values.indexOf(settings[prop]);
@@ -1009,7 +1009,7 @@ function loop(now){
   if(flight.active){
     try{
       const input=mode==='sky'?flightInput(controls(),pad,wheel.input,keys,settings.deadzone):null;
-      flight.frame(dt,input,padUsed,dirty,delta);
+      flight.frame(dt,input,padUsed,dirty,delta,pad);
       dirty=false;
     }catch(error){
       console.error(error);
@@ -1099,7 +1099,7 @@ const flightOptions={settings,key,panel,keys,
     el('loading').hidden=false;
     el('panel').hidden=el('hud').hidden=true;
     el('status').textContent=title;
-    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    requestAnimationFrame(()=>requestAnimationFrame(async()=>{
       try{
         lab.start(null);
         audio.releaseSession();
@@ -1112,7 +1112,7 @@ const flightOptions={settings,key,panel,keys,
           hud=createHud(g.track);
           flight.home();
         }
-        ready(canvas);
+        await ready(canvas);
         el('loading').hidden=true;
         last=performance.now();
         if(document.hidden)pause();

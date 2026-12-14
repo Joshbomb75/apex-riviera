@@ -1,18 +1,20 @@
-# APEX · Riviera Grand Prix 3.1
+# APEX · Riviera Grand Prix 3.2
 
 Race through the streets of Port Azur, climb Col du Vent and slipstream down the long straight at Sirocco Park. Fly over a canyon or a glacier, then take a jet-powered car into orbit. Dive beneath Arctic ice at Borealis Sound. Seven original courses, playable offline.
 
-**[Download APEX Riviera 3.1.1 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v3.1.1/Apex-Riviera-3.1.1-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v3.1.1)
+**[Download APEX Riviera 3.2.0 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v3.2.0/Apex-Riviera-3.2.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v3.2.0)
 
 Extract the **entire ZIP** into a fresh folder, then open **Apex Riviera.exe**. The Windows build is unsigned. GitHub’s source archives omit the executable.
 
-[Refinement series](ROADMAP.md#refinement-series) · [Windows releases](https://github.com/Joshbomb75/apex-riviera/releases)
+[Release guide](ROADMAP.md) · [Windows releases](https://github.com/Joshbomb75/apex-riviera/releases) · [Screenshot gallery](PLAYTEST.md)
 
 [![Cockpit view at golden hour in Port Azur](media/refinement/port-azur.jpg)](PLAYTEST.md)
 
-[Seven 1440p captures](PLAYTEST.md) · [Download the 2.6 and 3.1 comparison viewer](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/Riviera-Refinement.zip)
+<!-- releases -->
 
-Extract the comparison ZIP and open **Riviera-Refinement.html**. Drag the divider or press **1** and **2** to switch versions. Both sides use Ultra+. Press **D** to zoom in on a detail.
+**3.2 · Mechanical transformations** Sidepod doors lift before the wing spars extend. Earthrise seals the cockpit, slides the jets out on rails and steers their nozzles. At Borealis Sound the wheels coast to a stop underwater and pick up speed as the tyres touch the ramp. The covers, fins and waterjets follow the same sequence in replay.
+
+The loading screen now waits for the Earth texture and the car shaders. Compatible gamepads signal deployment, jet ignition, turbulence, water pressure and touchdown. Use **Settings → Driving aids → Gamepad vibration** to change the strength.
 
 **3.1.1** releases old graphics and race radio references when you switch circuits. Extract the ZIP into a new folder. The game reads your existing local save.
 
@@ -219,7 +221,7 @@ Choose **Championship → Start season → Race weekend**. The default six-round
 - Practice freely, try a single flying qualifying lap or start at the back. A qualifying retry replaces the previous attempt, even if you invalidate the new lap.
 - **Live title** shows your projected championship rank and points from the current running order. Your result saves at the flag, before the finish film.
 - Review the grid, final order, times, pit stops and penalties in **Round results**. **Standings** tracks points, wins, podiums and poles. If you leave a race early you can restart that weekend's race from the saved grid.
-- **Riviera Cup** remains a separate sprint series. Versions 0.8 through 3.1 share road progress. First launch reads your previous preferences, wheel calibration, Cup results, standalone qualifying grids and lap records when available. Keep 0.7 in a separate folder if you want to return to it.
+- **Riviera Cup** remains a separate sprint series. Versions 0.8 through 3.2 share road progress. First launch reads your previous preferences, wheel calibration, Cup results, standalone qualifying grids and lap records when available. Keep 0.7 in a separate folder if you want to return to it.
 
 ![The six-round mixed-weather calendar](media/championship-08.jpg)
 
@@ -287,7 +289,7 @@ Place the official Electron 45.7.0 x64 runtime archive in runtime/ beside SHASUM
 ```sh
 curl -fL https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-win32-x64.zip -o runtime/electron-v45.7.0-win32-x64.zip
 npm run package
-unzip -tq Apex-Riviera-3.1.1-Windows-x64.zip
+unzip -tq Apex-Riviera-3.2.0-Windows-x64.zip
 ```
 
 The portable build uses an unmodified runtime executable with a new filename. The game itself is unsigned. The Linux desktop and benchmark smoke tests in tests/ are optional. They expect the matching Electron Linux x64 archive extracted under runtime/linux/ and the unpacked app directory from npm run package.

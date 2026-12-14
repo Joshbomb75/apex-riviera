@@ -1,3 +1,4 @@
+import {EventRumble} from './rumble.js';
 import {DiveRace} from '../dive/race.js';
 import * as strait from '../dive/course.js';
 import {DiveAudio} from '../dive/audio.js';
@@ -65,6 +66,7 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
     config.hasField=true;
   }
   const hud=dive?diveHud():orbital?orbitHud():instruments();
+  const rumble=new EventRumble();
   const sound=dive?new DiveAudio():orbital?new OrbitAudio():new FlightAudio();
   const Race=dive?DiveRace:orbital?OrbitRace:CanyonRace;
   const create=dive?createDiveGraphics:orbital?createOrbitGraphics:createFlightGraphics;
@@ -159,8 +161,9 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
   }
   function start(test){
     sound.start();
-    swap('Preparing '+route().name,canvas=>{
+    swap('Preparing '+route().name,async canvas=>{
       graphics=create(canvas,{...settings,golden:false,course:config.course,wet:config.wet,view:config.view,tear:0});
+      await graphics.prepare?.();
       if(test)runTest(test);else restart();
       graphics.draw(0,race,config.view);
     },failed);
@@ -218,7 +221,7 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
   function leave(){
     stopTest();
     hud.hide();
-    sound.dispose();
+    rumble.stop();sound.dispose();
     graphics?.dispose();
     if(trace)document.getElementById('diveDelta')?.remove();
     graphics=clip=race=replay=trace=null;
@@ -235,7 +238,7 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
   function pause(){
     if(sample){exit();return}
     replay=null;
-    hud.hide();sound.mute();keys.clear();
+    hud.hide();rumble.stop();sound.mute();keys.clear();
     if(race.finishTime!==null){results();return}
     panel('skyPause','Paused',route().name+'   /   '+conditions(),[
       ['Resume',resume,'go'],['Restart',restart,'retry'],
@@ -259,7 +262,7 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
     results();
   }
   function results(){
-    hud.hide();sound.mute();keys.clear();
+    hud.hide();rumble.stop();sound.mute();keys.clear();
     const headline=config.solo?'Event complete':'P'+race.position+'  /  '+race.cars.length;
     const status=!saved?'Storage unavailable. This time is kept in memory.':race.player.resets?'Recovered '+race.player.resets+(race.player.resets===1?' time':' times')+'. Complete a clean event to set a record.':
       record?'New personal best for this field, distance, weather and guidance level.':'All gates cleared on every lap.';
@@ -295,7 +298,7 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
     else if(code==='KeyC'){config.view=(config.view+1)%3;save()}
     else if(code==='KeyH')hidden=!hidden;
   }
-  function frame(dt,input,padUsed,refresh,delta=dt){
+  function frame(dt,input,padUsed,refresh,delta=dt,pad){
     if(replay){
       if(!replay.paused){
         replay.time+=dt*replay.speed;
@@ -333,6 +336,7 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
       acc-=step;
     }
     trace?.pose(race,!hidden);
+    if(!sample)rumble.update(pad,race.player,performance.now(),settings.rumble);
     sound.update(dt,race,config.view,settings.volume/100);
     sample?.beginFrame(race);
     graphics.draw(dt,race,config.view);

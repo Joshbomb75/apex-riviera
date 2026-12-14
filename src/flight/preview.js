@@ -80,7 +80,7 @@ export function createShot(canvas,width=1280,height=720){
   const car=createCar(0xff5d0a,true,0,0,0);
   const helmet=createHelmet(0);
   car.add(helmet);
-  const pose=createWings(car);
+  const pose=createWings(car,{body:car});
   scene.add(car);
   car.userData.setWet(false);
   const shade=[];
