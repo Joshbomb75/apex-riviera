@@ -443,12 +443,94 @@ function aurora(scene,map,clock){
   scene.add(sky);
 }
 
+// Three different sprays of spruce needles on one mip chain. Draw the
+// dark underside first, then accumulate snow on the upward-facing tips.
+// No canvas or runtime updates are needed, including in rear-view passes.
+function spruceAtlas(){
+  const width=768,height=512,pixels=new Uint8Array(4*width*height);
+  const rand=random(53714);
+  function twig(x,y,u,v,r,tint){
+    const steps=max(1,Math.ceil(hypot(u-x,v-y)));
+    for(let j=0;j<=steps;j++){
+      const t=j/steps,radius=max(.75,r*(1-.65*t));
+      const cx=lerp(x,u,t),cy=lerp(y,v,t);
+      for(let b=max(0,floor(cy-radius));b<=min(height-1,cy+radius);b++)
+        for(let a=max(0,floor(cx-radius));a<=min(width-1,cx+radius);a++){
+          if((a-cx)**2+(b-cy)**2>radius*radius)continue;
+          const p=(b*width+a)*4;
+          pixels[p]=tint>>16;pixels[p+1]=tint>>8;pixels[p+2]=tint;pixels[p+3]=255;
+        }
+    }
+  }
+  for(let row=0;row<3;row++){
+    const centre=row*256+128;
+    twig(centre,0,centre,503,6,0x493936);
+    for(let y=106+row*9;y<496;y+=9+rand()*7){
+      for(const side of [-1,1]){
+        if(rand()<.105)continue;
+        const t=(496-y)/390;
+        const span=side*(6+95*t**.77)*(.68+.37*rand());
+        const drop=(.28+rand()*.45)*abs(span);
+        const bough=u=>y-drop*u*(1.5-.56*u)+10*u**4;
+        const frost=rand()*.35+.31*(1-t)+row*.105;
+        for(let k=0;k<15;k++){
+          const u=k/15,x=centre+u*span,h=bough(u);
+          const f=(.47+.53*t)*(1-.4*u);
+          const dx=side*(8+rand()*17)*f;
+          twig(x,h,x+dx,h-(9+rand()*18)*f,5*f,0x12363c);
+          twig(x,h,x+dx,h+(5+rand()*9)*f,6*f,u<.4?0x1e4745:0x37605e);
+          twig(x,h+2,x+dx*.87,h+(9+rand()*11)*f,4*f,rand()<frost?0xb7d8dd:0x567c79);
+          if(rand()<frost)twig(x,h+3,x+dx*.66,h+10*f,2.3*f,0xe2f4f8);
+        }
+      }
+    }
+  }
+  const map=new T.DataTexture(pixels,width,height);
+  map.colorSpace=T.SRGBColorSpace;
+  map.magFilter=T.LinearFilter;
+  map.minFilter=T.LinearMipmapLinearFilter;
+  map.generateMipmaps=true;
+  map.needsUpdate=true;
+  return map;
+}
+
+// Fold each of the three crowns away from the trunk so the boughs
+// overlap in depth. Clip the empty upper corners out of the triangles.
+// One instance and 24 triangles replace three 7-sided cones (42 faces).
+function spruce(){
+  const positions=[],uv=[],colors=[],indices=[];
+  for(let crown=0;crown<3;crown++){
+    const angle=crown*PI/3,dx=cos(angle),dz=sin(angle);
+    for(let j=0;j<3;j++){
+      const t=j*.5,span=[.5,.48,.18][j];
+      for(let k=-1;k<=1;k++){
+        const u=span*k,bend=abs(u)*.27*(crown===1?-1:1);
+        const i=positions.length/3;
+        positions.push(dx*u-dz*bend,t,dz*u+dx*bend);
+        uv.push((crown+.5+u*.98)/3,t);
+        const value=(.34+.89*t)*(k?.99:.72);
+        colors.push(value*.91,value,value*1.08);
+        if(j&&k!==-1)indices.push(i-4,i-3,i,i-4,i,i-1);
+      }
+    }
+  }
+  const mesh=new T.BufferGeometry();
+  mesh.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  mesh.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  mesh.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  mesh.setIndex(indices);
+  return mesh;
+}
+
 // A few warm points of scale among the ice. Keep the tower lamps and
 // windows emissive in rain, with all solid shapes batched by headland.
 function outposts(scene,route,shore,wet){
   const rng=random(1294);
   const box=new T.BoxGeometry(),trunk=new T.CylinderGeometry(1,1,1,10);
-  const pine=new T.ConeGeometry(1,1,7),beacon=new T.CylinderGeometry(.71,1,1,12);
+  const roof=new T.ConeGeometry(1,1,7),beacon=new T.CylinderGeometry(.71,1,1,12);
+  const fir=spruce(),needles=new T.MeshBasicMaterial({
+    map:spruceAtlas(),alphaTest:.31,side:T.DoubleSide,vertexColors:true
+  });
   const iron=0x243147,snow=0xe2f0f3,red=0xcd321c,dark=0x173441;
   const material=new T.MeshLambertMaterial({flatShading:true}),lamp=new T.MeshBasicMaterial();
   const transform=new T.Object3D(),groups=new Map();
@@ -491,7 +573,7 @@ function outposts(scene,route,shore,wet){
     piece(trunk,x,y+22,z,4.57,.7,4.57,iron);
     piece(trunk,x,y+23.78,z,2.56,2.9,2.56,0xffcc72,true);
     piece(trunk,x,y+25.37,z,3.56,.39,3.56,iron);
-    piece(pine,x,y+26.65,z,3.63,2.59,3.63,red);
+    piece(roof,x,y+26.65,z,3.63,2.59,3.63,red);
     piece(trunk,x,y+29,z,.09,6,.09,iron);
     piece(trunk,x,y+32.23,z,.25,.47,.25,0xff3818,true);
     for(let i=0;i<12;i++){
@@ -508,8 +590,9 @@ function outposts(scene,route,shore,wet){
     [-251,edge-319],[-304,edge-97],[-91,589],[-141,-1494]]){
     for(let i=0;i<5;i++)hut(x+(rng()-.5)*4,z+(i-2)*17);
   }
-  // Select scattered groves along the far side of the cut. Vary branch
-  // hue and let the upper boughs carry a dusting of frost.
+  // Preserve stand locations. Use independent rolls for lean and hue
+  // so changing the bough artwork never shifts the next stand.
+  const variation=random(1211);
   for(let i=0;i<2700;i++){
     const s=route.landing+70+(route.length+route.launch-route.landing-127)*rng();
     const p=route.sample(s);
@@ -519,15 +602,15 @@ function outposts(scene,route,shore,wet){
     const y=shore(x,z);
     if(y<.15||y>113||noise(x*.023,z*.017)<.06)continue;
     const h=4+rng()*10.5;
-    const col=rng()<.53?0x245257:0x153e48;
-    piece(pine,x,y+.22*h,z,.21*h,h,.21*h,col);
-    piece(pine,x,y+.61*h,z,.155*h,.73*h,.155*h,col);
-    piece(pine,x,y+.78*h,z,.116*h,.48*h,.116*h,0xa2c3cd);
+    const cool=rng()<.53;
+    const col=wet?(cool?0x7aabde:0x628cc4):(cool?0xf2ffff:0xc6e1ed);
+    const w=h*(.49+.19*variation());
+    piece(fir,x,y-.23*h,z,w,h*1.27,w,col,false,(variation()-.5)*.094,variation()*PI);
   }
   for(const {shape,light,parts} of groups.values()){
-    const mesh=new T.InstancedMesh(shape,light?lamp:material,parts.length);
+    const mesh=new T.InstancedMesh(shape,shape===fir?needles:light?lamp:material,parts.length);
     parts.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color)});
-    mesh.name='Polar station';
+    mesh.name=shape===fir?'Frostfjord spruce':'Polar station';
     scene.add(mesh);
   }
 }

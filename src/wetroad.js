@@ -52,7 +52,12 @@ function imprintTexture(channels){
 
 const groundUniforms=`
   uniform sampler2D film,basin,tyrePaths;
-  uniform float circuitLength;
+  uniform float circuitLength, approachRange;
+  // Keep broad rubber and water changes visible further into the braking
+  // zone. Let close texture detail drop away gently before it aliases.
+  float approachFade(float dist){
+    return 1.-smoothstep(14.,78.*approachRange,dist);
+  }
   ${stoneShader}
 `
 
@@ -90,7 +95,7 @@ export function drySurface(asphalt,wetRoad){
       // The same mip-filtered stone field sampled down the direction of
       // travel breaks up tyre bands without blurring across their width.
       vec4 streak=texture2D(film,lane*vec2(.81,.024));
-      float textureFade=1.-smoothstep(14.,78.,length(vViewPosition));
+      float textureFade=approachFade(length(vViewPosition));
       vec4 mineral=pavementSample(lane,patchWear);
       float tar=mineral.a;
       float relief=(1.-.79*tar)*textureFade;
@@ -132,7 +137,7 @@ export function drySurface(asphalt,wetRoad){
       if(hasImage&&roadProjection.w>0.&&depth>.01){
         vec2 uv=roadProjection.xy/roadProjection.w;
         float border=min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y));
-        float edgeFade=smoothstep(.0,.04,border)*(1.-smoothstep(23.,75.,length(vViewPosition)));
+        float edgeFade=smoothstep(.0,.04,border)*(1.-smoothstep(23.,75.+26.*(approachRange-1.),length(vViewPosition)));
         vec2 chop=(roadStone.rg-.5)*vec2(.015,.067)*(1.3-.6*water+.32*rainfall);
         vec3 mirror=mix(texture2D(roadImage,uv+chop).rgb,texture2D(roadImage,uv-chop*.48).rgb,.39);
         float fresnel=.08+.61*pow(grazing,4.);
@@ -151,6 +156,7 @@ export function rainSurface(track,asphalt) {
     roadImage:{value:null},
     hasImage:{value:false},
     detail:{value:2},
+    approachRange:{value:1},
     rainTime:{value:0},
     film:{value:waterFilm()},
     pavement:{value:pavementMap()},
@@ -181,7 +187,13 @@ export function rainSurface(track,asphalt) {
       version=surface.version
     }
   }
-  track.setQuality=q=>{ uniforms.detail.value=q }
+  // Flight and Frostfjord share this shader but have separate terrain
+  // projections and camera envelopes. Preserve their existing falloff.
+  const road=['azur','summit','dune'].includes(track.id)
+  track.setQuality=q=>{
+    uniforms.detail.value=q
+    uniforms.approachRange.value=road ? [1,1,1.31,1.8][q]??1 : 1
+  }
   track.setTime=t=>{ uniforms.rainTime.value=t }
   // Shares the same projected image across asphalt, enamel road paint and
   // kerbs. All three are hidden together during the reflected pass.
@@ -240,7 +252,7 @@ export function rainSurface(track,asphalt) {
       // Match Surface.waterAt including local topography and rain history.
       float depth=(.58+.22*damp+.20*depression)*(1.-cuts.r*(.69-.22*depression));
       float dist=length(vEye);
-      float pathFade=1.-smoothstep(14.,78.,dist);
+      float pathFade=approachFade(dist);
       vec4 mineral=pavementSample(vec2(lane.x,vMapUv.y*18.),depression);
       float moisture=mix(.84,depth,pathFade);
       float deposits=cuts.g*pathFade;
@@ -297,7 +309,7 @@ export function rainSurface(track,asphalt) {
         float margin=min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y));
         // This pass mirrors the local tangent plane. Fade before distant
         // hills would start projecting discontinuously into the foreground.
-        float inside=smoothstep(.0,.045,margin)*(1.-smoothstep(38.,105.,dist));
+        float inside=smoothstep(.0,.045,margin)*(1.-smoothstep(38.,105.+32.*(approachRange-1.),dist));
         float rough=(1.07-.88*puddle+.28*(1.-coat))*(1.-.93*smoothstep(3.,48.,dist));
         // Sharper pockets within rippled film. Nonuniform taps avoid repeating
         // copies of tail LED strips and stretch the light in rougher patches.
@@ -402,6 +414,7 @@ export function wetEnamel(mat,wetRoad){
       uniform sampler2D roadImage;
       uniform sampler2D film;
       uniform bool wetLighting;
+      uniform float approachRange;
       uniform sampler2D pavement;
       #ifdef USE_MAP
         varying vec3 apron;
@@ -441,7 +454,7 @@ export function wetEnamel(mat,wetRoad){
       // Pitted and scuffed enamel scatters the floodlights more than the
       // asphalt does. A little aggregate remains visible underneath the coat.
       vec4 beads=texture2D(film,localFilm*2.87);
-      float nearPaint=1.-smoothstep(5.,32.,projectedDistance);
+      float nearPaint=1.-smoothstep(5.,32.*approachRange,projectedDistance);
       outgoingLight*=1.+(beads.a-.5)*.28*nearPaint;
       #ifdef USE_MAP
         // Match the real light-bank phase even on low settings without
@@ -455,7 +468,7 @@ export function wetEnamel(mat,wetRoad){
       if(hasImage && roadProjection.w>0.){
         vec2 uv=roadProjection.xy/roadProjection.w;
         float border=min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y));
-        float amount=smoothstep(.0,.04,border)*(1.-smoothstep(22.,68.,projectedDistance));
+        float amount=smoothstep(.0,.04,border)*(1.-smoothstep(22.,68.+26.*(approachRange-1.),projectedDistance));
         vec2 slope=texture2D(film,localFilm).rg-.5;
         slope+=(beads.rg-.5)*nearPaint*.59;
         vec2 offset=slope*vec2(.014,.05);

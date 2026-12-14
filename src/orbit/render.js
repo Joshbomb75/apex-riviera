@@ -200,7 +200,7 @@ export function createOrbitGraphics(canvas,settings){
       light.position.copy(shadow).addScaledVector(direction,169);
     }
     Object.assign(frame,{race,dt,t,cockpit});
-    cascades.update(budget);
+    cascades.update(budget,camera);
     renderer.shadowMap.needsUpdate=true;
     if(optics)optics.render(scene,camera,dt,settings,'orbit-'+view+'-'+(race.cutTime??p.resets),0,frame);
     else renderer.render(scene,camera);

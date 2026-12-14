@@ -158,7 +158,12 @@ export function ridgeMist(scene,noise,clock,wet,fjord){
     vertexShader:`
       varying vec2 local;
       varying vec3 world;
+      varying float veil;
       void main(){
+        // In a grazing view an entire sheet can cross the near plane
+        // in one frame. Fade by perpendicular depth, not centre distance.
+        vec3 toEye=cameraPosition-instanceMatrix[3].xyz;
+        veil=smoothstep(6.,112.,abs(dot(instanceMatrix[2].xyz,toEye)));
         local=uv;
         world=(instanceMatrix*vec4(position,1.)).xyz;
         gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
@@ -169,13 +174,14 @@ export function ridgeMist(scene,noise,clock,wet,fjord){
       uniform vec3 shade;
       varying vec2 local;
       varying vec3 world;
+      varying float veil;
       void main(){
         vec2 q=vec2(world.x+world.z*.51-3.2*clock,world.y*1.85);
         vec4 m=texture2D(map,q*.00089);
         float n=dot(m.rgb,vec3(.84,.33,.12));
         vec2 d=(local-.5)*2.;
         float haze=smoothstep(.06,.83,n-.7*dot(d,d))*(1.-smoothstep(.66,1.,dot(d,d)));
-        haze*=1.-smoothstep(650.,1700.,distance(world,cameraPosition));
+        haze*=veil*(1.-smoothstep(650.,1700.,distance(world,cameraPosition)));
         gl_FragColor=vec4(shade*(.7+n*.5),haze*.53);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -184,6 +190,7 @@ export function ridgeMist(scene,noise,clock,wet,fjord){
   const mesh=new T.InstancedMesh(new T.PlaneGeometry(),mat,28)
   const instance=new T.Object3D()
   mesh.name='Ridge mist'
+  const low=[]
   for(let i=0;i<mesh.count;i++){
     const a=i*2.4,r=i%3===1?420:635
     instance.position.set(Math.sin(a)*r,(fjord?145:90)+92*Math.cos(i*41),Math.cos(a)*r-(fjord?475:315))
@@ -191,6 +198,24 @@ export function ridgeMist(scene,noise,clock,wet,fjord){
     instance.scale.set(493+113*Math.sin(i),fjord?94:72,1)
     instance.updateMatrix()
     mesh.setMatrixAt(i,instance.matrix)
+    if(instance.position.y<40)low.push({
+      x:instance.position.x,y:instance.position.y,z:instance.position.z,
+      normalX:Math.sin(a),normalZ:Math.cos(a),halfWidth:instance.scale.x*.5
+    })
   }
   scene.add(mesh)
+  // Hand off to actual depth fog inside the low banks. The camera, not
+  // the car, controls the transition for flybys and arbitrary replay seeks.
+  return eye=>{
+    let transmission=1
+    for(const {x,y,z,normalX:nx,normalZ:nz,halfWidth} of low){
+      const dx=eye.x-x,dz=eye.z-z
+      const across=(nz*dx-nx*dz)/halfWidth
+      const depth=(nx*dx+nz*dz)/149
+      const height=(eye.y-y)/42
+      const density=1-T.MathUtils.smoothstep(across*across+height*height+depth*depth,0,1)
+      transmission*=1-density*.68
+    }
+    return 1-transmission
+  }
 }

@@ -745,7 +745,7 @@ export function createCanyon(scene,{course=false,wet=false,quality=course?2:0}={
   const seed=random(572843)
   const stone=new Surface(),water=new Surface(),plants=new Surface()
   const noise=noiseTexture(),clock={value:0}
-  if(course)ridgeMist(scene,noise,clock,wet,false)
+  const mist=course?ridgeMist(scene,noise,clock,wet,false):null
   const surface=shelves(stone,course)
   buttes(stone,seed,course,quality)
   bridges(stone,course)
@@ -762,6 +762,7 @@ export function createCanyon(scene,{course=false,wet=false,quality=course?2:0}={
   }))
   water.mesh(scene,'Green river',current(noise,clock,projection,wet))
   const update=seconds=>{clock.value=seconds;soar?.(seconds)}
+  update.mist=mist
   // The roadway is static, so shade its vertex colours once from the same
   // light-space map as the rock formations. Preserve moving car shadows.
   update.shade=(x,y,z)=>{

@@ -7,6 +7,7 @@
 | [3.2](releases/3.2.0.md) | Mechanical transformations | Watch a launch in chase view, then replay it at quarter speed to see each mechanism lock. |
 | [3.3](releases/3.3.0.md) | Driver controls | Try Direct with Approach set to Assist at Borealis Sound. Clear the last gate, ease off the stick and let the fins guide you up the slipway. |
 | [3.4](releases/3.4.0.md) | Borealis Sound | Choose Aurora, start in cockpit view, then switch to chase on the slipway to see the wakes fan out behind the field. |
+| [3.5](releases/3.5.0.md) | Long views | Watch the shadows on the Port Azur straight, then approach the end of the Canyon bridge in cockpit view. On Earthrise, follow the illuminated rails into the final braking zone. |
 <!-- guide -->
 
 ## Refinement series

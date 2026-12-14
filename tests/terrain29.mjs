@@ -4,6 +4,7 @@ import {Scene,ShaderLib} from 'three'
 import {flightCourse} from '../src/flight/course.js'
 import {createCanyon} from '../src/flight/canyon.js'
 import {createFjord} from '../src/flight/fjord.js'
+import {ridgeMist} from '../src/flight/clouds.js'
 
 test('Canyon tributaries split at the lip, clear the gates and reach the river on both banks',()=>{
   const scene=new Scene()
@@ -39,9 +40,39 @@ test('Canyon tributaries split at the lip, clear the gates and reach the river o
   }
 })
 
+test('Canyon bridge mist eases across both ends of the deck and is independent of playback order',()=>{
+  const {sample}=flightCourse('canyon')
+  const mist=ridgeMist(new Scene(),null,{value:0},false,false)
+  const at=s=>mist({...sample(s),y:1.1})
+  const forward=[]
+  for(let s=1850;s<=3100;s++){
+    const cover=at(s)
+    assert.ok(cover>=0&&cover<1)
+    if(forward.length)assert.ok(Math.abs(cover-forward.at(-1))<.016)
+    forward.push(cover)
+  }
+  for(const s of [2103,2112,2834])assert.ok(at(s)>.5)
+  assert.equal(at(2400),0)
+  for(let s=3100;s>=1850;s--)assert.equal(at(s),forward.pop())
+})
+
 test('Frostfjord uses one static coast atlas and only moves loose pack ice',()=>{
   const scene=new Scene()
   const update=createFjord(scene,flightCourse('fjord'),{wet:false,quality:3,preset:8})
+  const groves=scene.children.filter(m=>m.name==='Frostfjord spruce')
+  assert.equal(groves.length,2)
+  assert.equal(groves[0].material.map,groves[1].material.map)
+  assert.ok(groves.every(m=>m.isInstancedMesh&&m.count>200&&m.geometry.index.count<=24*3))
+  const atlasMap=groves[0].material.map
+  assert.ok(atlasMap.generateMipmaps&&groves[0].material.alphaTest>0)
+  const {data:needles}=atlasMap.image
+  let clear=0,frost=0,spruce=0
+  for(let i=0;i<needles.length;i+=4){
+    if(!needles[i+3])clear++
+    else if(needles[i]>165)frost++
+    else spruce++
+  }
+  assert.ok(clear>spruce&&spruce>frost&&frost>5000)
   const water=scene.getObjectByName('Frostfjord sound')
   const shader={...ShaderLib.basic,uniforms:{}}
   water.material.onBeforeCompile(shader)

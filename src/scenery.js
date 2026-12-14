@@ -1,3 +1,4 @@
+import {cutoutMips} from './coverage.js'
 import {roadsideNursery,roadsideTree,foliageLight,palmSkirt} from './roadside.js'
 import * as THREE from 'three'
 import {buildLandscape} from './landscapes.js'
@@ -161,6 +162,12 @@ export function buildScenery(scene,track) {
           // Mix the same aggregate at a rotated scale to break up tiled hills.
           vec3 stone=texture2D(map,mat2(.186,.131,-.131,.186)*vMapUv).rgb;
           diffuseColor.rgb*=.55+.58*stone;
+        `).replace('#include <emissivemap_fragment>',`
+          #include <emissivemap_fragment>
+          // The streetlight texture stores ground contact in its spare
+          // alpha channel. It also works beyond the moving shadow camera.
+          diffuseColor.rgb*=mix(.28,1.,emissiveColor.a);
+          totalEmissiveRadiance*=mix(.41,1.,emissiveColor.a);
         `)
     }
     // Normals are shared across tile edges, but draw only those terrain
@@ -1032,6 +1039,25 @@ export function buildScenery(scene,track) {
   streets.repeat.setScalar(27/1024)
   streets.offset.set(120/1024,.5)
   rocks.emissiveMap=streets
+  // A soft footprint anchors trees, hotels and the hillside villages to
+  // the terrain. Draw into the existing 1 m/texel illumination atlas.
+  const footprint=document.createElement('canvas')
+  footprint.width=footprint.height=32
+  const brush=footprint.getContext('2d')
+  const falloff=brush.createRadialGradient(16,16,0,16,16,16)
+  falloff.addColorStop(0,'#000')
+  falloff.addColorStop(.46,'#0009')
+  falloff.addColorStop(1,'#0000')
+  brush.fillStyle=falloff
+  brush.fillRect(0,0,32,32)
+  const shadow=streets.image.getContext('2d')
+  shadow.globalCompositeOperation='destination-out'
+  function contact(x,z,radius,weight) {
+    if(x-radius< -118 || x+radius>902 || abs(z)+radius>510) return
+    shadow.globalAlpha=weight
+    shadow.drawImage(footprint,x-radius,z-radius,2*radius,2*radius)
+  }
+  for(const [x,z,r] of occupied)contact(x,z,r*1.64,.84)
 
   const fronds=lambert({map:canvasMap(512,256,c=>{
     c.strokeStyle='#c1c672';c.lineWidth=6;c.beginPath();c.moveTo(0,128);c.lineTo(503,128);c.stroke()
@@ -1067,6 +1093,7 @@ export function buildScenery(scene,track) {
   }
   function palm(x,y,z,h){
     if(distance(x,z)<11.5)return
+    contact(x,z,3.8,.73)
     const b=batch(x,z),f=batch(x,z,fronds)
     const dx=between(-.68,.68),dz=between(-.55,.55)
     // Rings left by the old fronds, with more exposed fibre near the crown.
@@ -1112,8 +1139,11 @@ export function buildScenery(scene,track) {
   }
 
   const canopy=lambert({map:canvasMap(1024,1024,roadsideNursery),alphaTest:.35})
+  cutoutMips(canopy,2,2)
+  cutoutMips(fronds)
   canopy.onBeforeCompile=shader=>foliageLight(shader,scene.userData.solar,nocturnal)
   function tree(x,z,y,h,kind,near=false){
+    contact(x,z,h*(kind?.33:.52),near?.79:.55)
     const b=batch(x,z,canopy,300),angle=rnd()*PI
     const col=tint(pick([0xe8edc7,0xd1deae,0xd6e9c3,0xffffff]),between(.78,1.26))
     roadsideTree(near?batch(x,z):null,b,x,y,z,h,kind,angle,col,near)
@@ -1290,6 +1320,7 @@ function sea(scene,rnd,nocturnal){
 function spectators(lit,clock){
   const map=spectatorAtlas()
   const fans=lit({map,emissiveMap:map,alphaTest:.31})
+  cutoutMips(fans,32,8)
   fans.onBeforeCompile=shader=>{
     shader.uniforms.clock=clock
     shader.vertexShader='uniform float clock;\n'+shader.vertexShader.replace('#include <begin_vertex>',`

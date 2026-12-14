@@ -211,7 +211,7 @@ export function createDiveGraphics(canvas,settings){
     presentation.surface.weather=s>0&&s<260&&camera.position.y>-.3;
     presentation.surface.rain=1-smoothstep(camera.position.y,.1,3.45);
     Object.assign(frame,{race:presentation,dt,t,cockpit});
-    cascades.update(budget);
+    cascades.update(budget,camera);
     renderer.shadowMap.needsUpdate=true;
     if(optics)optics.render(scene,camera,dt,settings,'dive-'+view+'-'+(race.cutTime??p.resets),0,frame);
     else renderer.render(scene,camera);

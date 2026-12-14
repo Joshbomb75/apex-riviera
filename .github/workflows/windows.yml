@@ -36,6 +36,7 @@ jobs:
           CHROME=$(which google-chrome) npm run test:season
           CHROME=$(which google-chrome) node tests/tour.mjs
           CHROME=$(which google-chrome) node tests/transport-play.mjs
+          CHROME=$(which google-chrome) node tests/shadow-fade.mjs
           CHROME=$(which google-chrome) node tests/strategy-play.mjs
           CHROME=$(which google-chrome) node tests/lab-play.mjs
           CHROME=$(which google-chrome) npm run test:flight

@@ -93,10 +93,13 @@ function lights(scene,grain,clock,night){
       varying vec3 eye;uniform float clock;uniform bool night;uniform sampler2D noiseMap;
       float hash(vec2 p){return fract(7654.*sin(dot(p,vec2(3.21,9.64))));}
       vec3 wave(vec2 uv,float y){
-        vec4 phase=texture2D(noiseMap,uv);
-        float ripple=texture2D(noiseMap,vec2(uv.x*2.2+.0015*clock,uv.y)).r;
+        // atan wraps at the centre of the start straight. Integer
+        // harmonics join the curtain and an explicit mip avoids a thin
+        // seam where neighbouring pixels straddle the angular wrap.
+        vec4 phase=textureLod(noiseMap,uv,0.);
+        float ripple=textureLod(noiseMap,vec2(uv.x*2.+.0015*clock,uv.y),0.).r;
         float h=y-.033-phase.r*.16-.047*ripple;
-        float ray=texture2D(noiseMap,vec2(uv.x*4.+.002*clock,uv.y*.67)).b;
+        float ray=textureLod(noiseMap,vec2(uv.x*4.+.002*clock,uv.y*.67),0.).b;
         float curtains=.43+.46*phase.b+.34*ray+.45*pow(phase.g,3.);
         float edge=smoothstep(-.03,.042,h)*(1.-smoothstep(.018,.31,h));
         vec3 tint=mix(vec3(.013,1.13,.61),vec3(.59,.12,1.12),smoothstep(.026,.27,h));

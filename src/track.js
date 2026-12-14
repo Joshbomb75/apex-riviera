@@ -929,32 +929,79 @@ function buildCircuit(scene,track) {
   signFinish(limitSign.finish().material,wetMat)
   buildCrew(scene,track)
   // Front-facing braking distance boards sit on the outside of each bend.
-  const board=batch(scene,new THREE.MeshLambertMaterial({...opts,map:texture(512,1024,(c,w,h)=>{
-    for(const [i,t] of ['150','100','50','›'].entries()){
-      c.fillStyle=i===3?'#162129':'#eff0e4';c.fillRect(0,i*256,w,256)
-      c.fillStyle=i===3?'#ffdc2e':'#182732'
-      c.textAlign='center'; c.font='900 171px Arial, sans-serif'
-      if(i===3){
+  const board=batch(scene,new THREE.MeshLambertMaterial({...opts,map:texture(512,1024,c=>{
+    for(const [i,label] of ['150','100','50','›'].entries()){
+      c.save()
+      c.translate(0,i*256)
+      const turn=i===3
+      // Dark pressure-formed edge, retroreflective face, shallow lip and
+      // dished fasteners. Keep the numbers large enough for the far mips.
+      c.fillStyle='#152433'
+      c.fillRect(0,0,512,256)
+      const face=c.createLinearGradient(0,9,0,246)
+      face.addColorStop(0,turn?'#14202b':'#bac4bd')
+      face.addColorStop(.1,turn?'#25333c':'#fffef2')
+      face.addColorStop(.88,turn?'#0e1b24':'#f1f2e6')
+      face.addColorStop(1,turn?'#0d151e':'#c2c7bb')
+      c.fillStyle=face
+      c.fillRect(10,9,492,238)
+      c.fillStyle=turn?'#ffe133':'#0a1721'
+      if(turn){
         c.beginPath()
-        for(const [x,y] of [[48,0],[277,0],[469,128],[277,256],[48,256],[240,128]]) c.lineTo(x,y+768)
+        for(const [x,y] of [[46,10],[275,10],[467,128],[275,246],[46,246],[238,128]]) c.lineTo(x,y)
         c.fill()
-      } else c.fillText(t,256,i*256+185)
+      }else{
+        c.font='900 206px Arial, sans-serif'
+        c.textAlign='center'
+        c.fillText(label,256,201,421)
+        // Three coloured bars at 150 m, two at 100 m, one at turn-in.
+        c.fillStyle='#e34324'
+        for(let bar=0;bar<3-i;bar++) c.fillRect(31+bar*34,216,27,15)
+      }
+      for(const x of [22,490])for(const y of [21,235]){
+        c.beginPath()
+        c.arc(x,y,5,0,2*PI)
+        c.fillStyle='#55636b'
+        c.fill()
+        c.fillStyle='#d2d7d4'
+        c.fillRect(x-2,y-3,5,3)
+      }
+      c.restore()
     }
   })}),'Distance & turn boards',true)
+  // Folded returns shade the face edge when seen obliquely. The back
+  // hides reversed numerals in mirrors. Reuse the truss draw throughout.
+  const casing=(point,half,low,high)=>{
+    const corners=[[-half,low],[half,low],[half,high],[-half,high]]
+    const front=corners.map(([x,y])=>point(x,y,0))
+    const back=corners.map(([x,y])=>point(x,y,.087))
+    beams.quad(...back,0x49585f)
+    for(let j=0;j<4;j++){
+      const k=(j+1)%4
+      beams.quad(front[j],front[k],back[k],back[j],j===2?0xbcc7cd:steel)
+    }
+  }
   for(const [i,t] of turns.entries()){
     const side=-t.dir
     const straight=i? t.start-turns[i-1].end:300
     for(const [j,d] of [150,100,50].entries()){
       if(d>straight+6) continue
-      const f=sample(t.start-d), p=(x,y)=>location(f,x*side,y)
+      const f=sample(t.start-d), p=(x,y,z=0)=>location(f,x*side,y,z)
       const h=2.1
       arm(f,[side*9.36,.68,.12],[side*9.36,h+.5,.12],.045)
       arm(f,[side*9.36,h+.38,.12],[side*7.12,h+.38,.12],.065)
+      arm(f,[side*9.36,h-.42,.14],[side*8.46,h+.34,.14],.043)
+      casing((x,y,z)=>p(8.08+x,y,z),1,h,h+1)
       board.quad(p(8.08-side,h),p(8.08+side,h),p(8.08+side,h+1),p(8.08-side,h+1),0xffffff,0,1-(j+.99)/4,1,1-(j+.01)/4)
     }
     for(let j=0;j<4;j++){
       const f=sample(t.start+10+j*12)
-      const p=(d,y)=>location(f,side*(8.62-.35*d),y,.94*d)
+      const p=(d,y,z=0)=>location(f,side*(8.62-.35*d+.94*z),y,.94*d+.35*z)
+      casing(p,1.28,1.22,2.5)
+      // The return edge attaches to the outside wall via two standoffs.
+      for(const h of [1.46,2.23])
+        arm(f,[side*8.72,h,.09],[side*9.27,h,.07],.049)
+      arm(f,[side*9.26,1.14,.07],[side*9.26,2.32,.07],.059)
       board.quad(p(-1.28,1.22),p(1.28,1.22),p(1.28,2.5),p(-1.28,2.5),0xffffff,0,.002,1,.248)
     }
   }

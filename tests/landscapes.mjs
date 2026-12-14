@@ -63,7 +63,7 @@ try{
     await page.addScriptTag({content:outputFiles[0].text});
     assert.deepEqual(errors,[]);
     const alpine=venue==='summit';
-    let previous;
+    let previous,previousClock;
     for(const [title,options] of [
       ['cockpit',{view:0,s:alpine?175:202}],
       ['late',{view:0,s:alpine?175:202,golden:true,hour:1,clock:5}],
@@ -87,7 +87,11 @@ try{
       assert.equal(error,0);
       if(alpine){
         assert.ok(Number.isFinite(trainX));
-        assert.notEqual(previous,trainX);
+        // A subset of scenes may reuse the same clock across weather.
+        const time=options.clock??4.5;
+        if(time===previousClock)assert.equal(previous,trainX);
+        else assert.notEqual(previous,trainX);
+        previousClock=time;
         previous=trainX;
       }
       const data=Buffer.from(image,'base64');

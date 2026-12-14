@@ -32,7 +32,7 @@ const {outputFiles}=await build({bundle:true,write:false,stdin:{resolveDir:proce
   // coarse terrain cell extending through a corner can hide a car.
   window.clearance=()=>{
     const ray=new Raycaster(undefined,new Vector3(0,-1,0),0,2.9);
-    const rocks=window.course==='fjord'?g.scene.children.filter(o=>['Frostfjord coast','Polar station'].includes(o.name)):[g.scene.getObjectByName('Wind-carved sandstone')];
+    const rocks=window.course==='fjord'?g.scene.children.filter(o=>['Frostfjord coast','Polar station','Frostfjord spruce'].includes(o.name)):[g.scene.getObjectByName('Wind-carved sandstone')];
     const structure=g.scene.children.filter(o=>o.name==='Circuit steelwork');
     const obstacles=[...rocks,...structure];
     for(let s=landing+5;s<length+launch;s+=34){
@@ -86,7 +86,7 @@ try{
     ]:[
       ['grid',0,0],['extend',251,1],['launch',379,1],['gate',474,1],['air',595,2],
       ['flyby',681,3,true],['cockpit',758,0],['approach',814,1],['cloud',850,1],['break',904,1],['landing',960,1],['strike',1048,1,true],['retract',1110,1,true],
-      ['hairpin',1566,1],['bridge',2190,1],['return',2550,0],['finish',3540,1]
+      ['hairpin',1566,1],['entry',2110,0],['bridge',2190,1],['return',2550,0],['end',2834,0],['finish',3540,1]
     ]){
       const shot=(wet?'rain':'sun')+'-'+name;
       if(process.env.MATCH&&!new RegExp(process.env.MATCH).test(shot))continue;

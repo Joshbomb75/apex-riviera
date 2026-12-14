@@ -387,17 +387,22 @@ function roadFurniture(scene,track,structure,wet){
     const {pos,right,forward}=frame(s);
     for(const sign of [-1,1]){
       const p=(x,y,z=0)=>pos.clone().addScaledVector(right,x*sign).addScaledVector(forward,z).add(V(0,y,0));
-      beam(p(10.58,0),p(10.58,7.5),.22,.21,steel);
-      beam(p(10.58,0),p(10.58,1.58),.46,.44,0x63727b);
-      beam(p(10.58,1.19),p(10.58,1.49),.48,.46,stripe);
-      beam(p(10.58,5.81),p(8.41,8.94),.096,.094,0x839099);
-      beam(p(10.58,7.34),p(10.58,7.71),.33,.34,0x947565);
-      beam(p(7.26,8.94),p(7.26,8.44),.35,.36,steel);
-      beam(p(7.26,8.48),p(7.26,8.29),.42,.43,stripe);
-      beam(p(10.58,7.4),p(8.8,8.94),.19,.19,steel);
-      beam(p(8.8,8.94),p(5.35,8.94),.19,.19,steel);
-      beam(p(5.35,8.78,-1.35),p(5.35,8.78,1.35),1.26,.35,steel);
-      beam(p(5.35,8.55,-1.29),p(5.35,8.55,1.29),1.14,.17,white,wet);
+      // An arched mast, tension brace and reflective foot. Keep the
+      // paired banks and heat sinks in the existing culled sector batches.
+      beam(p(10.58,0),p(10.58,6.75),.193,.19,steel);
+      beam(p(10.58,0),p(10.58,1.64),.446,.42,0x566574);
+      beam(p(10.58,1.26),p(10.58,1.52),.472,.46,stripe);
+      beam(p(10.58,5.71),p(8.04,8.96),.089,.091,0x8e9da8);
+      beam(p(10.58,6.68),p(10.31,7.66),.21,.214,steel);
+      beam(p(10.32,7.57),p(9.53,8.51),.197,.21,steel);
+      beam(p(9.61,8.46),p(8.53,8.99),.19,.2,stripe);
+      beam(p(8.63,8.96),p(5.35,8.96),.18,.177,steel);
+      beam(p(8.08,8.96),p(8.77,8.96),.295,.3,0x839099);
+      beam(p(5.35,8.86,-1.32),p(5.35,8.86,1.32),1.37,.245,steel);
+      beam(p(5.35,8.716,-1.39),p(5.35,8.716,1.39),1.48,.088,0xb0bac3);
+      // Three separate louvres rather than one featureless glowing box.
+      for(const dx of [-.47,0,.47])
+        beam(p(5.35+dx,8.574,-1.27),p(5.35+dx,8.574,1.27),.355,.195,wet?0xe4f1ff:0xdfecf5,wet);
       lamps.push(p(5.35,8.48));aim.push(p(2,0).sub(p(5.35,8.48)));
     }
   }

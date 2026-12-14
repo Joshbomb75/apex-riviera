@@ -589,7 +589,7 @@ export function createGraphics(canvas,settings){
     pos.copy(target).applyQuaternion(lightRotation.clone().invert()).multiplyScalar(grid).round().divideScalar(grid).applyQuaternion(lightRotation);
     sun.target.position.copy(pos);
     sun.position.copy(pos).addScaledVector(wet?NIGHT:direction,170);
-    cascades.update(profile);
+    cascades.update(profile,camera);
     if(!wasMenu||!menu||golden) renderer.shadowMap.needsUpdate=true;
     wasMenu=menu;
     camera.updateMatrixWorld();

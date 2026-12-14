@@ -1,5 +1,7 @@
 import * as T from 'three';
-import {bank,distance,launch,dock,length,ring,sample,reference,gates,width} from './course.js';
+import {guidanceRails,guideSection} from './guides.js';
+import {photovoltaicWing,instrumentBus,trackingDish,relays,relayPose} from './hardware.js';
+import {bank,distance,launch,dock,length,ring,sample,gates,width} from './course.js';
 
 const {PI,cos,sin,abs}=Math,half=width/2,tau=PI*2;
 const V=(...p)=>new T.Vector3(...p);
@@ -405,41 +407,51 @@ function approach(scene,structure,sign){
 }
 
 function solarArray(){
-  const texture=map(512,1024,(c,w,h)=>{
-    c.fillStyle='#121932';c.fillRect(0,0,w,h);
+  // A complete string of octagonal cells per hinged module. Texture
+  // mipmaps integrate the fine collector fingers and welds at distance.
+  const texture=map(512,512,(c,w,h)=>{
+    c.fillStyle='#080f24';c.fillRect(0,0,w,h);
     const fill=c.createLinearGradient(0,0,w,h);
-    fill.addColorStop(0,'#605794');fill.addColorStop(.29,'#283c78');
-    fill.addColorStop(.73,'#31558f');fill.addColorStop(1,'#5d4387');
-    c.fillStyle=fill;
-    for(let i=0;i<16;i++)for(let j=0;j<32;j++){
-      const x=32*i,y=32*j;
-      c.fillStyle=fill;c.fillRect(x+1,y+1,30,30);
-      c.fillStyle=(i*31+19*j)%13<4?'#2e4a870b':'#00082029';
-      c.fillRect(x+2,y+2,28,28);
-      c.fillStyle='#141f40';
-      for(const sx of [1,31])for(const sy of [1,31]){
-        c.beginPath();c.arc(x+sx,y+sy,2.7,0,tau);c.fill();
+    fill.addColorStop(0,'#343784');fill.addColorStop(.29,'#18519a');
+    fill.addColorStop(.73,'#293781');fill.addColorStop(1,'#5c498a');
+    for(let i=0;i<8;i++)for(let j=0;j<8;j++){
+      const x=i*64,y=j*64;
+      c.fillStyle=fill;c.beginPath();
+      for(const [u,v] of [[2,8],[8,2],[56,2],[62,8],[62,56],[56,62],[8,62],[2,56]])c.lineTo(x+u,y+v);
+      c.closePath();c.fill();
+      c.fillStyle=(i*31+19*j)%13<4?'#7ecfff26':'#0003312e';
+      c.fillRect(x+3,y+3,58,58);
+      c.fillStyle='#b1cefc34';
+      for(let k=8;k<62;k+=4)c.fillRect(x+k,y+3,1,58);
+      for(const k of [18,46]){
+        c.fillStyle='#b5d1f36b';c.fillRect(x+2,y+k,60,1);
+        c.fillStyle='#df954e';c.fillRect(x-5,y+k,10,2);
       }
     }
-    c.fillStyle='#b2ccff40';
-    for(let x=8;x<w;x+=8)c.fillRect(x,0,1,h);
-    c.fillStyle='#edab6344';
-    for(let y=15;y<h;y+=32)c.fillRect(0,y,w,2);
-    c.fillStyle='#8f98aa';
-    for(let y=0;y<=h;y+=128)c.fillRect(0,y,w,2);
-    for(let x=0;x<=w;x+=128)c.fillRect(x,0,2,h);
-    c.fillStyle='#d09054';
-    for(let x=0;x<=w;x+=256)c.fillRect(x-4,0,8,h);
+    c.fillStyle='#aebfd2';
+    for(const i of [0,508]){
+      c.fillRect(i,0,4,h);c.fillRect(0,i,w,4);
+    }
+    c.fillStyle='#d18a43';
+    c.fillRect(254,0,4,h);c.fillRect(0,254,w,4);
   });
-  const mat=std(0xffffff,.29,.28);
-  mat.map=mat.emissiveMap=texture;mat.emissive.setScalar(.29);
+  const mat=std(0xffffff,.4,.25);
+  mat.vertexColors=true;
+  mat.map=mat.emissiveMap=texture;mat.emissive.setScalar(.28);
+  // Thin cover glass develops a violet edge at grazing angles.
+  mat.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float film=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),2.);
+      outgoingLight+=film*mix(vec3(.076,.048,.32),vec3(.018,.21,.4),vMapUv.y);
+      #include <opaque_fragment>
+    `);
+  };
   return mat;
 }
 
-function habitat(scene,structure){
+function habitat(scene,structure,cells,quality){
   const {beam,block,finish}=structure;
-  const cells=solarArray(),panel=new T.BoxGeometry(36,88,1.2);
-  cells.emissive.setScalar(.21);
+  const panel=photovoltaicWing(36,88,.72,2,4);
   const silver=std(0xd5e0eb),dark=std(ink),brass=std(0xe0995e);
   function drum(x,y,z,r,h,mat){
     const m=new T.Mesh(new T.CylinderGeometry(r,r,h,64),mat);
@@ -518,6 +530,16 @@ function habitat(scene,structure){
             block(V(u+18*s,y+side*k,z+k*.16*side),2.82,1.3,3.3,steel);
           }
         }
+        // A split hinge down the middle, spanwise joints and tension
+        // braces support the individual arrays on the station spine.
+        const joint=(offset,k,d=0)=>V(u+offset,y+side*k,z+side*k*.16+d);
+        beam(joint(0,6),joint(0,94),.83,1.39,brass.color);
+        for(const k of [28,72])block(joint(0,k),36,.63,1.13,blue);
+        if(quality>=2)for(const end of [-1,1]){
+          beam(joint(end*18,6),joint(end*11,18,-1),.56,.68,steel);
+          beam(joint(end*11,18,-1),joint(0,6),.56,.68,steel);
+          for(const k of [28,72])block(joint(end*18,k),1.55,2.63,2.23,ceramic);
+        }
         for(const delta of [-1,1]){
           block(V(u,y+side*6,z+side+delta*1.75),9.45,2,1.78,ink);
           block(V(u,y+side*6,z+side+delta*2.59),6.63,.82,.66,amber);
@@ -533,55 +555,50 @@ function habitat(scene,structure){
 // Maintenance skiffs, service satellites and a pair of cargo ferries.
 // Use rigid instanced assemblies and analytic trajectories so replay
 // scrubbing never leaves a moving craft or its tracking array behind.
-function traffic(scene,quality,ultra){
-  const cell=solarArray();
-  const hull=new T.Group(),rig=framework(hull);
-  const {block,beam}=rig;
-  block(V(0,0,0),3.2,2.9,5.1,blue);
+function traffic(scene,quality,ultra,cell){
+  const hull=instrumentBus(),dish=trackingDish(),rig=framework(hull);
   for(const side of [-1,1]){
-    for(let i=0;i<4;i++){
-      block(V(1.61*side,0,1.76-i*1.13),.28,2.48,1.06,i===0?amber:ceramic);
-      block(V(1.77*side,-.69,1.76-i*1.13),.05,.61,.67,ink);
-      block(V(1.78*side,-.56,1.76-i*1.13),.06,.14,.37,ice,true);
-    }
-    block(V(2.14*side,.32,0),1.25,.82,.73,steel);
-    block(V(2.84*side,.32,0),.34,1.71,1.69,amber);
-    block(V(1.13*side,1.27,0),.31,.74,5.76,steel);
-    block(V(.91*side,.39,2.65),1.03,1.12,.35,ink);
-    block(V(.91*side,.39,2.91),.67,.69,.18,ice,true);
-    beam(V(.73*side,1.27,2.24),V(1.66*side,2.74,2.96),.072,.08,ceramic);
-    block(V(1.66*side,2.74,2.96),.12,.12,.12,gold,true);
+    rig.beam(V(.85*side,1.24,2.16),V(1.66*side,2.74,2.96),.072,.08,ceramic);
+    rig.block(V(1.66*side,2.74,2.96),.12,.12,.12,gold,true);
+    rig.block(V(0,0,side*3.11),.48,.37,.037,ice,true);
+    rig.block(V(side*1.66,.54,1.56),.08,.115,.74,ice,true);
   }
-  block(V(0,.09,-2.83),2.34,2.32,.66,ceramic);
-  block(V(0,.66,-3.18),2.12,.67,.09,ink);
-  for(let i=-2;i<=2;i++)block(V(.41*i,.62,-3.25),.33,.31,.07,ice,true);
-  const ring=new T.Mesh(new T.TorusGeometry(.63,.11,6,22),std(steel));
-  ring.position.set(0,-.49,-3.18);hull.add(ring);
   rig.finish(false);
 
-  const panel=new T.Group();
-  for(const side of [-1,1]){
-    const mesh=new T.Mesh(new T.BoxGeometry(8.2,4,.12),cell);
-    mesh.position.set(side*7.3,0,0);panel.add(mesh);
-  }
+  const panel=new T.Group(),array=photovoltaicWing(8.2,4,.075,4,2);
+  panel.name='Sun tracking array';
   const struts=framework(panel);
   for(const side of [-1,1]){
-    for(let k=0;k<=4;k++)struts.block(V(side*(3.26+2*k),0,0),.11,4.2,.18,steel);
-    for(const dy of [-2,2])struts.block(V(7.3*side,dy,0),8.3,.13,.19,ceramic);
-    struts.block(V(side*11.39,0,0),.27,.42,.31,side===1?gold:ice,true);
+    const mesh=new T.Mesh(array,cell);
+    mesh.position.set(side*7.3,0,0);panel.add(mesh);
+    const p=(x,y,z=0)=>V(side*x,y,z);
+    for(let k=0;k<=4;k++){
+      const x=3.2+2.05*k;
+      struts.block(p(x,0),.09,4.13,.16,steel);
+      struts.block(p(x,0),.18,.35,.26,ink);
+    }
+    for(const dy of [-2,2]){
+      struts.block(p(7.3,dy),8.32,.12,.15,ceramic);
+      struts.beam(p(3.02,0),p(4.25,dy,.1),.08,.1,steel);
+      struts.beam(p(3.02,0),p(5.26,dy,-.1),.085,.084,steel);
+    }
+    struts.block(p(7.3,0),8.56,.12,.18,amber);
+    struts.block(p(11.39,0),.27,.42,.31,side===1?gold:ice,true);
   }
   struts.finish(false);
   // All travel bounds are outside the launch, flight and dock envelopes.
   const paths=[
-    [-94,42,-308,1.67,.38], [767,49,-179,2.21,-.71],
+    ...relays.map(({size,roll})=>[0,0,0,size,roll]),
     [440,143,-1312,4.32,.64], [240,119,902,3.2,.35],
     [57,14,33,.71,.28], [571,16,73,.61,-.15],
-    [848,105,-458,2.88,.41], [-371,-58,-788,3.3,-.41],
+    [-371,-58,-788,3.3,-.41],
     [374,-127,-695,1.76,.29], [903,-92,549,2.63,-1.2]
   ];
   const fleet=paths.slice(0,ultra?10:quality>=2?8:4).map(([x,y,z,size,roll],i)=>{
-    const vehicle=hull.clone(),wing=panel.clone();
-    vehicle.name=size<1?'Maintenance skiff':size>3?'Orbital cargo ferry':'Relay satellite';
+    const vehicle=hull.clone(),wing=panel.clone(),antenna=dish.clone();
+    const relay=i<relays.length,ferry=!relay&&size>3;
+    vehicle.name=size<1?'Maintenance skiff':ferry?'Orbital cargo ferry':'Relay satellite';
+    vehicle.add(antenna);
     vehicle.scale.setScalar(size);
     if(size<1){
       // Articulated inspection arm and a tool head under each service tug.
@@ -595,7 +612,7 @@ function traffic(scene,quality,ultra){
       tool.finish(false);
     }else{
       wing.position.y=.32;vehicle.add(wing);
-      if(size>3){
+      if(ferry){
         const cargo=framework(vehicle);
         for(let k=0;k<6;k++){
           cargo.block(V(0,-.11,3.4+k*1.4),2.7,2.51,1.23,k%3?ceramic:amber);
@@ -609,9 +626,13 @@ function traffic(scene,quality,ultra){
     return t=>{
       const phase=t*(size<1?.29:.088)+1.78*i;
       const span=size<1?13:36;
-      vehicle.position.set(x+span*sin(phase),y+span*.53*sin(phase*.79),z+span*cos(phase));
-      vehicle.rotation.set(.19*cos(phase),phase+PI/2,roll+.08*sin(t*.24),'YXZ');
-      wing.rotation.x=sin(.22*t+i)*.66;
+      if(relay)relayPose(vehicle,i,t);
+      else{
+        vehicle.position.set(x+span*sin(phase),y+span*.53*sin(phase*.79),z+span*cos(phase));
+        vehicle.rotation.set(.19*cos(phase),phase+PI/2,roll+.08*sin(t*.24),'YXZ');
+      }
+      antenna.rotation.set(.36+.27*sin(.31*t+i),.57*cos(.22*t+i),0,'YXZ');
+      wing.rotation.x=sin(.22*t+i)*.54;
     };
   });
   return t=>{for(const f of fleet)f(t)};
@@ -697,14 +718,14 @@ function beacons(scene,structure,sign,quality){
     sign('GATE  0'+(i+1),origin(x,y+r+3.2,-2.85),yaw,20,3.3);
     finish(false);
   }
-  // Twin strings of low beacons let drivers read the curvature and height
-  // of the racing line without painting a solid ribbon across the sky.
-  for(let s=launch+44,i=0;s<dock;s+=48,i++){
-    if(gates.some(g=>abs(g.s-s)<8))continue;
-    const {x,y}=reference(s),f=frame(s);
+  // Twin strings of couplers and moving light let drivers read the
+  // curvature and elevation while keeping the gate apertures clear.
+  const rails=guidanceRails(quality>=2);
+  scene.add(rails);
+  for(let s=launch+44;s<dock;s+=48){
+    const {x,y,span}=guideSection(s),f=frame(s);
     for(const side of [-1,1]){
-      const u=side*20;
-      const p=(d,h,along=0)=>f(x+u+side*d,y-6+h,along);
+      const p=(d,h,along=0)=>f(x+side*(span+d),y+h,along);
       beam(p(0,0,-3),p(0,0,3),1.2,1.2,blue);
       beam(p(0,0,3),p(0,0,4),.74,.74,ice,true);
       beam(p(0,0,-3),p(0,0,-3.26),.91,.91,side<0?gold:ice,true);
@@ -713,15 +734,36 @@ function beacons(scene,structure,sign,quality){
       if(quality>=2){
         for(const z of [-2.25,0,2.25])beam(p(0,0,z-.13),p(0,0,z+.13),1.32,1.32,steel);
         beam(p(-.63,0,-2.03),p(-.63,0,2.03),.11,.18,side<0?gold:ice,true);
-        for(const z of [-1,1])beam(p(0,.6,z*1.9),p(0,1.31),.16,.23,steel);
+        for(const z of [-1,1]){
+          beam(p(0,.6,z*1.9),p(0,1.31),.16,.23,steel);
+          beam(p(0,-.47,z*2.25),p(0,-.94,z*3.38),.33,.38,ceramic);
+          beam(p(-.64,0,-2.71),p(-.64,.49*z,-1.84),.16,.24,side<0?gold:ice,true);
+        }
+        beam(p(0,-.94,-3.5),p(0,-.94,3.5),.38,.38,steel);
       }
       flares.push({phase:s,p:p(0,1.84),color:new T.Color(side<0?gold:ice).multiplyScalar(1.66)});
+    }
+  }
+  // Paired ranging boards count down to the entrance to magnetic
+  // capture, mounted outside the narrowing approach lights.
+  for(const d of [150,100,50]){
+    const s=dock-d,f=frame(s),{yaw}=sample(s),{x,y,span}=guideSection(s);
+    for(const side of [-1,1]){
+      const point=(u,h,z=0)=>f(x+side*(span+u),y+h,z);
+      beam(point(0,0),point(0,7.6),.81,.91,steel);
+      beam(point(0,1),point(6.6,5.5),.42,.48,ceramic);
+      beam(point(3.58,6.42),point(3.58,6.42,-.72),8.3,2.88,blue);
+      sign(d+' M',point(3.58,6.42,-.76),yaw,8,2.43,d===50?'#ff8547':'#50f6fc');
+      for(const delta of [-1,1]){
+        beam(point(0,3.06),point(2.21,3.06+delta*1.38),.44,.42,d===50?gold:ice,true);
+      }
     }
   }
   finish(false);
   const pulse=chaseLights(scene,new T.SphereGeometry(.57,12,8),flares,155,240,190);
   return t=>{
     for(const r of rotating)r.rotation.z=t*.37;
+    rails.material.uniforms.clock.value=t;
     pulse(t);
   };
 }
@@ -729,8 +771,9 @@ function beacons(scene,structure,sign,quality){
 export function createStation(scene,{quality=2,preset}={}){
   const structure=framework(scene),sign=lettering(scene);
   decks(scene,structure,sign,quality);
-  habitat(scene,structure);
+  const cells=solarArray();
+  habitat(scene,structure,cells,quality);
   const navigate=beacons(scene,structure,sign,quality),capture=approach(scene,structure,sign);
-  const move=traffic(scene,quality,preset===8),lock=coils(scene,structure);
+  const move=traffic(scene,quality,preset===8,cells),lock=coils(scene,structure);
   return (t,car)=>{navigate(t);capture(t);move(t);if(car)lock(car)};
 }

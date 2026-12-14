@@ -1,3 +1,4 @@
+import {cutoutMips} from './coverage.js'
 import {foliageLight,palmSkirt} from './roadside.js'
 import * as T from 'three'
 import {alpineClouds} from './highlands.js'
@@ -214,6 +215,8 @@ export function plantLandscape(w,random,noise){
   const map=nursery(w.canvasMap,alpine,random(573485))
   const foliage=lit({map,emissiveMap:map,alphaTest:.31})
   const fronds=alpine?null:palmMaterial(w,random(4531))
+  cutoutMips(foliage,4,2)
+  if(fronds)cutoutMips(fronds)
   const shade=shadeMap(w)
   // Use a soft crown normal so adjacent branch cards do not alternate
   // between black and brightly lit as the camera passes the trunk.

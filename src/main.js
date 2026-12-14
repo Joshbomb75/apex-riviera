@@ -639,7 +639,7 @@ function settingsMenu(index=0){
     ['Restore defaults',()=>resetPrompt(false),'retry'],
     ['Back',back,'back']
   ];
-  panel('settings','Settings','Garage   /   3.4',items,'','Left / right to adjust   •   Autosaved',index);
+  panel('settings','Settings','Garage   /   3.5',items,'','Left / right to adjust   •   Autosaved',index);
 }
 function option(name,prop,values,labels,after,unit=''){
   const current=values.indexOf(settings[prop]);

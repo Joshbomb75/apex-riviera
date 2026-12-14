@@ -207,7 +207,7 @@ export function createFlightGraphics(canvas,settings){
     const fill=scene.children.find(o=>o.isHemisphereLight);
     fill.color.setHex(0xb8deff);fill.groundColor.setHex(0xb48065);fill.intensity=1.47;
   }
-  const light=sky.light;
+  const light=sky.light,haze=scene.fog.density;
   const direction=wet?V(-.35,1,.24).normalize():sky.direction;
   const lamps=scene.children.filter(o=>o.isPointLight);
   const cascades=sunCascades(scene,light);
@@ -272,6 +272,11 @@ export function createFlightGraphics(canvas,settings){
     if(cockpit)wheel.userData.update(p.steer,Math.round(p.speed*3.6),p.gear,p.rpm,race.lap,p,t,wet,route.gates.length,settings.motion);
     setCamera(camera,car,p,view,t,settings,route);
     clouds(t,car);
+    if(terrain.mist){
+      const cover=terrain.mist(camera.position);
+      scene.fog.density=haze*(1+.46*cover);
+      light.intensity*=1-.134*cover;
+    }
     touchdown(race,camera);
     if(budget.shadow){
       const grid=budget.shadow/(2*radius),q=light.shadow.camera.quaternion;
@@ -285,7 +290,9 @@ export function createFlightGraphics(canvas,settings){
     if(wet){
       sky.lightCar(p,track);
       const s=distance(p.s);
-      if(s>launch-140&&s<landing+126)for(const lamp of lamps)lamp.intensity=0;
+      // Taper the last light pool before takeoff and the first on return.
+      const overhead=1-smoothstep(s,launch-177,launch-140)+smoothstep(s,landing+126,landing+163);
+      for(const lamp of lamps)lamp.intensity*=overhead;
       if(!p.air||s>landing-42)reflection?.render(camera,p.s,quality);
       // Tyre plumes stop over open air. Rain still responds to the moving
       // camera and the visor still collects drops across the whole gorge.
@@ -294,7 +301,7 @@ export function createFlightGraphics(canvas,settings){
       rain.update({...frame,models:emitters});
       rain.visible=true;
     }
-    cascades.update(budget);
+    cascades.update(budget,camera);
     renderer.shadowMap.needsUpdate=true;
     if(optics)optics.render(scene,camera,dt,settings,route.id+'-'+view,0,frame);
     else renderer.render(scene,camera);

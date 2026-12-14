@@ -4,6 +4,9 @@ import * as T from 'three'
 import {starCatalogue} from '../src/orbit/space.js'
 import {chaseLights} from '../src/orbit/station.js'
 import {createOrbitalKit} from '../src/orbit/kit.js'
+import {photovoltaicWing,instrumentBus,relays,relayPose,trackingDish} from '../src/orbit/hardware.js'
+import {guidanceRails,guideSection} from '../src/orbit/guides.js'
+import {dock,launch,gates,locate} from '../src/orbit/course.js'
 
 test('Earthrise stars keep their bearings and brightness between quality modes',()=>{
   const economical=starCatalogue(16800),full=starCatalogue(31500)
@@ -112,4 +115,51 @@ test('Earthrise unfolds rigid hardware in order and restores the complete pose o
   assert.deepEqual(sample(1,.5),travel)
   assert.deepEqual(sample(1,.18),hatch)
   assert.deepEqual(sample(.54,0),rolling)
+})
+
+test('Earthrise survey relays keep their arrays clear of the flight envelope at any replay time',()=>{
+  const bus=instrumentBus(),dish=trackingDish(),wing=photovoltaicWing(8.2,4,.075,4,2)
+  bus.add(dish)
+  assert.ok(bus.getObjectByName('Pleated thermal blankets'))
+  assert.ok(dish.getObjectByName('Parabolic reflector'))
+  for(const attr of Object.values(wing.attributes))assert.ok(attr.array.every(Number.isFinite))
+  wing.computeBoundingBox()
+  assert.ok(wing.boundingBox.max.x<4.1&&wing.boundingBox.max.x>4)
+  const transform=(index,t)=>{
+    relayPose(bus,index,t)
+    bus.updateMatrix()
+    const {x,z}=bus.position
+    assert.ok(Math.abs(locate(x,z).x)>105+12*relays[index].size)
+    return bus.matrix.toArray()
+  }
+  relays.forEach((_,i)=>{
+    const first=transform(i,-1.2)
+    for(let t=0;t<120;t+=.5)assert.notDeepEqual(transform(i,t),first)
+    assert.deepEqual(transform(i,-1.2),first)
+  })
+  wing.dispose()
+  bus.traverse(m=>{if(m.isMesh){m.geometry.dispose();m.material.dispose()}})
+})
+
+test('both optical rail profiles meet the docking pylons and pass outside the gate trusses',()=>{
+  for(const gate of gates){
+    const {x,y,span}=guideSection(gate.s)
+    for(const side of [-1,1]){
+      assert.ok(Math.hypot(x+span*side-gate.x,y-gate.y)>gate.radius+6)
+    }
+  }
+  assert.equal(guideSection(launch).span,15.6)
+  assert.equal(guideSection(dock).span,15.6)
+  assert.ok(guideSection(dock-150).span>guideSection(dock-50).span)
+  for(const detailed of [true,false]){
+    const {geometry,material}=guidanceRails(detailed)
+    const {uv,position}=geometry.attributes
+    assert.ok(position.array.every(Number.isFinite))
+    assert.ok(geometry.index.array.every(i=>i<position.count))
+    for(let i=0;i<uv.count;i++){
+      assert.ok(uv.getX(i)>=launch&&uv.getX(i)<dock+.001)
+      assert.ok(Math.abs(uv.getY(i))>0)
+    }
+    geometry.dispose();material.dispose()
+  }
 })
