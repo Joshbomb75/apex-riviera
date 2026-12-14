@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import {buildLandscape} from './landscapes.js'
 
 const {sin,cos,PI,abs,min,max,floor,pow,sqrt,hypot} = Math
 const V=(...p)=>new THREE.Vector3(...p)
@@ -65,6 +66,9 @@ function canvasMap(w,h,draw) {
 }
 
 export function buildScenery(scene,track) {
+  if(track.id==='summit'||track.id==='dune'){
+    return buildLandscape(scene,track,{Batch,canvasMap,lightHalos,spectators,interiorsMap})
+  }
   let seed=13275
   const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
   const between=(lo,hi)=>lo+(hi-lo)*rnd()
@@ -561,7 +565,12 @@ export function buildScenery(scene,track) {
     b.pole(V(21,26,-136),V(21,33,-136),.065,red)
     glow(V(21,33.2,-136),tint(0xff3515,4),3.2)
   }
+  // Set the entire original pit complex behind the new working lane.
+  // Move only vertices from this section of each shared static stream.
+  const streams=()=>[lights.p,bays.p,sources,...Array.from(groups.values(),g=>g.b.p)]
+  const beforePit=new Map(streams().map(v=>[v,v.length]))
   pits()
+  for(const stream of streams())for(let i=beforePit.get(stream)??0;i<stream.length;i+=3)stream[i]+=7.3
 
   // The wheel rotates as one truss. Each suspended cabin is instanced with
   // its own translation, so gravity keeps the floors level through a revolution.
@@ -904,7 +913,7 @@ export function buildScenery(scene,track) {
     occupied.push([x,z,hypot(w,d)/2])
   }
   function clear(x,z,r){
-    if(x<37 && z>-160 && z<125)return false
+    if(x<41+r&&z>-160&&z<125&&x>8)return false
     if(hypot(x+19,z+363)<r+32)return false
     for(const [a,b,rad] of occupied)if(abs(a-x)<rad+r && abs(b-z)<rad+r)return false
     return true
@@ -1033,7 +1042,7 @@ export function buildScenery(scene,track) {
     }
   }
   for(let j=0;j<25;j++)palm(-13,3.93,230-j*20,between(8.7,13.2))
-  for(let j=0;j<18;j++)palm(13,3.3,j<9?-161-j*9:122+(j-9)*12,between(6.8,10.8))
+  for(let j=0;j<18;j++)palm(j===9?19:13,3.3,j<9?-161-j*9:122+(j-9)*12,between(6.8,10.8))
   for(let s=285;s<track.length-265;s+=44) {
     const {pos,right}=track.sample(s)
     const p=pos.addScaledVector(right,rnd()<.5?-14.2:14.2)

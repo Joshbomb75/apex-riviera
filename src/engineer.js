@@ -42,7 +42,7 @@ export class Engineer {
     this.pass = 0
     this.wake = 0
     this.seen = new Set()
-    this.last = s.solo || s.lap === 3
+    this.last = s.solo || s.lap === (s.totalLaps || 3)
     this.initial = s.race.time < 1
     this.time = s.race.time
   }
@@ -63,7 +63,7 @@ export class Engineer {
       this.pass = 0
     }
     this.wake = p.dirtyAir > .55 && p.speed > 40 ? this.wake + dt : 0
-    if (!this.last && s.lap === 3) {
+    if (!this.last && s.lap === (s.totalLaps || 3)) {
       this.last = true
       this.next = time + 11
       return 'last'

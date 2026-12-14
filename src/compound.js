@@ -2,6 +2,7 @@
 // effective tread mass. Pressure is the selected cold pressure in psi.
 const {abs, min, max} = Math
 export function prepareCompound(car, wet) {
+  car.compound ??= wet ? 'Wet' : 'Medium'
   car.temps = Array(4).fill(wet ? 60 : 78)
   car.wear = [0, 0, 0, 0]
   car.water = Array(4).fill(wet ? 1 : 0)
@@ -9,7 +10,8 @@ export function prepareCompound(car, wet) {
 }
 
 export function compoundGrip(c, i, wet) {
-  const target = wet ? 71 : 94
+  const soft=c.compound==='Soft', hard=c.compound==='Hard'
+  const target = wet ? 71 : soft ? 90 : hard ? 99 : 94
   const delta = c.temps[i] - target
   const range = delta > 0 ? (wet ? 58 : 70) : (wet ? 79 : 103)
   const temp = 1 - min(.32, (delta / range) ** 2)
@@ -20,7 +22,7 @@ export function compoundGrip(c, i, wet) {
   const water = c.water[i]
   const lift = max(0, water - .9) * min(1, max(0,(c.speed-51)/38) ** 2)
   const film = wet ? 1 + .16 * (1 - water) - .76 * lift : 1
-  c.grip[i] = temp * tread * psi * film
+  c.grip[i] = temp * tread * psi * film * (soft ? 1.036 : hard ? .979 : 1)
   return c.grip[i]
 }
 
@@ -35,9 +37,10 @@ export function heat(c, i, dt, fx, fy, rolling, lateral, treadSpeed) {
   // Grooved wets flex and pump water through the tread.
   const power = deformation * (1 + .33 * water) + .38 * slidingWork
   const ambient = 26 - 5 * water
-  const cooling = (.004 + c.speed * .00015 + water * .001) * (c.temps[i] - ambient)
+  const cooling = (.004 + c.speed * .00015 + max(0,c.speed-56)*.00025 + water * .001) * (c.temps[i] - ambient)
   c.temps[i] = min(180, c.temps[i] + dt * (power / 7700 - cooling))
   const abrasion = 1 + max(0, c.temps[i] - (water ? 85 : 110)) * .022
   const wear = (deformation * .21 + .55 * slidingWork) * abrasion
-  c.wear[i] = min(1, c.wear[i] + dt * wear / 9000000)
+  const rate = c.compound==='Soft' ? 2.52 : c.compound==='Hard' ? 1.24 : c.compound==='Wet' ? 2.55 : 1.92
+  c.wear[i] = min(1, c.wear[i] + dt * wear * rate * (c.wearScale ?? 1) / 9000000)
 }

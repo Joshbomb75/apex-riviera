@@ -8,9 +8,12 @@ const fields=['s','x','speed','spin','steer','yaw','rpm','gear','latG','longG',
   'omegaFL','omegaFR','omegaRL','omegaRR','spinFL','spinFR','spinRL','spinRR',
   'lockup','wheelspin','understeer','oversteer','beta','yawRate','downforce',
   'absActive','tcActive','ride','roll','pitch','shock','dirtyAir','manual','shiftTime',
-  'shiftDirection','shiftDenied','limiter','engineBrake','bottoming'];
+  'shiftDirection','shiftDenied','limiter','engineBrake','bottoming','energy','drs','eligible',
+  'deploying','pitting','pitRequested','serviceLeft','stops','tyreCode','replacementCode','pitCode'];
+const tyreNames=['','Soft','Medium','Hard','Wet'];
+const pitPhases=['','entry','lane','service','exit','merge','queue'];
 const channels=['loads','travel','temps','wear','skid','spinSlip'];
-const discrete=new Set(['gear','absActive','tcActive','manual','shiftDirection','limiter']);
+const discrete=new Set(['gear','absActive','tcActive','manual','shiftDirection','limiter','drs','eligible','deploying','pitting','pitRequested','stops','tyreCode','replacementCode','pitCode']);
 const circle=2*Math.PI;
 export class Recorder {
   constructor(race){
@@ -38,7 +41,8 @@ export class Recorder {
     }
     let i=slot*this.interval;
     for(const c of race.cars){
-      for(const k of fields)this.frames[i++]=c[k]??0;
+      for(const k of fields)this.frames[i++]=k==='tyreCode'?tyreNames.indexOf(c.compound):
+        k==='replacementCode'?tyreNames.indexOf(c.replacement):k==='pitCode'?pitPhases.indexOf(c.pitPhase):c[k]??0;
       for(const k of channels)for(let wheel=0;wheel<4;wheel++)this.frames[i++]=c[k]?.[wheel]??0;
     }
   }
@@ -64,6 +68,9 @@ export class Recorder {
         }
         c[key]=discrete.has(key)?(mix<.5?x:y):x+diff*mix;
       }
+      c.pitPhase=pitPhases[c.pitCode]||'';
+      c.compound=tyreNames[c.tyreCode]||'';
+      c.replacement=tyreNames[c.replacementCode]||'';
       for(const k of channels)for(let wheel=0;wheel<4;wheel++){
         const x=this.frames[i++],y=this.frames[j++];
         c[k][wheel]=x+(y-x)*mix;

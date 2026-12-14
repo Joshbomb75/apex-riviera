@@ -9,9 +9,11 @@ function bar(id,f){el(id).style.width=Math.max(0,Math.min(100,100*f))+'%'}
 export function createHud(track){
   const circuit=new Path2D();
   const map=el('map').getContext('2d');
+  const {minX,maxX,minZ,maxZ}=track.bounds;
+  const zoom=Math.min(392/(maxX-minX),380/(maxZ-minZ));
   const point=s=>{
     const p=track.sample(s).pos;
-    return [230+.45*(p.x-334),220+.45*(p.z+30)];
+    return [230+zoom*(p.x-(maxX+minX)*.5),220+zoom*(p.z-(maxZ+minZ)*.5)];
   };
   for(let i=0;i<track.length;i+=4)circuit.lineTo(...point(i));
   circuit.closePath();
@@ -38,6 +40,17 @@ export function createHud(track){
     const {player:p,race,solo}=s;
     el('position').firstElementChild.hidden=solo;
     el('laps').hidden=solo;
+    print('laps','/ '+s.totalLaps);
+    print('flap',p.drs?'DRS open':p.eligible?'DRS ready':'DRS');
+    el('flap').className=p.drs?'open':p.eligible?'ready':'';
+    bar('charge',p.energy??1);
+    el('charge').className=p.deploying?'active':'';
+    print('battery',(p.deploying?'Boost  ':'ERS  ')+Math.round(100*(p.energy??1))+'%');
+    print('stint',p.pitting?(p.pitPhase==='service'?'Service  '+p.serviceLeft.toFixed(1)+' s':'Pit lane   /   60 km/h'):
+      p.pitRequested?'Box   /   '+s.nextCompound:(s.stage==='qualifying'?'Quali':s.stage==='practice'?'Practice':p.compound||'')+'   /   '+Math.round(100*Math.max(...p.wear))+'% wear');
+    const notice=p.invalidLap&&s.solo?'Lap invalid':p.penalty?'Penalty   +'+p.penalty+' s':p.warnings?'Limits   '+p.warnings:'';
+    el('officials').hidden=!notice;
+    print('officials',notice);
     print('rank',s.position); print('lap',s.lap);
     print('time',duration(s.elapsed));print('best',duration(best));
     el('dash').hidden=settings.view===0;
@@ -47,7 +60,7 @@ export function createHud(track){
     lamps.forEach((lamp,i)=>lamp.classList.toggle('on',i<s.lights));
     print('hint',pad?'Hold RT to launch':'Hold W to launch');
     const active=race.time<s.messageTime;
-    const brake=!settings.assist&&p.speed>p.targetSpeed+.25&&p.brake<.36;
+    const brake=!p.pitting&&!settings.assist&&p.speed>p.targetSpeed+.25&&p.brake<.36;
     const shift=p.shiftDenied>0?'Downshift blocked':p.limiter&&p.gear<8?(pad?'Shift up  ·  A':'Shift up  ·  E'):'';
     el('toast').hidden=!active&&!brake&&!shift;
     el('toast').style.color=active?'':'#ff795e';

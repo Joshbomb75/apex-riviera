@@ -2,6 +2,10 @@
 
 The design goal is a legible, immersive driver's view at speed. Port Azur is an original circuit with fictional teams, cars and branding. Its night racing and moving cameras were inspired by the [Astra announcement](https://openai.com/index/introducing-gpt-6-3-astra/).
 
+## Race testing
+
+Use Practice to learn the circuit. In Qualifying, compare a valid lap against the six simulated reference laps. Race from the resulting grid. Watch the DRS indicator on the longest straights from lap two in dry weather. Deploy energy, observe recovery under braking, request a stop and choose a replacement tyre compound. Watch the service crew in replay. The pit limiter, steering and tyre service are automatic. The race ends when you finish. Rival positions still on track are provisional at that time.
+
 ## What to test
 
 **Driving.** At 120 Hz the simulation estimates each contact patch's slip, temperature, tread wear and load. Vertical wheel motion affects contact and downforce. A car ahead can reduce front grip even while the slipstream helps straight-line speed. With assists off, a power slide can become a complete spin. The car can finish facing up the track. Press R to recover, retaining tyre wear and heat. Compare cold and warm tyres in a dry time trial. Try a lower gear on corner entry and check that unsafe downshifts are rejected.
@@ -16,4 +20,4 @@ The design goal is a legible, immersive driver's view at speed. Port Azur is an 
 
 ## Limits
 
-The physics model uses circuit coordinates and simplified contact and aero estimates. It has no calibration against a real car's telemetry, damage model, pit stops or racing-wheel force feedback. Track water is a normalized film estimate. Replays retain 30 seconds with vehicles sampled at 30 Hz and track condition at 1 Hz. Visor water is recreated on seek. Temporal reconstruction uses approximate vehicle bounds and may leave trails. Reflections approximate local road grade. The unsigned Windows build uses Electron and WebGL 2.
+The physics model uses circuit coordinates and simplified contact and aero estimates. It has no calibration against a real car's telemetry, damage model or racing-wheel force feedback. Track water is a normalized film estimate. Replays retain 30 seconds with vehicles sampled at 30 Hz and track condition at 1 Hz. Visor water is recreated on seek. Temporal reconstruction uses approximate vehicle bounds and may leave trails. Reflections approximate local road grade. The unsigned Windows build uses Electron and WebGL 2.

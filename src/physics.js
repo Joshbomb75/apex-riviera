@@ -1,3 +1,5 @@
+import {getChassis} from './constructor.js'
+import {prepareRacecraft,zonesFor,detect,hybrid,planOpponent,pitTraffic} from './racecraft.js'
 import {wheelbase,resetTyres,tyreForces,wrap} from './tyres.js'
 import {prepareCompound} from './compound.js'
 import {resetTransmission,transmission} from './transmission.js'
@@ -5,7 +7,7 @@ import {prepareRide,suspension} from './suspension.js'
 // Distances are metres, velocities m/s, angles radians, +x to the driver's right.
 // The centreline is a coordinate system only. The car's velocity is free to
 // cross it, including while braking or sliding into the edge of the circuit.
-const { abs, atan, cos, exp, max, min, sign, sin, sqrt, tanh } = Math
+const { abs, atan, cos, exp, max, min, sign, sin, sqrt } = Math
 const clamp = (x, lo = 0, hi = 1) => max(lo, min(hi, x))
 const ease = (from, to, dt, rate) => from + (to - from) * (1 - exp(-dt * rate))
 
@@ -30,7 +32,11 @@ function brakingProfile(track, tyres) {
   const count = Math.ceil(track.length / 2)
   const ds = track.length / count
   const speeds = new Float32Array(count)
-  const reserve = .88
+  // Fast downhill sweepers require earlier, more conservative turn-in
+  // than the tighter low-speed Port Azur streets. The extra margin also
+  // leaves enough steering authority to change lanes in a group.
+  const reserve = track.id==='dune' ? .66 : track.id==='summit' ? .72 : .88
+  const brakeReserve = reserve<.88 ? .68 : .76
   for (let i = 0; i < count; i++) {
     const k = abs(track.curvature(ds * i))
     speeds[i] = min(106, sqrt(staticGrip * reserve / max(.001, k - aeroGrip * reserve)))
@@ -38,7 +44,7 @@ function brakingProfile(track, tyres) {
   for (let i = count * 2 - 1; i >= 0; i--) {
     const next = speeds[(i + 1) % count]
     const fraction = next * next * abs(track.curvature(i % count * ds)) / lateralGrip(next)
-    const braking = peakBraking(next) * .76 * sqrt(1 - min(.94, fraction * fraction))
+    const braking = peakBraking(next) * brakeReserve * sqrt(1 - min(.94, fraction * fraction))
     speeds[i % count] = min(speeds[i % count], sqrt(next * next + 2 * ds * braking))
   }
   return s => {
@@ -55,10 +61,8 @@ function gridCar(id, wet) {
     rpm: .26, gear: 1, cut: 0, throttle: 0, brake: 0, latG: 0, longG: 0,
     slip: 0, curb: 0, impact: 0, draft: 0, targetSpeed: 0,
     lock: 0, lateral: 0, wallTimer: 0,
-    pace: [1, .976, .95, .993, .965, .928, .948][id % 7],
-    reaction: [0, .12, .12, .18, .14, .19, .15][id % 7],
-    lane: x, passing: null, passSide: 0
   }
+  prepareRacecraft(c)
   prepareCompound(c, wet)
   prepareRide(c)
   resetTransmission(c)
@@ -103,7 +107,12 @@ export class Race {
     this.surface = null
     this.cars = Array.from({ length: n + 1 }, (_, i) => gridCar(i, wet))
     this.wet = wet
+    // Compress tyre life a little more on shorter circuits. The underlying
+    // heat and abrasion still come from each wheel's work and distance.
+    for (const car of this.cars) car.wearScale = sqrt(min(1,2805/track.length))
+    this.zones = zonesFor(track)
     this.tyres = tyreModel(wet)
+    this.playerTyres = {...this.tyres}
     this.speedLimit = brakingProfile(track, this.tyres)
     this.slope = roadGrades(track)
     this.time = 0
@@ -118,8 +127,10 @@ export class Race {
 
   recover() {
     const p = this.cars[0]
+    if (p.pitting) return
+    p.eligible = p.drs = p.deploying = false
     for (const x of [0, -3, 3, -5.5, 5.5]) {
-      if (!this.cars.some(q => p !== q && abs(this.gap(p, q)) < 6 && abs(x - q.x) < 2.2)) {
+      if (!this.cars.some(q => p !== q && !q.pitting && abs(this.gap(p, q)) < 6 && abs(x - q.x) < 2.2)) {
         p.x = x
         break
       }
@@ -131,65 +142,14 @@ export class Race {
     prepareRide(p)
   }
 
-  // Predict a smooth racing line that starts outside and cuts towards the apex.
-  // Commit to a passing side until clear; avoid squeezing cars already alongside.
-  planOpponent(car, dt) {
-    const { s, speed: v, x } = car
-    const k = this.track.curvature
-    const side = car.id % 2 ? -1 : 1
-    const line = 2.7 * tanh(110 * k(s + 9)) - 1.9 * tanh(110 * k(s + 49))
-    // Leave a wider margin to the slippery kerbs and make lane changes
-    // more progressive when there is less grip available for passing.
-    const edge = this.track.width * .5 - (this.wet ? 1.8 : 1.6)
-    let lane = s < 100 ? 2.5 * side : line + .32 * side
-    let lo = -edge, hi = edge, stopped = null
-    let ahead = null, dist = 22 + 1.2 * v
-    for (const q of this.cars) {
-      if (car === q) continue
-      const d = this.gap(car, q)
-      if (d > 0 && d < dist && abs(x - q.x) < 2.7 && v + 3 > q.speed) {
-        dist = d
-        ahead = q
-      }
-      if (q.speed < 10 && d > -6 && d < 90 && this.time > 3) stopped = q
-      if (d > -6 && d < 8 && abs(x - q.x) > .75) {
-        const projected = q.x + clamp(q.speed * sin(q.heading) * .22, -1, 1)
-        if (x < q.x) hi = min(hi, projected - 3.1)
-        else lo = max(lo, projected + 3.1)
-      }
-    }
-    if (car.passing) {
-      const gap = this.gap(car, car.passing)
-      if (gap < -8 || gap > 22 + v) car.passing = null
-    }
-    const blocked = ahead && car.passing && dist < this.gap(car, car.passing) && v > ahead.speed + 7
-    if (ahead && (!car.passing || blocked) && (s > 90 || ahead.speed + 6 < v)) {
-      car.passing = ahead
-      car.passSide = abs(ahead.x) > edge - 3.5 ? -sign(ahead.x) : sign(x - ahead.x) || side
-    }
-    if (car.passing) lane = car.passing.x + car.passSide * 4.2
-    if (stopped) {
-      if ((x > stopped.x && stopped.x < edge - 2.8) || stopped.x < 2.8 - edge) lo = max(lo, stopped.x + 3.5)
-      else hi = min(hi, stopped.x - 3.5)
-    }
-    lane = lo > hi ? clamp((lo + hi) * .5, -edge, edge) : clamp(lane, lo, hi)
-    const shift = (this.wet ? 4 : 6) * dt
-    car.lane += clamp(lane - car.lane, -shift, shift)
-
-    // Feed forward the road curvature, with damping based on the angle of
-    // travel, so that changing lane doesn't require moving the car sideways.
-    const look = max(10, (this.wet ? .42 : .38) * v)
-    const turn = k(s + v * .105)
-    const correction = 2 * (car.lane - x) / (look * look) - 2.2 * car.heading / look
-    const command = turn / (1 - x * turn) + correction
-    return clamp(command / this.tyres.steeringLock(v), -1, 1)
-  }
-
   controls(car, dt, input) {
     const v = car.speed
     const { peakBraking, steeringLock } = this.tyres
     const bot = car.id !== 0
     const setup = bot ? null : input.setup
+    const chassis = getChassis(setup?.chassis)
+    if (!bot) this.playerTyres.aeroGrip = this.tyres.aeroGrip * chassis.downforce
+    detect(this, car, dt)
     car.frontWing = clamp(setup?.frontWing ?? 5, 1, 9)
     car.rearWing = clamp(setup?.rearWing ?? 5, 1, 9)
     car.bias = clamp(setup?.bias ?? 61, 54, 66) / 100
@@ -200,34 +160,38 @@ export class Race {
     car.tcEnabled = bot || (input.tc ?? input.assist)
     let throttle = bot ? 1 : clamp(input.throttle)
     let brake = bot ? 0 : clamp(input.brake)
-    let steer = bot ? this.planOpponent(car, dt) : clamp(input.steer, -1, 1)
+    let steer = bot ? planOpponent(this, car, dt) : clamp(input.steer, -1, 1)
     const k = this.track.curvature(car.s + v * .12)
     let draft = 0, wash = 0
     let trafficSpeed = Infinity
     for (const q of this.cars) {
-      if (car === q) continue
+      if (car === q || (q.pitting && !pitTraffic(q))) continue
       const d = this.gap(car, q)
       if (d < .1 || d > 90) continue
       const dx = abs(car.x - q.x)
-      const flow = clamp(q.speed / 36) * clamp(v / 36)
+      const flow = q.pitting ? 0 : clamp(q.speed / 36) * clamp(v / 36)
       const wake = flow * clamp(1 - dx / (2.8 + d * .014))
       draft = max(draft, wake * (1 - d / 90))
       wash = max(wash, wake * exp(-max(0, d - 5.4) / 32))
-      if (bot && dx < 2.4 && d < 8 + v * 1.2) {
+      if ((bot || input.assist) && dx < (bot ? 2.4 : 1.92) && d < 8 + v * 1.2) {
         const clearance = d - 7.3
         trafficSpeed = min(trafficSpeed, max(5, q.speed + (clearance > 0 ? 3 + clearance * .85 : clearance * 3)))
       }
     }
     car.draft = ease(car.draft, draft, dt, 5)
     car.dirtyAir = ease(car.dirtyAir, wash, dt, 6)
-    const target = this.speedLimit(car.s) * car.pace
+    // Back off progressively on worn or overheated rubber. This changes
+    // the driver's target speed only. The available grip comes from tyres.
+    const grip = min(...car.grip)
+    const pace = car.pace * sqrt(clamp(grip + .042, .46, 1))
+    const target = this.speedLimit(car.s) * pace
     car.targetSpeed = target
     const waterDrag = this.wet ? (.00013 * v * v + .08) * .5 * (car.water[0]+car.water[1]) : 0
     const wingDrag = 1 + .013 * (car.frontWing - 5) + .027 * (car.rearWing - 5)
-    const drag = .00104 * v * v * (wingDrag - .115 * car.draft) + .32 * (23 / car.pressure) + waterDrag
+    let drag = .00104 * v * v * (wingDrag * chassis.drag - .115 * car.draft) + .32 * (23 / car.pressure) + waterDrag
     const power = min(12.2 + .0032 * v * v, 900 / max(v, 1))
     if (bot || input.assist) {
-      const preview = this.speedLimit(car.s + 3) * car.pace
+      const preview = this.speedLimit(car.s + 3) * pace
       const slope = (preview * preview - target * target) / 6
       const accel = min((target - v) * 6 + slope, (trafficSpeed - v) * 4)
       throttle = min(throttle, clamp((accel + drag) / power))
@@ -243,9 +207,30 @@ export class Race {
         // A held key through a loaded bend should feel like holding a
         // steering angle. With no input this damps yaw, but won't make the turn.
         if (input.digital) {
+          const direction = steer
           const load = clamp(abs(k / limit) / .69)
           const requested = steer * (.66 - .2 * load) + aid
           steer = clamp(steer + (requested - steer) * clamp(v / 28), -1, 1)
+          // Let the front wheels unwind more gradually after releasing
+          // a key on a fast sweeper. Tighter corners still need driver input.
+          if (!direction && v > 68 && abs(k) < .005) {
+            steer += .44*k/limit * clamp((v-68)/12) * clamp((.005-abs(k))/.001)
+          }
+          // A key can jump from full left to full right. Aim a short way
+          // into the requested lane to damp overshoot in loaded bends.
+          if (direction && v > 67 && abs(k) > .001) {
+            const look = .43 * v
+            const aim = k/(1-car.x*k) + 2*(direction*2.35-car.x)/(look*look)-2.2*car.heading/look
+            const strength = clamp((v-67)/13) * clamp((abs(k)-.001)*400)
+            steer += (clamp(aim/limit,-1,1) - steer)*strength
+          }
+          const projected = car.x + .42 * v * sin(car.heading)
+          if (direction && abs(projected) > 3.3 && v > 25) {
+            const look = max(14,.50*v)
+            const regain = k/(1-car.x*k) + 2*(sign(projected)*2-car.x)/(look*look)-2.2*car.heading/look
+            const strength = clamp((abs(projected)-3.3)*.34)*clamp((v-25)/30)
+            steer += (clamp(regain/limit,-1,1) - steer)*strength
+          }
         } else {
           steer = clamp(steer * .87 + aid * (1 - abs(steer) * .57), -1, 1)
         }
@@ -267,8 +252,14 @@ export class Race {
       const correction = max(0, abs(car.beta) - .035)
       car.steer = clamp(car.steer + correction * car.lock * 1.8, -.44, .44)
     }
+    if (car.eligible && throttle > .65 && brake < .02 && v >= 27 &&
+        abs(car.steer) < .03 && abs(car.beta) < .08 && abs(k) < .002) {
+      car.drs = true
+      drag -= .00104 * v * v * .155
+    }
     car.power = power
     transmission(car, dt, !bot && !!input.manual, input.shift)
+    hybrid(car, this, input, dt)
     return drag
   }
 
@@ -278,7 +269,10 @@ export class Race {
     car.curb = clamp(1 - abs(edge) / 1.25) * clamp(v / 14)
     const runoff = clamp(edge + .4)
     this.slope(car)
-    const force = tyreForces(car, this.tyres, this.wet, dt, this.surface)
+    // Opening the flap temporarily reduces the effective rear wing angle.
+    if (car.drs) car.rearWing -= 4
+    const force = tyreForces(car, car.id ? this.tyres : this.playerTyres, this.wet, dt, this.surface)
+    if (car.drs) car.rearWing += 4
     const accel = force - drag - runoff * v * .36 + car.grade * clamp(v)
     car.lateral += car.bank * clamp(v / 6)
     car.speed = clamp(v + dt * accel, 0, 97)
@@ -326,6 +320,7 @@ export class Race {
   }
 
   contact(a, b) {
+    if (a.pitting || b.pitting) return
     const d = this.gap(a, b)
     const dx = b.x - a.x
     const overlap = 5.42 - abs(d) * (1 - this.track.curvature(a.s) * (a.x + b.x) * .5)
@@ -366,8 +361,14 @@ export class Race {
 
   step(dt, input) {
     this.time += dt
-    for (const car of this.cars) car.drag = this.controls(car, dt, input)
-    for (const car of this.cars) this.integrate(car, dt, car.drag)
+    for (const car of this.cars) {
+      if (car.pitting) {
+        car.drs = car.eligible = car.deploying = false
+        car.draft = car.dirtyAir = 0
+        car.passing = null
+      } else car.drag = this.controls(car, dt, input)
+    }
+    for (const car of this.cars) if (!car.pitting) this.integrate(car, dt, car.drag)
     for (const car of this.cars) {
       for (let j = car.id + 1; j < this.cars.length; j++) this.contact(car, this.cars[j])
       suspension(car, this.track, dt)

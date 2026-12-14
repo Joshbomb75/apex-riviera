@@ -1,10 +1,11 @@
 // Cockpit controls. All geometry under the steering column is specified in mm.
 import * as THREE from 'three';
+import {getLivery} from './constructor.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const TAU = Math.PI * 2;
 const ink = 0x10151e, rubber = 0x1d222a, turquoise = 0x05e5c6;
-const silver = 0xb1b7bd, white = 0xeefffc, orange = 0xff5d0a;
+const silver = 0xb1b7bd, white = 0xeefffc;
 
 function canvas(w, h) {
   const c = document.createElement('canvas');
@@ -23,6 +24,14 @@ function map(ctx, dynamic = false) {
     tex.anisotropy = 4;
   }
   return tex;
+}
+
+function pitSignal(car) {
+  if(car.pitPhase==='service')return 'STOP '+Math.max(0,car.serviceLeft??0).toFixed(1)+' s';
+  if(car.pitPhase==='queue')return 'WAIT';
+  if(car.pitPhase==='merge')return 'MERGE';
+  if(car.pitting)return 'PIT 60';
+  return car.pitRequested?'BOX REQUEST':'';
 }
 
 // A separate unlit surface keeps the instrument panel readable in shadow.
@@ -54,12 +63,14 @@ function dashboard(rotor) {
     const rev = Math.round(rpm * 100);
     const kmh = Math.round(Math.abs(speed));
     // Actual driver-aid interventions take precedence over tyre slip.
-    const warning=c.shiftDenied>0?'SHIFT DENIED':c.limiter?'LIMITER':c.absActive?'ABS':c.tcActive?'TC':c.lockup>.18?'LOCK UP':
-      c.wheelspin>.34?'WHEELSPIN':c.oversteer>.59?'OVERSTEER':c.understeer>.64?'UNDERSTEER':'';
+    const pit=pitSignal(c);
+    const warning=pit||(c.shiftDenied>0?'SHIFT DENIED':c.limiter?'LIMITER':c.absActive?'ABS':c.tcActive?'TC':c.lockup>.18?'LOCK UP':
+      c.wheelspin>.34?'WHEELSPIN':c.oversteer>.59?'OVERSTEER':c.understeer>.64?'UNDERSTEER':'');
+    const charge=Math.round(100*THREE.MathUtils.clamp(c.energy??1,0,1));
     const brake=Math.round((c.brake||0)*12),power=Math.round((c.throttle||0)*12);
     const tyre=[0,1,2,3].map(i=>Math.round(c.temps?.[i]??(wet?60:78)));
     const rubber=tyre.map((v,i)=>Math.round(66*(1-(c.wear?.[i]??0))));
-    const key = [kmh,gear,rev,lap,shift,warning,brake,power,c.manual,wet,...tyre,...rubber].join('-');
+    const key = [kmh,gear,rev,lap,shift,warning,brake,power,c.manual,wet,charge,c.deploying,c.drs,c.eligible,...tyre,...rubber].join('-');
     if (prev === key) return;
     prev = key;
     ctx.fillStyle = '#07090e';
@@ -93,13 +104,23 @@ function dashboard(rotor) {
     // The four cells below speed are FL, FR, RL, RR. Cool rubber is
     // blue, overheated rubber is red. Bars show usable rubber remaining.
     const edge = shift ? '#ff472a' : mint;
+    // State of charge is independent of throttle. A bright boost segment
+    // and the DRS annunciator remain visible with all screen overlays off.
+    const ers=c.deploying?'#7bff45':charge<15?'#ff843e':'#77dfff';
+    ctx.fillStyle='#263a4c';
+    ctx.fillRect(12,59,488,9);
+    ctx.fillStyle=ers;
+    ctx.fillRect(12,59,Math.round(4.88*charge),9);
     ctx.fillStyle=edge;
-    ctx.fillRect(12, 65, 488, 4);
     ctx.fillRect(12, 75, 138, 152);
     label(gear < 0 ? 'R' : gear || 'N', 82, 191, 137, '#031116', 900);
     label(c.manual?'MAN':'AUTO', 82, 220, 27, '#05202b');
     label(kmh, 324, 187, 140, '#fff', 900);
-    label('K M / H', 324, 221, 28, pale);
+    label('KM/H',216,220,26,pale);
+    ctx.fillStyle=c.drs?mint:c.eligible?'#ffb23c':'#172431';
+    ctx.fillRect(260,193,69,33);
+    label('DRS',295,219,26,c.drs||c.eligible?'#00101b':'#8195a6');
+    label((c.deploying?'PWR ': 'ERS ')+charge+'%',408,220,26,ers);
     ctx.fillStyle='#15232f';
     ctx.fillRect(12,233,488,56);
     for(let i=0;i<4;i++){
@@ -126,7 +147,7 @@ function dashboard(rotor) {
     label('LAP', 55, 337, 32, pale);
     label(lap, 132, 338, 37, '#fff');
     if(warning){
-      ctx.fillStyle=warning==='ABS'||warning==='TC'?'#ffa126':'#ff4423';
+      ctx.fillStyle=pit?'#6ed0ff':warning==='ABS'||warning==='TC'?'#ffa126':'#ff4423';
       ctx.fillRect(185,301,315,55);
       label(warning,342,342,warning.length<5?42:warning.length>10?32:36,'#050801',900);
     }else{
@@ -193,7 +214,10 @@ function faceTexture(controls, knobs) {
 
 // UV coordinates go around the glove and along its length, allowing piping
 // and panels to follow the hand from the knuckles back to the cuff.
-function gloveMap() {
+function gloveMap(scheme) {
+  const primary='#'+new THREE.Color(scheme.primary).getHexString();
+  const trim='#'+new THREE.Color(scheme.trim).getHexString();
+  const lining='#'+new THREE.Color(scheme.secondary).getHexString();
   const ctx = canvas(1024, 768);
   ctx.fillStyle = '#131e2c';
   ctx.fillRect(0, 0, 1024, 768);
@@ -211,11 +235,11 @@ function gloveMap() {
     }
   }
   path([[0, 760], [0, 280], [205, 118], [455, 395], [550, 768]], '#233549', '#060e17', 9);
-  path([[0, 464], [105, 380], [185, 412], [385, 294], [432, 372], [203, 544], [105, 499], [0, 564]], '#ff5809');
+  path([[0, 464], [105, 380], [185, 412], [385, 294], [432, 372], [203, 544], [105, 499], [0, 564]], primary);
   path([[0, 586], [105, 529], [199, 575], [446, 388]], null, '#ffefcb', 10);
   path([[0, 680], [182, 690], [255, 723], [488, 673]], null, '#0e1822', 18);
   path([[0, 682], [182, 692], [255, 725], [488, 675]], null, '#3d5364', 5);
-  path([[0, 260], [185, 110], [376, 265], [472, 228]], null, '#ff5d0a', 18);
+  path([[0, 260], [185, 110], [376, 265], [472, 228]], null, primary, 18);
   path([[440, 0], [385, 286], [490, 490], [660, 495], [815, 0]], '#131f2a', '#51727c', 8);
   for (let i = 0; i < 3; ++i) {
     path([[130 + 43 * i, 358], [199 + 43 * i, 222], [231 + 43 * i, 222], [163 + 43 * i, 358]], '#f3fcff');
@@ -228,13 +252,13 @@ function gloveMap() {
   // Embroidered perimeter on the knuckle pads and twin lines of thread.
   for(let i=0;i<4;i++){
     const d=i*45;
-    path([[40+d,448],[125+d,398],[154+d,413]],null,'#994227',6);
-    path([[40+d,446],[125+d,396],[154+d,410]],null,'#ffa264',2);
+    path([[40+d,448],[125+d,398],[154+d,413]],null,lining,6);
+    path([[40+d,446],[125+d,396],[154+d,410]],null,trim,2);
   }
   ctx.setLineDash([8,5]);
   for(const offset of [0,11]){
     path([[10,692+offset],[182,704+offset],[255,737+offset],[488,687+offset]],null,'#afbccc',3.5);
-    path([[28,485+offset],[106,425+offset],[201,475+offset],[386,344+offset]],null,'#ff9c5d',3.5);
+    path([[28,485+offset],[106,425+offset],[201,475+offset],[386,344+offset]],null,trim,3.5);
   }
   ctx.setLineDash([]);
   // Heat-sealed guard over the back of the wrist, with double rows of
@@ -325,15 +349,15 @@ function gloveGeometry() {
   return g;
 }
 
-function sleeveGeometry() {
+function sleeveGeometry({primary,trim}) {
   // The ribbed glove cuff gives way to loose fabric as the sleeve approaches
   // the elbow. Vary the fold height around the arm to break up circular seams.
   const rings = [
     [0,32,ink], [12,36,ink], [14,37,rubber], [17,37,rubber],
-    [18,37,orange], [23,37,orange], [24,37,ink], [30,38,ink], [31,39,0x213246],
+    [18,37,primary], [23,37,primary], [24,37,ink], [30,38,ink], [31,39,0x213246],
     [43,41,0x1d3544], [44,42,ink], [49,43,ink], [51,41,0x101624],
-    [52,42,white], [56,43,white], [57,43,0x0b1320], [61,43,0x0e1d2c],
-    [62,42,0x122636], [72,39,0x0e1d2c], [75,40,orange], [83,45,orange], [89,46,0x213548],
+    [52,42,trim], [56,43,trim], [57,43,0x0b1320], [61,43,0x0e1d2c],
+    [62,42,0x122636], [72,39,0x0e1d2c], [75,40,primary], [83,45,primary], [89,46,0x213548],
     [98,44,0x102536], [103,42,0x0e1d29], [112,46,0x1f3444], [117,46,0x122435],
     [126,44,0x142537], [144,47,0x132336], [154,48,0x1b2b3c], [168,45,0x16283b],
     [190,50,0x132336], [240,52,0x132336], [280,54,0x132336],
@@ -364,7 +388,9 @@ function sleeveGeometry() {
   return geometry;
 }
 
-export function createWheel() {
+export function createWheel(liveryIndex=0) {
+  const scheme=getLivery(liveryIndex);
+  const {primary,trim}=scheme;
   const column = new THREE.Group();
   const rotor = new THREE.Group();
   const assembly = new THREE.Group();
@@ -382,7 +408,7 @@ export function createWheel() {
     [0, -46, 'STRAT', '#00f9e9', turquoise],
     [49, -46, 'DIFF', '#9bb9ff', 0x5497ff],
   ];
-  const gl = gloveMap();
+  const gl = gloveMap(scheme);
   const {normalMap,albedo}=fabric();
   const skin = new THREE.MeshStandardMaterial({ map:gl, normalMap, roughness: .76 });
   const cloth = new THREE.MeshStandardMaterial({ map:albedo,normalMap,vertexColors:true, roughness:.77 });
@@ -442,7 +468,7 @@ export function createWheel() {
     disk(s*92,-37,24,7,3,0x485265,alloy);
     for (let i=0;i<12;i++) {
       const a=i*TAU/12;
-      part(new THREE.BoxGeometry(1.3,4,1).rotateZ(a).translate(s*92-4*Math.sin(a),-37+4*Math.cos(a),26), i===1 ? orange : ink);
+      part(new THREE.BoxGeometry(1.3,4,1).rotateZ(a).translate(s*92-4*Math.sin(a),-37+4*Math.cos(a),26), i===1 ? trim : ink);
     }
   }
   disk(0, 0, -35, 54, 46, ink);
@@ -455,7 +481,7 @@ export function createWheel() {
       [72*s,1,22],[70*s,-19,22]],1.23,0x596374,alloy,9);
     for(let i=0;i<3;i++) {
       part(new THREE.BoxGeometry(4,1.4,2).translate(s*(78+i*7),-30,20),
-        i===1?white:orange,buttons);
+        i===1?trim:primary,buttons);
     }
   }
   for (const [x,y,,color] of controls) {
@@ -482,7 +508,7 @@ export function createWheel() {
   const fingerMaterial=new THREE.MeshStandardMaterial({color:0x142237,map:albedo,normalMap,roughness:.76});
   const leverMaterial=new THREE.MeshStandardMaterial({color:0x606877,metalness:.73,roughness:.28});
   const forearms = [];
-  const glove = gloveGeometry(), sleeveGeo = sleeveGeometry();
+  const glove = gloveGeometry(), sleeveGeo = sleeveGeometry(scheme);
   for (const side of [-1, 1]) {
     for (const [x,y] of [[70,70], [103,55], [71,-38], [28,-62]]) {
       disk(x * side, y, 19, 3.2, 1.5, 0x98a0a8, alloy);
@@ -491,7 +517,7 @@ export function createWheel() {
     const handPath = arr => arr.map(([x,y,z]) => [x * side,y,z]);
     tube(handPath([[97,60,0], [133,64,0], [149,52,0], [153,0,2], [147,-40,0], [130,-55,0], [88,-46,0]]),
       16, rubber, casing, 36);
-    tube(handPath([[97,66,14], [131,69,14], [149,53,14], [151,26,14]]), 2.4, orange, buttons);
+    tube(handPath([[97,66,14], [131,69,14], [149,53,14], [151,26,14]]), 2.4, primary, buttons);
     const lever = new THREE.Group();
     lever.position.set(side*51,39,-37);
     rotor.add(lever);
@@ -539,13 +565,13 @@ export function createWheel() {
     tube(thumb, 13.4, 0x243d51, cloth);
     pad(thumb[0], [18,19,16], 0x142134);
     pad(thumb[4], [13.2,13.2,13.2], 0x1b2a39);
-    tube(handPath([[146,5,51], [136,12,48], [127,21,44], [120,29,39], [117,39,32], [123,45,18]]), 1.9, orange, cloth);
+    tube(handPath([[146,5,51], [136,12,48], [127,21,44], [120,29,39], [117,39,32], [123,45,18]]), 1.9, primary, cloth);
     tube(handPath([[151,-13,52], [134,-3,46], [122,8,40], [113,22,34], [108,32,22]]), 1.6, 0x556575, cloth);
     tube(handPath([[136,36,19], [135,30,30], [136,23,37], [139,16,41]]), 1.35, ink, cloth);
     // Separate padded panels over the thumb and the upper knuckles.
     for(let i=0;i<3;i++){
       tube(handPath([[173,43-i*5,26],[180,33-i*6,32],[184,27-i*6,37],
-        [188,21-i*6,40]]),1.8,0xb84924,cloth,6);
+        [188,21-i*6,40]]),1.8,primary,cloth,6);
     }
     tube(handPath([[160,2,44],[152,7,44],[141,18,40],[132,30,35]]),1.35,0x8f9aa4,cloth,10);
     tube(handPath([[154,-4,49],[144,3,48],[133,14,43],[125,24,39]]),.82,0x6e8193,cloth,8);

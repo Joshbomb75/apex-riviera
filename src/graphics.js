@@ -292,6 +292,7 @@ export function createGraphics(canvas,settings){
     const movingCam=film?.view===-1;
     const view=film?.view??settings.view;
     const {quality}=settings;
+    track.updatePit?.(race.cars,t);
     const p=race.cars[0],speed=p.speed;
     if(lastRace!==race){driver.reset();mirrorTime=latG=longG=camAngle=headRoll=signal=0;lastRace=race}
     rear.vibrate(t,p,settings.motion);

@@ -1,0 +1,314 @@
+// Pit coordinates are shared by all circuits. s=0 is the last grid row,
+// s=85 is the timing line. The lane opens on the right from -104 to -52
+// metres and rejoins between +70 and +126 metres.
+import {prepareCompound} from './compound.js'
+import {transmission} from './transmission.js'
+import {resetTyres,wheelbase,wrap} from './tyres.js'
+import {xs,zs} from './suspension.js'
+
+export const compounds=['Soft','Medium','Hard']
+const {sin,cos,sqrt,min,max,abs,floor,atan,exp}=Math
+const gate=-165, box=20, release=128, limit=60/3.6
+const clamp=(v,a=0,b=1)=>max(a,min(b,v))
+const smooth=x=>(x=clamp(x),x*x*(3-2*x))
+const spins=['FL','FR','RL','RR']
+
+export function prepareOfficials(session){
+  const race=session.race
+  race.totalLaps=session.totalLaps
+  race.grandPrix=!session.solo
+  for(const c of race.cars){
+    c.penalty=c.warnings=c.stops=c.stintStart=0
+    c.pitting=c.pitRequested=c.invalidLap=c.offTrack=false
+    c.pitPhase=''
+    c.serviceLeft=c.outTime=c.inTime=0
+    c.compound=race.wet?'Wet':c.id&&race.totalLaps>3?compounds[(c.id-1)%3]:'Medium'
+  }
+  session.nextCompound=session.player.compound
+}
+
+// A request made after the commitment point stays active for the next lap
+// if there is one. The pits close before the final run to the chequered flag.
+export function requestPit(s){
+  const c=s.player
+  if(s.solo||s.finishTime!==null||c.pitting)return false
+  if(c.pitRequested){
+    c.pitRequested=false
+    s.notify('Pit stop cancelled')
+    return false
+  }
+  const lap=max(1,Math.ceil((c.s-gate)/s.track.length))
+  if(lap>=s.totalLaps){
+    s.notify('Pit window closed')
+    return false
+  }
+  c.pitRequested=true
+  c.pitLap=lap
+  s.notify('Box on lap '+lap+'   /   '+s.nextCompound,2.5)
+  return true
+}
+
+// Plan by stint distance instead of a prescribed lap, since the three
+// circuits differ greatly in length. A damaged tread can bring the stop
+// forward. The final short stint can favour fresh soft tyres.
+function strategy(c,race,lap){
+  const worn=max(...c.wear)
+  const remaining=(race.totalLaps-lap)*race.track.length
+  if(race.totalLaps<=3&&worn<.64)return
+  const km=c.compound==='Soft'?11:c.compound==='Medium'?14:c.compound==='Hard'?17:15
+  const stagger=(c.id%3-1)*.85
+  const scheduled=c.s-c.stintStart+350>=(km+stagger)*1000
+  if(worn>.56||(remaining>4000&&(scheduled||worn>.47))){
+    c.pitRequested=true
+    c.replacement=race.wet?'Wet':remaining<10600?'Soft':remaining<15800?'Medium':'Hard'
+  }
+}
+
+// Check the approach before committing. A car already alongside on the
+// right, or overtaking under braking, must have space to continue racing.
+function entryConflict(c,race){
+  if(cos(c.heading)<.8)return true
+  for(const q of race.cars){
+    if(c===q)continue
+    const gap=race.gap(c,q)
+    if(q.pitting){
+      if(abs(gap)<8)return true
+      continue
+    }
+    if(gap< -85||gap>100)continue
+    const velocity=q.speed*cos(q.heading)
+    const lateral=q.speed*sin(q.heading)
+    for(let t=0;t<2.5;t+=.06){
+      const d=max(0,c.speed-.5*c.pitDecel*t)*t
+      const z=c.pitStart+d
+      if(z> -83||c.speed-c.pitDecel*t<limit)break
+      if(abs(gap+(velocity+2*t)*t-d)>6.1)continue
+      if(abs(q.x+clamp(lateral*t,-1.5,1.5)-path(c,z))<2.3)return true
+    }
+  }
+  return false
+}
+
+function enter(s,c,lap){
+  c.pitBase=lap*s.track.length
+  c.pitStart=c.s-c.pitBase
+  // Choose the braking ramp at commitment. The high-speed approach on
+  // Dune needs more braking than the short straight at Port Azur.
+  c.pitDecel=max(12,(c.speed*c.speed-limit*limit)/(2*(-54-c.pitStart)))
+  c.pitStartX=c.x
+  c.pitSlope=clamp(Math.tan(c.heading),-.12,.12)
+  if(entryConflict(c,s.race)){
+    c.pitRequested=!c.id&&lap+1<s.totalLaps
+    c.pitLap=lap+1
+    if(!c.id)s.notify('Unsafe entry   /   '+(c.pitRequested?'Box next lap':'Pit window closed'),3)
+    return false
+  }
+  c.pitRequested=false
+  c.pitting=true
+  c.pitPhase='entry'
+  c.pitServiced=false
+  c.invalidLap=true
+  c.passing=null
+  c.drs=c.eligible=c.deploying=false
+  c.qualified=false
+  c.detection=null
+  c.pitWaiting=false
+  c.tactic='pit'
+  resetTyres(c)
+  if(!c.id){
+    c.replacement=s.nextCompound
+    s.notify('Pit control   /   60 km/h',2.4)
+  }
+  return true
+}
+
+// Cubic Hermite paths join the two breaks in the wall, the fast lane
+// and the service bay. The approach inherits the driver's line and slope.
+function path(c,z){
+  if(z< -104){
+    const d=-104-c.pitStart,u=clamp((z-c.pitStart)/d)
+    return c.pitStartX+(5.7-c.pitStartX)*smooth(u)+d*u*(1-u)*((1-u)*c.pitSlope-.12*u)
+  }
+  if(z< -56){
+    const u=(z+104)/48
+    return 5.7+6.3*smooth(u)+48*.12*u*(1-u)*(1-u)
+  }
+  if(z<box)return 12+2.5*smooth((z+12)/28)
+  if(z<70)return 14.5-2.5*smooth((z-24)/24)
+  return 12-7*smooth((z-72)/50)
+}
+
+// Predict traffic at the exit rather than ejecting the car into the pack.
+// Waiting cars stay in the lane, behind the end of the concrete divider.
+function mergeConflict(c,race,z){
+  const eta=(sqrt(c.speed*c.speed+12*(121-z))-c.speed)/6
+  for(const q of race.cars){
+    if(q===c||q.pitting||q.x<1.4)continue
+    const gap=race.gap(c,q)
+    const relative=gap+q.speed*cos(q.heading)*eta-(121-z)
+    if(abs(relative)<12+.52*q.speed)return true
+  }
+  return false
+}
+
+function pitStep(s,c,dt){
+  const race=s.race
+  const z=c.s-c.pitBase
+  if(z>=release){
+    c.pitting=false
+    c.pitPhase=''
+    c.lane=c.x
+    c.tactic='line'
+    if(!c.id)s.notify('Pit exit   /   You have control',2.2)
+    return
+  }
+
+  let distance=Infinity
+  if(!c.pitServiced)distance=box-z
+  if(c.pitServiced&&z>=40&&z<=70){
+    c.pitWaiting=mergeConflict(c,race,z)
+    if(c.pitWaiting)distance=min(distance,70-z)
+  }
+  // One service bay. A following car queues at least eight metres back.
+  let leaderSpeed=Infinity
+  for(const q of race.cars){
+    if(c===q||!q.pitting)continue
+    const gap=race.gap(c,q)
+    if(gap>0&&gap<50){
+      leaderSpeed=min(leaderSpeed,sqrt(q.speed*q.speed+19*max(0,gap-8)))
+      distance=min(distance,max(0,gap-7.8))
+    }
+  }
+  const old=c.speed
+  const approach=sqrt(limit*limit+2*c.pitDecel*max(0,-54-z))
+  const desired=min(z<70?approach:32,leaderSpeed,z< -52?Infinity:sqrt(2*9*distance))
+  let v=min(desired,old+dt*(z>=70?6:7.5))
+  if(z>=-52&&z<70)v=min(v,limit)
+  let next=min(z+distance,z+v*dt)
+  if(!c.pitServiced&&next>=box-.001){
+    v=0
+    next=box
+    c.pitPhase='service'
+    if(!c.serviceLeft)c.serviceLeft=2.6
+    c.serviceLeft=max(0,c.serviceLeft-dt)
+    if(c.serviceLeft<1e-7){
+      c.serviceLeft=0
+      c.compound=c.replacement
+      prepareCompound(c,race.wet)
+      c.pitServiced=true
+      c.stops++
+      c.stintStart=c.s
+      c.pitPhase='exit'
+      if(!c.id)s.notify('Tyres fitted   /   '+c.compound,2)
+    }
+  }else c.pitPhase=desired<.1?'queue':next< -52?'entry':next>=70?'merge':c.pitServiced?'exit':'lane'
+
+  // Kinematic limiter control still drives the suspension, wheel rotations,
+  // helmet, rev counter and audio. Keep yaw continuous for a post-spin visit.
+  const x=path(c,next)
+  const angle=atan((path(c,next+.1)-path(c,next-.1))*5)
+  const bend=race.track.curvature(c.s)
+  const yaw=wrap(angle-c.yaw)
+  c.turn=yaw+bend*(next-z)
+  c.yaw+=yaw
+  c.heading=angle
+  c.yawRate=c.turn/dt
+  c.s=c.pitBase+next
+  c.x=x
+  c.speed=v
+  c.steer=clamp(atan(c.yawRate*wheelbase/max(1,v)),-.38,.38)
+  c.lock=c.steer/.38
+  c.latG=clamp(c.yawRate*v/9.81,-3,3)
+  c.longG=clamp((v-old)/dt/9.81,-3,2)
+  c.throttle=v?clamp(.08+c.longG*.92):0
+  c.brake=v?clamp(-c.longG*.65):1
+  c.curb=c.impact=c.wallTimer=c.draft=0
+  c.downforce=v*v*2.3
+  // Feed the springs with the approach braking load and lateral transfer
+  // as the car turns across the apron. Keep a small load on inside wheels.
+  const weight=800*9.81,total=weight+c.downforce
+  const front=.45-weight*c.longG*.29/(wheelbase*total)
+  const left=clamp(.5+weight*c.latG*.29/(1.66*total),.05,.95)
+  for(let i=0;i<4;i++){
+    const axis=spins[i]
+    c['omega'+axis]=v/.36
+    c['spin'+axis]=(c['spin'+axis]+dt*v/.36)%(Math.PI*2)
+    c.loads[i]=total*(i<2?front:1-front)*(xs[i]<0?left:1-left)
+    c.temps[i]+=(26-c.temps[i])*(1-exp(-dt*.005))
+  }
+  c.spin=c.spinFL
+  transmission(c,dt,false,0)
+}
+
+export function pits(s,dt){
+  if(s.solo)return
+  const race=s.race
+  const length=s.track.length
+  for(const c of race.cars){
+    if(!c.pitting){
+      const lap=floor((c.s-gate)/length)
+      const approach=c.s-lap*length
+      if(lap<1||lap>=s.totalLaps||approach>=gate+1.5||c.pitBase===lap*length)continue
+      if(c.id)strategy(c,race,lap)
+      if(!c.pitRequested||c.pitLap>lap)continue
+      if(!enter(s,c,lap))continue
+    }
+    pitStep(s,c,dt)
+  }
+}
+
+// Count one excursion until the car has stayed back inside both lines.
+// Kerb contact alone is legal. All four wheel centres have to be beyond
+// the painted edge or the driver must have run wide into the outer wall.
+export function trackLimits(s,dt){
+  for(const c of s.race.cars){
+    if(c.pitting||s.results.has(c))continue
+    const edge=abs(c.x)-s.track.width*.5
+    if(edge<-.15){
+      c.inTime+=dt
+      if(c.inTime>.25)c.offTrack=false
+    }else c.inTime=0
+    const yaw=sin(c.yaw)*Math.sign(c.x),along=abs(cos(c.yaw))
+    if(edge>max(xs[1]*along+zs[1]*yaw,xs[3]*along+zs[3]*yaw)||
+        (c.wallTimer>0&&edge>.15))c.outTime+=dt
+    else c.outTime=0
+    if(c.offTrack||c.outTime<.08)continue
+    c.offTrack=true
+    c.invalidLap=true
+    c.warnings++
+    const penalty=!s.solo&&c.warnings%3===0
+    if(penalty)c.penalty+=3
+    if(c===s.player){
+      if(s.solo)s.notify('Track limits   /   Lap invalid',2.5)
+      else s.notify('Track limits   /   '+(penalty?'+3 s penalty':'Warning '+(c.warnings%3)+' of 3'),2.5)
+    }
+  }
+}
+
+// A penalised winner can lose places to cars still approaching the line.
+// Run only that short time window on isolated car states. Preserve the
+// player's exact finish-line sample and keep the live road and film frozen.
+export function settlePenalties(s,dt){
+  const live=s.race
+  const deadline=max(...s.results.values())
+  if(deadline<=live.time||s.results.size===live.cars.length)return
+  const race=Object.assign(Object.create(Object.getPrototypeOf(live)),live,{cars:structuredClone(live.cars)})
+  const pending=new Map()
+  for(const c of race.cars){
+    if(s.results.has(live.cars[c.id]))c.pitting=true
+    else if(s.finish-c.s<=(deadline-live.time)*100)pending.set(c,live.cars[c.id])
+  }
+  const old=[]
+  while(race.time<deadline&&pending.size){
+    for(const c of pending.keys())old[c.id]=c.s
+    race.step(dt,{})
+    for(const [c,original] of pending){
+      if(c.s>=s.finish){
+        const at=race.time-dt*(c.s-s.finish)/max(.000001,c.s-old[c.id])
+        s.results.set(original,at+c.penalty)
+        pending.delete(c)
+        c.pitting=true
+      }
+    }
+  }
+}

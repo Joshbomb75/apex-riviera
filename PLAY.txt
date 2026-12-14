@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 0.4.0 | Offline
+Windows x64 | 0.5.0 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -30,8 +30,8 @@ yourself, and you can keep driving as many laps as you want. In the
 main menu, select Conditions to switch between Night rain and Sunny day.
 Wet tyres have less grip and need more room to brake. Best lap times
 are saved separately for each condition on this PC when storage allows.
-The game imports 0.3 preferences where available. Your 0.3 records
-stay separate. Use a different folder for 0.4 so you can keep both.
+The game imports earlier preferences where available. Your previous records
+stay separate. Use a different folder for 0.5 so you can keep both.
 
 DRIVE
                        Keyboard                    Controller
@@ -42,6 +42,8 @@ Change camera          C                           Y
 Look behind            Hold Space                  Hold LB
 Recover to track       R                           X
 Shift down / up        Q / E                       B / A
+Deploy energy          Hold Shift                  Hold RB
+Request / cancel pit   X                           D-pad right
 Visor tear-off         V                           D-pad up
 Toggle driving HUD     H                           D-pad left
 Tyre telemetry         T                           D-pad down
@@ -50,6 +52,32 @@ Pause                  Esc                         Start / Menu
 Start in the cockpit. Press C once for low chase, then again for T-cam,
 high chase, and back to the cockpit. Camera, assists, audio, graphics
 and cinematics are adjustable in Settings. Settings are saved locally.
+
+RACE WEEKEND
+Practice runs until you pause and choose Race weekend. Qualifying starts
+at 160 km/h. Accelerate to the timing line and drive one clean flying lap.
+You compete against six reference times. The grid is saved locally by
+venue and conditions. An invalid qualifying lap puts you at the back.
+You can repeat qualifying. Practice and qualifying are optional.
+
+Start race uses the weekend grid. Choose 3 or 9 laps. In the dry, choose
+Soft for grip, Hard for endurance or Medium for balance. Wet tyres are
+automatic in Night rain. The main Grand Prix option always starts a fresh
+three-lap sprint from seventh.
+
+Two dry DRS zones per track open the rear wing automatically under power.
+In a Grand Prix, you must be within one second of the car ahead at detection
+and on lap two or later. Solo runs do not have that restriction. Hold Shift
+or RB under throttle to deploy energy. Braking recovers some charge.
+
+Press X or D-pad right to request a stop before you reach the pit entry.
+Pause > Pit strategy lets you choose the next compound and call or cancel.
+The car enters on the right, slows to 60 km/h, changes tyres and merges
+automatically. Stops are optional. The pit window closes on the final lap.
+
+Running too far beyond the track edge invalidates a timed lap. Every third
+track warning in a race adds three seconds. Using recovery after the start
+adds five seconds in a race. A pit visit also invalidates a lap for records.
 
 DRIVING AIDS
 Shifting defaults to automatic. Braking & steering assist, anti-lock brakes (ABS)

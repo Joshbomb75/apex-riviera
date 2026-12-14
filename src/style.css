@@ -197,3 +197,21 @@ body.tuning #lens{display:none}
 }
 .testdetails{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;margin-top:1rem;padding-top:.7rem;border-top:1px solid #92c4ef33;color:#b2c4d1;font-size:.84rem}
 .testdetails b{color:var(--a)}
+/* Session controls and on-car systems */
+.home nav{gap:.3rem}
+#panel.home button,#panel.home .option{height:2.92rem}
+.home #brand{margin-bottom:1.85rem}
+#systems{position:absolute;left:var(--off);top:calc(var(--top) + 5rem);width:11.5rem;padding:.68rem .9rem;letter-spacing:.085em;font:700 .78rem var(--reg)}
+#systems div{display:flex;align-items:center;justify-content:space-between}
+#systems #stint{color:#d0dfef;font-size:.73rem}
+#systems s{display:block;margin:.5rem 0;height:.23rem;background:#acc9d340}
+#charge{background:var(--a);display:block;height:100%}
+#charge.active{background:#fcda53}
+#flap{color:#9cb2c2;padding:.08rem .32rem;background:#f1fbff14}
+#flap.ready{color:var(--a)}
+#flap.open{color:var(--dark);background:var(--a)}
+#officials{color:#ffb96c;margin-top:.52rem;display:block}
+#panel:is(.strategy,.weekend,.pause) .sheet{width:27rem}
+#panel:is(.strategy,.weekend,.pause) button{height:2.69rem}
+#panel:is(.weekend,.strategy) #note{font-size:.95rem;text-transform:none;min-height:3.2em;letter-spacing:.025em}
+#panel.help .row{line-height:1.72}

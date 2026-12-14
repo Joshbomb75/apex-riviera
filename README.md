@@ -1,8 +1,8 @@
-# APEX · Riviera Grand Prix 0.4
+# APEX · Riviera Grand Prix 0.5
 
 Race six rivals through Port Azur in a three-lap Grand Prix or chase your best time in a solo time trial. Choose sunny weather or a night race in the rain. Both modes run offline.
 
-**[Download APEX Riviera 0.4 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v0.4.0/Apex-Riviera-0.4.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v0.4.0)
+**[Download APEX Riviera 0.5 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v0.5.0/Apex-Riviera-0.5.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v0.5.0)
 
 Use the [stable 0.3 release](https://github.com/Joshbomb75/apex-riviera/releases/tag/v0.3.0) for comparison. Keep the two builds in separate folders.
 
@@ -16,6 +16,10 @@ The app is unsigned. Windows may display a publisher warning. No separate instal
 
 Use **W A S D** or a standard gamepad to drive. Press **C** to change cameras, **T** for tyre data and **Esc** to pause. See [PLAY.txt](PLAY.txt) for all controls and [PLAN.md](PLAN.md) for simulation details, limitations and testing goals.
 
+### Race weekend
+
+Practice at Port Azur, take a flying qualifying lap against six reference times, then race for three or nine laps. Choose a dry compound, use **Shift** or **RB** to deploy energy, and press **X** or **D-pad right** to ask for a stop. **Pause → Pit strategy** changes the next set of tyres. Pits are automated after the entry point. The results include time penalties.
+
 ### Try the new driving model
 
 - Start in Night rain. Follow a car and watch the wake and water readings with **T**. Follow the tyre tracks through standing water as rain eases. Your tyres heat up, wear and displace water at the contact patches.
@@ -25,7 +29,7 @@ Use **W A S D** or a standard gamepad to drive. Press **C** to change cameras, *
 
 ### Source history
 
-The earlier game snapshots are tagged [v0.1.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.1.0), [v0.2.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.2.0) and [v0.3.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.3.0).
+The earlier game snapshots are tagged [v0.1.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.1.0), [v0.2.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.2.0) [v0.3.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.3.0) and [v0.4.0](https://github.com/Joshbomb75/apex-riviera/tree/v0.4.0).
 
 ### Source build
 
@@ -48,7 +52,7 @@ Place the official Electron 45.7.0 x64 runtime archive in runtime/ beside SHASUM
 ```sh
 curl -fL https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-win32-x64.zip -o runtime/electron-v45.7.0-win32-x64.zip
 npm run package
-unzip -tq Apex-Riviera-0.4.0-Windows-x64.zip
+unzip -tq Apex-Riviera-0.5.0-Windows-x64.zip
 ```
 
 The portable build uses an unmodified runtime executable with a new filename. The game itself is unsigned. The Linux desktop and benchmark smoke tests in tests/ are optional. They expect the matching Electron Linux x64 archive extracted under runtime/linux/ and the unpacked app directory from npm run package.
@@ -63,7 +67,7 @@ On release tags, GitHub Actions packages the game, checks the archive, then laun
 ### Where to make changes
 
 - src/physics.js, src/tyres.js, src/compound.js and src/transmission.js implement the driving model, traffic and contact logic. src/suspension.js handles ride and helmet movement. src/feedback.js provides gamepad vibration and tyre telemetry.
-- src/session.js handles start lights, timing and race classification.
+- src/session.js, src/stewards.js and src/weekend.js handle sessions, pit service, track limits and race classification. src/racecraft.js handles driving styles, overtaking, DRS and energy use.
 - src/graphics.js handles rendering, lighting and cameras. src/profile.js sets pixel budgets and graphics presets.
 - src/film.js stores the last 30 seconds and provides director camera paths. src/finish.js generates the celebration.
 - src/reflection.js, src/wetroad.js, src/rain.js, src/visor.js and src/optics.js handle road reflections, precipitation, spray, visor water, tone mapping and speed blur.

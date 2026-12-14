@@ -1,3 +1,4 @@
+import {WeekendSession,qualifyingGrid,validGrid} from './weekend.js';
 import {baseline,tuning,setupSheet} from './setup.js';
 import {profiles,activeProfile,applyProfile} from './profile.js';
 import {performanceReport} from './report.js';
@@ -11,11 +12,11 @@ import {createHud} from './hud.js';
 
 const el=id=>document.getElementById(id);
 const app=navigator.userAgent.includes('Electron/');
-// Timing and handling changed in 0.4. Migrate preferences, and keep the
+// Timing and handling changed in 0.5. Migrate preferences, and keep the
 // previous build's best laps in their own original storage entry.
-const prefs='riviera-04';
+const prefs='riviera-05';
 const feedback=new Feedback(),tyrePanel=gripDisplay(el('grip'));
-const defaults={...baseline,manual:false,radio:true,helmet:false,dirt:true,hud:true,
+const defaults={...baseline,distance:3,startingTyre:"Medium",manual:false,radio:true,helmet:false,dirt:true,hud:true,
   preset:2,shadows:-1,mirrors:-1,reflections:-1,taa:true,goal:60,quality:2,profile5060:true,scale:1,seat:0,reach:0,apex:1,abs:true,tc:true,rumble:.5,telemetry:false,deadzone:.08,view:0,motion:1,fov:63,assist:true,halo:0,volume:70,fps:false,wet:true,blur:.65,films:true};
 const settings={...defaults};
 let shift=0,tear=0;
@@ -24,22 +25,24 @@ Object.defineProperty(settings,'tear',{get:()=>tear});
 const cameras=['Cockpit','Low chase','T-cam','High chase'];
 const replayCameras=[...cameras,'Trackside'];
 const conditions=()=>settings.wet?'Night rain':'Sunny day';
-const records={wet:null,dry:null};
+const records={},qualifications={};
 const surface=()=>settings.wet?'wet':'dry';
 let best=null,benchmark=null;
+const stageName=()=>({qualifying:'Qualifying',practice:'Practice'})[session.stage]||(session.solo?'Time trial':'Grand Prix');
 try {
   const stored=JSON.parse(localStorage.getItem(prefs)||'{}');
   if(stored.settings)Object.assign(settings,stored.settings);
   else {
-    const prior=JSON.parse(localStorage.getItem('riviera-03')||'{}').settings;
+    const prior=JSON.parse(localStorage.getItem('riviera-04')||localStorage.getItem('riviera-03')||'{}').settings;
     if(prior)Object.assign(settings,prior);
   }
   Object.assign(records,stored.records);
+  Object.assign(qualifications,stored.qualifications);
   best=records[surface()];
 }catch{}
 function save(){
   records[surface()]=best;
-  try{localStorage.setItem(prefs,JSON.stringify({settings,records}))}catch{}
+  try{localStorage.setItem(prefs,JSON.stringify({settings,records,qualifications}))}catch{}
 }
 const paths={
   audio:'M3 9H7L12 5V19L7 15H3Z M16 8Q20 12 16 16 M19 5Q26 12 19 19',
@@ -125,7 +128,7 @@ function home(which=0){
   g.track.setLights(0);
   benchmark?.dispose();benchmark=null;
   prev='home';
-  const buttons=[['Grand Prix',()=>start(false),'race'],['Time trial',()=>start(true),'time'],['Conditions',weather,settings.wet?'rain':'sun',conditions()],linkSettings,linkHelp,['Performance test',testPerformance,'gauge']];
+  const buttons=[['Grand Prix',()=>start(false),'race'],['Time trial',()=>start(true),'time'],['Conditions',weather,settings.wet?'rain':'sun',conditions()],['Race weekend',()=>weekend(),'race'],linkSettings,linkHelp,['Performance test',testPerformance,'gauge']];
   if(app)buttons.push(['Quit',()=>window.close(),'exit']);
   panel('home','','',buttons,'','',which);
   updateDescription();
@@ -137,10 +140,54 @@ function updateDescription(){
     '3 laps   /   7 drivers   /   Standing start',
     'Solo   /   Best lap   '+duration(best),
     settings.wet?'Wet tyres   /   Reduced grip':'Slick tyres   /   Full grip',
+    'Practice   /   Qualifying   /   Race strategy',
     'Car setup, driving aids, camera, sound and graphics',
     'Keyboard and gamepad bindings','22 seconds   /   Auto drive   /   Esc to exit','Return to Windows'
   ][selected];
   }
+}
+function weekend(index=0){
+  const previous=qualifications[surface()];
+  const qualified=previous&&validGrid(previous.grid);
+  const grid=qualified?previous.grid:null;
+  const rank=qualified?grid.indexOf(0)+1:7;
+  const position=qualified?'P'+rank+'   /   '+duration(previous.time):'P7   /   No time';
+  const stats=row('Grid position',position,true)+row('Start',settings.wet?'Wet':settings.startingTyre);
+  const items=[
+    ['Practice',()=>start(true,true,'practice'),'go',undefined,'Unlimited laps. Pause to return to the weekend.'],
+    ['Qualifying',()=>start(true,true,'qualifying'),'time',undefined,'One flying lap. A valid time sets your starting position.'],
+    ['Start race',()=>start(false,false,'race'),'race',undefined,'Starting P'+rank+'. Press X or D-pad right to call for tyres.'],
+    option('Race distance','distance',[3,9],['3 laps','9 laps'],()=>weekend(3))
+  ];
+  items[3][4]='Longer races reward tyre management and a well-timed stop.';
+  if(!settings.wet){
+    items.push(option('Start tyres','startingTyre',['Soft','Medium','Hard'],null,()=>weekend(4)));
+    items.at(-1)[4]='Soft has more grip. Hard resists wear on long runs.';
+  }
+  items.push(linkHome);
+  panel('weekend','Race weekend',g.track.name+'   /   '+conditions(),items,stats,'Return to the main menu.',index);
+}
+function qualifyingResults(){
+  const s=session;
+  const clean=s.lapValid[0]!==false;
+  const time=clean?s.laps[0]:null;
+  const q=qualifyingGrid(g.track,settings.wet,time);
+  qualifications[surface()]={grid:q.grid,time};
+  save();
+  const grid=q.grid.map((id,i)=>row('P'+(i+1)+'　'+drivers[id],id===0&&!clean?'Invalid':duration(q.times[id]),!id)).join('');
+  panel('finish','P'+(1+q.grid.indexOf(0))+' / 7','Qualifying   /   '+g.track.name,[
+    ['Race weekend',()=>weekend(2),'race'],['Retry',()=>start(true,true,'qualifying'),'retry'],linkHome
+  ],grid,clean?'Grid saved for this circuit and weather.':'Lap invalid. You start from the back.');
+}
+function pitMenu(index=0){
+  const s=session,p=s.player;
+  const items=[[p.pitRequested?'Cancel stop':'Request stop',()=>{s.requestPit();drive()},'race']];
+  if(!settings.wet)items.push(['Next tyres',d=>{s.cycleCompound(d);pitMenu(1)},null,s.nextCompound]);
+  items.push(['Back',pauseMenu,'back']);
+  panel('strategy','Pit strategy',g.track.name+'   /   Lap '+s.lap+' of '+s.totalLaps,items,
+    row('On the car',p.compound)+row('Next set',s.nextCompound,true)+row('Tyre wear',Math.round(Math.max(...p.wear)*100)+'%')+
+    row('Stops',p.stops)+row('Warnings',p.warnings)+row('Time penalty','+'+p.penalty+' s'),
+    'Call before the pit entry. The crew takes over at 60 km/h. Choose a new compound before entry.',index);
 }
 function pause(){
   if(mode==='film'){
@@ -157,8 +204,10 @@ function pauseMenu(){
   prev='pause';
   const s=session;
   const stats=row('Current lap',s.lap)+row('Best lap',duration(best))+row('Last lap',duration(s.laps.at(-1)));
-  panel('pause','Paused',s.solo?'Time trial':'Grand Prix   /   P'+s.position,[
-    ['Resume',()=>drive(),'go'],['Restart',()=>start(s.solo,true),'retry'],
+  panel('pause','Paused',stageName()+(s.solo?'':'   /   P'+s.position),[
+    ['Resume',()=>drive(),'go'],['Restart',()=>start(s.solo,true,s.stage),'retry'],
+    ...(!s.solo&&!s.player.pitting?[['Pit strategy',()=>pitMenu(),'race']]:[]),
+    ...(s.stage?[['Race weekend',()=>weekend(s.stage==='practice'?1:2),'time']]:[]),
     ...(recording.end>.3?[linkReplay]:[]),linkSettings,linkHelp,linkHome
   ],stats);
 }
@@ -186,18 +235,21 @@ function previousReport(index=1){
 }
 function results(){
   const s=session;
+  if(s.stage==='qualifying'){qualifyingResults();return}
   const finish=s.order.map((c,i)=>{
     const t=s.results.get(c);
-    return row(i+1+'　'+drivers[c.id],t!=null?duration(t):'On track',!c.id);
+    return row(i+1+'　'+drivers[c.id]+(c.penalty?'  +'+c.penalty+'s':''),t!=null?duration(t):'On track',!c.id);
   }).join('');
   panel('finish','P'+s.position+' / 7','Chequered flag   /   Grand Prix',[
-    ['Race again',()=>start(false,true),'retry'],linkReplay,linkHome
-  ],finish,'Best lap   /   '+duration(Math.min(...s.laps)));
+    s.stage?['Race weekend',()=>weekend(0),'race']:['Race again',()=>start(false,true),'retry'],linkReplay,linkHome
+  ],finish,'Best lap   /   '+duration(s.bestLap));
 }
 function back(){
   if(mode==='drive')pause();
   else if(mode==='pause')drive();
-  else if(mode==='finish')home();
+  else if(mode==='strategy')pauseMenu();
+  else if(mode==='weekend')home(3);
+  else if(mode==='finish')session.stage?weekend(2):home();
   else if(groups.includes(mode))prev==='report'?previousReport():settingsMenu(groups.indexOf(mode));
   else if(mode==='settings'||mode==='help')prev==='pause'?pauseMenu():home();
 }
@@ -213,7 +265,7 @@ function settingsMenu(index=0){
     ['Restore defaults',()=>{Object.assign(settings,defaults,{wet:settings.wet});save();g.updateSettings();settingsMenu(6)},'retry'],
     ['Back',back,'back']
   ];
-  panel('settings','Settings','Garage   /   0.4',items,'','Left / right to adjust   •   Autosaved',index);
+  panel('settings','Settings','Garage   /   0.5',items,'','Left / right to adjust   •   Autosaved',index);
 }
 function option(name,prop,values,labels,after,unit=''){
   const current=values.indexOf(settings[prop]);
@@ -312,12 +364,12 @@ function help(){
   const items=[
     ['Steer','A / D or ← / →','Left stick'],['Accelerate','W or ↑','RT'],['Brake','S or ↓','LT'],
     ['Change camera','C','Y'],['Look back','Space','LB'],['Recover car','R','X'],
-    ['Shift down / up','Q / E','B / A'],['Tear-off','V','D-pad up'],['Skip intro','Enter','A'],['Toggle HUD / tyres','H / T',''],['Pause','Esc','Start'],['Navigate','Arrows','D-pad'],['Confirm / Back','Enter / Esc','A / B']
+    ['Shift down / up','Q / E','B / A'],['Deploy energy','Shift','RB'],['Call / cancel pit','X','D-pad right'],['Tear-off','V','D-pad up'],['Skip intro','Enter','A'],['Toggle HUD / tyres','H / T',''],['Pause','Esc','Start'],['Navigate','Arrows','D-pad'],['Confirm / Back','Enter / Esc','A / B']
   ];
   if(app)items.push(['Full screen','F11','']);
   panel('help','Controls','Driving school',[['Back',back,'back']],
     items.map(([action,k,p])=>row(action,k+(p?'   ·   '+p:''))).join(''),
-    'Choose manual gears in Driving aids. Adjust wings and brake bias in Car setup.');
+    'DRS opens automatically when eligible. Change tyres in Pause > Pit strategy.');
 }
 function drive(){
   document.body.classList.remove('tuning');
@@ -330,8 +382,11 @@ function drive(){
   document.body.classList.add('driving');
   audio.start();audio.setVolume(settings.volume/100);
 }
-function start(solo,short=false){
-  session=new Session(g.track,solo,settings.wet);
+function start(solo,short=false,stage){
+  const grid=qualifications[surface()]?.grid;
+  session=stage?new WeekendSession(g.track,settings.wet,stage,validGrid(grid)?grid:undefined,settings.distance):
+    new Session(g.track,solo,settings.wet);
+  if(stage==='race')session.setCompound(settings.startingTyre);
   session.player.manual=settings.manual;
   recording=new Recorder(session.race);
   g.track.setLights(0);
@@ -361,13 +416,13 @@ function press(code){
       ++tear;
       if(session.countdown<=0)session.notify('Visor cleared',.7);
     }
-    if(settings.manual&&session.countdown<=0){
+    if(code==='KeyX'&&!session.solo)session.requestPit();
+    if(settings.manual&&!session.player.pitting&&session.countdown<=0){
       if(code==='KeyQ')shift=-1;
       if(code==='KeyE')shift=1;
     }
     if(code==='KeyR'&&session.countdown<=0){
-      session.race.recover();
-      session.notify('Back on track',1);
+      session.recover();
     }
     return;
   }
@@ -408,7 +463,7 @@ function readPad(){
   if(!padUsed && (buttons.some(Boolean)||Math.abs(pad.axes[0])>.24)){
     padUsed=true;footer();
   }
-  const map=mode==='film'?{0:'Enter',1:'Escape',2:'Space',3:'KeyC',9:'Escape',14:'ArrowLeft',15:'ArrowRight'}:mode==='drive'?{0:'KeyE',1:'KeyQ',2:'KeyR',3:'KeyC',9:'Escape',12:'KeyV',13:'KeyT',14:'KeyH'}:{0:'Enter',1:'Escape',9:'Escape',12:'ArrowUp',13:'ArrowDown',14:'ArrowLeft',15:'ArrowRight'};
+  const map=mode==='film'?{0:'Enter',1:'Escape',2:'Space',3:'KeyC',9:'Escape',14:'ArrowLeft',15:'ArrowRight'}:mode==='drive'?{0:'KeyE',1:'KeyQ',2:'KeyR',3:'KeyC',9:'Escape',12:'KeyV',13:'KeyT',14:'KeyH',15:'KeyX'}:{0:'Enter',1:'Escape',9:'Escape',12:'ArrowUp',13:'ArrowDown',14:'ArrowLeft',15:'ArrowRight'};
   for(const [n,code] of Object.entries(map))if(buttons[n]&&!padState[n])press(code);
   padState=buttons;
 }
@@ -418,7 +473,7 @@ function controls(){
   const x=pad?.axes[0]||0;
   const axis=Math.sign(x)*Math.max(0,Math.abs(x)-settings.deadzone)/(1-settings.deadzone);
   return {
-    manual:settings.manual,setup:settings,shift,
+    manual:settings.manual,setup:settings,shift,deploy:!!(keys.has('ShiftLeft')||keys.has('ShiftRight')||padState[5]),
     steer:kb||axis,throttle:Math.max(key('KeyW','ArrowUp'),pad?.buttons[7]?.value||0),
     brake:Math.max(key('KeyS','ArrowDown'),pad?.buttons[6]?.value||0),
     digital:kb!==0||(axis===0&&!padUsed),assist:settings.assist,abs:settings.abs,tc:settings.tc
@@ -435,7 +490,7 @@ function playFilm(kind){
   el('film').hidden=false;
   el('film').className=kind;
   document.body.classList.add('driving');
-  el('filmTitle').textContent=kind==='intro'?'Port Azur':replay?'Replay':'P'+session.position+'  /  7';
+  el('filmTitle').textContent=kind==='intro'?g.track.name:replay?'Replay':'P'+session.position+'  /  7';
   el('filmSub').textContent=kind==='intro'?'Riviera Grand Prix   /   '+conditions():
     replay?'Director':'Chequered flag   /   '+duration(session.finishTime);
   updateFilmHints();
@@ -489,7 +544,7 @@ function drawFilm(dt){
   if(replay)el('filmTime').textContent=duration(film.time).slice(0,6)+'  /  '+duration(film.length).slice(0,6)+'    '+film.rate+'×';
   if(intro)clock+=advance;
   const lap=Math.max(1,1+Math.floor((race.cars[0].s-85)/g.track.length));
-  g.draw(advance,intro?clock:race.time,race,session.solo?lap:Math.min(3,lap),false,false,film);
+  g.draw(advance,intro?clock:race.time,race,session.solo?lap:Math.min(session.totalLaps,lap),false,false,film);
 }
 
 function loop(now){
@@ -510,10 +565,10 @@ function loop(now){
   }
   const running=mode==='drive';
   const preview=mode==='seating';
-  const menu=mode==='home'||(['settings','help','display','driving','garage','sound'].includes(mode)&&prev==='home');
+  const menu=mode==='home'||mode==='weekend'||(['settings','help','display','driving','garage','sound'].includes(mode)&&prev==='home');
   if(running){
     const input=controls();
-    const laps=session.lap;
+    const laps=session.laps.length;
     acc+=dt;
     while(acc>=step){
       const moving=session.countdown<=0;
@@ -525,7 +580,7 @@ function loop(now){
       acc-=step;
       if(session.finishTime!==null)break;
     }
-    if(session.laps.length>=laps){
+    if(session.laps.length>laps&&session.lapValid.at(-1)!==false&&!benchmark){
       const lapTime=session.laps.at(-1);
       if(!best||lapTime<best){
         best=lapTime;save();
@@ -545,7 +600,7 @@ function loop(now){
       el('toast').textContent='Auto test   /   '+Math.max(0,Math.ceil(22-benchmark.elapsed))+' s';
       if(done)report();
     }else if(session.finishTime!==null){
-      if(settings.films)playFilm('finish');
+      if(settings.films&&!session.solo)playFilm('finish');
       else results();
     }
   }

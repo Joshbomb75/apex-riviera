@@ -1,13 +1,8 @@
 import * as THREE from 'three'
 import { rainSurface, drySurface, lampBloom, mistBanks, wetEnamel } from './wetroad.js'
 
-// Horizontal control polygon, right hand coordinates, metres (X, Z, fillet radius).
-// The grid sits on the waterfront and the winding back section climbs into the hills.
-const layout = [
-  [0,-345,95], [240,-290,90], [510,-440,72], [525,-245,63],
-  [301,-170,66], [423,-48,90], [690,-90,48], [565,155,92],
-  [690,325,50], [330,378,60], [213,204,100], [0,250,90]
-]
+import {circuits, elevation} from './circuits.js'
+
 const {sin, cos, abs, floor, ceil, PI, max, min} = Math
 const V = THREE.Vector3
 const mix = (a,b,t) => a + (b-a)*t
@@ -15,7 +10,12 @@ const clamp = (x,a=0,b=1) => max(a,min(b,x))
 const smooth = x => (x = clamp(x), x*x*(3-2*x))
 const wrap = (s,length) => s - length*floor(s/length)
 
-export function createTrack(scene) {
+export function createTrack(scene,id='azur') {
+  const circuit=circuits.find(c=>c.id===id) ?? circuits[0]
+  const {layout,name}=circuit
+  id=circuit.id
+  const height=(x,z)=>elevation(id,x,z)
+  const bounds={minX:Infinity,minZ:Infinity,maxX:-Infinity,maxZ:-Infinity}
   const turns = layout.map(([x,z,r], i) => {
     const [ax,az] = layout[(i+layout.length-1)%layout.length]
     const [bx,bz] = layout[(i+1)%layout.length]
@@ -56,7 +56,11 @@ export function createTrack(scene) {
       sum += w
     }
     pos.divideScalar(sum)
-    pos.y = 4 + 17*smooth((pos.x-40)/580) + 3*smooth(pos.x/230)*cos(pos.z/90)
+    pos.y = height(pos.x,pos.z)
+    bounds.minX=min(bounds.minX,pos.x)
+    bounds.maxX=max(bounds.maxX,pos.x)
+    bounds.minZ=min(bounds.minZ,pos.z)
+    bounds.maxZ=max(bounds.maxZ,pos.z)
     return {pos}
   })
   profile.forEach((a,i) => {
@@ -66,7 +70,7 @@ export function createTrack(scene) {
     const d = profile[(i+1)%n].forward.clone().sub(profile[(i+n-1)%n].forward)
     a.right = new V(-a.forward.z,0,a.forward.x).normalize()
     a.k = a.right.dot(d)*.5/step
-    a.right.applyAxisAngle(a.forward, a.k*1.5)
+    a.right.applyAxisAngle(a.forward, a.k*circuit.bank)
     a.up = a.right.clone().cross(a.forward)
   })
   function curvature(s) {
@@ -82,8 +86,8 @@ export function createTrack(scene) {
     return {pos,forward,right,up:right.clone().cross(forward)}
   }
   // Space the paired banks clear of the four timing bridges.
-  const lampSpacing = length / 153
-  const track = {length,width:14,curvature,sample,turns,lampSpacing,lampOffset:lampSpacing*.19}
+  const lampSpacing = length / (id==='azur'?153:Math.round(length/19))
+  const track = {id,name,circuit,elevation:height,bounds,length,width:14,curvature,sample,turns,lampSpacing,lampOffset:lampSpacing*.19}
   if (scene) buildCircuit(scene,track)
   return track
 }
@@ -351,12 +355,12 @@ function wireMesh() {
 
 // Each row in this atlas is a seamless 8:1 billboard. Texture coordinates
 // run against traffic on the right wall to keep lettering readable.
-function billboardAtlas(detail) {
+function billboardAtlas(detail,circuit) {
   return texture(2048,2048,(c,w,h)=>{
     for(let i=0;i<8;i++) {
       c.save()
       c.translate(0,i*256)
-      c.fillStyle=['#081e2c','#f52e23','#e7eff0','#007f87','#113691','#f5a600','#082333','#081c2b'][i]
+      c.fillStyle=['#081e2c','#f52e23','#e7eff0',circuit.ink,'#113691','#f5a600','#082333','#081c2b'][i]
       c.fillRect(0,0,w,256)
       function poly(hex,...p){
         c.fillStyle=hex
@@ -405,8 +409,8 @@ function billboardAtlas(detail) {
           title('O R B I T',x+108,128,159,'#172439',546,false)
         }
       } else if(i===3){
-        title('R I V I E R A',668,128,186,'#e3ffff',1130)
-        title('CIRCUIT',1630,128,155,'#87f6e9',548)
+        title(circuit.title,668,128,186,'#e3ffff',1130)
+        title(circuit.subtitle,1630,128,155,circuit.accent,548)
       } else if(i===4){
         for(const x of [512,1536]) {
           title('LUMINA',x,128,179,'#f0fbff',720)
@@ -426,11 +430,11 @@ function billboardAtlas(detail) {
           const d=x? -1:1
           for(let j=0;j<5;j++) {
             let u=x+74*d*j
-            poly(j<3?'#12bba8':'#26fadd',u,0,u+64*d,0,u+139*d,256,u+75*d,256)
+            poly(j<3?circuit.ink:circuit.accent,u,0,u+64*d,0,u+139*d,256,u+75*d,256)
           }
         }
-        title('R I V I E R A',1024,107,178,'#f5ffff',980)
-        title('G R A N D   P R I X',1024,213,53,'#2afadc',581,false)
+        title(circuit.title,1024,107,178,'#f5ffff',980)
+        title('G R A N D   P R I X',1024,213,53,circuit.accent,581,false)
       }
       billboardFinish(c,w,detail)
       c.restore()
@@ -498,7 +502,8 @@ function buildCircuit(scene,track) {
   track.road.name = 'Road surface and paint'
   scene.add(track.road)
   const pavement=[]
-  const atlas=billboardAtlas(detail)
+  const {circuit}=track
+  const atlas=billboardAtlas(detail,circuit)
   const edges=wetEnamel(new THREE.MeshLambertMaterial({...opts,map:edgeAtlas(detail)}),wetMat)
   const concreteMat=new THREE.MeshLambertMaterial({...opts,map:wallTexture(detail)})
   const signMat = new THREE.MeshLambertMaterial({...opts,map:atlas,emissiveMap:atlas,emissiveIntensity:0,emissive:0xffffff})
@@ -532,6 +537,52 @@ function buildCircuit(scene,track) {
   }
   rect(0,85.38,13.8,.08)
   rect(0,84.62,13.8,.08)
+  // A separate wettable apron meets the two open ends of the pit wall.
+  // It is planar so the pit stall, jack and car share the grid's datum.
+  const apron=batch(track.road,roadMat,'Pit lane')
+  const pitWall=batch(scene,concreteMat,'Pit retaining wall',true)
+  const yellow=0xffcc26
+  const pitP=(x,h,s)=>new V(x,4+h,-s)
+  for(let s=-106;s<128;s+=2) {
+    apron.quad(pitP(9,0,s),pitP(16.55,0,s),pitP(16.55,0,s+2),pitP(9,0,s+2),
+      0xbfc7ce,1,s/18,1+7.55/18,(s+2)/18)
+    pitWall.quad(pitP(16.5,-.8,s),pitP(16.5,-.8,s+2),pitP(16.5,.46,s+2),pitP(16.5,.46,s),0xd9dadc)
+    pitWall.quad(pitP(16.5,.46,s),pitP(16.5,.46,s+2),pitP(16.85,.46,s+2),pitP(16.85,.46,s),0x999c9e)
+    if(s%4===0 && (s<12 || s>25)) rect(12.45,s,.11,2.3)
+  }
+  const pitRoad=apron.finish()
+  const laneRight=new Float32Array(pitRoad.geometry.attributes.position.count*3)
+  for(let i=0;i<laneRight.length;i+=3)laneRight[i]=1
+  pitRoad.geometry.setAttribute('laneRight',new THREE.Float32BufferAttribute(laneRight,3))
+  pavement.push(pitRoad)
+  for(const s of [-106,128]){
+    pitWall.quad(pitP(9,-.75,s),pitP(16.85,-.75,s),pitP(16.85,.55,s),pitP(9,.55,s),0xd9dadc)
+  }
+  for (const s of [-51,69]){
+    pitWall.quad(pitP(9,0,s),pitP(9.45,0,s),pitP(9.45,1.21,s),pitP(9,1.21,s),yellow)
+  }
+  pitWall.finish()
+  for (const x of [9.68,16.34]) rect(x,9,.13,121)
+  rect(12.95,-52,6.78,.23,yellow)
+  rect(12.95,70,6.78,.23,yellow)
+  for(const side of [-1,1]){
+    rect(14.5+side*1.75,20,.14,6,yellow)
+    rect(14.5,20+side*3,3.64,.14,yellow)
+    rect(14.5,20+side*3.27,.48,.34)
+    for(const axle of [21.63,18.145]){
+      rect(14.5+side*.82,axle,.42,.94,0x282a2e)
+      rect(14.5+side*1.35,axle,.61,.12)
+    }
+  }
+  // Lane boundary and arrows guide the approach and merge.
+  for (const [a,b,c,d] of [[6.3,-106,9.68,-51],[9.68,69,6.3,128]]){
+    paint.quad(pitP(a,.008,b),pitP(a+.12,.008,b),pitP(c+.12,.008,d),pitP(c,.008,d),yellow)
+  }
+  for (const s of [-69,-36,-9,46,84]){
+    rect(11,s,.2,2.8)
+    for(const side of [-1,1])paint.quad(pitP(11,.005,s+1.7),pitP(11+side*.62,.005,s+.24),
+       pitP(11+side*.40,.005,s+.24),pitP(11,.005,s+1.17),white)
+  }
   paint.finish()
 
   // Paired trails into braking zones, occasional lockups and shorter launch
@@ -571,6 +622,7 @@ function buildCircuit(scene,track) {
       }
     }
   }
+  for(const side of [-1,1])streak(-36,66,t=>11.35+3.15*smooth((t-.27)/.42)+side*.82,.32,.46)
   marks.finish()
 
   // Approximate the "rubbered in" line on approach, apex and corner exit.
@@ -610,19 +662,24 @@ function buildCircuit(scene,track) {
           [a.row[j],a.row[j+1],b.row[j+1],b.row[j]],(x+9)/18,v,(x+10)/18,v+unit/18)
       }
       for(const side of [-1,1]) {
-        const coast = side===-1 && (s<194 || s>length-122)
+        const coast=track.id==='azur' ? side===-1 && (s<194 || s>length-122) : side*curvature(s)>.002
+        const pit=side===1 && ((s>length-105 && s<length-51) || (s>69 && s<127))
         const straight = s<200 || s>length-122
         const kerb = abs(curvature(s))>.001 || abs(curvature(s+8))>.002 || abs(curvature(s-6))>.002
         const strip=(mesh,x,y,x2,y2,col,u=0,u2=1) => mesh.quad(p(x*side,y),p(x2*side,y2),q(x2*side,y2),q(x*side,y),col,u,0,u2,1)
         strip(trim,7,0,7.14,.002,white,.79,.874)
         if(kerb){
-          const c=i%2===0?0xea1d29:0xfbf8ee
+          const c=i%2===0?circuit.kerb:0xfbf8ee
           strip(trim,7.14,.002,7.39,.044,c,.004,.094)
           strip(trim,7.39,.044,7.96,.041,c,.094,.326)
           strip(trim,7.96,.041,8.06,.01,c,.326,.38)
-          strip(trim,8.06,.01,8.72,0,[0x189d93,0x116160,0x116160,0x189d93],.41,.76)
+          strip(trim,8.06,.01,8.72,0,[circuit.verge,circuit.edge,circuit.edge,circuit.verge],.41,.76)
         } else {
           strip(trim,7.14,.002,8.72,0,[0x686c70,0x444b50,0x444b50,0x686c70],.41,.76)
+        }
+        if(pit){
+          strip(trim,8.72,0,9,0,0x57595e,.41,.76)
+          continue
         }
         // Grated storm channels and concrete toe at the foot of the wall.
         if(i%3===0 || straight)strip(trim,8.72,0,8.93,0,0xacaeb0,.892,.995)
@@ -695,12 +752,16 @@ function buildCircuit(scene,track) {
       target.quad(start.clone().add(x),end.clone().add(x),end.clone().add(y),start.clone().add(y),col)
     }
   }
-  for(const [s,brand] of [[85,7],[632,0],[1335,1],[2064,3]]) {
+  // Keep each secondary bridge between the nearest pair of flood banks.
+  const bridge=t=>track.lampOffset+(Math.floor((length*t-track.lampOffset)/track.lampSpacing)+.5)*track.lampSpacing
+  const gates=track.id==='azur'?[[85,7],[632,0],[1335,1],[2064,3]]:
+    [[85,7],[bridge(.24),0],[bridge(.49),3],[bridge(.72),1],[bridge(.90),3]]
+  for(const [s,brand] of gates) {
     const f=sample(s)
     const p=(...xyz)=>location(f,...xyz)
     const dark=0x202932
     for(const side of [-1,1]){
-      const x=side*9.88
+      const x=s===85 && side===1 ? 17.15 : side*9.88
       for(const z of [-.75,.75]){
         arm(f,[x,-2,z],[x,8.34,z],.195,dark)
         arm(f,[x,5.9,z],[x-2.3*side,8.15,z],.095,dark)
@@ -708,8 +769,9 @@ function buildCircuit(scene,track) {
       for(let i=0;i<8;i++) arm(f,[x,i,i%2?-.75:.75],[x,i+1,i%2?.75:-.75],.055)
     }
     for(const z of [-.76,.76]){
-      for(const y of [6.72,8.54]) arm(f,[-10.1,y,z],[10.1,y,z],.13,dark)
-      for(let x=-10;x<10;x+=2) arm(f,[x,6.72,z],[x+2,8.54,z],.05)
+      const end=s===85?17.3:10.1
+      for(const y of [6.72,8.54]) arm(f,[-10.1,y,z],[end,y,z],.13,dark)
+      for(let x=-10;x<end-.25;x+=2) arm(f,[x,6.72,z],[min(end,x+2),8.54,z],.05)
     }
     beams.quad(p(-10.22,6.6,-.94),p(10.22,6.6,-.94),p(10.22,6.6,.94),p(-10.22,6.6,.94),dark)
     signs.quad(p(-10.22,6.57,-.97),p(10.22,6.57,-.97),p(10.22,9.09,-.97),p(-10.22,9.09,-.97),
@@ -717,6 +779,22 @@ function buildCircuit(scene,track) {
     signs.quad(p(10.22,6.57,.97),p(-10.22,6.57,.97),p(-10.22,9.09,.97),p(10.22,9.09,.97),
         0xffffff,0,1-(brand+.996)/8,1,1-(brand+.004)/8)
   }
+  const limitSign=batch(scene,new THREE.MeshLambertMaterial({
+    ...opts,map:texture(256,384,(c,w,h)=>{
+      c.fillStyle='#0f202d'; c.fillRect(0,0,w,h)
+      c.fillStyle='#fff';c.beginPath();c.arc(128,131,114,0,2*PI);c.fill()
+      c.lineWidth=19;c.strokeStyle='#ef1b25';c.stroke()
+      c.textAlign='center';c.fillStyle='#151a24'
+      c.font='bold 118px Arial';c.fillText('60',128,172)
+      c.fillStyle='#fff';c.font='bold 48px Arial';c.fillText('PIT LANE',128,325)
+    })
+  }),'Pit lane speed limit')
+  for (const s of [-52,70]){
+    arm(sample(s),[9.35,.18,0],[9.35,2.95,0],.046)
+    limitSign.quad(pitP(9,1.36,s-.07),pitP(10,1.36,s-.07),pitP(10,2.86,s-.07),pitP(9,2.86,s-.07))
+  }
+  limitSign.finish()
+  buildCrew(scene,track)
   // Front-facing braking distance boards sit on the outside of each bend.
   const board=batch(scene,new THREE.MeshLambertMaterial({...opts,map:texture(512,1024,(c,w,h)=>{
     for(const [i,t] of ['150','100','50','›'].entries()){
@@ -784,9 +862,10 @@ function buildCircuit(scene,track) {
     for(const side of [-1,1]){
       const metal=0x637587
       const pole=(a,b,r)=>arm(f,a,b,r,metal,poles)
-      pole([side*9.6,-1,0],[side*9.6,8.98,0],.092)
-      pole([side*9.6,8.9,0],[side*5.35,8.9,0],.078)
-      pole([side*9.6,6.85,0],[side*7.58,8.9,0],.042)
+      const post=side===1 && (s<133 || s>length-111)?16.96:side*9.6
+      pole([post,-1,0],[post,8.98,0],.092)
+      pole([post,8.9,0],[side*5.35,8.9,0],.078)
+      pole([post,6.85,0],[side*7.58,8.9,0],.042)
       pole([side*5.35,8.9,0],[side*5.35,8.64,0],.085)
       // The inboard edge sits slightly higher and the front slope shows the
       // panel face to approaching cars. Thin gaps divide the three LED arrays.
@@ -813,4 +892,110 @@ function buildCircuit(scene,track) {
     if(!wet) track.setReflection(null)
   }
   track.setWet(false)
+}
+
+// Two instanced draws cover four wheel-gun operators and two jack operators.
+// The pose depends only on the recorded pit state, including in slow motion.
+function buildCrew(scene,track) {
+  const suit=0xe95713, seam=0xf3ede0, black=0x11202e,
+    rubber=0x151719, visor=0x243958, metal=0x99aabb
+  const material=new THREE.MeshStandardMaterial({roughness:.56,metalness:.13})
+  function pool(geometry,name){
+    const mesh=new THREE.InstancedMesh(geometry,material,144)
+    mesh.name=name
+    mesh.castShadow=mesh.receiveShadow=true
+    mesh.position.set(14.5,4.01,-20)
+    mesh.boundingSphere=new THREE.Sphere(new V(0,1,0),7)
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+    scene.add(mesh)
+    return mesh
+  }
+  const shapes=pool(new THREE.SphereGeometry(1,12,8),'Pit crew')
+  const rods=pool(new THREE.CylinderGeometry(1,1,1,12),'Crew equipment')
+  const matrix=new THREE.Matrix4(), q=new THREE.Quaternion()
+  const pos=new V(),dir=new V(),size=new V(),up=new V(0,1,0)
+  const tint=new THREE.Color()
+  function put(mesh,c){
+    matrix.compose(pos,q,size)
+    mesh.setMatrixAt(mesh.count,matrix)
+    mesh.setColorAt(mesh.count++,tint.setHex(c))
+  }
+  function oval(p,rx,ry,rz,c){
+    pos.copy(p); q.identity()
+    size.set(rx,ry,rz)
+    put(shapes,c)
+  }
+  function rod(a,b,r,c){
+    dir.subVectors(b,a)
+    size.set(r,dir.length(),r)
+    q.setFromUnitVectors(up,dir.normalize())
+    pos.lerpVectors(a,b,.5)
+    put(rods,c)
+  }
+  // Local coordinates are depth toward the vehicle, height and shoulder
+  // offset. The wheel crews kneel while the jack operators lean forward.
+  function mechanic(x,z,dx,dz,crouch,reach,jack){
+    const at=(d,h,w=0)=>new V(x+d*dx-w*dz,h,z+d*dz+w*dx)
+    const hip=.88-.42*crouch, shoulder=hip+.47-.09*crouch
+    const lean=.06+.18*crouch
+    rod(at(0,hip),at(lean,shoulder),.164,black)
+    rod(at(lean*.67,hip+.27),at(lean,shoulder),.171,suit)
+    rod(at(lean*.5,hip+.22),at(lean*.53,hip+.26),.17,seam)
+    const head=shoulder+.20
+    oval(at(lean+.045,head),.157,.166,.157,black)
+    oval(at(lean+.045,head+.045),.161,.136,.161,suit)
+    oval(at(lean+.111,head-.005),.128,.068,.128,visor)
+    oval(at(lean+.123,head+.049),.118,.013,.118,seam)
+    const lift=jack?.70-.26*reach:.77-.395*crouch
+    const push=jack?.51+.07*reach:.44+.21*crouch+.08*reach
+    for(const side of [-1,1]){
+      const leg=.124*side
+      const knee=at(.115+.205*crouch,.466-.34*crouch,leg)
+      rod(at(0,hip,leg),knee,.094,black)
+      rod(knee,at(-.10,.099,leg),.08,black)
+      oval(at(-.03,.068,leg),.126,.067,.12,rubber)
+      const clavicle=at(lean,shoulder-.01,.178*side)
+      const elbow=at(lean+.034,.5*(shoulder+lift),.228*side)
+      const hand=at(push,lift,.09*side)
+      oval(clavicle,.095,.09,.09,suit)
+      rod(clavicle,elbow,.076,suit)
+      rod(elbow,hand,.065,black)
+      oval(hand,.079,.078,.079,seam)
+    }
+    if(jack){
+      rod(at(push,lift,-.2),at(push,lift,.2),.026,black)
+      rod(at(push,lift),at(.8,.06),.033,metal)
+      rod(at(.76,.061),at(1.04,.062),.057,black)
+      rod(at(.77,.067,-.19),at(.77,.067,.19),.059,rubber)
+    }else{
+      rod(at(push-.1,lift),at(push+.13,lift),.083,rubber)
+      rod(at(push+.13,lift),at(push+.205,lift),.041,metal)
+      rod(at(push,lift),at(push-.05,lift-.136),.036,black)
+    }
+  }
+  let last
+  track.updatePit=cars=>{
+    const car=cars.find(c=>c.pitPhase==='service')
+    const frame=car?Math.round(car.serviceLeft*60): -1
+    if(frame===last)return
+    last=frame
+    shapes.count=rods.count=0
+    const elapsed=car?2.6-car.serviceLeft:0
+    const reach=smooth(elapsed/.33)*smooth((2.6-elapsed)/.35)
+    const pull=smooth((elapsed-.6)/.48)*smooth((2.08-elapsed)/.55)
+    const bend=reach*(1-.22*pull)
+    for(const side of [-1,1]){
+      for(const axle of [-1.63,1.855]){
+        const x=side*(1.51-.24*reach+.19*pull)
+        mechanic(x,axle,-side,0,bend,reach,false)
+      }
+      // Jack operators clear the release path before service ends.
+      mechanic(1.48*(1-reach),side*3.43,0,-side,reach*.76,reach,true)
+    }
+    for(const mesh of [rods,shapes]){
+      mesh.instanceMatrix.needsUpdate=true
+      mesh.instanceColor.needsUpdate=true
+    }
+  }
+  track.updatePit([])
 }

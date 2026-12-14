@@ -32,6 +32,28 @@ try {
   assert.equal(await page.locator('#rubber em').count(),4);
   await page.keyboard.press('Escape');
   await page.waitForSelector('#panel.pause');
+  async function click(name){
+    await page.evaluate(value=>{
+      const button=Array.from(document.querySelectorAll('#choices button')).find(node=>node.textContent.startsWith(value));
+      if(!button)throw Error('Missing '+value);
+      button.click();
+    },name);
+  }
+  await click('Main menu');
+  await click('Race weekend');
+  await click('Race distance');
+  await click('Start race');
+  if(await page.locator('#film.intro').count())await page.keyboard.press('Enter');
+  await page.waitForSelector('#hud');
+  assert.match(await page.locator('#laps').textContent(),/9/);
+  await page.keyboard.press('Escape');
+  await click('Pit strategy');
+  await click('Request stop');
+  await page.waitForSelector('#hud');
+  await page.keyboard.press('Escape');
+  await click('Pit strategy');
+  assert.match(await page.locator('#choices').textContent(),/Cancel stop/);
+  console.log('9-lap weekend grid and pit request passed on Windows.');
   assert.deepEqual(errors,[]);
   console.log('Time trial, tyre telemetry and pause passed on Windows.');
 } finally {
