@@ -1,0 +1,65 @@
+import {duration} from './session.js';
+const el=id=>document.getElementById(id);
+function print(id,msg){
+  const n=el(id);
+  if(n.textContent!==String(msg))n.textContent=msg;
+}
+function bar(id,f){el(id).style.width=Math.max(0,Math.min(100,100*f))+'%'}
+
+export function createHud(track){
+  const circuit=new Path2D();
+  const map=el('map').getContext('2d');
+  const point=s=>{
+    const p=track.sample(s).pos;
+    return [230+.45*(p.x-334),220+.45*(p.z+30)];
+  };
+  for(let i=0;i<track.length;i+=4)circuit.lineTo(...point(i));
+  circuit.closePath();
+  const grid=point(85);
+  const lamps=Array.from(el('lamps').children);
+  function drawMap(cars){
+    map.clearRect(0,0,460,440);
+    map.lineJoin='round';
+    map.lineWidth=19;
+    map.strokeStyle='#06202aab';map.stroke(circuit);
+    map.lineWidth=8;
+    map.strokeStyle='#fffffff2';map.stroke(circuit);
+    map.fillStyle='#172129';
+    map.fillRect(grid[0]-18,grid[1]-5,36,10);
+    for(let i=cars.length-1;i>=0;i--){
+      const c=cars[i],p=point(c.s);
+      map.beginPath();
+      map.arc(...p,i?9:15,0,2*Math.PI);
+      map.fillStyle=i?'#ff993d':'#32f7ce';map.fill();
+      map.lineWidth=i?3:5;map.strokeStyle='#091820';map.stroke();
+    }
+  }
+  return (s,settings,pad,best)=>{
+    const {player:p,race,solo}=s;
+    el('position').firstElementChild.hidden=solo;
+    el('laps').hidden=solo;
+    print('rank',s.position); print('lap',s.lap);
+    print('time',duration(s.elapsed));print('best',duration(best));
+    el('dash').hidden=settings.view===0;
+    print('speed',Math.round(p.speed*3.6));print('gear',p.gear);
+    bar('tach',p.rpm);bar('throttle',p.throttle);bar('brake',p.brake);
+    el('signals').hidden=s.countdown<=0;
+    lamps.forEach((lamp,i)=>lamp.classList.toggle('on',i<s.lights));
+    print('hint',pad?'Hold RT to launch':'Hold W to launch');
+    const active=race.time<s.messageTime;
+    const brake=!settings.assist&&p.speed>p.targetSpeed+.25&&p.brake<.36;
+    el('toast').hidden=!active&&!brake;
+    el('toast').style.color=active?'':'#ff795e';
+    print('toast',active?s.message:'Brake');
+    let left=false,right=false;
+    for(const car of race.cars){
+      if(car===p)continue;
+      const gap=race.gap(p,car);
+      if(gap<3 && gap>-6 && Math.abs(car.x-p.x)<5){
+        if(car.x<p.x)left=true;else right=true;
+      }
+    }
+    el('left').hidden=!left;el('right').hidden=!right;
+    drawMap(race.cars);
+  };
+}

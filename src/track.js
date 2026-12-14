@@ -1,0 +1,527 @@
+import * as THREE from 'three'
+
+// Horizontal control polygon, right hand coordinates, metres (X, Z, fillet radius).
+// The grid sits on the waterfront and the winding back section climbs into the hills.
+const layout = [
+  [0,-345,95], [240,-290,90], [510,-440,72], [525,-245,63],
+  [301,-170,66], [423,-48,90], [690,-90,48], [565,155,92],
+  [690,325,50], [330,378,60], [213,204,100], [0,250,90]
+]
+const {sin, cos, abs, floor, ceil, PI, max, min} = Math
+const V = THREE.Vector3
+const mix = (a,b,t) => a + (b-a)*t
+const clamp = (x,a=0,b=1) => max(a,min(b,x))
+const smooth = x => (x = clamp(x), x*x*(3-2*x))
+const wrap = (s,length) => s - length*floor(s/length)
+
+export function createTrack(scene) {
+  const turns = layout.map(([x,z,r], i) => {
+    const [ax,az] = layout[(i+layout.length-1)%layout.length]
+    const [bx,bz] = layout[(i+1)%layout.length]
+    const t = Math.atan2(z-az,x-ax)
+    const delta = wrap(Math.atan2(bz-z,bx-x)-t+PI,2*PI)-PI
+    const gap = r*Math.tan(abs(delta)*.5)
+    return {x:x-gap*cos(t), z:z-gap*sin(t), dir:Math.sign(delta), t, r, delta}
+  })
+  let length = 0, lastX = 0, lastZ = 0
+  for (const c of turns) {
+    length += Math.hypot(c.x-lastX,c.z-lastZ)
+    c.start = length
+    length += c.r*abs(c.delta)
+    c.end = length
+    const r = c.r*c.dir
+    lastX = c.x + r*(sin(c.t+c.delta)-sin(c.t))
+    lastZ = c.z - r*(cos(c.t+c.delta)-cos(c.t))
+  }
+  length += Math.hypot(lastX,lastZ)
+  // Blend the straight/circle joins over ~35 m, avoiding abrupt changes to
+  // yaw rate at speed. The whole circuit is tabulated for cheap physics queries.
+  const n = Math.round(length*2)
+  const step = length/n
+  const pts = Array.from({length:n}, (_, i) => {
+    const s = i*step
+    const c = turns.find(c => c.end>s)
+    if (!c) return new V(0,4,length-s)
+    const u = s-c.start, r = c.r*c.dir
+    if (u<0) return new V(c.x+u*cos(c.t),4,c.z+u*sin(c.t))
+    return new V(c.x+r*(sin(c.t+u/r)-sin(c.t)),4,c.z-r*(cos(c.t+u/r)-cos(c.t)))
+  })
+  const profile = pts.map((p,i) => {
+    const pos = new V()
+    let sum = 0
+    for (let j=-60; j<=60; j++) {
+      const w = Math.exp(-.5*(j*step/8)**2)
+      pos.addScaledVector(pts[(i+j+n)%n], w)
+      sum += w
+    }
+    pos.divideScalar(sum)
+    pos.y = 4 + 17*smooth((pos.x-40)/580) + 3*smooth(pos.x/230)*cos(pos.z/90)
+    return {pos}
+  })
+  profile.forEach((a,i) => {
+    a.forward = profile[(i+1)%n].pos.clone().sub(profile[(i+n-1)%n].pos).normalize()
+  })
+  profile.forEach((a,i) => {
+    const d = profile[(i+1)%n].forward.clone().sub(profile[(i+n-1)%n].forward)
+    a.right = new V(-a.forward.z,0,a.forward.x).normalize()
+    a.k = a.right.dot(d)*.5/step
+    a.right.applyAxisAngle(a.forward, a.k*1.5)
+    a.up = a.right.clone().cross(a.forward)
+  })
+  function curvature(s) {
+    const f = wrap(s,length)/step, i = floor(f)
+    return mix(profile[i%n].k, profile[(i+1)%n].k, f-i)
+  }
+  function sample(s) {
+    const f = wrap(s,length)/step, i = floor(f)
+    const a = profile[i%n], b = profile[(i+1)%n], t = f-i
+    const pos = a.pos.clone().lerp(b.pos,t)
+    const forward = a.forward.clone().lerp(b.forward,t).normalize()
+    const right = a.right.clone().lerp(b.right,t).normalize()
+    return {pos,forward,right,up:right.clone().cross(forward)}
+  }
+  const track = {length,width:14,curvature,sample,turns}
+  if (scene) buildCircuit(scene,track)
+  return track
+}
+function texture(w,h,paint,aniso=8) {
+  const c = document.createElement('canvas')
+  c.width=w
+  c.height=h
+  paint(c.getContext('2d'),w,h)
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.anisotropy = aniso
+  return t
+}
+
+// A single tile covers the full road width. Embed bits of loose rubber along
+// both edges, longitudinal streaking and smaller flecks of bright aggregate.
+function asphaltTexture(rand) {
+  return texture(2048,2048,(c,w,h) => {
+    const f = c.createImageData(w,h)
+    const d = f.data
+    const field = n => {
+      const noise = Float32Array.from({length:n*n},()=>rand()-.5)
+      return (x,y) => {
+        const u=x*n/w, v=y*n/h
+        const i=floor(u), j=floor(v), k=(i+1)%n, l=(j+1)%n
+        return mix(mix(noise[j*n+i],noise[j*n+k],u-i),mix(noise[l*n+i],noise[l*n+k],u-i),v-j)
+      }
+    }
+    const base=field(8), mid=field(64), grain=field(512)
+    const streak = Array.from({length:w},()=>rand()*3)
+    for (let y=0;y<h;y++) {
+      for (let x=0;x<w;x++) {
+        const b = 84+base(x,y)*7+mid(x,y)*11+grain(x,y)*25+streak[x]+(rand()+rand()-1)*66
+        const k=(y*w+x)*4
+        d[k]=b
+        d[k+1]=b+1
+        d[k+2]=b+3
+        d[k+3]=255
+      }
+    }
+    c.putImageData(f,0,0)
+    for (let i=0;i<4900;i++) {
+      const x=(.075+.20*rand()**2.4)*w
+      const y=rand()*h
+      c.fillStyle=rand()<.91?'#14131291':'#fafafa83'
+      c.fillRect(rand()<.5?x:w-x,y,.7+rand()*2,1+rand()*4)
+    }
+  },16)
+}
+
+function wireMesh() {
+  return texture(512,512,(c,w,h)=>{
+    c.strokeStyle='#454852'
+    c.lineWidth=2.6
+    c.beginPath()
+    for(let x=-w;x<=w*2;x+=64){
+      c.moveTo(x,0); c.lineTo(x+w,h)
+      c.moveTo(x,0); c.lineTo(x-w,h)
+    }
+    c.stroke()
+  },4)
+}
+
+// Each row in this atlas is a seamless 8:1 billboard. Texture coordinates
+// run against traffic on the right wall to keep lettering readable.
+function billboardAtlas() {
+  return texture(2048,2048,(c,w,h)=>{
+    for(let i=0;i<8;i++) {
+      c.save()
+      c.translate(0,i*256)
+      c.fillStyle=['#081e2c','#f52e23','#e7eff0','#007f87','#113691','#f5a600','#082333','#081c2b'][i]
+      c.fillRect(0,0,w,256)
+      function poly(hex,...p){
+        c.fillStyle=hex
+        c.beginPath()
+        for(let j=0;j<p.length;j+=2) c.lineTo(p[j],p[j+1])
+        c.closePath(); c.fill()
+      }
+      function title(str,x,y,size,color,width,italic=true) {
+        c.save()
+        c.textAlign='center'
+        c.fillStyle=color
+        c.font='900 '+size+'px Arial, sans-serif'
+        c.translate(x,y)
+        const m=c.measureText(str)
+        c.transform(width/m.width,0,italic?-.22:0,1,0,m.actualBoundingBoxAscent/2)
+        c.fillText(str,0,0)
+        c.restore()
+      }
+      function apexMark(cx,cy,k) {
+        c.save()
+        c.translate(cx,cy)
+        c.scale(k,k)
+        poly('#36f6db',-140,82,15,-82,69,-82,-80,82)
+        poly('#35f6d7',-50,82,77,-56,138,82,80,82,60,22,12,82)
+        c.restore()
+      }
+      if(i===0){
+        for(const x of [512,1536]) {
+          apexMark(x-290,126,.93)
+          title('APEX',x+140,126,202,'#eafaf8',546)
+        }
+      } else if(i===1){
+        for(const x of [512,1536]) {
+          for(let j=0;j<3;j++) {
+            const u=x-421+j*69
+            poly('#ffeae4',u,195,u+64,61,u+123,61,u+59,195)
+          }
+          title('VEKTOR',x+133,126,170,'#fff5ef',549)
+        }
+      } else if(i===2){
+        for(const x of [512,1536]) {
+          c.strokeStyle='#102746'
+          c.lineWidth=26
+          c.beginPath(); c.arc(x-301,128,72,0,PI*2); c.stroke()
+          poly('#ed4339',x-411,176,x-251,80,x-182,80,x-341,176)
+          title('O R B I T',x+108,128,159,'#172439',546,false)
+        }
+      } else if(i===3){
+        title('R I V I E R A',668,128,186,'#e3ffff',1130)
+        title('CIRCUIT',1630,128,155,'#87f6e9',548)
+      } else if(i===4){
+        for(const x of [512,1536]) {
+          title('LUMINA',x,128,179,'#f0fbff',720)
+          c.fillStyle='#66b9ff'
+          c.fillRect(x-410,202,768,9)
+        }
+      } else if(i===5) {
+        for(const x of [512,1536]) {
+          title('Z E N I T H',x,128,154,'#221b19',802)
+        }
+      } else if(i===6){
+        for(let x=0;x<w;x+=256){
+          poly('#23e7cc',x,0,x+119,0,x+228,128,x+119,256,x,256,x+109,128)
+        }
+      } else {
+        for(const x of [0,2048]){
+          const d=x? -1:1
+          for(let j=0;j<5;j++) {
+            let u=x+74*d*j
+            poly(j<3?'#12bba8':'#26fadd',u,0,u+64*d,0,u+139*d,256,u+75*d,256)
+          }
+        }
+        title('R I V I E R A',1024,107,178,'#f5ffff',980)
+        title('G R A N D   P R I X',1024,213,53,'#2afadc',581,false)
+      }
+      c.restore()
+    }
+  })
+}
+
+function location(f,x,y=0,z=0) {
+  return f.pos.clone().addScaledVector(f.right,x).addScaledVector(f.up,y).addScaledVector(f.forward,z)
+}
+
+// Fixed geometry is batched by material, including signs, fencing and all
+// the road paint. Avoid one draw call per metre of striping or trackside ad.
+function batch(scene,material,name,shadow=false) {
+  const vertices=[], uvs=[], colors=[], indices=[]
+  const palette = new Map()
+  const color = hex => {
+    if(hex.isColor) return hex
+    if(!palette.has(hex)) palette.set(hex,new THREE.Color(hex))
+    return palette.get(hex)
+  }
+  function quad(a,b,c,d,col=0xffffff,u=0,v=0,u2=1,v2=1) {
+    const i=vertices.length/3
+    vertices.push(a.x,a.y,a.z,b.x,b.y,b.z,c.x,c.y,c.z,d.x,d.y,d.z)
+    uvs.push(u,v,u2,v,u2,v2,u,v2)
+    if(Array.isArray(col)) {
+      for(let j=0;j<4;j++) {
+        const m=color(col[j])
+        colors.push(m.r,m.g,m.b)
+      }
+    } else {
+      const m=color(col)
+      for(let j=0;j<4;j++) colors.push(m.r,m.g,m.b)
+    }
+    indices.push(i,i+1,i+2,i,i+2,i+3)
+  }
+  function finish(){
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3))
+    geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2))
+    geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3))
+    geometry.setIndex(indices)
+    geometry.computeVertexNormals()
+    const m = new THREE.Mesh(geometry,material)
+    m.name=name
+    m.receiveShadow=true
+    m.castShadow=shadow
+    scene.add(m)
+    return m
+  }
+  return {quad,finish}
+}
+
+function buildCircuit(scene,track) {
+  let seed=371983
+  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+  const opts={side:THREE.DoubleSide,vertexColors:true}
+  const plain = new THREE.MeshLambertMaterial(opts)
+  const asphalt = asphaltTexture(rand)
+  const roadMat = new THREE.MeshStandardMaterial({...opts,map:asphalt,roughness:.84,bumpMap:asphalt,bumpScale:.006})
+  const signMat = new THREE.MeshLambertMaterial({...opts,map:billboardAtlas()})
+  const wireMat = new THREE.MeshLambertMaterial({...opts,map:wireMesh(),transparent:true,opacity:.68,depthWrite:false,forceSinglePass:true})
+  const {length,sample,curvature,turns}=track
+  const paint=batch(scene,new THREE.MeshLambertMaterial({...opts,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}),'Grid markings')
+  const beams=batch(scene,plain,'Trusses & timing gates',true)
+  const signs=batch(scene,signMat,'Circuit signage',true)
+  const white=0xe3e5dd
+  const steel=0x5d6469
+
+  // The starting grid and checkers sit on the flat part of the main straight.
+  function rect(x,s,w,d,col=white){
+    const f=sample(s), p=(dx,ds)=>location(f,x+dx,.004,ds)
+    paint.quad(p(-w/2,-d/2),p(w/2,-d/2),p(w/2,d/2),p(-w/2,d/2),col)
+  }
+  for(let i=-13;i<=6;i++) {
+    const x=i%2?-2.5:2.5, s=i*8
+    rect(x,s+3.05,2.86,.13)
+    rect(x-1.37,s+2.1,.12,1.78)
+    rect(x+1.37,s+2.1,.12,1.78)
+    rect(x,s+1.72,.48,.082,0xfeb333)
+    rect(x+Math.sign(x)*1.8,s+1.72,.54,.082,0xfeb333)
+  }
+  for(let i=0;i<40;i++){
+    rect((i-19.5)*.34,85+(i%2?-.17:.17),.34,.34,0xefebe0)
+    rect((i-19.5)*.34,85+(i%2?.17:-.17),.34,.34,0x191e21)
+  }
+  rect(0,85.38,13.8,.08)
+  rect(0,84.62,13.8,.08)
+  paint.finish()
+
+  // Paired trails into braking zones, occasional lockups and shorter launch
+  // marks. A multiply pass preserves the stone grain and light on the asphalt.
+  const marks=batch(scene,new THREE.MeshBasicMaterial({
+    ...opts,depthWrite:false,transparent:true,forceSinglePass:true,
+    blending:THREE.MultiplyBlending,premultipliedAlpha:true,toneMapped:false,fog:false,
+    polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1
+  }),'Tyre marks')
+  function streak(start,span,trajectory,width,strength) {
+    const count=ceil(span/1.65)
+    let prev,prevTint
+    for(let i=0;i<=count;i++) {
+      const t=i/count
+      const p=sample(start+span*t)
+      const x=trajectory(t)
+      const tint=1-strength*smooth(t/.15)*smooth((1-t)/.27)*(.73+.27*rand())
+      const color=new THREE.Color(tint,tint,tint)
+      const line=[location(p,x-width/2,.005),location(p,x+width/2,.005)]
+      if(prev) marks.quad(prev[0],prev[1],line[1],line[0],[prevTint,prevTint,color,color])
+      prev=line
+      prevTint=color
+    }
+  }
+  for(let i=-13;i<=6;i++){
+    const x=i%2?-2.5:2.5
+    const span=3+rand()*9
+    for(const side of [-.83,.83]) streak(i*8-1.91,span,t=>x+side+.1*t*t,.31,.46)
+  }
+  for(const turn of turns) {
+    for(let i=0;i<4;i++){
+      const offset=rand()*2.3-1.15, start=turn.start-36-rand()*29
+      const span=38+rand()*51
+      for(const side of [-.83,.83]){
+        const width=.12+rand()*.22
+        streak(start,span,t=>offset+side+turn.dir*(6.1*smooth((start+t*span-turn.start+19)/67)-2.6),width,.22+rand()*.34)
+      }
+    }
+  }
+  marks.finish()
+
+  // Approximate the "rubbered in" line on approach, apex and corner exit.
+  function tireWear(s,x) {
+    const lane = 4.5*Math.tanh(120*curvature(s+1))-2.35*Math.tanh(114*curvature(s+42))
+    const d=abs(x-lane)
+    const wear=.14*Math.exp(-.19*d*d)+.22*Math.exp(-1.42*(d-.94)**2)
+    const side=clamp((abs(x)-5)/2)
+    const b = (1-wear-.15*side)*(.951+.034*cos(x*26+s*.04)+.04*rand())
+    return new THREE.Color(b,b,b)
+  }
+  const n=ceil(length/16)*8, unit=length/n
+  const slices=[]
+  for(let i=0;i<=n;i++) {
+    const s=i*unit, frame=sample(s)
+    const row=[]
+    for(let x=-7;x<=7;x++) row.push(tireWear(s,x))
+    slices.push({frame,row})
+  }
+  const ads=[0,3,2,1,0,4,5,2,3,1,4,0]
+  // Split by sector for shadow and frustum culling.
+  const chunk=176
+  for(let from=0;from<n;from+=chunk) {
+    const road=batch(scene,roadMat,'Asphalt')
+    const trim=batch(scene,plain,'Edge lines & kerbs')
+    const walls=batch(scene,plain,'Retaining walls & fence posts',true)
+    const decals=batch(scene,signMat,'Trackside sponsors')
+    const wires=batch(scene,wireMat,'Catch fencing')
+    for(let i=from;i<min(n,from+chunk);i++) {
+      const s=(i+.5)*unit
+      const a=slices[i],b=slices[i+1]
+      const p=(x,h)=>location(a.frame,x,h), q=(x,h)=>location(b.frame,x,h)
+      const v=i*unit/18
+      for(let j=0;j<14;j++) {
+        const x=j-7
+        road.quad(p(x),p(x+1),q(x+1),q(x),
+          [a.row[j],a.row[j+1],b.row[j+1],b.row[j]],(x+9)/18,v,(x+10)/18,v+unit/18)
+      }
+      for(const side of [-1,1]) {
+        const coast = side===-1 && (s<194 || s>length-122)
+        const straight = s<200 || s>length-122
+        const kerb = abs(curvature(s))>.001 || abs(curvature(s+8))>.002 || abs(curvature(s-6))>.002
+        const strip=(mesh,x,y,x2,y2,col) => mesh.quad(p(x*side,y),p(x2*side,y2),q(x2*side,y2),q(x*side,y),col)
+        strip(trim,7,0,7.14,.002,white)
+        if(kerb){
+          const c=i%2===0?0xd61a2d:0xe5e6df
+          strip(trim,7.14,.002,7.39,.044,c)
+          strip(trim,7.39,.044,8.06,.01,c)
+          strip(trim,8.06,.01,9,0,[0x189d93,0x116160,0x116160,0x189d93])
+        } else {
+          strip(trim,7.14,.002,8.77,0,[0x686c70,0x444b50,0x444b50,0x686c70])
+          strip(trim,8.77,0,9,0,0x31383b)
+        }
+        const top=coast?.76:1.21
+        const concrete= i%6===0?0x979c9b:0xbac1c1
+        strip(walls,9,-.2,9,top,[0x747779,concrete,concrete,0x747779])
+        strip(walls,9,top,9.4,top,0xc6c9c6)
+        strip(walls,9.4,top,9.4,-2,0x918c87)
+        const sponsor=straight?(side===1?0:3):ads[(floor(i/36)+(side===1?3:0))%ads.length]
+        const hasAd=straight || i%36<28
+        if(hasAd){
+          const u=-side*i*.25
+          const row = sponsor
+          decals.quad(p(side*8.983,.115),q(side*8.983,.115),q(side*8.983,top-.06),p(side*8.983,top-.06),
+            [0xd3d1ce,0xd3d1ce,0xffffff,0xffffff],u,1-(row+.983)/8,u-side*.25,1-(row+.017)/8)
+        } else if(i%2===0){
+          strip(walls,8.98,.02,8.98,top-.025,0xe62734)
+        }
+        if(!coast) {
+          const heightAt=t=>3.26+.64*max(1-smooth((min(t,length-t)-193)/17),smooth((-curvature(t)*side-.001)/.005))
+          const h=heightAt(i*unit), h2=heightAt((i+1)*unit)
+          wires.quad(p(9.18*side,1.2),q(9.18*side,1.2),q(9.18*side,h2),p(9.18*side,h),0xffffff,0,0,1.95,2.53)
+          walls.quad(p(9.18*side,h),q(9.18*side,h2),q(9.18*side,h2+.035),p(9.18*side,h+.035),steel)
+          if(i%2===0) {
+            const f=(dx,y,dz)=>location(a.frame,dx*side,y,dz)
+            walls.quad(f(9.12,1.2,-.045),f(9.12,1.2,.045),f(9.12,h,.045),f(9.12,h,-.045),0x5a6065)
+            walls.quad(f(9.12,1.2,-.045),f(9.23,1.2,-.045),f(9.23,h,-.045),f(9.12,h,-.045),steel)
+            walls.quad(f(9.12,h,-.045),f(9.23,h,-.045),f(8.79,h+.43,-.045),f(8.68,h+.43,-.045),steel)
+          }
+          walls.quad(p(8.75*side,h+.43),q(8.75*side,h2+.43),q(8.75*side,h2+.45),p(8.75*side,h+.45),0x53585b)
+        }
+      }
+    }
+    road.finish()
+    trim.finish()
+    walls.finish()
+    decals.finish()
+    wires.finish()
+  }
+
+  function arm(f,a,b,r,col=steel) {
+    const start=location(f,...a), end=location(f,...b)
+    const axis=end.clone().sub(start).normalize()
+    const u=axis.clone().cross(abs(axis.dot(f.up))>.9?f.forward:f.up).normalize().multiplyScalar(r)
+    const v=axis.clone().cross(u)
+    const corners=[u.clone().add(v),v.clone().sub(u),u.clone().add(v).negate(),u.clone().sub(v)]
+    for(let i=0;i<4;i++){
+      const x=corners[i],y=corners[(i+1)%4]
+      beams.quad(start.clone().add(x),end.clone().add(x),end.clone().add(y),start.clone().add(y),col)
+    }
+  }
+  for(const [s,brand] of [[85,7],[632,0],[1335,1],[2064,3]]) {
+    const f=sample(s)
+    const p=(...xyz)=>location(f,...xyz)
+    const dark=0x202932
+    for(const side of [-1,1]){
+      const x=side*9.88
+      for(const z of [-.75,.75]){
+        arm(f,[x,-2,z],[x,8.34,z],.195,dark)
+        arm(f,[x,5.9,z],[x-2.3*side,8.15,z],.095,dark)
+      }
+      for(let i=0;i<8;i++) arm(f,[x,i,i%2?-.75:.75],[x,i+1,i%2?.75:-.75],.055)
+    }
+    for(const z of [-.76,.76]){
+      for(const y of [6.72,8.54]) arm(f,[-10.1,y,z],[10.1,y,z],.13,dark)
+      for(let x=-10;x<10;x+=2) arm(f,[x,6.72,z],[x+2,8.54,z],.05)
+    }
+    beams.quad(p(-10.22,6.6,-.94),p(10.22,6.6,-.94),p(10.22,6.6,.94),p(-10.22,6.6,.94),dark)
+    signs.quad(p(-10.22,6.57,-.97),p(10.22,6.57,-.97),p(10.22,9.09,-.97),p(-10.22,9.09,-.97),
+        0xffffff,0,1-(brand+.996)/8,1,1-(brand+.004)/8)
+    signs.quad(p(10.22,6.57,.97),p(-10.22,6.57,.97),p(-10.22,9.09,.97),p(10.22,9.09,.97),
+        0xffffff,0,1-(brand+.996)/8,1,1-(brand+.004)/8)
+  }
+  // Front-facing braking distance boards sit on the outside of each bend.
+  const board=batch(scene,new THREE.MeshLambertMaterial({...opts,map:texture(512,1024,(c,w,h)=>{
+    for(const [i,t] of ['150','100','50','›'].entries()){
+      c.fillStyle=i===3?'#162129':'#eff0e4';c.fillRect(0,i*256,w,256)
+      c.fillStyle=i===3?'#ffdc2e':'#182732'
+      c.textAlign='center'; c.font='900 171px Arial, sans-serif'
+      if(i===3){
+        c.beginPath()
+        for(const [x,y] of [[48,0],[277,0],[469,128],[277,256],[48,256],[240,128]]) c.lineTo(x,y+768)
+        c.fill()
+      } else c.fillText(t,256,i*256+185)
+    }
+  })}),'Distance & turn boards',true)
+  for(const [i,t] of turns.entries()){
+    const side=-t.dir
+    const straight=i? t.start-turns[i-1].end:300
+    for(const [j,d] of [150,100,50].entries()){
+      if(d>straight+6) continue
+      const f=sample(t.start-d), p=(x,y)=>location(f,x*side,y)
+      const h=2.1
+      arm(f,[side*9.36,.68,.12],[side*9.36,h+.5,.12],.045)
+      arm(f,[side*9.36,h+.38,.12],[side*7.12,h+.38,.12],.065)
+      board.quad(p(8.08-side,h),p(8.08+side,h),p(8.08+side,h+1),p(8.08-side,h+1),0xffffff,0,1-(j+.99)/4,1,1-(j+.01)/4)
+    }
+    for(let j=0;j<4;j++){
+      const f=sample(t.start+10+j*12)
+      const p=(d,y)=>location(f,side*(8.62-.35*d),y,.94*d)
+      board.quad(p(-1.28,1.22),p(1.28,1.22),p(1.28,2.5),p(-1.28,2.5),0xffffff,0,.002,1,.248)
+    }
+  }
+  board.finish()
+  const at=sample(85)
+  const panel=(x,y)=>location(at,x,y,-.75)
+  beams.quad(panel(-2.03,5.02),panel(2.03,5.02),panel(2.03,6.64),panel(-2.03,6.64),0x14181a)
+  const lamps=[]
+  const disk=new THREE.CircleGeometry(.303,20)
+  for(let i=0;i<5;i++){
+    const m=new THREE.MeshBasicMaterial({color:0x321012,toneMapped:false})
+    lamps.push(m)
+    for(const y of [5.43,6.14]){
+      const light=new THREE.Mesh(disk,m)
+      light.position.copy(location(at,(i-2)*.77,y,-.79))
+      scene.add(light)
+    }
+  }
+  track.setLights=n=>lamps.forEach((m,i)=>m.color.set(i<n?0xff1717:0x321012))
+  beams.finish()
+  signs.finish()
+}

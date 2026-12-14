@@ -1,0 +1,40 @@
+import { _electron } from 'playwright-core';
+import {resolve} from 'node:path';
+import assert from 'node:assert/strict';
+const app=await _electron.launch({
+  executablePath:resolve('runtime/linux/electron'),
+  args:['--no-sandbox','--ozone-platform=headless','--enable-unsafe-swiftshader',
+    '--use-angle=swiftshader','--use-gl=angle','--disable-dev-shm-usage',
+    '--user-data-dir=/tmp/apex-electron-bench',resolve('out/Apex-Riviera/resources/app')],
+  timeout:40000
+});
+try{
+  const page=await app.firstWindow({timeout:35000});
+  const errors=[];
+  page.on('console',m=>console.log(m.type(),m.text().slice(0,350)));
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.waitForSelector('#panel.home',{timeout:90000});
+  await page.evaluate(()=>{
+    const buttons=Array.from({length:17},()=>({value:0,pressed:false}));
+    window.pad={mapping:'standard',buttons,axes:[0,0]};
+    Object.defineProperty(navigator,'getGamepads',{value:()=>[window.pad]});
+  });
+  const tap=async button=>page.evaluate(async i=>{
+    const b=window.pad.buttons[i];
+    b.pressed=true;
+    await new Promise(resolve=>requestAnimationFrame(resolve));
+    b.pressed=false;
+    await new Promise(resolve=>requestAnimationFrame(resolve));
+  },button);
+  await tap(12);
+  await tap(12);
+  assert.equal(await page.locator('.active').textContent(),'Performance test');
+  await tap(0);
+  await page.waitForSelector('#panel.finish',{timeout:75000});
+  console.log('Performance test finished');
+  assert.equal(await page.locator('#heading').textContent(),'Performance');
+  assert.equal(await page.locator('#extra').innerText().then(s=>s.includes('NaN')),false);
+  await tap(1);
+  await page.waitForSelector('#panel.home',{timeout:40000});
+  assert.deepEqual(errors,[]);
+} finally {await app.close()}

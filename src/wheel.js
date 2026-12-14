@@ -1,0 +1,394 @@
+// Cockpit controls. All geometry under the steering column is specified in mm.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+const TAU = Math.PI * 2;
+const ink = 0x10151e, rubber = 0x1d222a, turquoise = 0x05e5c6;
+const silver = 0xb1b7bd, white = 0xeefffc;
+
+function canvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return c.getContext('2d');
+}
+
+function map(ctx, dynamic = false) {
+  const tex = new THREE.CanvasTexture(ctx.canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  if (dynamic) {
+    tex.generateMipmaps = false;
+    tex.minFilter = THREE.LinearFilter;
+  } else {
+    tex.anisotropy = 4;
+  }
+  return tex;
+}
+
+// A separate unlit surface keeps the instrument panel readable in shadow.
+function dashboard(rotor) {
+  const ctx = canvas(512, 360);
+  const texture = map(ctx, true);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(128, 90),
+    new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }));
+  mesh.position.set(0, 30, 20.6);
+  rotor.add(mesh);
+  const glass = ctx.createLinearGradient(0, 0, 120, 360);
+  glass.addColorStop(0, '#17232c');
+  glass.addColorStop(0.65, '#060b12');
+  glass.addColorStop(1, '#0f1c24');
+  const label = (text, x, y, size, color, bold = 800) => {
+    ctx.fillStyle = color;
+    ctx.font = bold + ' ' + size + 'px Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(text, x, y);
+  };
+  const mint = '#1affce';
+  const pale = '#b9cdde';
+  let prev = '', next = 0;
+  return (speed, gear, rpm, lap) => {
+    const now = performance.now();
+    if (now < next) return;
+    next = now + 32;
+    const shift = rpm >= 0.968 && Math.floor(now / 95) % 2 === 1;
+    const rev = Math.round(rpm * 100);
+    const kmh = Math.round(Math.abs(speed));
+    const key = [kmh, gear, rev, lap, shift].join('-');
+    if (prev === key) return;
+    prev = key;
+    ctx.fillStyle = '#07090e';
+    ctx.fillRect(0, 0, 512, 360);
+    ctx.fillStyle = glass;
+    ctx.fillRect(0, 66, 512, 294);
+
+    // Shift lamps run from green to red to violet.
+    for (let i = 0; i < 15; ++i) {
+      const x = 25 + 33 * i;
+      const on = shift || rev >= 44 + i * 3.8;
+      const tint = shift ? '#65bbff' : i < 5 ? '#18ff81' : i < 10 ? '#ff2432' : '#697aff';
+      ctx.fillStyle = '#282e3b';
+      ctx.beginPath();
+      ctx.arc(x, 29, 14, 0, TAU);
+      ctx.fill();
+      if (on) {
+        ctx.shadowBlur = 20;
+        ctx.shadowColor = tint;
+      }
+      ctx.fillStyle = on ? tint : '#121923';
+      ctx.beginPath();
+      ctx.arc(x, 29, 11, 0, TAU);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = on ? '#eeffff' : '#323847';
+      ctx.beginPath();
+      ctx.arc(x, on ? 29 : 24, on ? 6 : 3, 0, TAU);
+      ctx.fill();
+    }
+    ctx.fillStyle = shift ? '#ff472a' : mint;
+    ctx.fillRect(12, 80, 488, 4);
+    ctx.fillRect(12, 97, 156, 181);
+    label(gear < 0 ? 'R' : gear || 'N', 90, 247, 160, '#031116', 900);
+    label(kmh, 339, 213, 146, '#fff', 900);
+    label('K M / H', 339, 263, 31, pale);
+    ctx.fillStyle = '#36454e';
+    ctx.fillRect(12, 293, 488, 3);
+    label('LAP', 55, 337, 32, pale);
+    label(lap, 132, 338, 37, '#fff');
+    label('RPM', 298, 337, 32, pale);
+    label((rev * 150).toLocaleString('en-US'), 432, 338, 37, '#fff');
+    texture.needsUpdate = true;
+  };
+}
+
+function faceTexture(controls, knobs) {
+  const ctx = canvas(1360, 720);
+  ctx.fillStyle = '#11151c';
+  ctx.fillRect(0, 0, 1360, 720);
+  for (let y = -1; y < 90; y++) {
+    for (let x = -1; x < 171; x++) {
+      const cross = ((x + y) & 3) < 2;
+      ctx.fillStyle = cross ? '#202631' : '#161c24';
+      ctx.fillRect(x * 8, y * 8, cross ? 8 : 7, cross ? 7 : 8);
+      ctx.fillStyle = cross ? '#2d323f' : '#202632';
+      ctx.fillRect(x * 8, y * 8 + 2, cross ? 8 : 2, cross ? 1 : 6);
+    }
+  }
+  ctx.translate(680, 360);
+  ctx.scale(4, -4);
+  const lettering = (str, x, y, size, color = '#f5f9ff') => {
+    ctx.save();
+    ctx.scale(1, -1);
+    ctx.textAlign = 'center';
+    ctx.font = 'bold ' + size + 'px Arial, sans-serif';
+    ctx.fillStyle = color;
+    ctx.fillText(str, x, -y);
+    ctx.restore();
+  };
+  for (const [x, y, label] of controls) {
+    lettering(label, x, y + 11.5, 5.4);
+    ctx.fillStyle = '#06090b';
+    ctx.beginPath();
+    ctx.arc(x, y, 10, 0, TAU);
+    ctx.fill();
+  }
+  for (const [x, y, label, hue] of knobs) {
+    lettering(label, x, y + 19, 5.8, hue);
+    for (let i = 0; i < 12; i++) {
+      const a = i * TAU / 12;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(-a);
+      ctx.fillStyle = i < 4 ? hue : '#f5f5f5';
+      ctx.fillRect(-0.7, 12.5, 1.4, 3);
+      ctx.restore();
+    }
+  }
+  return map(ctx);
+}
+
+// UV coordinates go around the glove and along its length, allowing piping
+// and panels to follow the hand from the knuckles back to the cuff.
+function gloveMap() {
+  const ctx = canvas(1024, 768);
+  ctx.fillStyle = '#131e2c';
+  ctx.fillRect(0, 0, 1024, 768);
+  function path(points, fill, stroke, width) {
+    ctx.beginPath();
+    points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+    if (fill) {
+      ctx.fillStyle = fill;
+      ctx.fill();
+    }
+    if (stroke) {
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = width;
+      ctx.stroke();
+    }
+  }
+  path([[0, 760], [0, 280], [205, 118], [455, 395], [550, 768]], '#233549', '#060e17', 9);
+  path([[0, 464], [105, 380], [185, 412], [385, 294], [432, 372], [203, 544], [105, 499], [0, 564]], '#00b698');
+  path([[0, 586], [105, 529], [199, 575], [446, 388]], null, '#84ffef', 10);
+  path([[0, 680], [182, 690], [255, 723], [488, 673]], null, '#0e1822', 18);
+  path([[0, 682], [182, 692], [255, 725], [488, 675]], null, '#3d5364', 5);
+  path([[0, 260], [185, 110], [376, 265], [472, 228]], null, '#00ffdc', 18);
+  path([[440, 0], [385, 286], [490, 490], [660, 495], [815, 0]], '#131f2a', '#51727c', 8);
+  for (let i = 0; i < 3; ++i) {
+    path([[130 + 43 * i, 358], [199 + 43 * i, 222], [231 + 43 * i, 222], [163 + 43 * i, 358]], '#f3fcff');
+  }
+  // Subtle knitted surface.
+  ctx.fillStyle = 'rgba(225,248,255,.075)';
+  for (let y = 0; y < 768; y += 5) {
+    for (let x = (y & 1) * 3; x < 1024; x += 6) ctx.fillRect(x, y, 2, 3);
+  }
+  return map(ctx);
+}
+
+function gloveGeometry() {
+  const sections = [
+    // rearward distance, lateral position, height, width radius, height radius
+    [-29, 161, 0, 10, 24], [-23, 165, 3, 18, 40], [-13, 167, 4, 24, 46],
+    [3, 168, 5, 26, 47], [15, 166, 5, 28, 46], [27, 164, 4, 29, 44],
+    [38, 163, 1, 31, 40], [49, 164, -4, 30, 37], [61, 166, -12, 30, 32],
+    [70, 167, -17, 31, 30], [74, 169, -19, 33, 32], [80, 170, -22, 33, 33],
+  ];
+  const data = [], uv = [], index = [], n = 32;
+  sections.forEach(([z, x, y, rx, ry], i) => {
+    for (let j = 0; j <= n; j++) {
+      const a = j * TAU / n;
+      const t = Math.sin(a), u = Math.cos(a);
+      const knuckle = Math.pow(Math.cos(t * 2 * Math.PI), 4) * 2.1 * Math.max(0, 1 - Math.abs(z) / 40);
+      data.push(x + u * (rx + knuckle) - t * 4, y + ry * t, z + 9 * t);
+      uv.push(j / n, i / (sections.length - 1));
+      if (i && j) {
+        const k = i * (n + 1) + j;
+        index.push(k - n - 2, k - n - 1, k, k - n - 2, k, k - 1);
+      }
+    }
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(data, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+
+function sleeveGeometry() {
+  // The ribbed glove cuff gives way to loose fabric as the sleeve approaches
+  // the elbow. Vary the fold height around the arm to break up circular seams.
+  const rings = [
+    [0,32,ink], [12,36,ink], [14,37,rubber], [17,37,rubber],
+    [18,37,turquoise], [23,37,turquoise], [24,37,ink], [30,38,ink], [31,39,0x213246],
+    [43,41,0x1d3544], [44,42,ink], [49,43,ink], [51,41,0x101624],
+    [52,42,white], [56,43,white], [57,43,0x0b1320], [61,43,0x0e1d2c],
+    [62,42,0x122636], [72,39,0x0e1d2c], [83,45,0x1b3146], [89,46,0x213548],
+    [98,44,0x102536], [103,42,0x0e1d29], [112,46,0x1f3444], [117,46,0x122435],
+    [126,44,0x142537], [144,47,0x132336], [154,48,0x1b2b3c], [168,45,0x16283b],
+    [190,50,0x132336], [240,52,0x132336], [280,54,0x132336],
+  ];
+  const positions = [], index = [], colors = [], sides = 32;
+  rings.forEach(([z, radius, color], i) => {
+    const c = new THREE.Color(color);
+    for (let j = 0; j < sides; j++) {
+      const a = j * TAU / sides;
+      const u = Math.cos(a), v = Math.sin(a);
+      const fold = THREE.MathUtils.smoothstep(z, 54, 103);
+      const r = radius + fold * Math.sin(5*a + z * .047) * 1.5;
+      positions.push(u * r, v * r, z + fold * (u * 13 + v * 6 + Math.cos(2*a + z * .021) * 3));
+      colors.push(c.r, c.g, c.b);
+      if (i) {
+        const p = i*sides + j, q = i*sides + (j + 1) % sides;
+        index.push(p - sides, q - sides, q, p - sides, q, p);
+      }
+    }
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+export function createWheel() {
+  const column = new THREE.Group();
+  const rotor = new THREE.Group();
+  const assembly = new THREE.Group();
+  column.add(assembly);
+  assembly.add(rotor);
+  assembly.position.set(0, 0.816, -0.126);
+  assembly.scale.setScalar(0.001);
+  assembly.rotation.x = -0.25;
+  const controls = [
+    [-85, 46, 'DRS', 0x16f8ca], [-86, 15, 'N', 0xffcd22], [-83, -16, 'RAD', 0x387dff],
+    [85, 46, 'PIT', 0xfd3730], [86, 15, 'OV', 0xeaee26], [83, -16, 'OK', 0x24e796],
+  ];
+  const knobs = [
+    [-49, -46, 'BRAKE', '#ffad35', 0xff9011],
+    [0, -46, 'STRAT', '#00f9e9', turquoise],
+    [49, -46, 'DIFF', '#9bb9ff', 0x5497ff],
+  ];
+  const gl = gloveMap();
+  const skin = new THREE.MeshStandardMaterial({ map: gl, roughness: 0.88 });
+  const cloth = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+  const casing = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.36, roughness: 0.44 });
+  const alloy = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.74, roughness: 0.28 });
+  const buttons = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.12, roughness: 0.32 });
+  const batches = new Map();
+  const vec = p => new THREE.Vector3(...p);
+
+  function part(geo, color, mat = casing) {
+    const geom = geo.index ? geo.toNonIndexed() : geo;
+    const count = geom.getAttribute('position').count;
+    const c = new THREE.Color(color);
+    const buffer = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) c.toArray(buffer, i * 3);
+    geom.setAttribute('color', new THREE.BufferAttribute(buffer, 3));
+    if (!batches.has(mat)) batches.set(mat, []);
+    batches.get(mat).push(geom);
+  }
+  function disk(x, y, z, r, depth, color, mat = casing, segments = 24) {
+    part(new THREE.CylinderGeometry(r, r, depth, segments).rotateX(Math.PI / 2).translate(x, y, z), color, mat);
+  }
+  function tube(pts, r, color, mat = casing, n = 18) {
+    const path = new THREE.CatmullRomCurve3(pts.map(vec));
+    part(new THREE.TubeGeometry(path, n, r, 10, false), color, mat);
+  }
+  function pad(pos, radii, color, mat = cloth, angle = 0) {
+    part(new THREE.SphereGeometry(1, 20, 14).scale(...radii).rotateZ(angle).translate(...pos), color, mat);
+  }
+  const outline = [
+    [0, 80], [66, 80], [73, 74], [98, 74], [118, 59], [114, 51], [103, 44],
+    [99, 19], [104, -21], [115, -40], [113, -51], [79, -60], [65, -70], [0, -70],
+  ];
+  const shape = new THREE.Shape([
+    ...outline, ...outline.slice(1, -1).reverse().map(([x,y]) => [-x,y])
+  ].map(p => new THREE.Vector2(...p)));
+  const body = new THREE.ExtrudeGeometry(shape, {
+    depth: 28, bevelThickness: 4, bevelSize: 4, bevelSegments: 4,
+  });
+  part(body.translate(0, 0, -14), ink);
+  const plate = new THREE.ShapeGeometry(shape);
+  const pos = plate.attributes.position;
+  for (let i = 0; i < pos.count; i++)
+    plate.attributes.uv.setXY(i, pos.getX(i) / 340 + 0.5, pos.getY(i) / 180 + 0.5);
+  const panel = new THREE.Mesh(plate, new THREE.MeshStandardMaterial({
+    map: faceTexture(controls, knobs), metalness: 0.1, roughness: 0.6, emissive: 0x080a0c,
+  }));
+  panel.position.z = 18.2;
+  rotor.add(panel);
+  part(new THREE.BoxGeometry(134, 96, 2).translate(0, 30, 19.2), 0x040506);
+  disk(0, 0, -35, 54, 46, ink);
+  disk(0, 0, -58, 46, 22, silver, alloy);
+  disk(0, 0, -132, 26, 148, ink);
+
+  for (const [x,y,,color] of controls) {
+    disk(x, y, 20, 9.8, 3, 0x7e8792, alloy);
+    disk(x, y, 22, 8.8, 4, 0x11141a);
+    disk(x, y, 24.5, 6.9, 5, color, buttons);
+    pad([x, y, 27], [6.8, 6.8, 1.7], color, buttons);
+  }
+  for (const [x, y,,,color] of knobs) {
+    disk(x, y, 20, 12, 4, color, buttons);
+    disk(x, y, 25, 10.6, 8, rubber, casing, 12);
+    disk(x, y, 29, 8.5, 2, ink);
+    const theta = x / 55 + 0.25;
+    part(new THREE.BoxGeometry(2.5, 8, 1.5).translate(0, 6, 0).rotateZ(theta).translate(x,y,30), white);
+    for (let i = 0; i < 12; i++) {
+      const a = i * TAU / 12;
+      disk(x + 10 * Math.cos(a), y + 10 * Math.sin(a), 25, 1, 7.6, 0x323844, alloy, 6);
+    }
+  }
+
+  const forearms = [];
+  const glove = gloveGeometry(), sleeveGeo = sleeveGeometry();
+  for (const side of [-1, 1]) {
+    for (const [x,y] of [[70,70], [103,55], [71,-38], [28,-62]]) {
+      disk(x * side, y, 19, 3.2, 1.5, 0x98a0a8, alloy);
+      disk(x * side, y, 20, 1.9, 1, ink, casing, 6);
+    }
+    const handPath = arr => arr.map(([x,y,z]) => [x * side,y,z]);
+    tube(handPath([[97,60,0], [133,64,0], [149,52,0], [153,0,2], [147,-40,0], [130,-55,0], [88,-46,0]]),
+      16, rubber, casing, 36);
+    tube(handPath([[97,66,14], [131,69,14], [149,53,14], [151,26,14]]), 2.4, turquoise, buttons);
+    part(new THREE.BoxGeometry(98, 25, 6).rotateZ(0.12 * side).translate(side * 91,33,-39), 0x485059, alloy);
+
+    const hand = new THREE.Mesh(glove, skin);
+    hand.scale.x = side;
+    rotor.add(hand);
+    for (let i = 0; i < 4; ++i) {
+      const h = 36 - i * 22;
+      const curve = handPath([[165,h+1,-5], [161,h,-22], [144,h-1,-27], [132,h-3,-21], [128,h-4,-18], [130,h-3,-6], [136,h-3,-1]]);
+      tube(curve, 11.3 - i * 0.45, 0x142237, cloth, 12);
+      pad(curve[curve.length-1], [11,11,10], 0x1a2935);
+    }
+    // The thumb rests around the inner grip, within reach of the push buttons.
+    const thumb = handPath([[157,-8,40], [140,5,36], [127,21,31], [122,31,23], [120,32,10]]);
+    tube(thumb, 13.4, 0x243d51, cloth);
+    pad(thumb[0], [18,19,16], 0x142134);
+    pad(thumb[4], [13.2,13.2,13.2], 0x1b2a39);
+    tube(handPath([[146,5,51], [136,12,48], [127,21,44], [120,29,39], [117,39,32], [123,45,18]]), 1.9, turquoise, cloth);
+    tube(handPath([[151,-13,52], [134,-3,46], [122,8,40], [113,22,34], [108,32,22]]), 1.6, 0x556575, cloth);
+    tube(handPath([[136,36,19], [135,30,30], [136,23,37], [139,16,41]]), 1.35, ink, cloth);
+    pad([side*169, -21, 75], [34,35,29], ink);
+
+    const sleeve = new THREE.Mesh(sleeveGeo, cloth);
+    assembly.add(sleeve);
+    forearms.push({ sleeve, wrist: new THREE.Vector3(side*169,-21,73),
+      elbow: new THREE.Vector3(side*213,-146,294) });
+  }
+  for (const [mat, geo] of batches) rotor.add(new THREE.Mesh(mergeGeometries(geo), mat));
+
+  const draw = dashboard(rotor);
+  column.userData.update = (steer, kmh, gear, rpm, lap) => {
+    rotor.rotation.z = -1.15 * Math.tanh(7.8 * steer);
+    for (const { sleeve, wrist, elbow } of forearms) {
+      sleeve.position.copy(wrist).applyQuaternion(rotor.quaternion);
+      sleeve.quaternion.setFromUnitVectors(forward, direction.subVectors(elbow, sleeve.position).normalize());
+    }
+    draw(kmh, gear, rpm, lap);
+  };
+  const forward = new THREE.Vector3(0,0,1), direction = new THREE.Vector3();
+  column.userData.update(0, 0, 1, 0.18, 1);
+  return column;
+}

@@ -1,0 +1,55 @@
+APEX | RIVIERA GRAND PRIX
+Windows x64 | Offline | First playable build 0.1
+
+START
+Extract the entire ZIP to a normal folder. Run "Apex Riviera.exe" inside.
+Keep the other files and folders beside the executable. No installer,
+network connection or additional tools are required. This independent
+build has no publisher signature. Only use a copy from a trusted source.
+
+The app opens full screen. Press F11 to play in a window.
+Use arrows and Enter or click a menu item. Esc goes back.
+A standard Xbox-style controller can use the D-pad and A / B.
+
+DRIVE
+                       Keyboard                    Controller
+Throttle               W / Up                      RT
+Brake                  S / Down                    LT
+Steer                  A D / Left Right            Left stick
+Change camera          C                           Y
+Look behind            Hold Space                  Hold LB
+Recover to track       R                           X
+Pause                  Esc                         Start / Menu
+
+Start with Time Trial to learn the course. Hold the accelerator during
+the five lights. The car moves when the lights go out. The lap timer
+starts when you cross the line under the gantry. Esc pauses your run.
+Best laps and settings are saved on this PC when storage is available.
+
+Grand Prix starts you seventh against six rivals. Complete three laps.
+The race clock starts at lights out. The lap clock starts at the line.
+Red side arrows warn about nearby cars. Ride in a rival's slipstream on
+the straights, then pull alongside before braking. R costs you speed.
+
+Handling is an accessible racing model. Automatic gears and speed-sensitive
+steering are always enabled. With assist on, the car helps you slow down for
+bends and stabilizes the steering. You still need to steer. Tap the keys for
+small corrections. For more control try a gamepad, switch assist off in
+Settings, brake before turn-in, and feed the throttle back in as you unwind
+the steering. There is no racing-wheel or force feedback integration.
+
+GRAPHICS
+Start on High. Performance Test drives the car for you, warming up for
+two seconds and measuring the next 20. It reports average FPS and the
+average rate over the slowest 1% of frames. These are frame intervals
+reported by the app, affected by display refresh rate and system load.
+Try Medium if High isn't smooth. You can also enable Show FPS in Settings.
+Low removes dynamic shadows. Medium, High and Ultra cap render width at
+1920, 2560 and 4096 pixels respectively, subject to display resolution.
+The game requires working hardware acceleration and WebGL 2.
+On a hybrid GPU laptop select the high-performance GPU for Apex Riviera.exe
+in Windows Settings > System > Display > Graphics.
+
+This is an original fictional circuit and open-wheel car. No official
+teams or commercial game assets are included. Third-party engine, library
+and font notices are included in this folder.

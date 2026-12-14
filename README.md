@@ -1,0 +1,39 @@
+# APEX · Riviera Grand Prix
+
+An offline formula racing game for Windows x64. See PLAY.txt for controls and PLAN.md for design and performance goals.
+
+### Source build
+
+Use Node.js 24 and npm. The Windows packaging step uses the command line tools zip and unzip on Linux or WSL. No external model or texture downloads are required. The track, vehicles, scenery and sounds are made procedurally.
+
+```sh
+npm ci
+npm test
+npm run build
+```
+
+Open dist/index.html in a WebGL 2 browser to play locally. On systems with Chromium installed, set CHROME to the browser executable path and run npm run test:play for an optional headless software-rendering test. This can take several minutes. The default browser executable is /usr/bin/chromium.
+
+### Windows packaging
+
+Place the official Electron 45.7.0 x64 runtime archive in runtime/ beside SHASUMS256.txt from this source archive. The packaging script checks SHA-256 before use.
+
+```sh
+curl -fL https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-win32-x64.zip -o runtime/electron-v45.7.0-win32-x64.zip
+npm run package
+unzip -tq Apex-Riviera-Windows-x64.zip
+```
+
+The portable build uses an unmodified runtime executable with a new filename. The game itself is unsigned. The Linux desktop and benchmark smoke tests in tests/ are optional. They expect the matching Electron Linux x64 archive extracted under runtime/linux/ and the unpacked app directory from npm run package.
+
+### Where to make changes
+
+- src/physics.js contains the driving model, traffic and contact logic.
+- src/session.js handles start lights, timing and race classification.
+- src/graphics.js handles rendering, lighting, cameras and quality presets.
+- src/track.js and src/scenery.js create the circuit and surroundings.
+- src/car.js and src/wheel.js build the car, driver and instruments.
+- src/audio.js synthesizes sounds using Web Audio.
+- src/main.js, src/hud.js, src/style.css and src/index.html provide controls, menus and HUD.
+- src/benchmark.js drives the automatic performance test.
+- desktop.cjs is the Electron main process. The renderer is sandboxed with Node integration disabled. A hash-based content security policy protects the bundled script.

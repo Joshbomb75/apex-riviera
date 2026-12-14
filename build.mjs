@@ -1,0 +1,41 @@
+import {build} from 'esbuild';
+import fs from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
+
+const out='dist';
+fs.mkdirSync(out,{recursive:true});
+const bundle=await build({entryPoints:['src/main.js'],bundle:true,format:'iife',target:'chrome120',minify:true,write:false,legalComments:'inline'});
+const js=bundle.outputFiles[0].text;
+let style=fs.readFileSync('src/style.css','utf8');
+const licenses=['three/LICENSE','@fontsource/barlow/LICENSE','@fontsource/barlow-condensed/LICENSE'].map(path=>path+'\n'+fs.readFileSync('node_modules/'+path,'utf8')).join('\n\n');
+const font=(name,weight,type='normal')=>{
+  const data=fs.readFileSync('node_modules/@fontsource/'+name+'/files/'+name+'-latin-'+weight+'-'+type+'.woff2','base64');
+  style+='\n@font-face{font-family:'+name+';font-weight:'+weight+';font-style:'+type+';src:url(data:font/woff2;base64,'+data+') format("woff2")}';
+};
+font('barlow',500);font('barlow',700);font('barlow',900,'italic');
+font('barlow-condensed',600);font('barlow-condensed',700,'italic');
+const hash=createHash('sha256').update(js).digest('base64');
+const html=fs.readFileSync('src/index.html','utf8').replace('SCRIPT_HASH',hash)
+  .replace('<!--style-->',()=>'<style>'+style+'</style>')
+  .replace('<!--bundle-->',()=>'<script>'+js+'</script>')
+  .replace('<!--credits-->',()=>'<template>'+licenses.replaceAll('&','&amp;').replaceAll('<','&lt;')+'</template>');
+fs.writeFileSync(out+'/index.html',html);
+console.log('Built offline app',html.length);
+if(process.argv.includes('--win')){
+  const base='Apex-Riviera',root='out/'+base,app=root+'/resources/app';
+  const version='45.7.0',zip='electron-v'+version+'-win32-x64.zip';
+  const expected=fs.readFileSync('runtime/SHASUMS256.txt','utf8').split('\n').find(l=>l.endsWith(zip)).split(' ')[0];
+  if(createHash('sha256').update(fs.readFileSync('runtime/'+zip)).digest('hex')!==expected)throw Error('Electron checksum');
+  fs.mkdirSync(root,{recursive:true});
+  execFileSync('unzip',['-qo','runtime/'+zip,'-d',root,'-x','resources/default_app.asar','locales/*']);
+  execFileSync('unzip',['-qo','runtime/'+zip,'locales/en-US.pak','-d',root]);
+  fs.renameSync(root+'/electron.exe',root+'/Apex Riviera.exe');
+  fs.mkdirSync(app,{recursive:true});
+  fs.writeFileSync(app+'/package.json',JSON.stringify({name:'apex-riviera',version:'0.1.0',main:'desktop.cjs'}));
+  for(const file of ['desktop.cjs','icon.png'])fs.copyFileSync(file,app+'/'+file);
+  fs.copyFileSync(out+'/index.html',app+'/index.html');
+  fs.writeFileSync(root+'/GAME-LICENSES.txt',licenses);
+  fs.copyFileSync('PLAY.txt',root+'/PLAY.txt');
+  execFileSync('zip',['-q','-r','-3','../Apex-Riviera-Windows-x64.zip',base],{cwd:'out'});
+}

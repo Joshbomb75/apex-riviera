@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-SCRIPT_HASH'; img-src data: blob:; font-src data:; style-src 'unsafe-inline'">
+<title>APEX • Riviera Grand Prix</title>
+<!--style-->
+</head>
+<body>
+<canvas id="world"></canvas>
+<div id="lens"></div>
+<div id="hud" hidden>
+  <div id="position" class="glass"><section><small id="rankLabel">POS</small><strong id="rank">7</strong><i id="field">/ 7</i></section><section><small>LAP</small><strong id="lap">1</strong><i id="laps">/ 3</i></section></div>
+  <div id="clock" class="glass"><div><small>TIME</small><span id="time">0:00.000</span></div><div><small>BEST</small><span id="best">–:––.–––</span></div></div>
+  <canvas id="map" width="460" height="440"></canvas>
+  <div id="dash" class="glass"><div class="rev"><div id="tach"></div></div><div><b id="gear">1</b><strong id="speed">0</strong><small>KM/H</small></div></div>
+  <div id="pedals"><div><small>THR</small><s><b id="throttle"></b></s></div><div><small>BRK</small><s><b id="brake"></b></s></div></div>
+  <div id="signals" hidden><div id="lamps"><i></i><i></i><i></i><i></i><i></i></div><div id="hint"></div></div>
+  <div id="toast" hidden></div>
+  <div id="left" class="nearby" hidden></div><div id="right" class="nearby" hidden></div>
+</div>
+<div id="panel" hidden>
+  <div class="sheet">
+    <div id="brand">
+      <svg viewBox="0 0 406 78" aria-label="Apex" role="img">
+        <path fill="currentColor" d="M0 77L65 1H97L106 77H79L74 24L31 77Z M44 77L69 47L72 77Z"/>
+        <g transform="translate(132 1) skewX(-17)" fill="currentColor">
+          <path fill-rule="evenodd" d="M0 0H72Q94 0 94 19V33Q94 54 72 54H27V76H0ZM27 18V36H62Q67 36 67 31V23Q67 18 62 18Z"/>
+          <path d="M101 0H184V18H128V29H177V45H128V58H184V76H101Z M188 0H222L278 76H244Z"/>
+          <path fill="#32f7ce" d="M189 76L246 0H277L220 76Z"/>
+        </g>
+      </svg>
+      <div>RIVIERA <em>GRAND PRIX</em></div>
+    </div>
+    <div class="eyebrow" id="subtitle"></div>
+    <h1 id="heading"></h1>
+    <div id="extra"></div>
+    <nav id="choices"></nav>
+    <div id="note"></div>
+  </div>
+  <div id="event"><div class="tricolor"></div><div>PORT AZUR<small>2.81 KM &nbsp; / &nbsp; 12 TURNS</small></div></div>
+  <div id="footer"></div>
+</div>
+<div id="fps" hidden></div>
+<div id="loading"><svg viewBox="0 0 216 141"><path fill="#32f7ce" d="M0 141L123 0H170L216 141H166L135 47L55 141Z"/><path fill="white" d="M88 141L133 87L149 141Z"/></svg><div id="status">Preparing circuit</div></div>
+<!--credits-->
+<!--bundle-->
+</body>
+</html>
