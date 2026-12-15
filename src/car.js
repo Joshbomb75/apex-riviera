@@ -1103,7 +1103,12 @@ export function createCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
   }
 
   // Roll hoop, driver and tapered engine cover.
-  const cover=plan.cowling;
+  // On the two pressure cars the intake sits just behind the tapered
+  // canopy. Blend the offset out before the tail and rear suspension.
+  const pressure=kit==='orbit'||kit==='dive';
+  const cowlZ=z=>pressure?z+.24*THREE.MathUtils.clamp((1.45-z)/.8,0,1):z;
+  const fairing=rows=>pressure?rows.map(([z,...r])=>[cowlZ(z),...r]):rows;
+  const cover=fairing(plan.cowling);
   add(shell(cover,shellRes,.8),m.paint,color);
   const tail=cover.slice(1,-1);
   // Follow the contour of the engine cowling with a tapered carbon sash
@@ -1135,13 +1140,13 @@ export function createCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
     add(block([s*.216,.854,.292],[.091,.066,.421],isPlayer?.026:0),m.matte,dark);
   }
   add(surface(tail,1,([z,w,,y],u)=>[(u-.5)*w*.44,y+.002,z,u,z*8],true),carbon,weave);
-  add(shell([[.482,.001,1.17,1.172],[.49,.12,1.079,1.248],[.553,.118,1.071,1.249],[.66,.001,1.12,1.124]],16,.69),m.matte,black);
-  add(block([0,1.271,.722],[.049,.067,.048]),m.metal,dark);
-  add(block([0,1.309,.722],[.204,.044,.063],.014),m.metal,dark);
+  add(shell(fairing([[.482,.001,1.17,1.172],[.49,.12,1.079,1.248],[.553,.118,1.071,1.249],[.66,.001,1.12,1.124]]),16,.69),m.matte,black);
+  add(block([0,1.271,cowlZ(.722)],[.049,.067,.048]),m.metal,dark);
+  add(block([0,1.309,cowlZ(.722)],[.204,.044,.063],.014),m.metal,dark);
   if(kestrel){
     // Continuous knife-edged fairing on the otherwise low engine cover.
-    const fin=[[.80,1.177,1.218],[1.08,1.03,1.211],[1.479,.846,1.148],
-      [1.884,.699,1.076],[2.08,.568,.921],[2.092,.564,.59]];
+    const fin=fairing([[.80,1.177,1.218],[1.08,1.03,1.211],[1.479,.846,1.148],
+      [1.884,.699,1.076],[2.08,.568,.921],[2.092,.564,.59]]);
     add(shell(fin.map(([z,a,b])=>[z,.009,a,b]),12,.223),m.paint,secondary);
     for(const s of sides){
       add(surface(fin.slice(0,-1),1,([z,a,b],v)=>[s*.010,b-.022+v*.017,z,v,z],s<0),m.paint,trim);
@@ -1150,11 +1155,11 @@ export function createCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
   }else if(manta){
     // A pair of over-shoulder inlets and an elevated rear stabiliser.
     for(const s of sides){
-      add(shell([[.607,.001,1.079,1.081,s*.197],[.635,.084,1.018,1.174,s*.189],
+      add(shell(fairing([[.607,.001,1.079,1.081,s*.197],[.635,.084,1.018,1.174,s*.189],
         [.758,.081,.99,1.181,s*.194],[1.174,.036,.908,1.093,s*.214],
-        [1.389,.001,1.021,1.022,s*.211]],20,.6),m.paint,secondary);
-      add(rod([s*.197,1.094,.605],[s*.197,1.094,.647],.051,.057,18),m.matte,black);
-      add(new THREE.TorusGeometry(.054,.005,6,24).translate(s*.197,1.094,.603),m.paint,trim);
+        [1.389,.001,1.021,1.022,s*.211]]),20,.6),m.paint,secondary);
+      add(rod([s*.197,1.094,cowlZ(.605)],[s*.197,1.094,cowlZ(.647)],.051,.057,18),m.matte,black);
+      add(new THREE.TorusGeometry(.054,.005,6,24).translate(s*.197,1.094,cowlZ(.603)),m.paint,trim);
       add(rod([s*.122,.851,1.746],[s*.133,1.125,1.875],.018,.012),m.metal,dark);
       add(block([s*.408,1.135,1.858],[.013,.091,.151],.005,-.11),m.paint,color);
     }

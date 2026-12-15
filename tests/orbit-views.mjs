@@ -14,9 +14,8 @@ const car=new Group(),pose=createOrbitalKit(car,0xff851a),panes=[];
 pose({jets:1,canopy:1,thrust:0,reverse:0,jetX:0,jetY:0},0);
 car.updateMatrixWorld(true);
 car.traverse(o=>{if(o.material?.isMeshStandardMaterial&&o.material.transparent)panes.push(o)});
-assert.equal(panes.length,4);
-assert.deepEqual(panes.filter(o=>o.material.name==='Bonded glass').map(o=>o.name).sort(),
-  ['Pressure windscreen','Rear pressure window']);
+assert.equal(panes.length,2);
+assert.ok(panes.every(o=>o.material.name==='Pressure glazing'));
 assert.equal(panes.filter(o=>o.name==='Roll-up laminate').length,2);
 const probe=new Raycaster(undefined,new Vector3(0,-1,0));
 for(const side of [-1,1]){

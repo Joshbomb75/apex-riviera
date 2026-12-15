@@ -3,6 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
+import {createHash} from 'node:crypto'
 import {shell} from '../src/orbit/kit.js'
 
 const sides=[-1,1]
@@ -17,58 +18,81 @@ function rig(){
       for(const move of actuators)move(amount)
       car.updateMatrixWorld(true)
     },
+    car,
     seals:car.getObjectsByProperty('name','Pressure leaf'),
     panes:car.getObjectsByProperty('name','Roll-up laminate')
   }
 }
 
-test('Both roof locks stay on their own side, track the film and meet above the driver',()=>{
-  const {pose,panes,seals}=rig()
+// Locate a transverse section in the actual mesh. Following the same
+// material vertices lets us detect a drawing trick, stretch or a jump.
+function midsection(pane){
+  const p=pane.geometry.attributes.position
+  const row=[]
+  for(let j=0;j<p.count;j++)if(Math.abs(p.getZ(j)+.025)<1e-6)row.push(j)
+  assert.ok(row.length>=48)
+  return row.map(j=>new T.Vector3().fromBufferAttribute(p,j))
+}
+
+test('Both halves unwind from their side rails at constant speed and meet at the crown',()=>{
+  const {pose,panes,seals,car}=rig()
   assert.equal(seals.length,2)
   assert.equal(panes.length,2)
   const last=[null,null]
   for(let i=0;i<=200;i++){
     pose(i/200)
+    const visible=new Set()
+    car.traverseVisible(o=>visible.add(o))
     for(const [k,side] of sides.entries()){
-      const {geometry:g,visible}=panes[k],lock=seals[k]
-      assert.equal(visible,i>0)
-      const box=new T.Box3().setFromObject(lock,true)
-      const inner=side>0?box.min.x:-box.max.x
-      assert.ok(inner>=-1e-8&&inner<.46)
-      if(i===200)assert.ok(inner<1e-8&&box.min.y>1.47)
-      const tip=new T.Vector3().fromBufferAttribute(g.attributes.position,0)
-      const lip=lock.localToWorld(new T.Vector3(0,.008,tip.z))
-      assert.ok(lip.distanceTo(tip)<.00013,'lock must follow the pane within 0.13 mm')
-      if(i>0){
+      const pane=panes[k],g=pane.geometry
+      assert.ok(visible.has(pane)&&visible.has(seals[k]))
+      assert.equal(Math.min(g.index.count,g.drawRange.count),g.index.count)
+      const points=midsection(pane),tip=points.at(-1)
+      let length=0
+      for(let j=1;j<points.length;j++)length+=points[j].distanceTo(points[j-1])
+      // Chords on a tightly wound roll slightly underestimate arc length.
+      assert.ok(length>.886&&length<.905,'laminate lost or stretched')
+      for(const {x,y} of points){
+        assert.ok(x*side>=0&&x*side<.538&&y>.826&&y<1.496)
+        // At this cross section the halo is a 34 mm radius tube.
+        assert.ok(Math.hypot(x*side-.367,y-1.276)>.046,'insufficient halo clearance')
+      }
+      const lip=seals[k].children[0].geometry.attributes.position
+      let nearest=Infinity
+      for(let j=0;j<lip.count;j++)if(Math.abs(lip.getZ(j)-tip.z)<1e-6){
+        nearest=Math.min(nearest,tip.distanceTo(new T.Vector3().fromBufferAttribute(lip,j)))
+      }
+      assert.ok(nearest<.0031,'the protective strip must ride the glass')
+      if(i===0){
+        assert.ok(Math.abs(tip.x*side-.492)<1e-6)
+        assert.ok(points.every(p=>p.y<=.904001&&p.x*side>.4919),'stow inside the side rail')
+        assert.ok(points.some(p=>p.y<.832),'the film must reach the drum')
+        for(let j=0;j<g.attributes.position.count;j++)assert.ok(g.attributes.position.getY(j)<.939)
+      }else{
         const step=tip.distanceTo(last[k])
-        assert.ok(step>.00477&&step<.00479,'constant material feed per unit of stroke')
+        assert.ok(step>.00450&&step<.00453,'constant feed along the curved arch')
       }
+      if(i===200)assert.ok(Math.abs(tip.x)<1e-8&&tip.y>1.49)
       last[k]=tip
-      const points=g.attributes.position,end=g.drawRange.count/6
-      for(let j=0;j<=end;j++){
-        const x=points.getX(j*2)*side,y=points.getY(j*2)
-        assert.ok(x>=-1e-8&&x<.457)
-        assert.ok(y>=.869&&y<1.485)
-        // Mirrors are outside the cassette. The widest point of the
-        // carbon hoop including its tube is below the curved shoulder.
-        assert.ok(x>.413||y>1.36)
-        assert.ok(Math.abs(points.getZ(j*2+1)-points.getZ(j*2)-1.006)<1e-6)
-      }
     }
+    assert.equal(last[0].x,-last[1].x)
+    assert.equal(last[0].y,last[1].y)
   }
 })
 
-test('A replay seek restores every roof vertex, normal and seal, including a jump to the road',()=>{
-  const {pose,panes,seals}=rig()
+test('Replay restores the entire laminate, seals and pins even after jumping to the grid',()=>{
+  const {pose,car}=rig()
   function capture(t){
     pose(t)
-    return panes.map(({geometry:g},i)=>[
-      ...seals[i].matrixWorld.elements,g.drawRange.count,
-      ...g.attributes.position.array,...g.attributes.normal.array
-    ])
+    const hash=createHash('sha256')
+    car.traverse(o=>{
+      hash.update(JSON.stringify([o.visible,o.matrixWorld.elements,o.material?.color]))
+      if(o.geometry)for(const a of Object.values(o.geometry.attributes))hash.update(a.array)
+    })
+    return hash.digest('hex')
   }
   const expected=Array.from({length:51},(_,i)=>capture(i/50))
-  for(let i=50;i>=0;i--)assert.deepEqual(capture(i/50),expected[i])
+  for(let i=50;i>=0;i--)assert.equal(capture(i/50),expected[i])
   capture(1)
-  assert.deepEqual(capture(0),expected[0])
+  assert.equal(capture(0),expected[0])
 })

@@ -88,7 +88,7 @@ function audit({kit,samples,chassis,match,internal}){
       if(wheel&&mesh.material.alphaTest>0)return
       return {name:wheel||name,kind:wheel?'wheel':'body'}
     }
-    if(/pressure leaf|roll-up laminate/i.test(name))return {name,kind:'seal'}
+    if(/pressure leaf|roll-up laminate|seal pins/i.test(name))return {name,kind:'seal'}
     if(path.includes('Canopy guides'))return {name,kind:'guide'}
     if(path.some(s=>/plume|wake/i.test(s)))return
     if(/skirt shutter/i.test(name))return {name,kind:'shutter'}
@@ -320,16 +320,26 @@ function audit({kit,samples,chassis,match,internal}){
     poses+=2*(n+1)
   }
   if(!flight){
-    // Check the actual helmet, winglet and shoulder triangles against
-    // the most forward point on the rear screen at both steering stops.
-    const glass=car.getObjectByName('Rear pressure window')
-    const wall=new Box3().setFromObject(glass,true).min.z
-    const bound=new Box3()
+    // Both tapered halves wrap around the helmet. Check actual triangles
+    // at both steering stops, then shift the driver 3 mm aft to verify
+    // clearance to the curved glass under braking and acceleration.
+    pose({...launch,canopy:1},launch.t)
+    const glass=meshes.filter(m=>m.name==='Roll-up laminate')
+    const suit=meshes.filter(m=>driver.getObjectById(m.mesh.id))
+    if(glass.length!==2||!suit.length)throw Error('Incomplete helmet clearance rig')
+    const z=driver.position.z
     for(const steer of [-.43,0,.43])for(const latG of [-4.5,0,4.5])for(const longG of [-4.5,2.5]){
       driver.userData.update({...launch,steer,latG,longG,impact:0,shock:0},1)
-      driver.updateMatrixWorld(true)
-      const clear=wall-bound.setFromObject(driver,true).max.z
-      if(!(clear>.003))throw Error('Rear pressure window clearance '+clear+' m')
+      for(const dz of [0,.003]){
+        driver.position.z=z+dz
+        car.updateMatrixWorld(true)
+        for(const pane of glass)for(const part of suit){
+          if(!refresh(pane)||!refresh(part)||!pane.box.intersectsBox(part.box))continue
+          const contact=hit(geometry(pane),geometry(part))
+          if(contact)throw Error('Helmet clearance at '+contact.point.join(', '))
+        }
+      }
+      driver.position.z=z
     }
   }
   if(!match){

@@ -58,10 +58,10 @@ function audit(meshes){
 
 for(const dive of [false,true]){
   const event=dive?'Borealis Sound':'Earthrise'
-  test(event+' closes both endcaps, roof seam, side channels and tub into one continuous surface',()=>{
+  test(event+' closes two curved halves and the tub into one continuous surface',()=>{
     const {pose,find,leaves}=rig(dive)
-    const chamber=[...leaves,find('Pressure windscreen'),find('Rear pressure window'),
-      find('Laminated edges'),find('Continuous pressure gasket')]
+    assert.equal(leaves.length,2)
+    const chamber=[...leaves,find('Continuous pressure gasket')]
     pose(.85)
     assert.ok(audit(chamber).openings>0,'a partly open roof must fail the seal check')
     pose(1)
@@ -69,25 +69,34 @@ for(const dive of [false,true]){
     assert.equal(sealed.openings,0)
     assert.equal(sealed.euler,2)
     assert.ok(sealed.volume>.65&&sealed.volume<1.1)
-    for(const name of ['Pressure windscreen','Rear pressure window']){
-      const pane=find(name),sign=name==='Pressure windscreen'?-1:1
-      const {normal}=pane.geometry.attributes
-      for(let j=0;j<normal.count;j++)assert.ok(normal.getZ(j)*sign>0)
+    for(const pane of leaves){
       assert.ok(pane.material.opacity>.1)
       assert.equal(pane.material.depthWrite,false)
       assert.ok(audit(chamber.filter(m=>m!==pane)).openings>0)
+      const {position:p,normal}=pane.geometry.attributes
+      // The same sheet spans both ends. Check that its centreline
+      // curves smoothly down from the crown and the normals meet.
+      const ridge=[]
+      for(let j=0;j<p.count;j++){
+        if(Math.abs(p.getX(j))>.000001)continue
+        assert.ok(Math.abs(normal.getX(j))<.00001)
+        ridge.push(new T.Vector3().fromBufferAttribute(p,j))
+      }
+      assert.ok(ridge.length>=32)
+      assert.ok(ridge[0].z<-1&&ridge[0].y<.83)
+      assert.ok(ridge.at(-1).z>.67&&ridge.at(-1).y<.95)
+      const peak=ridge.findIndex(v=>v.y===Math.max(...ridge.map(p=>p.y)))
+      assert.ok(ridge[peak].y>1.46&&Math.abs(ridge[peak].z)<.1)
+      for(let i=1;i<ridge.length;i++){
+        assert.ok(ridge[i].z>ridge[i-1].z)
+        assert.ok(i<=peak?ridge[i].y>ridge[i-1].y:ridge[i].y<ridge[i-1].y)
+      }
     }
   })
 
-  test(event+' clears the rear airbox and keeps the lower liner inside the chassis',()=>{
+  test(event+' keeps the lower liner inside the chassis with an outward-facing floor',()=>{
     const {pose,find}=rig(dive)
     pose(1)
-    const back=find('Rear pressure window').geometry.attributes.position
-    for(let i=0;i<back.count;i++){
-      const x=Math.abs(back.getX(i)),y=back.getY(i),z=back.getZ(i)
-      assert.ok(z>.4779&&y>.8699)
-      if(x<.13&&y>1.11)assert.ok(z<.482,'rear glass meets the air intake')
-    }
     const floor=find('Continuous pressure gasket').geometry
     const {position}=floor.attributes
     const vertex=i=>new T.Vector3().fromBufferAttribute(position,floor.index.getX(i))
@@ -101,15 +110,30 @@ for(const dive of [false,true]){
     assert.ok(checked>0)
   })
 
-  test(event+' presents the leading edge of both panes throughout the stroke',()=>{
-    const {pose,leaves}=rig(dive)
-    for(const t of [.002,.08,.19,.24,.46,.65,.76,.84,.97]){
+  test(event+' keeps the whole sheet connected to its nose and tail anchors throughout the stroke',()=>{
+    const {pose,find,leaves}=rig(dive)
+    const rim=find('Continuous pressure gasket').geometry.attributes.position
+    const at=(p,i)=>new T.Vector3().fromBufferAttribute(p,i)
+    const tips=[-1,1].map(sign=>{
+      let end=0
+      for(let j=1;j<rim.count;j++)if(sign*rim.getZ(j)>sign*rim.getZ(end))end=j
+      return at(rim,end)
+    })
+    assert.ok(tips[1].z-tips[0].z>1.8)
+    const anchors=leaves.map(({geometry:g})=>{
+      const p=g.attributes.position
+      return tips.map(tip=>{
+        for(let j=0;j<p.count;j++)if(tip.distanceTo(at(p,j))<1e-6)return j
+        assert.fail('missing anchor')
+      })
+    })
+    for(const t of [0,.002,.08,.19,.24,.46,.65,.76,.84,.97,1,.12,0]){
       pose(t)
-      for(const pane of leaves){
-        const g=pane.geometry
-        const drawn=g.index.array.slice(0,g.drawRange.count)
-        assert.ok(drawn.includes(0)&&drawn.includes(1))
-        assert.equal(Math.max(...drawn),2*g.drawRange.count/6+1)
+      for(const [side,{geometry:g}] of leaves.entries()){
+        const {position:p}=g.attributes
+        const drawn=g.index.array.subarray(g.drawRange.start,g.drawRange.start+g.drawRange.count)
+        assert.equal(new Set(drawn).size,p.count)
+        for(const [i,j] of anchors[side].entries())assert.ok(at(p,j).distanceTo(tips[i])<1e-6)
       }
     }
   })
@@ -117,16 +141,27 @@ for(const dive of [false,true]){
   test(event+' retracts its four bolts before moving the canopy and rewinds on seek',()=>{
     const {pose,find,leaves}=rig(dive)
     const fore=find('Fore seal pins'),aft=find('Aft seal pins')
-    const box=m=>new T.Box3().setFromObject(m,true)
     function read(t){
       pose(t)
-      const [left,right]=leaves.map(box)
-      const gap=right.min.x-left.max.x
-      const front=box(fore).max.z-left.min.z,back=left.max.z-box(aft).min.z
-      assert.ok(Math.abs(front-back)<1e-6)
-      if(t<=.90)assert.ok(front<-.0029)
-      if(t>=.90)assert.ok(Math.abs(gap)<1e-6)
-      if(t>=.985)assert.ok(front>.0179)
+      // Anchors always touch at the nose and tail. Measure the gap over
+      // the driver and the distance each pair extends out of its shoe.
+      const inside=pane=>{
+        const p=pane.geometry.attributes.position
+        let x=Infinity
+        for(let j=0;j<p.count;j++)if(Math.abs(p.getZ(j))<.1)x=Math.min(x,Math.abs(p.getX(j)))
+        return x
+      }
+      const gap=inside(leaves[0])+inside(leaves[1])
+      const front=fore.position.y,back=aft.position.y
+      assert.equal(front,back)
+      if(t<=.90)assert.equal(front,0)
+      if(t>=.90)assert.ok(gap<1e-6)
+      if(t>=.985){
+        for(const pins of [fore,aft]){
+          const box=new T.Box3().setFromObject(pins,true)
+          assert.ok(box.max.x>.013&&box.min.x<-.011,'pins must bridge the centre seam')
+        }
+      }
       return {gap,front,back}
     }
     const stroke=Array.from({length:101},(_,i)=>read(i/100))

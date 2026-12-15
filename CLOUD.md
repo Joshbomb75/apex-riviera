@@ -21,7 +21,10 @@ Allow npm dependency downloads and repository access for setup. Debian package m
 npm test
 npm run build
 node tests/music-audio.mjs
+node tests/prewarm.mjs
 for n in 0 1 2; do CHASSIS=$n node tests/mechanical-clearance.mjs; done
 ```
+
+For a close-up of the pressure cars, run `CANOPY=1 node scripts/studio.mjs`. The 240 frames in `dist/canopy` show the Earthrise and Borealis Sound canopies closing and reopening at 24 fps. The encoding command is in the script header. Use `node tests/orbit-views.mjs` and `node tests/dive-views.mjs` for the in-game cameras.
 
 Use GitHub Actions to verify packaging and launch on Windows. Check real controller feel, frame pacing and GPU time on the target computer. Software rendering can test camera placement and mesh motion, but does not predict performance on an RTX 5060.

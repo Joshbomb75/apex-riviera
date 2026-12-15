@@ -1,48 +1,30 @@
-// The two halves of the pressure roof run in fixed tracks. A transparent
-// laminate feeds from each sill cassette. The seal rides ON the outside of
-// the laminate, never on a chord cutting through the driver's roll hoop.
+// Each half bubble runs from a shaped sill up to the centre seam. Its
+// ends stay anchored at the nose and tail for the entire stroke.
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
-const sill=.87, width=.456, top=1.484, radius=.268;
-const rise=top-radius-sill, bend=rise+Math.PI*radius/2, travel=bend+width-radius;
-const fore=-.558,aft=.448,span=aft-fore,mid=(fore+aft)/2;
-const {clamp}=T.MathUtils;
-function section(d){
-  const a=clamp((d-rise)/radius,0,Math.PI/2),c=Math.cos(a),s=Math.sin(a);
-  return {x:width-radius*(1-c)-Math.max(0,d-bend),y:sill+Math.min(d,rise)+radius*s,c,s,a};
-}
-
-// Match the panel's tessellation to the closed film. Both bows share the
-// same vertices, including the tangent into the horizontal crown.
-const stations=56, shoulder=.030, footSteps=32;
-const mix=T.MathUtils.lerp, ramp=T.MathUtils.smoothstep;
-const mount=end=>end<0?fore:aft;
-
-// A light absorbing ceramic band around the end glazing. The rolling
-// laminate uses the same coating without the stationary edge print.
-function coating(dive,end=0){
+const {clamp,lerp:mix,smoothstep:ramp}=T.MathUtils;
+function coating(dive){
   const mat=new T.MeshStandardMaterial({
     color:dive?0x67cdd9:0x82b1f2,metalness:dive?.24:.40,roughness:dive?.136:.085,
-    opacity:end>0?.30:end<0?.17:.14,transparent:true,side:T.DoubleSide,
+    opacity:.17,transparent:true,side:T.DoubleSide,
     envMapIntensity:dive?1.1:1.42,depthWrite:false,forceSinglePass:true
   });
-  mat.name=end?'Bonded glass':'Pressure glazing';
-  mat.customProgramCacheKey=()=>`shell-${dive}-${end}`;
+  mat.name='Pressure glazing';
+  mat.customProgramCacheKey=()=>`shell-${dive}`;
   mat.onBeforeCompile=shader=>{
-    if(end){
-      shader.vertexShader='attribute float border; varying float vBond;\n'+
-        shader.vertexShader.replace('#include <begin_vertex>',`
-          #include <begin_vertex>
-          vBond=border;`);
-      shader.fragmentShader='varying float vBond;\n'+shader.fragmentShader;
-    }
-    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+    // Catch light along the exposed edge of the clear windshield bond.
+    // When the halves touch the optical joint disappears from view.
+    const varying='varying vec2 vLip;\n';
+    shader.vertexShader=varying+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      vLip=vec2(uv.x,abs(position.x));
+    `);
+    shader.fragmentShader=varying+shader.fragmentShader.replace('#include <opaque_fragment>',`
       vec3 eyeDir=normalize(vViewPosition);
       float angle=clamp(abs(dot(normal,eyeDir)),0.,1.);
       float rim=pow(1.-angle,3.);
       float edge=1.-smoothstep(.0,.17,angle);
-      float bond=${end?'smoothstep(.945,.996,vBond)':'0.'};
       // Refraction is an environment lookup, so it follows the car even
       // when the game is rendering without a screen-space effects pass.
       #if defined(USE_ENVMAP) && defined(ENVMAP_TYPE_CUBE_UV)
@@ -53,10 +35,11 @@ function coating(dive,end=0){
       vec3 tint=${dive?'vec3(.023,.58,.72)':'vec3(.11,.31,.79)'};
       vec3 fringe=${dive?'vec3(.30,.96,.83)':'vec3(.88,.44,.16)'};
       outgoingLight+=mix(tint,fringe,edge)*(.055+.82*rim);
-      outgoingLight=mix(outgoingLight,vec3(.006,.018,.031),bond*.88);
       diffuseColor.a+=(.49*rim+.17*smoothstep(.42,1.6,length(totalSpecular)));
       // Anti-glare treatment on the cabin side preserves the view ahead.
-      diffuseColor.a=mix(diffuseColor.a*(gl_FrontFacing?1.:.26),.97,bond);
+      float lip=(1.-smoothstep(.001,.009,vLip.x))*smoothstep(.01,.06,vLip.y);
+      outgoingLight+=lip*vec3(.21,.53,.62);
+      diffuseColor.a=(diffuseColor.a+.40*lip)*(gl_FrontFacing?1.:.26);
       #include <opaque_fragment>
     `);
   };
@@ -83,191 +66,6 @@ function batch(parent){
   return {add,box,finish};
 }
 
-// A surface is built from rings of points in chassis coordinates. Rings
-// can be open along an arch or closed around a pane or the cockpit floor.
-function skin(parent,name,material,reverse=false){
-  const pos=[],idx=[],border=[];
-  function ring(points,level=0){
-    return points.map(([x,y,z])=>{
-      pos.push(x,y,z);
-      return border.push(level)-1;
-    });
-  }
-  function bridge(a,b,closed=true){
-    for(let i=0;i<a.length-(closed?0:1);i++){
-      const j=(i+1)%a.length;
-      idx.push(a[i],b[i],b[j],a[i],b[j],a[j]);
-    }
-  }
-  function cap(p,r,back=false){
-    const [c]=ring([p]);
-    for(let i=0;i<r.length;i++){
-      const j=(i+1)%r.length;
-      idx.push(c,r[back?j:i],r[back?i:j]);
-    }
-  }
-  function finish(){
-    const g=new T.BufferGeometry();
-    g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
-    if(material.transparent)g.setAttribute('border',new T.Float32BufferAttribute(border,1));
-    g.setIndex(reverse?idx.reverse():idx);
-    g.computeVertexNormals();
-    const mesh=new T.Mesh(g,material);
-    mesh.name=name;
-    parent.add(mesh);
-  }
-  return {ring,bridge,cap,finish};
-}
-
-// Coordinates shared by the front and back panes, the rubber channel and
-// the hidden tub liner. The front glass sweeps forward to meet the nose.
-// Two curved recesses at the back clear the feet of the titanium halo.
-function screen(end){
-  const front=end<0, z=mount(end)+end*shoulder;
-  const base=x=>sill-(front?.048:0)*(1-(x/width)**2);
-  function profile(x,y){
-    const u=Math.abs(x);
-    if(front){
-      const dx=Math.max(0,u-width+radius);
-      const crown=top-radius+Math.sqrt(Math.max(0,radius*radius-dx*dx));
-      const t=clamp((crown-y)/(crown-base(x)),0,1);
-      return z-.345*(1-(x/width)**2)*t*(1.16-.16*t);
-    }
-    const socket=ramp(u,.193,.26)*(1-ramp(u,.37,width));
-    const pad=(1-ramp(u,.155,.25))*(1-ramp(y,1.044,1.108));
-    return z+.176*socket*(1-ramp(y,.925,1.228))+.009*pad;
-  }
-  const arch=[];
-  for(let i=-stations;i<=stations;i++){
-    const {x,y}=section(travel-Math.abs(i)*(travel/stations));
-    arch.push([Math.sign(i)*x,y,z]);
-  }
-  const foot=[];
-  for(let i=1;i<footSteps;i++){
-    const x=width*(1-2*i/footSteps),y=base(x);
-    foot.push([x,y,profile(x,y)]);
-  }
-  return {arch,foot,profile};
-}
-
-function screens(parent,dive){
-  const gasket=new T.MeshStandardMaterial({color:0x112031,roughness:.61});
-  const rubber=skin(parent,'Continuous pressure gasket',gasket);
-  const edge=skin(parent,'Laminated edges',new T.MeshStandardMaterial({
-    color:dive?0x549590:0x648bad,roughness:.19,metalness:.51
-  }));
-  const perimeter=[];
-  for(const end of [1,-1]){
-    const {arch,foot,profile}=screen(end);
-    const glass=skin(parent,end<0?'Pressure windscreen':'Rear pressure window',coating(dive,end),end>0);
-    const outline=arch.concat(foot);
-    // Give the edge print a narrow, even falloff. Keep the central part
-    // of the screen free of struts, dots or HUD graphics.
-    const cy=end<0?1.132:1.105;
-    let prior;
-    for(const r of [.10,.20,.30,.40,.50,.60,.70,.80,.9,.945,.978,1]){
-      const row=glass.ring(r===1?outline:outline.map(([x,y])=>{
-        const h=mix(cy,y,r);
-        return [x*r,h,profile(x*r,h)];
-      }),r);
-      if(prior)glass.bridge(prior,row);
-      else glass.cap([0,cy,profile(0,cy)],row);
-      prior=row;
-    }
-    glass.finish();
-
-    // The clear end panel has an exposed 9 mm laminated edge. Its far
-    // side meets the rubber extrusion, which extends all the way to the
-    // rolling sheet. The trim rail sits on top of this pressure boundary.
-    const along=d=>arch.map(([x,y])=>[x,y,mount(end)+end*d]);
-    const lip=along(shoulder-.009),seat=along(0);
-    function band(mesh,a,b){
-      const rowA=mesh.ring(a),rowB=mesh.ring(b);
-      if(end<0)mesh.bridge(rowA,rowB,false);
-      else mesh.bridge(rowB,rowA,false);
-    }
-    band(edge,arch,lip);
-    band(rubber,lip,seat);
-    const path=[seat.at(-1),lip.at(-1),arch.at(-1),...foot,arch[0],lip[0],seat[0]];
-    perimeter.push(...(end<0?path:path.reverse()));
-  }
-  edge.finish();
-
-  // Locate the lower gasket on the moulded saddles. The same skin runs
-  // down inside the carbon tub and across the floor, so the sill slots
-  // do not leave openings into the pressure volume.
-  const ledge=perimeter.map(([x,y,z])=>[x*.949,y-.024,z*.979]);
-  const inside=perimeter.map(([x,y,z])=>[x*.68,Math.min(.736,y-.1),z*.862]);
-  // Keep the recesses above the floor. Carrying their full depth into
-  // the pan folds its corner triangles back against the direction of fit.
-  const floor=perimeter.map(([x,,z])=>[x*.45,.536,(z-.79*Math.max(0,z-aft-shoulder))*.742]);
-  const rim=rubber.ring(perimeter),lip=rubber.ring(ledge);
-  const tub=rubber.ring(inside),pan=rubber.ring(floor);
-  rubber.bridge(rim,lip);
-  rubber.bridge(lip,tub);
-  rubber.bridge(tub,pan);
-  rubber.cap([0,.536,mid],pan,true);
-  rubber.finish();
-}
-
-// Turn a bored sleeve with a lead-in chamfer on each face. The fixed
-// barrels and travelling keepers share a 6.8 mm bore for the 5.8 mm pins.
-function bearing(x,y,z,r,length){
-  const half=length/2;
-  const profile=[[.0034,-half+.00065],[.0041,-half],[r-.0006,-half],[r,-half+.0006],
-    [r,half-.0006],[r-.0006,half],[.0041,half],[.0034,half-.00065],[.0034,-half+.00065]];
-  return new T.LatheGeometry(profile.map(([x,y])=>new T.Vector2(x,y)),16)
-    .rotateX(Math.PI/2).translate(x,y,z);
-}
-
-function deadbolts(base){
-  const brass=new T.MeshStandardMaterial({color:0xffb24b,metalness:.72,roughness:.22});
-  const bolts=[-1,1].map(end=>{
-    const pins=[-1,1].map(side=>new T.CylinderGeometry(.0029,.0029,.038,12)
-      .rotateX(Math.PI/2).translate(side*.008,top+.014,0));
-    const pair=new T.Mesh(mergeGeometries(pins),brass);
-    pair.name=end<0?'Fore seal pins':'Aft seal pins';
-    base.add(pair);
-    for(const pin of pins)pin.dispose();
-    return pair;
-  });
-  return lock=>{
-    bolts[0].position.z=fore-.022+.021*lock;
-    bolts[1].position.z=aft+.022-.021*lock;
-  };
-}
-
-function guides(parent,side,alloy,ceramic,light){
-  const {add,box,finish}=batch(parent);
-  const x=side*width;
-  // Split spool housing. A 40 mm slot between the lips lets the lock strip
-  // park flush and leaves an unobstructed way out of the drum.
-  box(alloy,x,.795,mid,.088,.054,span+.06);
-  for(const edge of [-1,1]){
-    box(alloy,x+edge*.032,.841,mid,.024,.038,span+.06);
-    box(ceramic,x+edge*.032,.864,mid,.024,.008,span+.06);
-  }
-  for(const z of [-.394,-.16,.079,.324]){
-    box(alloy,side*.39,.792,z,.105,.047,.054);
-    add(ceramic,new T.CylinderGeometry(.013,.013,.006,12).rotateZ(Math.PI/2).translate(side*.503,.81,z));
-    box(light,side*.501,.843,z,.003,.005,.076);
-  }
-  for(const end of [-1,1]){
-    const z=mount(end)+end*.015;
-    const points=Array.from({length:65},(_,i)=>{
-      const {x,y}=section((travel-.034)*i/64);
-      return new T.Vector3(side*x,y,z);
-    });
-    add(alloy,new T.TubeGeometry(new T.CatmullRomCurve3(points),64,.012,8,false));
-    box(ceramic,side*.047,top+.004,z,.060,.021,.028);
-    box(alloy,side*.017,top+.003,z,.034,.008,.028);
-    box(light,side*.045,top+.016,z,.044,.003,.012);
-    add(ceramic,bearing(side*.008,top+.014,mount(end)+end*.022,.006,.040));
-    box(alloy,side*.016,top+.013,z,.004,.012,.026);
-  }
-  finish();
-}
-
 // The last tenth of the actuator stroke drives the deadbolts only. Ease
 // the closing shoe to rest before engaging them. This also guarantees
 // that they withdraw before either panel is free to open on a rewind.
@@ -279,79 +77,271 @@ export function pressureCycle(pose){
   };
 }
 
-export function shell(kit,side,alloy,ceramic,light){
-  const base=new T.Group();
-  base.name='Canopy guides';
-  kit.parent.add(base);
-  const dive=kit.name==='Borealis dive kit';
-  if(side<0)screens(base,dive);
-  const engage=side<0?deadbolts(base):null;
-  guides(base,side,alloy,ceramic,light);
-  const leaf=new T.Group();
-  leaf.name='Pressure leaf';
-  base.add(leaf);
-  const {add,box,finish}=batch(leaf);
-  // Local +Y points in the direction of travel. The leading faces of
-  // the rubber strips meet on the centreline, with no overlapping halves.
-  box(alloy,side*.004,0,mid,.008,.016,span);
-  box(ceramic,side*.009,0,mid,.002,.014,span-.11);
-  for(const end of [-1,1]){
-    const z=mount(end)-end*.016;
-    add(ceramic,bearing(side*.014,0,z,.00525,.018));
-    box(alloy,side*.0086,0,z,.0012,.004,.016);
+// Half width, crown height and longitudinal position, in metres. Round the
+// shoulders above the halo and pull both ends down into the coaming.
+const profile=new T.CatmullRomCurve3([
+  [0,.79,-1.10],[.26,1.06,-.95],[.39,1.27,-.743],[.452,1.411,-.535],
+  [.484,1.478,-.285],[.492,1.495,-.025],[.482,1.465,.218],
+  [.448,1.37,.455],[.398,1.225,.58],[.28,1.07,.671],[0,.938,.715]
+].map(row=>new T.Vector3(...row)));
+const ribs=40,steps=80,resolution=4*steps;
+const stations=profile.getPoints(ribs).map(({x:w,y:top,z},i)=>{
+  const sill=.79+.114*ramp(z,-1.10,-.55)+.034*ramp(z,.18,.715);
+  return {w,top,z,sill,anchor:i===0||i===ribs};
+});
+
+// Resample a path by distance so the laminate travels at a uniform rate
+// through the mouth of the cassette and around the curved shoulder.
+function byDistance(points){
+  const length=[0];
+  for(let i=1;i<points.length;i++)length.push(length[i-1]+points[i].distanceTo(points[i-1]));
+  let k=1;
+  const samples=Array.from({length:resolution+1},(_,i)=>{
+    const d=length.at(-1)*i/resolution;
+    while(k<length.length-1&&length[k]<d)k++;
+    return points[k-1].clone().lerp(points[k],(d-length[k-1])/(length[k]-length[k-1]));
+  });
+  return {samples,length:length.at(-1)};
+}
+
+// A tapered take-up roll in each rail stores the same length of material
+// as the deployed arch. Its radius decreases towards the two fixed ends.
+const winding=[new T.Vector2()];
+for(let i=0;i<=512;i++){
+  const a=14*Math.PI*i/512,r=1-.16*i/512;
+  winding.push(new T.Vector2(1-r*Math.cos(a),-2.58-r*Math.sin(a)));
+}
+const roll=byDistance(winding);
+function path({w,sill,top,anchor}){
+  if(anchor)return;
+  const arc=byDistance(Array.from({length:257},(_,i)=>{
+    const a=Math.PI*i/512;
+    return new T.Vector2(i===256?0:w*Math.cos(a)**.72,sill+(top-sill)*Math.sin(a)**.72);
+  }));
+  const below=roll.samples.slice(1).reverse().map(p=>p.clone()
+    .multiplyScalar(arc.length/roll.length).add(arc.samples[0]));
+  return below.concat(arc.samples);
+}
+const paths=stations.map(path);
+const point=(i,j)=>paths[i]?.[j]??{x:0,y:stations[i].sill};
+// Smooth 3D normals follow the taper as well as the transverse arch.
+// Compute the lookup once for the entire field, outside the render loop.
+for(let i=1;i<ribs;i++){
+  const row=paths[i],dz=stations[i+1].z-stations[i-1].z;
+  for(let j=0;j<row.length;j++){
+    const a=row[Math.max(0,j-1)],b=row[Math.min(row.length-1,j+1)];
+    const before=point(i-1,j),after=point(i+1,j);
+    const nx=j===2*resolution?0:b.y-a.y,ny=j===resolution?0:a.x-b.x;
+    row[j].normal=new T.Vector3(nx,ny,-(nx*(after.x-before.x)+ny*(after.y-before.y))/dz).normalize();
   }
-  box(ceramic,side*.012,0,mid,.008,.015,.035);
-  box(light,side*.017,0,mid,.002,.008,.023);
-  // The marker switches from amber to ice blue when the two locks
-  // seat. Keep it on the outside so the driver sees a dark overhead seam.
-  const signal=new T.MeshBasicMaterial();
-  for(const z of [mid-.237,mid+.237])box(signal,side*.011,0,z,.002,.006,.382);
-  finish();
-  // Each station is a fixed length of film behind the shoe. Only the
-  // trailing station is shortened where it disappears into the slot.
-  const n=stations,stride=travel/n;
-  const geo=new T.BufferGeometry(),indices=[];
-  for(let j=0;j<2*n;j+=2)indices.push(j,j+2,j+1,j+1,j+2,j+3);
-  // Preserve front-to-back face order on both sides. drawRange follows
-  // the leading edge of each leaf, even with only one station deployed.
-  if(side===1)for(let i=0;i<indices.length;i+=3){
-    const first=indices[i];
-    indices[i]=indices[i+2];
-    indices[i+2]=first;
+}
+
+// Shared vertices at the two tips give each side a triangle fan there
+// and leave just one continuous perimeter to seal against the tub.
+function film(parent,side,dive){
+  const g=new T.BufferGeometry(),idx=[],stride=steps+1;
+  const end=1+(ribs-1)*stride;
+  for(let i=1;i<ribs;i++){
+    for(let j=0;j<steps;j++){
+      const a=1+(i-1)*stride+j,b=a+stride;
+      if(i===1)idx.push(0,a+1,a);
+      if(i===ribs-1)idx.push(a,a+1,end);
+      else idx.push(a,a+1,b,b,a+1,b+1);
+    }
   }
-  geo.setIndex(indices);
-  const attribute=()=>new T.BufferAttribute(new Float32Array(6*(n+1)),3).setUsage(T.DynamicDrawUsage);
-  const pos=attribute(),normal=attribute();
-  geo.setAttribute('position',pos);
-  geo.setAttribute('normal',normal);
-  geo.boundingSphere=new T.Sphere(new T.Vector3(side*width/2,(sill+top)/2,mid),.67);
-  const pane=new T.Mesh(geo,coating(dive));
+  g.setIndex(side===1?idx:idx.reverse());
+  const buffer=()=>new T.BufferAttribute(new Float32Array((end+1)*3),3).setUsage(T.DynamicDrawUsage);
+  const pos=buffer(),normal=buffer();
+  g.setAttribute('position',pos);
+  g.setAttribute('normal',normal);
+  const uv=new T.BufferAttribute(new Float32Array((end+1)*2),2);
+  for(let k=1;k<end;k++)uv.setXY(k,1-(k-1)%stride/steps,1);
+  g.setAttribute('uv',uv);
+  g.boundingSphere=new T.Sphere(new T.Vector3(side*.24,1.12,-.19),1.06);
+  const pane=new T.Mesh(g,coating(dive));
   pane.name='Roll-up laminate';
-  kit.add(pane);
+  parent.add(pane);
+  for(const [k,i,sign] of [[0,0,-1],[end,ribs,1]]){
+    pos.setXYZ(k,0,stations[i].sill,stations[i].z);
+    normal.setXYZ(k,0,.4,sign*.9165);
+  }
+  return amount=>{
+    const phase=amount*resolution,start=Math.floor(phase),f=phase-start;
+    let k=1;
+    for(let i=1;i<ribs;i++){
+      const row=paths[i],z=stations[i].z;
+      for(let j=0;j<=steps;j++){
+        const h=start+j*(resolution/steps),a=row[h],b=row[h+1]??a;
+        const u=a.normal,v=b.normal;
+        pos.setXYZ(k,side*mix(a.x,b.x,f),mix(a.y,b.y,f),z);
+        normal.setXYZ(k++,side*mix(u.x,v.x,f),mix(u.y,v.y,f),mix(u.z,v.z,f));
+      }
+    }
+    pos.needsUpdate=normal.needsUpdate=true;
+  };
+}
+
+function liner(parent){
+  const rim=stations.map(({w,sill,z})=>[w,sill,z]);
+  rim.push(...rim.slice(1,-1).reverse().map(([x,y,z])=>[-x,y,z]));
+  const n=rim.length,idx=[],pos=rim.flat();
+  for(const [x,y,z] of rim)pos.push(x*.94,y-.085,z*.972);
+  for(const [x,,z] of rim)pos.push(x*.52,.536,z*.72);
+  pos.push(0,.536,-.16);
+  for(let i=0;i<n;i++){
+    const j=(i+1)%n;
+    for(const offset of [0,n]){
+      const a=i+offset,b=j+offset;
+      idx.push(a,b,b+n,a,b+n,a+n);
+    }
+    idx.push(3*n,i+2*n,j+2*n);
+  }
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  const mesh=new T.Mesh(g,new T.MeshStandardMaterial({color:0x112031,roughness:.61,side:T.DoubleSide}));
+  mesh.name='Continuous pressure gasket';
+  parent.add(mesh);
+}
+
+// Sweep a section around the cockpit. The same construction makes the
+// fixed cassette lips and the flexible strip on the leading edge.
+function ribbon(side,section,first=0,last=ribs){
+  const g=new T.BufferGeometry(),indices=[],n=section.length;
+  const pos=new T.BufferAttribute(new Float32Array((last-first+1)*n*3),3);
+  g.setAttribute('position',pos);
+  g.setAttribute('uv',new T.BufferAttribute(new Float32Array(pos.count*2),2));
+  for(let i=first;i<last;i++){
+    for(let j=0;j<n;j++){
+      const a=(i-first)*n+j,b=(i-first)*n+(j+1)%n;
+      indices.push(a,b,a+n,b,b+n,a+n);
+    }
+  }
+  g.setIndex(side===1?indices:indices.reverse());
+  function move(i,x,y,c,s){
+    if(i<first||i>last)return;
+    const {w,z}=stations[i],taper=Math.min(1,w/.46);
+    let k=(i-first)*n;
+    for(const [out,up] of section){
+      pos.setXYZ(k++,side*(x+taper*(c*out-s*up)),y+taper*(c*up+s*out),z);
+    }
+  }
+  function finish(){
+    pos.needsUpdate=true;
+    g.computeVertexNormals();
+    return g;
+  }
+  return {move,finish};
+}
+
+function guides(parent,side,alloy,ceramic,light){
+  const {add,finish}=batch(parent);
+  function rail(mat,section,first,last){
+    const band=ribbon(side,section,first,last);
+    stations.forEach(({w,sill},i)=>band.move(i,w,sill,1,0));
+    add(mat,band.finish());
+  }
+  // A C-section wraps around the drum. The two bright lips either side
+  // of the slot make the feed point readable even in the open cockpit.
+  rail(alloy,[[-.021,-.086],[.036,-.086],[.054,-.055],[.054,-.012],[.04,0],
+    [.026,0],[.026,-.034],[.046,-.034],[.046,-.077],[-.012,-.077],[-.012,0],[-.021,0]]);
+  rail(ceramic,[[-.021,-.004],[-.011,-.004],[-.011,.002],[-.021,.002]]);
+  rail(ceramic,[[.026,-.004],[.041,-.004],[.039,.002],[.026,.002]]);
+  rail(light,[[.052,-.028],[.055,-.028],[.055,-.024],[.052,-.024]],9,32);
+  // A continuous bolster seats the rail on the tub. The heads of the
+  // through-fasteners are recessed in the sloping inner face.
+  rail(alloy,[[-.14,-.108],[-.029,-.135],[.025,-.086],[-.019,-.057]]);
+  for(const i of [13,18,22,27]){
+    const {w,sill,z}=stations[i];
+    add(ceramic,new T.CylinderGeometry(.008,.008,.003,12).rotateZ(-side*1.17)
+      .translate(side*(w-.091),sill-.087,z));
+    add(ceramic,new T.CylinderGeometry(.012,.012,.005,18).rotateZ(Math.PI/2)
+      .translate(side*(w+.055),sill-.041,z));
+    add(alloy,new T.CylinderGeometry(.006,.006,.006,6).rotateZ(Math.PI/2)
+      .translate(side*(w+.056),sill-.041,z));
+  }
+  finish();
+}
+
+// Paired cross pins slide from the port shoe into the opposite sleeves.
+// Local +Y is the feed direction, which points inboard at full closure.
+function latch(leaf,side,fore,alloy,ceramic){
+  const shoe=new T.Group(),parts=batch(shoe),pins=[];
+  leaf.add(shoe);
+  parts.box(alloy,.009,-.015,0,.007,.03,.035);
+  for(const z of [-.009,.009]){
+    const profile=[[.0035,-.029],[.006,-.029],[.006,-.003],[.0035,-.003],[.0035,-.029]];
+    parts.add(ceramic,new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),12)
+      .translate(.016,0,z));
+    if(side<0)pins.push(new T.CylinderGeometry(.0029,.0029,.026,12).translate(.016,-.016,z));
+  }
+  parts.finish();
+  if(side<0){
+    const pair=new T.Mesh(mergeGeometries(pins),new T.MeshStandardMaterial({
+      color:0xffb24b,metalness:.72,roughness:.22
+    }));
+    pair.name=fore?'Fore seal pins':'Aft seal pins';
+    shoe.add(pair);
+    for(const pin of pins)pin.dispose();
+    return {shoe,engage:lock=>{pair.position.y=.017*lock;}};
+  }
+  return {shoe};
+}
+
+export function shell(kit,side,alloy,ceramic,light){
+  const base=new T.Group(),leaf=new T.Group();
+  base.name='Canopy guides';
+  leaf.name='Pressure leaf';
+  kit.parent.add(base);
+  base.add(leaf);
+  if(side<0)liner(base);
+  guides(base,side,alloy,ceramic,light);
+  const feed=film(base,side,kit.name==='Borealis dive kit');
+  const signal=new T.MeshBasicMaterial();
+  const bands=[];
+  function strip(mat,section,first,last){
+    const band=ribbon(side,section,first,last);
+    const mesh=new T.Mesh(band.finish(),mat);
+    mesh.geometry.boundingSphere=new T.Sphere(new T.Vector3(side*.24,1.12,-.19),1.06);
+    leaf.add(mesh);
+    bands.push(band);
+  }
+  // The joint ahead of the driver's eyes is an optically clear bond.
+  // Keep the metal backing and lock telltale out of that sightline.
+  const spine=[[-.003,-.009],[.005,-.009],[.007,-.006],[.007,0],[-.003,0]];
+  strip(alloy,spine,10,ribs);
+  strip(signal,[[.006,-.005],[.008,-.005],[.008,-.001],[.006,-.001]],11,36);
+  const locks=[16,24].map(i=>({i,...latch(leaf,side,i===16,alloy,ceramic)}));
   let last,lastLock;
   function pose(amount,lock=amount>=1?1:0){
-    const distance=clamp(amount,0,1)*travel;
     if(lock!==lastLock){
       lastLock=lock;
-      engage?.(lock);
+      for(const {engage} of locks)engage?.(lock);
       const blue=ramp(lock,.89,1);
       signal.color.setRGB(.93-.88*blue,.18+1.9*blue,.018+2.7*blue);
     }
-    if(distance===last)return;
-    last=distance;
-    const {x,y,a}=section(distance-.008);
-    leaf.position.set(side*x,y,0);
-    leaf.rotation.z=side*a;
-    pane.visible=distance>0;
-    for(let i=0;i<=n;i++){
-      const {x,y,c,s}=section(Math.max(0,distance-i*stride));
-      pos.setXYZ(2*i,side*x,y,fore);
-      pos.setXYZ(2*i+1,side*x,y,aft);
-      normal.setXYZ(2*i,side*c,s,0);
-      normal.setXYZ(2*i+1,side*c,s,0);
+    amount=clamp(amount,0,1);
+    if(amount===last)return;
+    last=amount;
+    feed(amount);
+    const phase=amount*resolution,h=resolution+Math.floor(phase),f=phase%1;
+    for(let i=1;i<ribs;i++){
+      const a=paths[i][h],b=paths[i][h+1]??a;
+      const x=mix(a.x,b.x,f),y=mix(a.y,b.y,f);
+      const angle=Math.atan2(mix(a.normal.y,b.normal.y,f),mix(a.normal.x,b.normal.x,f));
+      const c=Math.cos(angle),s=Math.sin(angle);
+      for(const band of bands)band.move(i,x,y,c,s);
+      for(const {i:index,shoe} of locks)if(i===index){
+        shoe.position.set(side*x,y,stations[i].z);
+        shoe.rotation.z=side*angle;
+      }
     }
-    geo.setDrawRange(0,Math.min(n,Math.ceil(distance/stride))*6);
-    pos.needsUpdate=normal.needsUpdate=true;
+    for(const band of bands){
+      band.move(0,0,stations[0].sill,1,0);
+      band.move(ribs,0,stations[ribs].sill,1,0);
+      band.finish();
+    }
   }
   pose(0);
   return pose;

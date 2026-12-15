@@ -94,7 +94,9 @@ test('Earthrise unfolds rigid hardware in order and restores the complete pose o
     return snapshot
   }
   const rolling=sample(.54,0)
-  assert.ok(parts('Pressure leaf').every(o=>o.position.y>1.3&&Math.abs(o.position.x)>.34))
+  const strips=parts('Pressure leaf').map(o=>new T.Box3().setFromObject(o,true))
+  assert.equal(strips.length,2)
+  assert.ok(strips.every(box=>box.max.y>1.3&&Math.max(box.max.x,-box.min.x)>.34))
   const hatch=sample(1,.18)
   assert.equal(parts('Upper bay door').length,2)
   assert.equal(parts('Lower bay door').length,2)

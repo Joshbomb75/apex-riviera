@@ -1,19 +1,25 @@
 // Offline, deterministic showcase of the three live transformation rigs.
 // From the repository root run: WIDTH=1280 OUT=dist/studio node scripts/studio.mjs
 // For stills: SAMPLES=0,32,91,122,179,211,261,320,414,462,500,551 node scripts/studio.mjs
-// Each 192-frame chapter plays for eight seconds at 24 fps. No game window,
-// network, overlays or audio are required. CHROME overrides the executable.
+// CANOPY=1 node scripts/studio.mjs isolates Earthrise and Borealis in two
+// 120-frame chapters. Encode either sequence at 24 fps. CHROME overrides
+// the executable. No network, game window, overlays or audio are required.
+// ffmpeg -framerate 24 -i dist/canopy/%04d.jpg -c:v libx264 -crf 15 \
+//   -vf scale=in_range=full:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709,format=yuv420p \
+//   -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv -movflags +faststart dist/canopy.mp4
 import {chromium} from 'playwright-core'
 import {build} from 'esbuild'
 import {mkdirSync,writeFileSync,existsSync,renameSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import {resolve,join} from 'node:path'
 
-const {OUT='dist/studio',WIDTH='1280',AA='1',CHROME,SAMPLES,RESUME}=process.env
+const canopy=process.env.CANOPY==='1'
+const {OUT=canopy?'dist/canopy':'dist/studio',WIDTH='1280',AA='1',CHROME,SAMPLES,RESUME}=process.env
 const width=Number(WIDTH),height=width*9/16
 if(!Number.isInteger(height)||width<320||width>3840)throw Error('Use a 16:9 width between 320 and 3840')
-const frames=SAMPLES?SAMPLES.split(',').map(Number):Array.from({length:576},(_,i)=>i)
-if(frames.some(n=>!Number.isInteger(n)||n<0||n>575))throw Error('Frame numbers range from 0 to 575')
+const chapter=canopy?120:192,length=chapter*(canopy?2:3)
+const frames=SAMPLES?SAMPLES.split(',').map(Number):Array.from({length},(_,i)=>i)
+if(frames.some(n=>!Number.isInteger(n)||n<0||n>=length))throw Error('Frame numbers range from 0 to '+(length-1))
 const root=resolve(process.env.CHECKOUT||fileURLToPath(new URL('..',import.meta.url)))
 const entry=fileURLToPath(new URL('./studio-scene.js',import.meta.url))
 const bundle=await build({bundle:true,write:false,entryPoints:[entry],
@@ -26,7 +32,7 @@ try{
   const errors=[]
   page.on('pageerror',e=>errors.push(e.message))
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(-2400))})
-  await page.evaluate(o=>window.studio=o,{width,height,aa:AA==='1'})
+  await page.evaluate(o=>window.studio=o,{width,height,aa:AA==='1',canopy,chapter})
   await page.addScriptTag({content:bundle.outputFiles[0].text})
   if(errors.length)throw Error(errors.join('\n'))
   const start=Date.now()
@@ -40,7 +46,7 @@ try{
     writeFileSync(file+'.tmp',Buffer.from(image,'base64'))
     renameSync(file+'.tmp',file)
     count++
-    if(SAMPLES||count<=6||count%24===0||n%192===0){
+    if(SAMPLES||count<=6||count%24===0||n%chapter===0){
       console.log(file,Date.now()-now+'ms',Math.round((Date.now()-start)/count)+'ms mean',calls+' draws',triangles+' triangles')
     }
   }

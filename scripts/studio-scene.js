@@ -5,7 +5,7 @@ import {createOrbitalKit} from '@game/orbit/kit.js'
 import {createDiveKit} from '@game/dive/kit.js'
 import {getLivery} from '@game/constructor.js'
 
-const {width,height,aa}=window.studio
+const {width,height,aa,canopy,chapter}=window.studio
 const renderer=new T.WebGLRenderer({antialias:aa,powerPreference:'high-performance'})
 renderer.setSize(width,height,false)
 const gl=renderer.getContext()
@@ -127,7 +127,7 @@ function studio(m){
     polygonOffsetUnits:m.polygonOffsetUnits,
     uniforms:{pigment:{value:m.color},print:{value:m.map},em:{value:m.emissive},opacity:{value:m.opacity},
       gloss:{value:shine*shine},metal:{value:m.metalness||0}},
-    defines:{PRINT:m.map?1:0,GLASS:glass?1:0},
+    defines:{PRINT:m.map?1:0,GLASS:glass?1:0,ANTI_GLARE:canopy&&glass?1:0},
     vertexShader:`
       varying vec3 world,axis,tone;
       varying vec2 st;
@@ -180,6 +180,13 @@ function studio(m){
         #if GLASS
           vec3 coated=vec3(.028,.21,.39)+cards*.92+rim*vec3(.16,.53,.79);
           gl_FragColor=vec4(coated,min(.77,.14+.48*rim+.32*top+.25*back+.29*key+.19*edge));
+          #if ANTI_GLARE
+            // The exposed optical joint and anti-glare finish use the
+            // same response as the in-game laminate.
+            float lip=(1.-smoothstep(.001,.009,st.x))*smoothstep(.01,.06,abs(world.x))*st.y;
+            gl_FragColor+=lip*vec4(.21,.53,.62,.40);
+            if(!gl_FrontFacing)gl_FragColor.a*=.26;
+          #endif
         #else
           float front=max(0.,dot(N,vec3(.58,.72,-.38)));
           float cool=max(0.,dot(N,vec3(-.66,.52,.54)));
@@ -249,11 +256,25 @@ function track(index,f){
   }
 }
 
+// Cut on the locked roof. The frontal angle shows the symmetry of the two
+// leaves, the low side view follows the leading edge back into the sill.
+function canopyTrack(index,f){
+  if(index===1){
+    if(f<60)arc(f,0,59,[0,.996,-.25,3,24,2.84],[.04,1.015,-.22,32,32,2.98])
+    else arc(f,60,119,[.15,1.075,-.18,74,13,2.56],[.15,1.008,-.16,107,22,2.7])
+  }else{
+    if(f<60)arc(f,0,59,[-.12,.994,-.18,-62,26,2.68],[-.1,1.054,-.18,-91,12,2.51])
+    else arc(f,60,119,[-.04,1.034,-.12,-132,36,3.05],[0,.99,-.1,-166,47,3.36])
+  }
+}
+
 // All joints are driven by their original pose functions. A frame number
 // selects both input state and camera position, including on a reverse seek.
 const cars=[]
 window.draw=frame=>{
-  const i=Math.floor(frame/192),f=frame%192,t=f/24
+  const i=Math.floor(frame/chapter)+(canopy?1:0),shot=frame%chapter
+  // Hold the thrusters, pumps and doors in their stowed pose for close-ups.
+  const f=canopy?0:shot,t=shot/24
   const {car,pose}=cars[i]??=make(i)
   for(const c of cars)if(c)c.car.visible=c.car===car
   const out=clamp((f-3)/99,0,1),back=clamp((f-135)/53,0,1)
@@ -262,7 +283,8 @@ window.draw=frame=>{
   // Slow the pump test to one revolution per second. Seven blades stay
   // below the Nyquist limit at 24 fps and brake before the hydroplanes fold.
   const impeller=2*PI*(1.25*S(f,91,136))
-  const state={canopy:S(p,.015,i===1?.43:.326),jets:S(p,i===1?.44:.52,.95),covers:S(p,.286,.63),fins:S(p,.775,.99),
+  const seal=canopy?S(shot,4,52)-S(shot,70,114):S(p,.015,i===1?.43:.326)
+  const state={canopy:seal,jets:S(p,i===1?.44:.52,.95),covers:S(p,.286,.63),fins:S(p,.775,.99),
     air:drive>.001&&i===1,thrust:.84*drive,reverse:0,jetX:drive*sin(t*4.4)*.76,jetY:drive*cos(t*5.2)*.68,
     alpha:0,pitch:0,climb:0,bank:0,impeller,speed:0,y:0}
   if(i===0){
@@ -273,7 +295,8 @@ window.draw=frame=>{
   floor.span.value=i===0?.53+3.77*S(p,.2,.85):-1
   floor.pod.value=i===0?-1:i===1?.776+.688*S(state.jets,.198,.637):.647+.756*S(state.jets,.256,.74)
   floor.burn.value=i===1?drive:0
-  track(i,f)
+  if(canopy)canopyTrack(i,shot)
+  else track(i,f)
   renderer.render(scene,camera)
   const {calls,triangles}=renderer.info.render
   return {image:renderer.domElement.toDataURL('image/jpeg',.971).split(',')[1],error:gl.getError(),calls,triangles}
