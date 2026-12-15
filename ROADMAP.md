@@ -1,5 +1,11 @@
 # APEX Riviera roadmap
 
+## Future refinements
+
+- **Earthrise** — Open a giant spaceport door as the field approaches the exit into zero-g.
+- **Grand Prix** — Rework the engineer’s robotic voice or remove the spoken calls. Keep the race information available on screen.
+- **Sirocco Park** — Give the desert skyline more architectural detail, especially the skyscrapers.
+
 ## Engineering & Atmosphere
 
 The [4.2 Windows release](releases/4.2.0.md) combines five development milestones. The [3.7 build](https://github.com/Joshbomb75/apex-riviera/releases/tag/v3.7.0) remains available separately.
