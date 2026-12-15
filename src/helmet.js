@@ -22,7 +22,18 @@ export function headMotion(c,t,helmet=false){
     // Fore and aft suspension movements reach the driver independently.
     // Flat spots and floor strikes also feed a small part of the impulse.
     const hub=c.travel
-    const travel=hub?.length===4 ? .5*(hub[0]+hub[1])+.23*(hub[2]+hub[3]):0
+    let travel=0
+    if(hub?.length===4){
+      const front=(hub[0]+hub[1])*.5,rear=(hub[2]+hub[3])*.5
+      travel=front+.46*rear
+      // One tyre on a kerb excites the shell even if the opposite tyre
+      // unloads by exactly as much. Crossing with both fronts gives a
+      // different, slower rebound as the rear axle catches up.
+      const split=Math.abs(hub[0]-hub[1])+.55*Math.abs(hub[2]-hub[3])
+      const kerb=tanh(22*split)
+      vertical+=speed*(.00135*kerb*(.64+.36*sin(41*t))+
+        .00105*tanh(26*(front-rear))*sin(22*t))
+    }
     const thump=c.thump?max(...c.thump):0
     vertical+=.0025*shock*sin(43*t)+.0016*(c.bottoming||0)*sin(82*t)
       +.003*tanh(travel*37)+speed*(thump*.002+.00036*sin(29*t+sin(t*2)))

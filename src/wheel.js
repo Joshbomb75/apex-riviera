@@ -1,5 +1,6 @@
 // Cockpit controls. All geometry under the steering column is specified in mm.
 import * as THREE from 'three';
+import {glovePanel,paddleAngle} from './glove.js';
 import {getLivery} from './constructor.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -53,12 +54,17 @@ export function wheelAlert(c,pit=pitSignal(c)){
   return c.wingDamage?'WING '+Math.round(100*c.wingDamage)+'%':'';
 }
 
-// A separate unlit surface keeps the instrument panel readable in shadow.
+// Keep the readouts self-lit. A dim anti-glare coating on the same
+// surface picks up the changing sky without adding a transparent layer.
 function dashboard(rotor, customPage) {
   const ctx = canvas(512, 360);
   const texture = map(ctx, true);
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(128, 90),
-    new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }));
+    new THREE.MeshPhysicalMaterial({
+      color:0x030508,roughness:.34,metalness:0,specularIntensity:.065,
+      emissive:0xffffff,emissiveMap:texture,envMapIntensity:.32,toneMapped:false
+    }));
+  mesh.name='Instrument glass';
   mesh.position.set(0, 30, 20.6);
   rotor.add(mesh);
   const glass = ctx.createLinearGradient(0, 0, 120, 360);
@@ -226,6 +232,28 @@ function dashboard(rotor, customPage) {
     }
     texture.needsUpdate = true;
   };
+}
+
+// Match the two-over-two pattern painted into faceTexture. The pitch is
+// two millimetres on the plate. Mipmaps soften the weave away from the eye.
+function carbonNormal(){
+  const n=128,pixels=new Uint8Array(n*n*4);
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+    const u=x/8,v=(n-1-y)/8;
+    const horizontal=((Math.floor(u)+Math.floor(v))&3)<2;
+    const thread=t=>.28*Math.cos(t*TAU)+.06*Math.sin(t*3*TAU);
+    const dx=thread(u)*(horizontal ? .16 : 1),dy=-thread(v)*(horizontal?1:.16);
+    const q=127/Math.hypot(dx,dy,1);
+    pixels.set([128+q*dx,128+q*dy,128+q,255],4*(x+n*y));
+  }
+  const normal=new THREE.DataTexture(pixels,n,n);
+  normal.generateMipmaps=normal.needsUpdate=true;
+  normal.magFilter=THREE.LinearFilter;
+  normal.minFilter=THREE.LinearMipmapLinearFilter;
+  normal.wrapS=normal.wrapT=THREE.RepeatWrapping;
+  normal.repeat.set(1360/n,720/n);
+  normal.anisotropy=4;
+  return normal;
 }
 
 function faceTexture(controls, knobs) {
@@ -400,22 +428,63 @@ function fabric(){
   return {normalMap,albedo};
 }
 
+function digits(rotor,side,tailoring,cloth){
+  const group={}
+  for(const [name,{origin,geometry}] of Object.entries(tailoring)){
+    const mesh=new THREE.Mesh(geometry,cloth)
+    mesh.name=(side<0?'Left ':'Right ')+name
+    mesh.position.set(side*origin[0],origin[1],origin[2])
+    mesh.scale.x=side
+    rotor.add(mesh)
+    group[name]=mesh
+  }
+  return group
+}
+
+// One pair of mirrored meshes per pattern. A single relative shape key
+// curls each finger independently, without rewriting positions every frame.
+function tailor({primary,trim}){
+  const palette=[0x2a4055,primary,trim,0x101a25,0x172331,0x243b51,0x1f3047].map(x=>new THREE.Color(x))
+  const parts={}
+  for(const name of ['thumb','index','middle','ring','little']){
+    const {origin,position,normal,uv,flex,index,fabric}=glovePanel(name)
+    const color=new Float32Array(fabric.length*3)
+    fabric.forEach((panel,i)=>palette[panel].toArray(color,3*i))
+    const geometry=new THREE.BufferGeometry()
+    geometry.setAttribute('position',new THREE.Float32BufferAttribute(position,3))
+    geometry.setAttribute('normal',new THREE.Float32BufferAttribute(normal,3))
+    geometry.setAttribute('color',new THREE.BufferAttribute(color,3))
+    geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2))
+    geometry.setIndex(index)
+    geometry.morphAttributes.position=[new THREE.Float32BufferAttribute(flex,3)]
+    geometry.morphTargetsRelative=true
+    parts[name]={origin,geometry}
+  }
+  return parts
+}
+
 function gloveGeometry() {
   const sections = [
     // rearward distance, lateral position, height, width radius, height radius
-    [-29, 161, 0, 10, 24], [-23, 165, 3, 18, 40], [-13, 167, 4, 24, 46],
+    [-30, 164, 2, .15, .35], [-23, 165, 3, 18, 40], [-13, 167, 4, 24, 46],
     [3, 168, 5, 26, 47], [15, 166, 5, 28, 46], [27, 164, 4, 29, 44],
     [38, 163, 1, 31, 40], [49, 164, -4, 30, 37], [61, 166, -12, 30, 32],
     [70, 167, -17, 31, 30], [74, 169, -19, 33, 32], [80, 170, -22, 33, 33],
+    [86, 171, -23, 30, 30], [92, 171, -24, 18, 18], [96, 171, -24, .1, .1],
   ];
-  const data = [], uv = [], index = [], n = 32;
+  const data = [], uv = [], index = [], n = 64;
   sections.forEach(([z, x, y, rx, ry], i) => {
     for (let j = 0; j <= n; j++) {
       const a = j * TAU / n;
       const t = Math.sin(a), u = Math.cos(a);
-      const knuckle = Math.pow(Math.cos(t * 2 * Math.PI), 4) * 2.1 * Math.max(0, 1 - Math.abs(z) / 40);
-      data.push(x + u * (rx + knuckle) - t * 4, y + ry * t, z + 9 * t);
-      uv.push(j / n, i / (sections.length - 1));
+      // Four dorsal pads running back from the roots of the fingers.
+      const h=y+ry*t;
+      const nearest=Math.min(Math.abs(h-36),Math.abs(h-14),Math.abs(h+8),Math.abs(h+29));
+      const ridge=3.4*Math.exp(-nearest*nearest/76)*Math.max(0,1-Math.abs(z-3)/42);
+      const palm=Math.max(0,-u)*Math.max(0,1-Math.abs(z)/45);
+      const edge=Math.min(1,ry/10);
+      data.push(x + u*(rx+Math.max(u,0)*ridge) - t*4*edge + 6*palm*edge, h, z + 9*t*edge);
+      uv.push(j / n, Math.min(1,i/11));
       if (i && j) {
         const k = i * (n + 1) + j;
         index.push(k - n - 2, k - n - 1, k, k - n - 2, k, k - 1);
@@ -434,7 +503,7 @@ function sleeveGeometry({primary,trim}) {
   // The ribbed glove cuff gives way to loose fabric as the sleeve approaches
   // the elbow. Vary the fold height around the arm to break up circular seams.
   const rings = [
-    [0,32,ink], [12,36,ink], [14,37,rubber], [17,37,rubber],
+    [-10,22,ink], [-5,30,ink], [0,32,ink], [12,36,ink], [14,37,rubber], [17,37,rubber],
     [18,37,primary], [23,37,primary], [24,37,ink], [30,38,ink], [31,39,0x213246],
     [43,41,0x1d3544], [44,42,ink], [49,43,ink], [51,41,0x101624],
     [52,42,trim], [56,43,trim], [57,43,0x0b1320], [61,43,0x0e1d2c],
@@ -497,7 +566,6 @@ export function createWheel(liveryIndex=0, customPage) {
   const alloy = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.74, roughness: 0.28 });
   const buttons = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.12, roughness: 0.32 });
   const batches = new Map();
-  let thumbParts=null;
   const vec = p => new THREE.Vector3(...p);
 
   function part(geo, color, mat = casing) {
@@ -507,7 +575,6 @@ export function createWheel(liveryIndex=0, customPage) {
     const buffer = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) c.toArray(buffer, i * 3);
     geom.setAttribute('color', new THREE.BufferAttribute(buffer, 3));
-    if (thumbParts) {thumbParts.push(geom);return;}
     if (!batches.has(mat)) batches.set(mat, []);
     batches.get(mat).push(geom);
   }
@@ -538,7 +605,7 @@ export function createWheel(liveryIndex=0, customPage) {
     plate.attributes.uv.setXY(i, pos.getX(i) / 340 + 0.5, pos.getY(i) / 180 + 0.5);
   const face = faceTexture(controls, knobs);
   const panel = new THREE.Mesh(plate, new THREE.MeshStandardMaterial({
-    map: face, metalness: 0.1, roughness: 0.68, emissive: 0xa2afbd, emissiveMap: face,
+    map: face, normalMap:carbonNormal(), metalness:.28, roughness:.41, emissive:0xa2afbd, emissiveMap:face,
   }));
   panel.position.z = 18.2;
   rotor.add(panel);
@@ -569,6 +636,7 @@ export function createWheel(liveryIndex=0, customPage) {
   }
   for (const [x,y,,color] of controls) {
     disk(x, y, 20, 9.8, 3, 0x7e8792, alloy);
+    part(new THREE.TorusGeometry(9.22,.46,6,32).translate(x,y,21.42),silver,alloy);
     disk(x, y, 22, 8.8, 4, 0x11141a);
     disk(x, y, 24.5, 6.9, 5, color, buttons);
     pad([x, y, 27], [6.8, 6.8, 1.7], color, buttons);
@@ -582,24 +650,48 @@ export function createWheel(liveryIndex=0, customPage) {
     const [x,y]=controls[button];
     lamps.setMatrixAt(i,new THREE.Matrix4().makeTranslation(x,y,24.22));
   }
+  // Two short banks outside the LCD. Left shows braking slip, right
+  // shows driven-wheel slip. Visibility follows the steering column, so
+  // they are still available without the HUD or when scrubbing a replay.
+  const slipLights=new THREE.InstancedMesh(new THREE.BoxGeometry(8,2.9,.8),
+    new THREE.MeshBasicMaterial({toneMapped:false}),8);
+  slipLights.name='Brake and traction lamps';
+  for(const side of [-1,1]){
+    for(let i=0;i<4;i++){
+      const x=side*(23+10*i);
+      part(new THREE.BoxGeometry(9.8,4.4,3).translate(x,80.5,17.9),0x121821,casing);
+      slipLights.setMatrixAt((side<0?0:4)+i,new THREE.Matrix4().makeTranslation(x,80.5,19.6));
+    }
+  }
+  part(new THREE.BoxGeometry(5.6,4.6,3.5).translate(0,80.6,17.9),trim,buttons);
+  rotor.add(slipLights);
   const hue=new THREE.Color();
   let previousLights=-1;
   function illuminate(c={}){
     const drs=c.drs?2:c.eligible?1:0;
     const box=c.pitting?2:c.pitRequested?1:0;
-    const key=drs+4*box+(c.deploying?16:0);
+    const slip=(active,amount,threshold)=>Math.max(active?3:0,
+      THREE.MathUtils.clamp(Math.ceil(4*(amount||0)/threshold)-1,0,4));
+    const front=slip(c.absActive,c.lockup,.18),rear=slip(c.tcActive,c.wheelspin,.34);
+    const key=drs+4*box+(c.deploying?16:0)+32*front+160*rear;
     if(key===previousLights)return;
     previousLights=key;
     lamps.setColorAt(0,hue.setHex([0x213336,0xffb223,0x21ffce][drs]));
     lamps.setColorAt(1,hue.setHex([0x412524,0xff4532,0x70deff][box]));
     lamps.setColorAt(2,hue.setHex(c.deploying?0xdcff62:0x363723));
     lamps.instanceColor.needsUpdate=true;
+    for(let i=0;i<8;i++){
+      const on=i%4<(i<4?front:rear);
+      slipLights.setColorAt(i,hue.setHex(on?(i%4<3?0xffa92a:0xff3821):0x1c2430));
+    }
+    slipLights.instanceColor.needsUpdate=true;
   }
   rotor.add(lamps);
   for (const [x, y,,,color] of knobs) {
     disk(x, y, 20, 12, 4, color, buttons);
     disk(x, y, 25, 10.6, 8, rubber, casing, 12);
     disk(x, y, 29, 8.5, 2, ink);
+    part(new THREE.TorusGeometry(8.6,.5,6,36).translate(x,y,29.5),0x858d9c,alloy);
     const theta = x / 55 + 0.25;
     part(new THREE.BoxGeometry(2.5, 8, 1.5).translate(0, 6, 0).rotateZ(theta).translate(x,y,30), white);
     for (let i = 0; i < 12; i++) {
@@ -611,7 +703,7 @@ export function createWheel(liveryIndex=0, customPage) {
   // Each lever rotates about a machined bearing on the rear of the wheel.
   // The upper index finger and its padded knuckle flex with the paddle.
   const levers=[];
-  const fingerMaterial=new THREE.MeshStandardMaterial({color:0x142237,map:albedo,normalMap,roughness:.76});
+  const tailoring=tailor(scheme);
   const leverMaterial=new THREE.MeshStandardMaterial({color:0x606877,metalness:.73,roughness:.28});
   const forearms = [];
   const glove = gloveGeometry(), sleeveGeo = sleeveGeometry(scheme);
@@ -631,7 +723,13 @@ export function createWheel(liveryIndex=0, customPage) {
       [0,-9],[48,-13],[67,-28],[78,-26],[81,31],[90,46],[88,57],
       [78,61],[64,55],[54,25],[40,12],[0,8]
     ].map(([x,y])=>new THREE.Vector2(x*side,y)));
-    const plate=new THREE.ExtrudeGeometry(blade,{depth:3,bevelSegments:2,bevelSize:1.4,bevelThickness:1});
+    // Lightening holes stay above and below the index-finger contact pad.
+    for(const [x,y] of [[69,-13],[68,15],[72,27]]){
+      const bore=new THREE.Path();
+      bore.absarc(side*x,y,3.9,0,TAU,true);
+      blade.holes.push(bore);
+    }
+    const plate=new THREE.ExtrudeGeometry(blade,{depth:3,curveSegments:8,bevelSegments:2,bevelSize:1.4,bevelThickness:1});
     const bar=new THREE.Mesh(plate,leverMaterial);
     lever.add(bar);
     disk(side*51,39,-38,12,14,0x202837,alloy);
@@ -652,48 +750,9 @@ export function createWheel(liveryIndex=0, customPage) {
     hand.name=(side<0?'Left':'Right')+' glove';
     hand.scale.x = side;
     rotor.add(hand);
-    // Rest the index fingertip behind the blade. Its proximal joint
-    // bends independently of the three fingers holding the rim.
-    const fingerPath=handPath([[164,37,-7],[160,38,-32],[145,41,-48],[130,42,-48],[119,42,-45],[113,43,-43]]);
-    const fingerGeo=new THREE.TubeGeometry(new THREE.CatmullRomCurve3(fingerPath.map(vec)),18,10.7,12,false);
-    fingerGeo.translate(-side*164,-37,7);
-    const indexFinger=new THREE.Mesh(fingerGeo,fingerMaterial);
-    indexFinger.position.set(side*164,37,-7);
-    rotor.add(indexFinger);
     lever.name=(side<0?'Left':'Right')+' paddle';
-    for (let i = 1; i < 4; ++i) {
-      const h = 36 - i * 22;
-      const curve = handPath([[165,h+1,-5], [161,h,-22], [144,h-1,-27], [132,h-3,-21], [128,h-4,-18], [130,h-3,-6], [136,h-3,-1]]);
-      tube(curve, 11.3 - i * 0.45, 0x142237, cloth, 12);
-      pad(curve[curve.length-1], [11,11,10], 0x1a2935);
-    }
-    // The thumb rests around the inner grip, within reach of the push buttons.
-    thumbParts=[];
-    const thumb = handPath([[157,-8,40], [140,5,36], [127,21,31], [122,31,23], [120,32,10]]);
-    tube(thumb, 13.4, 0x243d51, cloth);
-    pad(thumb[0], [18,19,16], 0x142134);
-    pad(thumb[4], [13.2,13.2,13.2], 0x1b2a39);
-    tube(handPath([[146,5,51], [136,12,48], [127,21,44], [120,29,39], [117,39,32], [123,45,18]]), 1.9, primary, cloth);
-    tube(handPath([[151,-13,52], [134,-3,46], [122,8,40], [113,22,34], [108,32,22]]), 1.6, 0x556575, cloth);
-    tube(handPath([[136,36,19], [135,30,30], [136,23,37], [139,16,41]]), 1.35, ink, cloth);
-    // Follow the thumb's basal joint on a grip change. Put the finger,
-    // reinforcement and stitched piping in a single rigid local frame.
-    tube(handPath([[160,2,44],[152,7,44],[141,18,40],[132,30,35]]),1.35,0x8f9aa4,cloth,10);
-    tube(handPath([[154,-4,49],[144,3,48],[133,14,43],[125,24,39]]),.82,0x6e8193,cloth,8);
-    for(let i=0;i<7;i++)pad([side*(144-i*3),6+i*3,49-i*1.34],[1.12,1.32,1.04],trim);
-    const thumbGeo=mergeGeometries(thumbParts).translate(-side*157,8,-40);
-    thumbParts=null;
-    const grip=new THREE.Mesh(thumbGeo,cloth);
-    grip.name=(side<0?'Left':'Right')+' thumb';
-    grip.position.set(side*157,-8,40);
-    rotor.add(grip);
-    levers.push({lever,indexFinger,hand,side,grip});
-    // Separate padded panels over the upper knuckles.
-    for(let i=0;i<3;i++){
-      tube(handPath([[173,43-i*5,26],[180,33-i*6,32],[184,27-i*6,37],
-        [188,21-i*6,40]]),1.8,primary,cloth,6);
-    }
-    pad([side*169, -21, 75], [34,35,29], ink);
+    const fingers=digits(rotor,side,tailoring,cloth);
+    levers.push({lever,hand,side,fingers});
 
     const sleeve = new THREE.Mesh(sleeveGeo, cloth);
     assembly.add(sleeve);
@@ -711,24 +770,38 @@ export function createWheel(liveryIndex=0, customPage) {
     const load=THREE.MathUtils.clamp(-(currentCar?.longG??0),-2,5);
     const thump=currentCar?.thump?Math.max(...currentCar.thump)*Math.min(1,kmh/36):0;
     const kick=motion*((currentCar?.shock??0)*.9+thump+.17*rpm);
+    // A one-sided kerb nudges the rack toward the unloaded tyre. Leave
+    // the steering command alone and keep a paused replay perfectly still.
+    const hub=currentCar?.travel;
+    const crossload=!currentCar?.air&&hub?.length===4
+      ? motion*Math.tanh((hub[0]-hub[1])*24):0;
+    assembly.position.x=.00046*crossload;
     assembly.position.y=.816+.0012*kick*Math.sin(123*t);
-    assembly.rotation.z=.002*kick*Math.sin(95*t);
+    assembly.rotation.z=.002*kick*Math.sin(95*t)-.0042*crossload;
     rotor.rotation.z = -1.15 * Math.tanh(7.8 * steer);
     // Phase follows the drivetrain timer. Replaying, pausing, or rendering
     // at a low frame rate never advances it independently of the car.
     const phase=THREE.MathUtils.clamp((currentCar?.shiftTime??0)/.14,0,1);
     const pulse=THREE.MathUtils.smoothstep(phase,0,.69)*(1-THREE.MathUtils.smoothstep(phase,.85,1));
-    for(const {lever,indexFinger,hand,side,grip} of levers){
+    for(const {lever,hand,side,fingers} of levers){
+      const {thumb,index,middle,ring,little}=fingers;
       const pull=currentCar?.shiftDirection===side?pulse:0;
-      lever.rotation.y=-side*.137*pull;
-      indexFinger.rotation.y=side*.172*pull;
+      lever.rotation.y=-side*paddleAngle*pull;
+      index.morphTargetInfluences[0]=pull;
       const brace=motion*(load*.21-g*side*.11);
       const twist=rotor.rotation.z*side;
       // Roll each hand into its own forearm. The outside thumb presses
       // into the inner rim under braking while the index reaches the lever.
       const squeeze=THREE.MathUtils.clamp(brace+.43*pull-.16*twist,-.47,1);
-      grip.rotation.x=-.093*squeeze;
-      grip.rotation.z=-side*(.053*squeeze+.033*pull);
+      thumb.rotation.x=-.048*squeeze;
+      thumb.rotation.z=-side*(.026*squeeze+.024*pull);
+      // Bracing is strongest in the lower two fingers. Steering shifts
+      // the load toward the middle finger on the inside of the corner.
+      const force=THREE.MathUtils.clamp(.23+.65*squeeze,0,1);
+      thumb.morphTargetInfluences[0]=force;
+      middle.morphTargetInfluences[0]=THREE.MathUtils.clamp(force+.09*twist+.16*pull,0,1);
+      ring.morphTargetInfluences[0]=THREE.MathUtils.clamp(1.11*force+.05*pull,0,1);
+      little.morphTargetInfluences[0]=THREE.MathUtils.clamp(1.16*force-.12*twist,0,1);
       hand.rotation.x=.067*pull+.012*brace+.038*twist;
       hand.rotation.y=side*(-.016*brace+.025*twist);
       hand.position.set(-side*(1.56*pull+.44*brace),1.1*pull,

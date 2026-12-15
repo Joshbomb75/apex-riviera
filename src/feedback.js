@@ -8,7 +8,9 @@ export class Feedback {
   device=null;
   strong=0;
   weak=0;
+  gear=null;
   stop(){
+    this.gear=null;
     try{this.last?.reset?.()?.catch(()=>{})}catch{}
     this.last=this.device=null;
     this.strong=this.weak=this.next=0;
@@ -23,11 +25,18 @@ export class Feedback {
     // rear breaking traction and the light motor signals the front washing
     // wide. Both work before the tyres have completely lost purchase.
     const spot=car.thump ? Math.max(...car.thump)*Math.min(1,car.speed/10) : 0;
+    const up=car.gear>this.gear;
+    const shifted=this.gear!=null&&car.gear>0&&this.gear>0&&car.gear!==this.gear&&car.speed>4;
+    this.gear=car.gear;
+    // Individual kerb ridges are faster than the controller's motor refresh.
+    // Modulate the envelope in metres, preserving a small low-speed buzz.
+    const phase=Math.cos((car.s??0)*1.37);
+    const kerb=car.curb*Math.min(1,car.speed/17);
     const rear=.25*car.oversteer+.23*(car.rearWarning??0);
     const front=.35*car.understeer+.23*(car.frontWarning??0);
-    this.strong=Math.max(this.strong,1.2*car.impact+.41*car.shock+rear+.27*spot);
+    this.strong=Math.max(this.strong,1.2*car.impact+.41*car.shock+rear+.27*spot+(shifted?(up?.42:.25):0)+kerb*(.10+.07*phase));
     this.weak=Math.max(this.weak,car.lockup*.7+.45*car.wheelspin+front+
-      .21*car.curb+(car.absActive?.43:0)+(car.tcActive?.15:0));
+      kerb*(.32-.13*phase)+(shifted?(up?.16:.34):0)+(car.absActive?.43:0)+(car.tcActive?.15:0));
     if(now<this.next)return;
     const gain=Math.min(strength,1);
     const strongMagnitude=Math.min(1,this.strong)*gain;

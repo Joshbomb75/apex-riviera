@@ -483,12 +483,49 @@ function brakeDiscs(car,wheels){
   };
 }
 
-// One instanced batch per car for the six links, spindle, brake duct
-// and their collars on all four uprights. The inner bearings are anchored
-// to the tub. The outboard joints follow the steered, sprung hub carrier.
+// Batch the six links, spindle, brake duct and collars on all four
+// uprights. The inner bearings are anchored to the tub. The outboard
+// joints follow the steered, sprung hub carrier.
 const hubSpin=['spinFL','spinFR','spinRL','spinRR'];
 const hubSpeed=['omegaFL','omegaFR','omegaRL','omegaRR'];
 let linkProfile;
+
+// The driver sees both upper wishbones against the road. Feather the
+// carbon fairings into bright locknuts at each end and hold their thin
+// edge towards the wind as the upright moves. The original ball centres
+// and maximum section remain unchanged.
+function suspensionBlade(){
+  // Radius, span, thickness ratio, linear tint. The two adjacent collars
+  // carry a witness band that makes travel visible at cockpit distance.
+  const rows=[
+    [.31,0,1,.19],[.81,.003,1,.25],[1,.016,1,.72],[1,.058,1,.36],
+    [.94,.064,1,.95],[.75,.07,1,.15],[.75,.074,1,.38],
+    [.83,.103,.64,1],[.87,.16,.48,1],[.78,.80,.48,1],[.69,.855,.76,.95],
+    [.69,.86,1,.25],[.76,.866,1,.91],[.76,.892,1,.39],[.76,.898,1,.9],
+    [.76,.914,1,.9],[.76,.924,1,.28],[.69,.929,1,.18],[.66,.94,1,.92],
+    [.66,.99,1,.35],[.42,1,1,.12]
+  ];
+  const geo=new THREE.LatheGeometry(rows.map(([r,y])=>new THREE.Vector2(r,y)),12);
+  const {position,uv}=geo.attributes,colors=[];
+  const metal=[],fiber=[];
+  for(let i=0;i<=12;i++)for(let j=0;j<rows.length;j++){
+    const k=i*rows.length+j,[,y,thickness,l]=rows[j];
+    position.setX(k,position.getX(k)*thickness);
+    colors.push(.85*l,.93*l,l);
+    uv.setXY(k,i/12*3,y*16);
+    if(i<12&&j<rows.length-1){
+      const bucket=j>=6&&j<11?fiber:metal;
+      const offset=6*(i*(rows.length-1)+j);
+      for(let n=0;n<6;n++)bucket.push(geo.index.getX(offset+n));
+    }
+  }
+  geo.setIndex(metal.concat(fiber));
+  geo.addGroup(0,metal.length,0);
+  geo.addGroup(metal.length,fiber.length,1);
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  geo.computeVertexNormals();
+  return geo;
+}
 function suspension(car,wheels,hero){
   if(!linkProfile){
     const stations=[
@@ -528,28 +565,44 @@ function suspension(car,wheels,hero){
       link([x-.022,.357,.126],[x+.084,.357,.126],.022,true);
     }
   }
-  const rack=new THREE.InstancedMesh(linkProfile,shared.metal,links.length);
-  rack.name='Articulated wishbones and uprights';
-  rack.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  rack.castShadow=rack.receiveShadow=true;
-  rack.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,.36,0),2.45);
-  links.forEach(({tint},i)=>rack.setColorAt(i,new THREE.Color(tint)));
-  car.add(rack);
+  function hardware(name,profile,material,items){
+    const mesh=new THREE.InstancedMesh(profile,material,items.length);
+    mesh.name=name;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.castShadow=mesh.receiveShadow=true;
+    mesh.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,.36,0),2.45);
+    items.forEach(({tint},i)=>mesh.setColorAt(i,new THREE.Color(tint)));
+    car.add(mesh);
+    return mesh;
+  }
+  const hubs=hero?links.filter(l=>l.moving):links;
+  const arms=hero?links.filter(l=>!l.moving):[];
+  const rack=hardware('Articulated wishbones and uprights',linkProfile,shared.metal,hubs);
+  const blades=hero&&hardware('Carbon suspension links',suspensionBlade(),[shared.metal,shared.twill],arms);
   const axis=new THREE.Vector3(0,1,0),a=new THREE.Vector3(),b=new THREE.Vector3();
+  const up=new THREE.Vector3(),chord=new THREE.Vector3();
   const scale=new THREE.Vector3(),q=new THREE.Quaternion(),matrix=new THREE.Matrix4();
-  function update(){
-    for(let i=0;i<links.length;i++){
-      const {pivot,base,tip,r,moving}=links[i];
+  function pose(mesh,items,foil){
+    for(let i=0;i<items.length;i++){
+      const {pivot,base,tip,r,moving}=items[i];
       a.copy(base);
       if(moving)a.applyQuaternion(pivot.quaternion).add(pivot.position);
       b.copy(tip).applyQuaternion(pivot.quaternion).add(pivot.position).sub(a);
       scale.set(r,b.length(),r);
-      q.setFromUnitVectors(axis,b.normalize());
-      rack.setMatrixAt(i,matrix.compose(a,q,scale));
+      b.normalize();
+      if(foil){
+        chord.crossVectors(axis,b).normalize();
+        up.crossVectors(b,chord);
+        q.setFromRotationMatrix(matrix.makeBasis(up,b,chord));
+      }else q.setFromUnitVectors(axis,b);
+      mesh.setMatrixAt(i,matrix.compose(a,q,scale));
     }
-    rack.instanceMatrix.needsUpdate=true;
+    mesh.instanceMatrix.needsUpdate=true;
   }
-  return update;
+  return ()=>{
+    pose(rack,hubs,false);
+    if(blades)pose(blades,arms,true);
+  };
 }
 
 // Keep the chest in the exterior-only assembly to preserve the view at
@@ -1269,10 +1322,13 @@ export function createCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
       // Suspension travel already includes the change in rolling radius
       // on road cars. Only subtract their static tyre compression here.
       const height=.354+stroke-(c?.deflection ? 800*9.81*(front?.225:.275)/650000 : compression);
-      changed ||= pivot.rotation.order!=='YXZ'||pivot.position.y!==height||pivot.rotation.y!==steer;
+      // A dented arm can change camber during a replay seek, even when
+      // wheel height and steer happen to be identical.
+      const camber=s*((front?.029:.02)+.24*stroke+.043*(c?.bent?.[index]??0));
+      changed ||= pivot.rotation.order!=='YXZ'||pivot.position.y!==height||
+        pivot.rotation.y!==steer||pivot.rotation.z!==camber;
       pivot.position.y=height;
-      // A little negative camber and camber gain as the upper link folds in.
-      pivot.rotation.set(0,steer,s*((front?.029:.02)+.24*stroke+.043*(c?.bent?.[index]??0)),'YXZ');
+      pivot.rotation.set(0,steer,camber,'YXZ');
       // Only the rim and tyre come off. The suspension and brake
       // assembly stay connected to the upright while the pit crew works.
       tire.position.set(s*.31*pull,.065*pull,.29*pull*transfer);
@@ -1291,7 +1347,7 @@ export function createCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
 }
 
 // Driver helmet for the external cameras. The visor wraps around towards the hinges.
-export function createHelmet(liveryIndex=0){
+export function createHelmet(liveryIndex=0,sealed=false){
   shared??=materials();
   const m=shared, {add,finish}=assembly();
   const {primary,secondary,trim}=getLivery(liveryIndex);
@@ -1330,7 +1386,9 @@ export function createHelmet(liveryIndex=0){
   torso(seated.add,m,primary);
   const driver=seated.finish();
   const neck=new THREE.Group(),helmet=finish();
-  neck.position.set(0,.916,.289);
+  // The pressure collar positions the headrest 48 mm forward of the airbox.
+  const seatZ=sealed?.241:.289;
+  neck.position.set(0,.916,seatZ);
   helmet.position.y=.109;
   driver.add(neck);
   neck.add(helmet);
@@ -1347,7 +1405,7 @@ export function createHelmet(liveryIndex=0){
       damp(neck.rotation.z,roll,10,dt),'YXZ');
     neck.position.x=-lat*.0022;
     neck.position.y=.916-.005*(p.shock||0)-.009*(p.impact||0);
-    neck.position.z=.289+fore*.0018;
+    neck.position.z=seatZ+fore*.0018;
     lastCar=p;
   };
   return driver;

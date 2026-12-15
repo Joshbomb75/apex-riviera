@@ -32,7 +32,7 @@ function audit({kit,samples,chassis,match,internal}){
   const flight=kit==='flight',dive=kit==='dive',test=match?new RegExp(match,'i'):null
   const color=0xff5d0a
   const car=createCar(color,true,0,chassis,0,kit)
-  const driver=createHelmet(0)
+  const driver=createHelmet(0,!flight)
   driver.name='Driver'
   car.add(driver)
   const base=new Set()

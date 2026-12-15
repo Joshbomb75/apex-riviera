@@ -206,7 +206,7 @@ function make(index){
   const kit=['flight','orbit','dive'][index]
   const id=[0,6,3][index],color=getLivery(id).primary
   const car=createCar(color,true,0,0,id,kit)
-  car.add(createHelmet(id))
+  car.add(createHelmet(id,kit!=='flight'))
   scene.add(car)
   const pose=index===0?createWings(car,{body:car}):index===1?createOrbitalKit(car,color):createDiveKit(car,color)
   if(car.userData.haloPost)car.userData.haloPost.opacity=1

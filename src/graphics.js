@@ -553,9 +553,14 @@ export function createGraphics(canvas,settings){
           camera.position.addScaledVector(camera.up,.026);
           camera.position.addScaledVector(pos.set(0,0,1).applyQuaternion(car.quaternion),.038);
         }
-        camera.rotateY(-camAngle-yawLag);
-        camera.rotateX(-.065-.66*seat+.17*reach+(longG*.005+headNod(p))*settings.motion-p.pitch*.48);
-        camera.rotateZ(headRoll*settings.motion-p.roll*.52);
+        // Briefly follow the velocity of the sprung helmet during turn-in
+        // and brake release. Once it settles, retain the original sight line.
+        const inertia=(helmetCam?1:.58)*settings.motion;
+        const sway=clamp(head[3]*.026,-.011,.011)*inertia;
+        const nod=clamp(-head[5]*.024+head[4]*.015,-.012,.012)*inertia;
+        camera.rotateY(-camAngle-yawLag+sway*.38);
+        camera.rotateX(-.065-.66*seat+.17*reach+(longG*.005+headNod(p))*settings.motion-p.pitch*.48+nod);
+        camera.rotateZ(headRoll*settings.motion-p.roll*.52-sway);
         if(helmetCam){
           camera.rotateX(-.013+settings.motion*(.004*longG-.35*p.pitch));
           camera.rotateZ(settings.motion*(.008*latG-.25*p.roll));

@@ -27,7 +27,7 @@ function makeCar(scene,id,settings){
   const model=createCar(primary,player,id,settings.chassis,settings.livery,'orbit');
 
   const pose=createOrbitalKit(model,primary);
-  const helmet=createHelmet(player?settings.livery:0);
+  const helmet=createHelmet(player?settings.livery:0,true);
   model.add(helmet);
   const contacts=[];
   model.traverse(o=>{if(o.renderOrder===-1)contacts.push(o)});
