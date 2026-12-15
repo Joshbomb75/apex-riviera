@@ -39,7 +39,7 @@ const bundle=await build({
   }}]
 });
 const html=file('src/index.html','utf8').replace(/<meta http-equiv=.*?>/,'')
-  .replace('<!--style-->',()=>'<style>'+file('src/style.css','utf8')+'</style>')
+  .replace('<!--style-->',()=>file('dist/index.html','utf8').match(/<style>.*?<\/style>/s)[0])
   .replace('<!--bundle-->',()=>'<script>'+bundle.outputFiles[0].text+'</script>');
 const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',args:['--no-sandbox']});
 try{
@@ -77,6 +77,28 @@ try{
     assert.equal(await page.locator('#flightHUD').count(),1);
     assert.ok(!(await visible('#flightHUD')));
   };
+  const setupEvent=async name=>{
+    await click('Race');await mode('venues');
+    await click(name);await click('Race setup');await mode('hangar');
+    assert.equal(await text('#heading'),name);
+  };
+  const leaveSetup=async()=>{
+    await click('Back');await mode('venues');
+    await key('Escape');await mode('home');await checkRoad();
+  };
+  const openTest=async name=>{
+    await leaveSetup();
+    await click('Settings');await click('Graphics');await click('Performance test');
+    await click('Circuit test');await mode('focusTest');
+    for(let n=0;n<3&&!(await text('#choices')).includes(name);n++)await key('ArrowRight');
+    assert.ok((await text('#choices')).includes(name),await text('#choices'));
+  };
+  const leaveTest=async()=>{
+    for(const next of ['tests','display','settings','home']){
+      await click('Back');await mode(next);
+    }
+    await checkRoad();
+  };
   const input=async (mapping,axes,pressed=[],dt=.125)=>{
     await page.evaluate(({mapping,axes,pressed})=>{
       window.devices=mapping?[{
@@ -96,7 +118,7 @@ try{
   await checkRoad();
   await click('Settings');await click('Keyboard');await click('Accelerate');await key('j');
   await key('Escape');await key('Escape');await mode('home');
-  await click('Canyon Flight');await mode('hangar');
+  await setupEvent('Canyon Flight');
   assert.match(await text('#note'),/Hold J/);
   await click('Flight controls');await mode('flightHelp');
   assert.match(await text('#extra'),/J .* S/);
@@ -241,10 +263,12 @@ try{
   assert.ok(wet.records['1113']>150);
   await key('Escape');await mode('hangar');await checkRoad();
   await page.reload();await mode('home');await checkRoad();
-  await click('Canyon Flight');
+  await setupEvent('Canyon Flight');
   assert.deepEqual(await save(),wet);
   assert.match(await text('#choices'),/Solo.*3 laps.*Night rain.*Assisted/);
-  await click('Circuit');await click('Distance');
+  await key('Escape');await mode('venues');
+  await click('Frostfjord');await click('Race setup');await mode('hangar');
+  await click('Distance');
   assert.match(await text('#heading'),/Frostfjord/);
   assert.match(await text('#subtitle'),/3 gates/);
   await click('Start event');await mode('sky');
@@ -259,16 +283,20 @@ try{
   await click('Watch replay');await advance(18);
   assert.ok((await advance()).p.air);
   await key('Escape');await click('Leave event');await mode('hangar');
-  await click('Circuit');
+  await key('Escape');await mode('venues');
+  await click('Canyon Flight');
   assert.equal((await save()).records['0101'],dry.records['0101']);
   await key('Escape');await mode('home');
+  await click('Race');await mode('venues');
+  assert.equal(await text('#survey strong'),'Frostfjord','A preview must not replace the last race');
+  await click('Col du Vent');await click('Race setup');await mode('raceSetup');
   await click('Time trial');await mode('drive');
   await page.keyboard.down('j');
   state=await advance(7);
   await page.keyboard.up('j');
   assert.ok(state.roadSpeed>10 && await visible('#hud'));
   await key('Escape');await click('Main menu');await mode('home');await checkRoad();
-  await click('Earthrise');await mode('hangar');
+  await setupEvent('Earthrise');
   assert.match(await text('#heading'),/Earthrise/);
   assert.match(await text('#choices'),/5 cars.*1 lap.*Assisted.*Cockpit/);
   await click('Flight controls');
@@ -304,12 +332,13 @@ try{
   assert.match(await text('#note'),/Recovered/);
   await key('Escape');await mode('hangar');
   assert.deepEqual(await orbitSave(),pb);
+  await openTest('Earthrise');
   await click('Test flight');await mode('sky');
   await advance(24);
   assert.match(await text('#extra'),/Earthrise/);
   assert.equal((await advance()).mode,'skyReport');
   await click('Run again');await advance(6);
-  await key('Escape');await mode('hangar');
+  await key('Escape');await mode('focusTest');
   assert.deepEqual(await orbitSave(),pb);
   await click('Test full lap');await mode('sky');
   await advance(70);await mode('skyReport');
@@ -322,11 +351,11 @@ try{
   assert.match(orbitCSV,/Earthrise.*Docking/);
   await click('Run again');await advance(8);
   assert.match(await text('#flightSample'),/Full lap/);
-  await key('Escape');await mode('hangar');
+  await key('Escape');await mode('focusTest');
   assert.deepEqual(await orbitSave(),pb);
-  await click('Back');await mode('home');await checkRoad();
+  await leaveTest();
   const diveSave=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('riviera-borealis-19')));
-  await click('Borealis Sound');await mode('hangar');
+  await setupEvent('Borealis Sound');
   assert.match(await text('#choices'),/5 cars.*1 lap/);
   await click('Field');
   await click('Dive controls');assert.match(await text('#extra'),/Current Channel/);
@@ -348,12 +377,14 @@ try{
   assert.match(await text('#diveFilm'),/Paused/);
   await key('Escape');await click('Leave event');await mode('hangar');
   const divePB=await diveSave();assert.ok(divePB.records['1111']>50);
+  await openTest('Borealis Sound');
+  assert.doesNotMatch(await text('#choices'),/Test flight/);
   await click('Test full lap');await mode('sky');await advance(110);await mode('skyReport');
   assert.match(await text('#extra'),/Water entry.*Under ice.*Resurfacing.*Coast road/);
-  await key('Escape');await mode('hangar');assert.deepEqual(await diveSave(),divePB);
-  await click('Back');await mode('home');await checkRoad();
+  await key('Escape');await mode('focusTest');assert.deepEqual(await diveSave(),divePB);
+  await leaveTest();
   assert.deepEqual(await orbitSave(),pb);
-  await click('Borealis Sound');await mode('hangar');
+  await setupEvent('Borealis Sound');
   await click('Field');await click('Distance');await click('Start event');await mode('sky');
   await page.keyboard.down('j');
   state=await advance(23);
@@ -366,7 +397,7 @@ try{
   const grandPrix=await diveSave();
   assert.ok(grandPrix.records['1103']>190);
   assert.equal(grandPrix.records['1111'],divePB.records['1111']);
-  await key('Escape');await mode('hangar');await click('Back');await mode('home');
+  await key('Escape');await mode('hangar');await leaveSetup();
   console.log('Borealis Sound deep dive, replay, full lap, records and road return passed.');
   assert.deepEqual(errors,[]);
   console.log('Frostfjord and Earthrise, transformation, docking, seeking and record isolation passed.');

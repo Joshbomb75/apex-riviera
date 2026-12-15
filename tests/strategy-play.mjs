@@ -36,7 +36,7 @@ try{
   await page.goto('http://localhost/strategy');
   await page.waitForSelector('#panel.home');
   const click=name=>page.evaluate(name=>[...document.querySelectorAll('#choices button')].find(b=>b.textContent.startsWith(name)).click(),name);
-  await click('Race weekend');
+  await click('Race');await click('Race setup');await click('Race weekend');
   await click('Race weather');
   await click('Race weather');
   await click('Race distance');
@@ -74,7 +74,7 @@ try{
   await page.waitForSelector('#hud');
   await page.keyboard.press('Escape');
   await click('Main menu');
-  await click('Grand Prix');
+  await click('Race');await click('Race setup');await click('Grand Prix');
   await page.waitForSelector('#hud');
   assert.equal(await page.locator('#weather').isVisible(),false);
   assert.equal(await page.locator('#wingHealth').isVisible(),false);

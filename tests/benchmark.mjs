@@ -26,10 +26,21 @@ try{
     b.pressed=false;
     await new Promise(resolve=>requestAnimationFrame(resolve));
   },button);
-  await tap(12);
-  await tap(12);
-  assert.equal(await page.locator('.active').textContent(),'Performance test');
-  await tap(0);
+  const open=async label=>{
+    const items=page.locator('#choices button');
+    const count=await items.count();
+    for(let i=0;i<count;i++){
+      if((await page.locator('#choices .active').textContent()).startsWith(label)){
+        await tap(0);
+        return;
+      }
+      await tap(13);
+    }
+    assert.fail('Missing gamepad selection '+label);
+  };
+  await open('Settings');
+  await open('Graphics');
+  await open('Performance test');
   await page.waitForSelector('#panel.tests');
   await tap(0);
   await page.waitForSelector('#panel.finish',{timeout:75000});

@@ -47,9 +47,9 @@ function seasonRecord(r){
 
 // The season remains live while editing a replacement. A player can back out
 // without losing the current qualifying grid or previous race classifications.
-export function seasonMenus({panel,icon,row,home,current,begin,launch,tyre,cycleTyre}){
+export function seasonMenus({panel,icon,row,home,returnToSeries=home,current,begin,launch,tyre,cycleTyre}){
   let draft=null;
-  const leave=()=>home(6);
+  const leave=()=>home();
   const homeLink=['Main menu',leave,'back'];
   function setup(i=0){
     const choice=(name,key,choices,labels,index,help)=>{
@@ -127,7 +127,7 @@ export function seasonMenus({panel,icon,row,home,current,begin,launch,tyre,cycle
       items,preview(next.venue).text+info,'',i);
   }
   function back(mode){
-    if(mode==='championship'&&(!draft||!current())){draft=null;leave()}
+    if(mode==='championship'&&(!draft||!current())){draft=null;returnToSeries()}
     else if(mode==='replaceSeason')setup(3);
     else hub();
   }

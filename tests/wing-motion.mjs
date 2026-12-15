@@ -69,3 +69,27 @@ test('motion uniforms retain previous wing poses per car through culling, cuts a
   capture();
   assert.deepEqual(a.slice(0,24),a.slice(24,48));
 });
+
+test('flaperon history follows the four actual hinge rotations through culling and cuts',()=>{
+  const {frame,pose,capture}=rig();
+  const flaps=['Port','Starboard'].flatMap(side=>[1,2].map(i=>
+    frame.models[1].getObjectByName(side+' flaperon '+i)));
+  pose[0](1);
+  pose[1](1,.9,2,{air:true,aileron:1,alpha:.29});
+  const previous=flaps.map(o=>o.quaternion.clone());
+  const turn=capture().flapTurn.value;
+  assert.deepEqual([...turn.slice(4,8)],[0,0,0,0]);
+  frame.models[0].visible=false;
+  pose[1](1,-1.2,2.04,{air:true,aileron:-1,alpha:.01});
+  capture();
+  for(const [i,flap] of flaps.entries()){
+    const axis=new T.Vector3(1,0,.236).normalize();
+    const delta=new T.Quaternion().setFromAxisAngle(axis,turn[i]);
+    const restored=flap.quaternion.clone().multiply(delta);
+    assert.ok(restored.angleTo(previous[i])<1e-6);
+  }
+  frame.t+=3;
+  pose[1](1,.3);
+  capture();
+  assert.deepEqual([...turn.slice(0,4)],[0,0,0,0]);
+});

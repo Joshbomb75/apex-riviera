@@ -85,10 +85,6 @@ kbd{font:700 .75rem/1 var(--reg);display:inline-flex;align-items:center;justify-
 #fps{position:fixed;top:3px;right:5px;background:#071319cc;padding:.2rem .42rem;font:700 .74rem var(--reg)}
 @media (max-aspect-ratio:4/3){#footer{gap:.6rem;flex-wrap:wrap}#event{right:3%}#panel{padding-left:5%}#brand{width:20rem}#hud{font-size:.8rem}#map{width:10rem}}
 @media (max-height:510px){.sheet{transform:scale(.82);transform-origin:left center}#footer{bottom:2%}}
-#panel.home .option{height:3.18rem;font:italic 700 1.4rem/1 var(--cond);letter-spacing:.05em;text-transform:uppercase}
-.home button.option i{font-size:.79rem;gap:.44rem}
-.home .option:not(.active) i{color:var(--a)}
-.home #brand{margin-bottom:2.45rem}
 #panel.settings nav{gap:.31rem}
 .settings button.option{height:2.42rem}
 #film{position:fixed;inset:0;pointer-events:none;color:white;letter-spacing:.12em;text-transform:uppercase;background:linear-gradient(0deg,#030c19c2,transparent 27%);text-shadow:0 .1rem .36rem #0008}
@@ -105,7 +101,7 @@ kbd{font:700 .75rem/1 var(--reg);display:inline-flex;align-items:center;justify-
 #film.replay #caption{bottom:11%}
 #strip{position:absolute;bottom:5.6%;height:.16rem;width:100%;background:#9ca5af66}
 #playhead{height:100%;background:var(--a);transform-origin:left}
-@media(max-aspect-ratio:4/3){#filmHelp{gap:.55rem;font-size:.72rem}#film.replay #caption{bottom:19%}.home button.option i{gap:.28rem}}
+@media(max-aspect-ratio:4/3){#filmHelp{gap:.55rem;font-size:.72rem}#film.replay #caption{bottom:19%}}
 /* Camera fitting keeps exactly the aspect ratio used in the race. */
 #liveView{display:none}
 #panel:is(.driving,.seating,.display) .sheet{width:26rem}
@@ -157,12 +153,12 @@ body.tuning #lens{display:none}
 /* Alpha controls and live engineering readouts */
 #version{display:none}
 .home #version{display:block;position:absolute;right:4%;bottom:4.4%;font:700 .73rem var(--reg);letter-spacing:.16em;color:#c4d2dd}
-#panel:is(.driving,.display,.garage,.sound) .sheet{width:28rem}
-#panel:is(.settings,.driving,.seating,.display,.garage,.sound) h1{font-size:2.65rem;margin-bottom:1.3rem}
-#panel:is(.seating,.display) nav{gap:.27rem}
-#panel:is(.seating,.display) button.option{height:2.4rem}
-#panel.display #extra{display:flex;gap:1.8rem;margin-bottom:.8rem}
-.display .row{gap:.55rem;font-size:.83rem}
+#panel:is(.driving,.display,.advanced,.garage,.sound) .sheet{width:28rem}
+#panel:is(.settings,.driving,.seating,.display,.advanced,.garage,.sound) h1{font-size:2.65rem;margin-bottom:1.3rem}
+#panel:is(.seating,.display,.advanced) nav{gap:.27rem}
+#panel:is(.seating,.display,.advanced) button.option{height:2.4rem}
+#panel:is(.display,.advanced) #extra{display:flex;gap:1.8rem;margin-bottom:.8rem}
+:is(.display,.advanced) .row{gap:.55rem;font-size:.83rem}
 #panel.help .sheet{width:29rem}
 .help .row{line-height:1.9}
 .help .row b{color:#bde6e3}
@@ -202,9 +198,6 @@ body.tuning #lens{display:none}
 .testdetails{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;margin-top:1rem;padding-top:.7rem;border-top:1px solid #92c4ef33;color:#b2c4d1;font-size:.84rem}
 .testdetails b{color:var(--a)}
 /* Session controls and on-car systems */
-.home nav{gap:.3rem}
-#panel.home button,#panel.home .option{height:2.92rem}
-.home #brand{margin-bottom:1.85rem}
 #systems{position:absolute;left:var(--off);top:calc(var(--top) + 5rem);width:11.5rem;padding:.68rem .9rem;letter-spacing:.085em;font:700 .78rem var(--reg)}
 #systems div{display:flex;align-items:center;justify-content:space-between}
 #systems #stint{color:#d0dfef;font-size:.73rem}
@@ -231,22 +224,9 @@ body.tuning #lens{display:none}
 @media(max-width:710px){#panel.strategy .wingReport{left:calc(100% + 2vw);width:min(44vw,26rem);padding:1rem}}
 #panel.help .row{line-height:1.72}
 /* Riviera Cup paddock */
-#panel.home nav{gap:.23rem}
-#panel.home button,#panel.home button.option{height:2.55rem;font-size:1.25rem}
-#panel.home #brand{margin-bottom:1.5rem}
-#panel.home #note{margin-top:.82rem}
-#panel:is(.venues,.car,.cup,.resetCup) .sheet{width:26.5rem}
-#panel:is(.venues,.car,.cup,.resetCup) #note{color:#cfe0e8;letter-spacing:.017em;font-size:.98rem;text-transform:none;min-height:3.2em;line-height:1.47}
+#panel:is(.car,.cup,.resetCup) .sheet{width:26.5rem}
+#panel:is(.car,.cup,.resetCup) #note{color:#cfe0e8;letter-spacing:.017em;font-size:.98rem;text-transform:none;min-height:3.2em;line-height:1.47}
 #panel.car{backdrop-filter:none;background:linear-gradient(90deg,#040c16f7,#061421bc 31%,#03132709 62%),linear-gradient(0deg,#031321df,transparent 21%,transparent 81%,#06142288)}
-#survey{--ink:var(--a);position:absolute;right:9%;top:48%;transform:translateY(-50%);width:min(39vw,33rem);background:linear-gradient(140deg,#0c2331f7,#09141df0);padding:1.9rem 2.1rem;border-top:.19rem solid var(--ink);box-shadow:0 2rem 5rem #020a1244}
-#survey header,#survey footer{display:flex;align-items:center;justify-content:space-between;letter-spacing:.112em;font:700 .81rem var(--reg);text-transform:uppercase}
-#survey small{color:var(--ink)}
-#survey header span{display:flex;gap:.5rem;align-items:center;font-size:.69rem;color:#c6dbe5}
-#survey header span::before{content:'';width:1.55rem;height:.22rem;background:var(--ink)}
-#survey strong{display:block;text-transform:uppercase;font:900 italic 2.35rem/1 var(--reg);letter-spacing:-.05em;margin:.55rem 0 .68rem}
-#survey svg{width:100%;display:block;background-size:2.36rem 2.36rem;background-image:linear-gradient(#edf9ff07 1px,transparent 1px),linear-gradient(90deg,#edf9ff07 1px,transparent 1px)}
-#survey svg+svg{margin-top:1.03rem}
-#survey footer{border-top:1px solid #7fa7bc55;padding-top:1.05rem}
 #paint{padding:1.08rem 1.2rem;background:#122230b8;color:#daecf2;letter-spacing:.08em;text-transform:uppercase;font-size:.88rem}
 #paint header{display:flex;height:.49rem;gap:.18rem;margin-bottom:.64rem;transform:skewX(-14deg)}
 #paint i{flex:1}
@@ -255,7 +235,6 @@ body.tuning #lens{display:none}
 #paint b{color:white}
 .tricolor.summit{background:linear-gradient(90deg,#1b5bc8 33%,white 33%,white 66%,#29ba77 66%)}
 .tricolor.dune{background:linear-gradient(90deg,#a72446 33%,white 33%,white 66%,#ff942b 66%)}
-@media(max-aspect-ratio:3/2){#survey{right:4%;width:44vw}.home #footer{gap:.72rem}}
 
 /* Driver controls */
 #panel:is(.calibrate,.wheel,.motor) .sheet{width:min(39vw,29rem)}
@@ -309,8 +288,6 @@ body.tuning #lens{display:none}
 #panel:is(.championship,.round,.archive,.standings,.replaceSeason) button.option{height:2.55rem}
 #panel:is(.championship,.round,.archive,.standings,.replaceSeason) nav{gap:.32rem}
 #panel:is(.championship,.round,.archive,.standings,.replaceSeason) button:not(.option){font-size:1.24rem}
-#panel.home button,#panel.home button.option{height:2.39rem}
-.home #brand{margin-bottom:1.35rem}
 #saveWarning{position:fixed;bottom:1%;left:0;right:0;margin:auto;width:max-content;padding:.4rem .8rem;background:#622815;color:#ffe8bd;font-size:.85rem}
 .seasonBoard{position:absolute;top:48%;right:6%;transform:translateY(-50%);background:linear-gradient(116deg,#102737f5,#071420f5 72%);border-top:.22rem solid var(--a);width:min(47vw,42rem);padding:1.6rem 1.8rem 1.35rem;box-shadow:0 2rem 4rem #0004;font-variant-numeric:tabular-nums}
 .seasonBoard header,.seasonBoard footer,.seasonWinner{display:flex;align-items:center;justify-content:space-between}
@@ -418,14 +395,6 @@ body.tuning #lens{display:none}
 #padPanel em{padding:.36rem 0;text-align:center;background:#ffffff12;color:#b6cde0;font:700 .89rem var(--reg)}
 #padPanel em.lit{background:var(--a);color:#051623}
 
-#panel.venues{background:linear-gradient(90deg,#05101cf7 3%,#031425d9 26%,#04142330 62%,#0913194a),linear-gradient(0deg,#021020d9,transparent 30%),var(--scene) center / cover no-repeat,#04121f;backdrop-filter:none}
-#panel.venues #survey{right:5.75%;width:min(33vw,26rem);background:linear-gradient(135deg,#0b2032dc,#071221bf);backdrop-filter:blur(13px);padding:1.6rem 1.8rem}
-#panel.venues #survey strong{font-size:clamp(1.6rem,3vw,2.25rem)}
-#panel.venues #survey footer{font-size:.75rem;letter-spacing:.055em}
-#panel.venues #paint{margin-bottom:.72rem}
-#panel.venues #extra .row{line-height:1.95;font-size:.99rem}
-#panel.venues #extra .row b{color:var(--a)}
-@media(max-aspect-ratio:4/3){#panel.venues #survey{width:39vw;right:4%;padding:1rem}#panel.venues .sheet{width:43vw}}
 
 #player{display:flex;align-items:center;gap:.75rem;height:2.5rem;border-block:1px solid #fff2;font-size:.83rem;text-transform:uppercase;letter-spacing:.12em;color:var(--sub)}
 #player b{margin-left:auto;font-size:.98rem;letter-spacing:.055em}

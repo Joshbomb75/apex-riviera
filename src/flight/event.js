@@ -64,7 +64,7 @@ export function flightInput(input,pad,analog,keys,deadzone){
     pitch:up||down?Number(!!up)-Number(!!down):pitch};
 }
 
-export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=false,dive=false}){
+export function flightEvent({settings,key,panel,home,onStart,swap,activate,keys,orbital=false,dive=false}){
   const slot=dive?'riviera-borealis-19':orbital?'riviera-earthrise-16':'riviera-flight-11';
   const {config,records}=restore(slot,orbital,dive);
   if(dive){
@@ -116,18 +116,27 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
     done(rows);
   }
   function save(){
-    if(round||survey)return;
+    if(round||survey||focused)return;
     try{localStorage.setItem(slot,JSON.stringify({config,records}));saved=true}catch{saved=false}
   }
   // Previewing a circuit in the picker must not replace the saved choice.
   const courseId=id=>dive?'dive':orbital?'orbit':id==='fjord'?'fjord':'canyon';
   function summary(id){
-    return {conditions:conditions(),best:personal(courseId(id))};
+    return {conditions:conditions(),best:personal(courseId(id)),field:config.solo?'Solo':'5 cars',
+      format:config.assist?'Assisted':'Direct',distance:config.laps===1?'1 lap':'3 laps'};
   }
-  function selectCourse(id){
+  function selectCourse(id,launch=false){
     config.course=courseId(id);
-    save();
-    menu();
+    if(launch)start(false);
+    else menu();
+  }
+  // A targeted run borrows the same camera and weather as that event.
+  // Restore the selected event even if the test exits during loading.
+  let focused=null;
+  function measure(id,test,done){
+    focused={original:{...config},done};
+    config.course=courseId(id);
+    start(test);
   }
   function menu(index=0,error=''){
     const items=[];
@@ -137,7 +146,6 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
     };
     const {length,name,gates}=route();
     items.push(['Start event',()=>start(false),'go',undefined,error||hint()]);
-    if(!orbital&&!dive)items.push(['Circuit',change('course',['canyon','fjord']),null,fjord()?'Frostfjord':'Canyon',fjord()?'Three gates over glacial water and a double bend on the viaduct.':'Two gates above a canyon and a suspension bridge on the return.']);
     items.push(['Field',change('solo'),null,config.solo?'Solo':'5 cars','Race four rivals or practise alone. Each field has its own records.']);
     items.push(['Distance',change('laps',[1,3]),null,config.laps===1?'1 lap':'3 laps',dive?'Each lap combines a dive, the wet hairpin and a run along the seawall.':'Each lap combines one flight with a road section.']);
     if(!orbital)items.push(['Conditions',change('wet'),null,conditions(),dive?'Drive in polar daylight or follow the station lights under the aurora.':'Night rain reduces grip on the road and strengthens crosswinds.']);
@@ -147,21 +155,14 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
     if(!config.assist)items.push(['Approach',change('approach',approaches),null,
       {manual:'Manual',cues:'Cues',assist:'Assist'}[config.approach],finalHint()]);
     items.push(['Camera',change('view',[0,1,2]),null,views[config.view],dive?'Watch the pressure canopy from inside or see the waterjets and fins unfold in chase view.':orbital?'See the canopy seal from the cockpit or watch the jets swing out in chase view.':'Chase shows the wing deployment. You can change views throughout the race.']);
-    if(dive)items.push(
-      ['Dive controls',help,'help',undefined,'Learn how to steer, dive and ride the current.'],
-      ['Test full lap',()=>start('lap'),'gauge',undefined,'Automatic five-car lap. Compare entry, the underwater sector, resurfacing and the coast road.'],
-      ['Back',home,'back',undefined,'Return to road racing.']
-    );
-    else items.push(['Flight controls',help,'help',undefined,'Check steering, pitch and speed controls before heading out.'],
-      ['Test flight',()=>start(true),'gauge',undefined,'Measure a five-car launch with this camera. Allow 22 seconds. Esc cancels.'],
-      ['Test full lap',()=>start('lap'),'gauge',undefined,'Automatic five-car lap. Compare launch, flight, return and finish. Esc cancels.'],
-      ['Back',home,'back',undefined,'Return to road racing.']
-    );
-    panel('hangar',name,(dive?'Arctic Grand Prix':orbital?'Orbital station':'Special event')+'   /   '+(length/1000).toFixed(2)+' km   /   '+gates.length+' gates',items,row('Best event',personal()),'',index);
+    const controls=dive?'Dive controls':'Flight controls';
+    items.push([controls,help,'help',undefined,'Review the controls and guidance for '+name+'.'],
+      ['Back',home,'back',undefined,'Return to circuit selection.']);
+    panel('hangar',name,(dive?'Arctic Grand Prix':orbital?'Orbital station':'Flight')+'   /   '+(length/1000).toFixed(2)+' km   /   '+gates.length+' gates',items,row('Best event',personal()),'',index);
     decorate();
     if(!saved)document.getElementById('note').textContent='Storage unavailable. Event times are kept for this session.';
   }
-  function briefing(){menu((dive?6:orbital?5:7)+Number(!config.assist))}
+  function briefing(){menu((orbital?5:6)+Number(!config.assist))}
   function help(){
     const lines=[
       ['Throttle / brake',key('KeyW')+' / '+key('KeyS')+'   ·   RT / LT'],
@@ -189,6 +190,10 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
     decorate();
   }
   function start(test){
+    if(!test&&!round){
+      save();
+      onStart?.(config.course);
+    }
     sound.start();
     swap('Preparing '+route().name,async canvas=>{
       graphics=create(canvas,{...settings,golden:false,course:config.course,wet:config.wet,view:config.view,tear:0});
@@ -228,7 +233,7 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
     const csv=exportResults([{name:route().name,label:conditions(),stats:full?stats.at(-1):stats,
       sectors:full?stats.slice(0,-1):[]}],prefs,graphics.renderer.domElement,views[config.view]);
     panel('skyReport',full?'Full lap':'Test flight',(full?'Section times':'20 second sample')+'   /   '+settings.goal+' FPS target',[
-      ['Run again',()=>runTest(test),'retry'],['Start event',restart,'go'],exportButton(csv),['Back',exit,'back']
+      ['Run again',()=>runTest(test),'retry'],exportButton(csv),['Back',exit,'back']
     ],statsHtml,advice);
     document.getElementById('panel').classList.add('benchmark');
     if(full)document.getElementById('panel').classList.add('comparison');
@@ -261,6 +266,13 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
   function returnToMenu(message){
     if(survey){completeSurvey(null);return}
     leave();
+    if(focused){
+      const {original,done}=focused;
+      focused=null;
+      Object.assign(config,original);
+      swap('Returning to graphics',()=>done(message),null,true);
+      return;
+    }
     const event=round;
     if(event){Object.assign(config,event.original);round=null}
     swap('Returning to the paddock',()=>event?event.done(message):menu(0,message),null,true);
@@ -391,5 +403,5 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
     trace?.show(race);
     if(!sample&&race.finishTime!==null)finish();
   }
-  return {menu,selectCourse,summary,briefing,surveyLap,startRound,home,press,exit,pause,resume,frame,failed,get course(){return config.course},get active(){return !!graphics},get replayRunning(){return !!replay&&!replay.paused}};
+  return {menu,selectCourse,measure,summary,briefing,surveyLap,startRound,home,press,exit,pause,resume,frame,failed,get course(){return config.course},get active(){return !!graphics},get replayRunning(){return !!replay&&!replay.paused}};
 }

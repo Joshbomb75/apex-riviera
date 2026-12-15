@@ -27,7 +27,16 @@ try {
   await page.waitForSelector('#panel.home');
   assert.equal(await page.locator('button').last().innerText(),'QUIT');
   console.log('Packaged game opened',version,await page.title());
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#panel.venues');
+  const active=()=>page.locator('#choices button.active').textContent();
+  assert.match(await active(),/^Start/);
   await page.keyboard.press('ArrowDown');
+  assert.match(await active(),/^Race setup/);
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#panel.raceSetup');
+  await page.keyboard.press('ArrowDown');
+  assert.match(await active(),/^Time trial/);
   await page.keyboard.press('Enter');
   await page.waitForSelector('#hud');
   await page.keyboard.press('t');
@@ -43,13 +52,13 @@ try {
     },name);
   }
   await click('Main menu');
-  await click('Performance test');
+  await click('Settings');await click('Graphics');await click('Performance test');
   await page.waitForSelector('#panel.tests');
   assert.equal(await page.locator('.testSetup div').count(),3);
   await click('Back');
-  assert.equal(await page.locator('#choices .active').textContent(),'Performance test');
+  assert.match(await active(),/^Performance test/);
   assert.equal(await page.evaluate(()=>window.rivieraWheel?.native),true);
-  await click('Settings');
+  await click('Back');
   await click('Steering wheel');
   await page.evaluate(()=>{
     window.wheelReceived=new Promise(resolve=>window.rivieraWheel.subscribe(f=>resolve(f)));
@@ -64,7 +73,7 @@ try {
   await click('Input source');
   await click('Back');
   await click('Back');
-  await click('Race weekend');
+  await click('Race');await click('Race setup');await click('Race weekend');
   await click('Race distance');
   await click('Start race');
   if(await page.locator('#film.intro').count())await page.keyboard.press('Enter');
@@ -80,7 +89,7 @@ try {
   console.log('9-lap weekend grid and pit request passed on Windows.');
   await click('Back');
   await click('Main menu');
-  await click('Championship');
+  await click('Series');await click('Championship');
   await page.waitForSelector('#calendar');
   assert.equal(await page.locator('.calendarEntry').count(),6);
   await click('Start season');
@@ -98,7 +107,7 @@ try {
   await click('Back');
   await click('Main menu');
   console.log('Championship calendar, start, live title and standings passed on Windows.');
-  await click('World Tour');
+  await click('Series');await click('World Tour');
   await page.waitForSelector('#panel.worldTour');
   assert.equal(await page.locator('.calendarEntry').count(),7);
   assert.match(await page.locator('.calendarEntry.current').textContent(),/Port Azur/);
@@ -115,53 +124,54 @@ try {
   await click('Main menu');
   await page.waitForSelector('#panel.home');
   console.log('Windows opened the five-car tour grid and returned without awarding points.');
-  await click('Circuit & car');
-  await click('Circuit');
-  await click('Car & livery');
+  await click('Race');
+  await click('Col du Vent');
+  await click('Garage');
   await click('Chassis');
   await click('Livery');
   assert.match(await page.locator('#paint').textContent(),/Kestrel/);
   await click('Done');
-  await click('Load circuit');
-  await page.waitForSelector('#panel.home');
-  assert.match(await page.locator('#event').textContent(),/Col du Vent/);
+  await page.waitForSelector('#panel.venues');
+  assert.equal(await page.locator('#survey strong').textContent(),'Col du Vent');
+  await click('Race setup');
   await click('Time trial');
   await page.waitForSelector('#hud');
   console.log('Windows changed circuit, livery and chassis, then began an alpine time trial.');
   await page.keyboard.press('Escape');
   await click('Main menu');
-  await click('Circuit & car');
-  await click('Circuit');
-  await click('Load circuit');
-  await page.waitForSelector('#panel.home');
-  assert.match(await page.locator('#event').textContent(),/Sirocco Park/);
+  assert.equal(await page.locator('#event strong').textContent(),'Col du Vent');
+  await click('Race');
+  await click('Sirocco Park');
+  await click('Race setup');
   await click('Conditions');
   await click('Time trial');
   await page.waitForSelector('#hud');
   console.log('Windows loaded Sirocco Park in night rain.');
   await page.keyboard.press('Escape');
   await click('Main menu');
-  await click('Canyon Flight');
-  await page.waitForSelector('#panel.hangar');
+  assert.equal(await page.locator('#event strong').textContent(),'Sirocco Park');
+  await click('Race');
   // Use the live HUD after the first rendered frame, without waiting for a
   // countdown or a timed drive on a software GPU.
-  for(const course of ['Canyon','Frostfjord']){
-    if(course==='Frostfjord')await click('Circuit');
-    assert.match(await page.locator('#choices').textContent(),new RegExp(course,'i'));
-    await click('Start event');
+  for(const course of ['Canyon Flight','Frostfjord']){
+    await click(course);
+    assert.equal(await page.locator('#survey strong').textContent(),course);
+    await click('Start');
     await page.waitForSelector('#flightHUD #flightPlace');
     assert.match(await page.locator('#flightPlace').textContent(),/Lap 1/);
     await page.keyboard.press('Escape');
     await page.waitForSelector('#panel.skyPause');
     await click('Leave event');
     await page.waitForSelector('#panel.hangar');
+    await click('Back');await page.waitForSelector('#panel.venues');
+    assert.equal(await page.locator('#survey strong').textContent(),course);
     console.log('Windows started and exited the '+course+' grid.');
   }
   await click('Back');
   await page.waitForSelector('#panel.home');
-  assert.match(await page.locator('#event').textContent(),/Sirocco Park/);
+  assert.equal(await page.locator('#event strong').textContent(),'Frostfjord');
 
-  await click('Earthrise');
+  await click('Race');await click('Earthrise');await click('Race setup');
   if(/Distance\s*1\s*lap/i.test(await page.locator('#choices').textContent()))await click('Distance');
   await click('Start event');
   await page.waitForSelector('#orbitHUD #orbitPlace');
@@ -170,11 +180,13 @@ try {
   await page.keyboard.press('Escape');
   await click('Leave event');
   await page.locator('#choices button').filter({hasText:/^Start event/}).waitFor();
-  await click('Back');
+  await click('Back');await click('Back');
   await page.waitForSelector('#panel.home');
-  assert.match(await page.locator('#event').textContent(),/Sirocco Park/);
+  assert.equal(await page.locator('#event strong').textContent(),'Earthrise');
+  const road=await page.evaluate(()=>JSON.parse(localStorage.getItem('riviera-08')).settings.venue);
+  assert.equal(road,'dune');
   console.log('Windows opened the three-lap Earthrise grid and restored the previous road circuit.');
-  await click('Borealis Sound');
+  await click('Race');await click('Borealis Sound');await click('Race setup');
   await page.waitForSelector('#panel.hangar');
   assert.match(await page.locator('#choices').textContent(),/5 cars/);
   await click('Conditions');
@@ -185,9 +197,10 @@ try {
   await page.keyboard.press('Escape');
   await click('Leave event');
   await page.waitForSelector('#panel.hangar');
-  await click('Back');
+  await click('Back');await click('Back');
   await page.waitForSelector('#panel.home');
-  console.log('Windows opened the Borealis Sound grid and returned to road racing.');
+  assert.equal(await page.locator('#event strong').textContent(),'Borealis Sound');
+  console.log('Windows opened the Borealis Sound grid and returned to the main menu.');
   assert.deepEqual(errors,[]);
   console.log('Time trial, tyre telemetry and pause passed on Windows.');
 } finally {

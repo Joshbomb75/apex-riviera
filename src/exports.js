@@ -1,6 +1,6 @@
 // Keep a plain numeric snapshot at the time the report is made. Nothing
 // here holds a renderer, track, vehicle or pilot identifier.
-import {activeProfile,graphicsBudget} from './profile.js'
+import {presetName,graphicsBudget} from './profile.js'
 import pkg from '../package.json' with {type:'json'}
 import {circuits} from './circuits.js'
 import {roadLabel} from './golden.js'
@@ -20,7 +20,7 @@ function cell(v){
 }
 export function exportResults(rows,settings,canvas,view='Cockpit'){
   const budget=graphicsBudget(settings)
-  const meta=[version,activeProfile(settings).name,canvas.width,canvas.height,100*settings.scale,view,settings.goal,
+  const meta=[version,presetName(settings),canvas.width,canvas.height,100*settings.scale,view,settings.goal,
     settings.quality>=2&&settings.taa?'On':'Off',budget.shadow,budget.cascade||0,
     budget.reflection*100,view==='Cockpit'?budget.mirror:0]
   const lines=[heading]

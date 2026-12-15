@@ -34,6 +34,8 @@ test('the display target changes the frame budget and advice independently of th
     assert.equal(result.onTarget,goal===120?0:100);
     const {statsHtml}=performanceReport(result,profile,{width:2560,height:1440},'Cockpit');
     assert.ok(statsHtml.includes('Within '+goal+' FPS budget'));
+    assert.match(statsHtml,/testmeta">High/);
+    assert.doesNotMatch(statsHtml,/RTX/);
     assert.equal(recommend(result,profile).startsWith('On target'),goal<120);
   }
 });

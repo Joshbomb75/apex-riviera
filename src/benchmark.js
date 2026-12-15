@@ -158,7 +158,7 @@ export function recommend(stats,settings={},width=0,height=0){
   if(meet)return 'Occasional stalls. Close background apps and retest.';
   if(gpuSamples>=8&&gpuMs>0&&gpuMs<780/goal&&mean<.95*goal)
     return 'Check the display refresh cap and background load.';
-  if(width>2560&&height>1440&&quality>2)return 'Try the RTX 5060 preset for a 1440p target.';
+  if(width>2560&&height>1440&&quality>2)return 'Try the High preset for a 1440p target.';
   if(percent>70&&mean>=goal*.75)return 'Try '+(percent-10)+'% render scale and retest for '+goal+' FPS.';
   if(quality>0)return 'Try '+['Low','Medium','High'][quality-1]+' graphics and retest for '+goal+' FPS.';
   if(percent>70)return 'Try 70% render scale and retest.';

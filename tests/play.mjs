@@ -31,7 +31,7 @@ try {
   await choose('Graphics');
   await key('ArrowLeft'); await key('ArrowLeft');
   await key('Escape'); await key('Escape');
-  await choose('Grand Prix');
+  await choose('Race');await choose('Start');
   await page.waitForSelector('#film.intro');
   await shot('apex-intro');
   await key('Enter');
@@ -89,7 +89,8 @@ try {
   await key('Escape');
   await choose('Graphics');
   await key('ArrowRight');await key('ArrowRight');
-  assert.match(await page.locator('button.active').textContent(),/RTX 5060/);
+  assert.match(await page.locator('button.active').textContent(),/High/);
+  await choose('Advanced');
   await choose('Render scale');
   assert.equal(await page.locator('#world').getAttribute('width'),'672');
   await shot('apex-scale04');
@@ -97,6 +98,7 @@ try {
   await page.setViewportSize({width:1040,height:585});
   await page.waitForFunction(()=>document.querySelector('#extra').innerText.includes('1040 × 585'));
   assert.equal(await page.locator('#world').getAttribute('width'),'1040');
+  await key('Escape');
   await key('Escape');
   await key('Escape');
   await choose('Resume');
@@ -110,7 +112,7 @@ try {
   await shot('apex-helmet04');
   await key('Escape');
   await choose('Main menu');
-  await choose('Conditions');
+  await choose('Race');await choose('Race setup');await choose('Conditions');
   await shot('apex-dry');
   assert.match(await page.locator('button.active').textContent(),/Sunny day/);
   await key('ArrowLeft');

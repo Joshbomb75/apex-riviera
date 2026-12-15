@@ -43,3 +43,31 @@ test('replays retain pit phases, compound change, hybrid state and wing activati
   assert.equal(b.compound,'Soft');
   assert.ok(b.drs&&b.deploying&&!b.pitting);
 });
+
+import {raceMemory,describeCircuit,homeCaption} from '../src/raceMenu.js';
+import {courses} from '../src/courseCards.js';
+test('only starting a race updates the shortcut, and course-specific modes survive reload',()=>{
+  let slot='bad data';
+  const storage={getItem:()=>slot,setItem:(_,value)=>{slot=value}};
+  const load=()=>raceMemory('summit',storage);
+  const recent=load();
+  assert.match(homeCaption(recent.last),/First race.*Col du Vent/);
+  recent.remember('dune',true);
+  for(let i=0;i<courses.length;i++){
+    const html=describeCircuit(i,{field:'Solo',conditions:'Sunny day',format:'Time trial',best:'1:23.456'});
+    assert.match(html,/km.*(turns|gates).*Solo.*1:23.456.*<svg/);
+    assert.doesNotMatch(html,/NaN|undefined/);
+  }
+  assert.deepEqual(load().last,{course:'dune',trial:true,weekend:false,played:true});
+  recent.remember('azur',false,true);
+  assert.equal(load().last.weekend,true);
+  recent.remember('orbit',true,true);
+  assert.deepEqual(load().last,{course:'orbit',trial:false,weekend:false,played:true});
+  recent.remember('unknown');
+  assert.match(homeCaption(load().last),/Last circuit.*Earthrise/);
+  slot='{"course":"unknown"}';
+  assert.equal(load().last.played,false);
+  const local=raceMemory('azur',null);
+  local.remember('dive');
+  assert.equal(local.last.course,'dive');
+});

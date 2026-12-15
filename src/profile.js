@@ -19,6 +19,28 @@ export function applyProfile(s,profile){
   Object.assign(s,{preset:profiles.indexOf(profile),quality:profile.quality,profile5060:profile===profiles[2],
     reflections:-1,shadows:-1,mirrors:-1,taa:profile.quality>=2,goal:profile.target||60});
 }
+
+// A menu tier is a view of a saved budget. Opening Graphics must not rewrite
+// the exact old resolution cap, test target, optics or individual overrides.
+// High uses the original default (slot 2) when selected from the menu.
+const presets=[
+  {name:'Low',slot:0}, {name:'Medium',slot:1}, {name:'High',slot:2},
+  {name:'Ultra',slot:4}, {name:'Ultra+',slot:8}
+];
+function presetIndex(s){
+  const profile=activeProfile(s);
+  return profile===profiles[8]?4:profile.quality;
+}
+export function presetName(s){
+  return presets[presetIndex(s)].name;
+}
+export function cyclePreset(s,dir){
+  const next=presets[(presetIndex(s)+dir+presets.length)%presets.length];
+  const goal=s.goal;
+  applyProfile(s,profiles[next.slot]);
+  // The benchmark target scores frame pacing independently of quality.
+  if(goal!=null)s.goal=goal;
+}
 export function graphicsBudget(s){
   const p=activeProfile(s);
   if(!p.quality)return p;

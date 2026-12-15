@@ -1,11 +1,37 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 4.2.0 | Offline
+Windows x64 | 4.3.0 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
 the extracted folder. Keep the other files beside the executable.
 No installation or internet connection is needed. This build has no
 publisher signature. Only run a download from a source you trust.
+
+For a first race, press Enter twice to choose Race > Start. With a new
+save you'll be seventh on the grid at Port Azur. Press Enter or A to
+skip the flyover. Hold W or RT as the five lights come on. The race
+clock starts at lights out and the lap clock at the first gantry.
+Red arrows at the edges of the screen warn about nearby cars.
+
+Settings, records and series progress save on this PC when storage is
+available. Extract each release into its own folder. Versions from 0.8
+onwards share save data. Older 0.7 and 0.6 saves can also be imported.
+
+DESKTOP AND MENUS
+Press F11 to switch between full screen and a window. To exit, go to
+the main menu and choose Quit at the bottom, or press End then Enter.
+
+Move with Up / Down, W / S or Tab / Shift+Tab. Home and End jump to the
+first and last options. Left / Right adjusts a value. Press Enter or
+Space to select, click an item with the mouse or press Esc to go back.
+Esc also cancels a reset without losing keys or wheel calibration.
+
+Race       Choose a circuit, start driving or change the race setup.
+Series     Open Riviera Cup, Championship or World Tour. The Series row
+           shows the next championship round during an active season.
+Garage     Select a chassis and livery or tune the car.
+Settings   Adjust controls, aids, camera, sound or graphics. Open
+           Graphics > Performance test here to measure frame rates.
 
 CONTROLLER
 Use the left stick or D-pad to navigate. Left and right adjust values.
@@ -14,292 +40,55 @@ Xbox or Nintendo layout, a vibration test and a controller selector.
 Automatic follows the last pad used in a menu. Racing locks the active
 pad. Manual device selection lasts for the session.
 
-FINAL APPROACH
-Set Guidance to Direct. Choose Approach > Cues for instructions or
-Assist to add steering and pitch correction after the last gate.
-Keep throttle on and ease the stick towards centre. Push firmly on
-either axis to override that axis. Amber marks the handoff. Red warns
-of an unsafe approach. This works for both airstrips, Earthrise and
-both channels at Borealis Sound. It cannot rescue a missed gate.
-Assist records are separate. Direct World Tour rounds remain manual.
-
-Press F11 to switch between full screen and a window. Navigate with
-arrows and Enter, click a menu item, or use a standard controller's
-left stick, D-pad and A / B buttons. Tab and Shift+Tab move between
-options. Home and End jump to the first and last option. Use Esc to cancel
-a reset without losing your keys or wheel calibration.
-
-RACE FIXES
-Pause > Pit strategy shows when the crew can take your car. A request
-after the entry line books the next available stop. The last approach
-closes the pit window. A recovery in a standalone special event rules
-out a new event record. You can still finish and earn World Tour points
-in a tour race. Wait one second between manual recoveries.
-
-ULTRA+
-Choose Settings > Graphics > Preset > Ultra+ for two sun shadow maps,
-screen-space reflections, ambient occlusion and volumetric sunlight.
-Choose Performance test > All seven to compare the three road circuits
-and four complete laps with transformations. Allow about seven minutes.
-Esc cancels the run and restores your starting circuit and camera.
-
-DRIVING DYNAMICS
-In a road race, press T to check which axle is near its grip limit. On a
-supported controller, the lighter motor signals a front slide and the
-heavier motor signals the rear. Check brake temperatures, fade, flat spots and
-alignment. Ease off the brake if you lock a tyre. On a slide unwind the
-steering as the car straightens. R restores control when the road clears.
-Use a tyre stop to clear flat spots or repair alignment. A stop does not
-replace the brakes. Give overheated discs time to cool.
-
-INTO THE CLOUDS
-Choose Canyon Flight > Circuit to select Canyon or Frostfjord. In
-Assisted hold W or RT, release the steering and watch the wing tips.
-Expect rising air and rolling gusts in Direct. Keep level after the
-last gate. The mist clears before the strip. Flare just above the deck.
-
-EARTHRISE INSTRUMENTS
-In Earthrise watch the wheel as the cabin seals. Delta pressure rises
-in the airlock and falls on return. The side bars show jet activity
-and then magnetic capture. In Direct use short thrust corrections.
-The car keeps drifting after you release thrust. Target 187 km/h at
-the dock with little vertical speed.
-
-INTO THE ABYSS
-Choose Borealis Sound > Start event. In Assisted hold W or RT to take
-the Ice Slot. For the deep Current Channel tap Q after reaching the
-water and before the first gate. Watch the car's depth on the wheel.
-Press C to follow the waterjets from behind, then try Aurora at night.
-
-GOLDEN HOUR
-Cycle Conditions to Golden hour to race from afternoon into sunset.
-Sunny day keeps a fixed sun. The two conditions have separate records.
-
-In any flight event, Test full lap drives a complete lap after two
-seconds of warm-up and reports each phase separately. Esc cancels.
-A dash in the GPU column means no timing was available.
-
-FRONT-WING DAMAGE
-Enable Collision damage in Race weekend or Settings > Driving aids.
-Contact can fold a wingtip and reduce front grip. After a hit, pause
-and choose Pit strategy > Front wing to keep the wing or replace it.
-Replacement takes four seconds on top of a tyre stop. Choose Request
-stop or press X on the keyboard before pit entry. A recovery leaves
-the damage in place. Time trial remains damage-free.
-
-BOREALIS SOUND
-Select Borealis Sound > Start event. Hold W or RT in Assisted. The car
-seals automatically. C / Y changes camera. Press H to hide the HUD.
-The steering wheel shows depth and vertical speed under water.
-Pass gate one at 18 m depth. Stay shallow for the mint Ice Slot or tap
-Q after entering the water and before gate one for the amber Current
-Channel at 50 m. Assisted will follow the route. Tap E to change your
-choice before reaching gate one. Both routes merge at 18 m.
-In Direct, use A/D to steer, Q to dive and E to rise. Tap Q right at
-gate one to select the deep fork. Follow the cues to the second gate,
-then rise for the merge. Use short inputs to oppose vertical drift.
-Push the left stick forward to dive or pull back to rise. Calibrated
-steering-wheel paddles give the same commands. Brake early before the
-hairpin. Grip recovers as the tyres dry. R or X retries. Only clean
-runs set a record. Esc > Instant replay lets you watch the conversion.
-
-ARCTIC GRAND PRIX
-In Borealis Sound choose 5 cars or Solo, 1 or 3 laps and Polar day or
-Aurora. Watch for rivals taking the deeper lane, especially at the
-merge before resurfacing. Follow the lights back up the slipway.
-Test full lap always runs a five-car race and leaves your records alone.
-
-RIVIERA WORLD TOUR
-World Tour > Start round. Seven rounds, three laps each, five drivers.
-Start fifth. Finish to bank 25, 18, 15, 12 or 10 points. Each finish
-saves automatically. Leave an unfinished round to try it again later.
-Standings and Round results let you review the season. Your road
-championship and Riviera Cup are separate. Select Assisted or Direct
-for the special events beginning with Canyon Flight in round four.
-
-A clean dive creates a ghost from the slipway to the merge. Compare the
-split and merge times to judge your route. H hides both HUD and ghost.
-The tour and each standalone configuration have separate references.
-
-EARTHRISE
-Select Earthrise > Start event. The default is Assisted and Cockpit.
-Hold W or RT and keep steering and pitch neutral for a guided lap.
-The pressure canopy closes on the launch deck. Two jets swing out. C or
-Y switches between cockpit, chase and T-cam. H hides the HUD. In space
-the wheel shows the next gate, height, vertical speed and drift.
-
-Direct mode
-Reach at least 160 km/h at launch. The white chevron marks your nose and
-the mint circle shows your direction of travel. A / D steers the nose.
-Use throttle to bend your path. Release it to coast. E / Q thrusts up
-or down. Short opposite pulses stop a climb or descent. On a controller
-use the left stick. Wheel paddles also command vertical thrust.
-Follow the three gates. Hold right under power through the orbital turn.
-Use S or LT to brake for a straight, centred approach at 187 km/h.
-Match the deck and hold level until the magnetic lock takes over.
-R or X on a controller retries. A recovery rules out a personal best.
-Esc pauses. Choose Instant replay to watch the transformation again.
-
-TEST FLIGHT
-On any flight event menu choose Test flight for a guided five-car launch.
-It uses the selected camera and current graphics settings, with two
-seconds of warm-up and a 20-second timed sample. Esc cancels. It leaves
-event times, guidance, field size and distance untouched.
-
-LAP ANALYSIS
-In Time trial, cross the line and complete a clean lap to record a ghost.
-Press Esc > Lap analysis. Section selects the full lap, sectors or turns.
-Drag the graph or use Inspect to step in 10 m increments. Mint shows your
-last clean lap and amber shows your prior best. Times, ghost and setup
-data are local to this circuit, chassis and weather. Ghost and Live delta
-can be switched off separately. Invalid laps leave the reference intact.
-
-CHANGING SKIES
-Race weekend > Race weather > Changing. Practice and qualifying stay dry.
-For a longer shower try nine laps. The weather panel shows the forecast,
-track temperature and engineer's call. X or D-pad right requests a stop.
-Pause > Pit strategy lets you override the next set before pit entry.
-Wets clear water. Slicks regain their advantage as the racing line dries.
-DRS becomes unavailable in heavy rain or when the road holds too much water.
-
-CANYON FLIGHT AND FROSTFJORD
-Use Circuit to switch between Canyon and Frostfjord. Frostfjord's gates
-go left, right, left. Hold the line across the gusts. Allow extra space
-behind rivals and between wing tips. Bank out of a wake before passing.
-The two courses have separate records.
-
-Choose Canyon Flight > Start event. The default is a one-lap race with
-four rivals. Hold W or RT. Keep steering and pitch neutral for a guided
-first flight. The chase camera shows the wings deploying. C or Y cycles
-through chase, T-cam and cockpit. There is no forced camera change.
-
-A / D, the left stick or the wheel steers and banks. Use E to climb and
-Q to descend. On a controller pull the left stick back to climb, or push
-forward to descend. A calibrated upshift paddle climbs and a downshift
-paddle descends. Rebinding the road shift keys also changes pitch keys.
-Gears are automatic in this event. The wheel motor stays off.
-
-To fly the line yourself, select Direct. Reach at least 188 km/h before
-the ramp. Tap climb at launch. Fly right and then left, leaving enough
-room for both wing tips. Lower the nose to recover from a stall. Descend
-after the second ring, centre on the runway, level the wings and gently
-raise the nose before touchdown. Brake before the two right hairpins.
-
-Press R or X on the controller to recover. Esc or Start pauses. Instant
-replay holds up to five minutes. Use the arrows to seek, Space to pause,
-C for cameras, Enter to change speed and Esc to leave. A reset keeps
-the clock running and excludes this run from records. Solo, race,
-weather, distance and guidance have separate best times. Flight leaves
-the road circuits and championship standings unchanged.
-
-FIRST SETUP
-On an RTX 5060, open Settings > Graphics and select RTX 5060 at 100%
-render scale. Choose Night rain on the main menu, then Performance test
-> Quick sample.
-Adjust your seating position under Settings > Camera & seat. Move left
-or right on each row for a live preview. The seat adjustments always
-preview the cockpit. Select Cockpit on the Camera row to drive from it.
-
-STEERING WHEEL
-1. Install your wheel manufacturer's Windows driver. Secure the wheel and
-   pedals. Connect them as one controller and check them in Windows.
-2. Choose Settings > Steering wheel > Input source > DirectInput. Use
-   Calibrate. Cycle each pedal once, then release both. Center the wheel
-   and capture neutral. Hold each requested position and press Enter.
-   Only the steering, throttle and brake steps are required.
-3. Check the meters. The wheel should center at 0% and reach -100% left
-   and +100% right. Both pedals should read 0% at rest and 100% when
-   fully depressed. Adjust the steering dead zone to remove drift.
-   If using paddles, set Driving aids > Gearbox to Manual.
-4. Start with force feedback Off. Try a dry Time trial with a low-speed
-   corner. Adjust the wheel's operating range in its driver if necessary,
-   then recalibrate. Steering follows your calibrated range linearly.
-
-Optional feedback requires a DirectInput X-axis force actuator supporting
-finite constant force. Begin with 2.5% and a low driver setting. Pause
-immediately if it pulls away from center. Check Force direction or leave
-feedback off. 10% is the maximum nominal command. Actual torque depends on
-your hardware. Force is idle in menus, pit service and replays. Losing
-focus, unplugging or restarting the game switches feedback off. The game
-pauses if it loses a calibrated wheel while you are driving.
-
-If DirectInput cannot see your wheel, try Gamepad API and press a wheel
-button. This uses the first non-standard device exposed by the browser.
-It supports input only. A standard controller still uses the regular
-gamepad layout. The wheel and pedals must share one controller. Separate
-pedal devices and combining controllers are unsupported.
-
-CIRCUIT & CAR
-Open Circuit & car. Use left and right on Circuit to preview the actual
-layout of all seven circuits. The red mark shows the line. Colour marks
-DRS zones on roads and gates on special courses. Choose Open event for
-Canyon Flight, Frostfjord, Earthrise or Borealis Sound. For the roads,
-choose Load circuit to change venue. The previous venue
-is released from graphics memory before the next one loads.
+RACE
+Choose Race to see all seven circuits. Start is already selected.
+Use Left / Right to change circuit while staying on Start. You can also
+click a circuit name or highlight it and press Enter or A. Choose Start
+to drive. Browsing the cards does not load each circuit in 3D.
 
 Port Azur         2.81 km   12 turns   Harbour, tight streets and hills
-Col du Vent       4.60 km   13 turns   Alpine switchbacks and steep descents
-Sirocco Park      5.96 km   15 turns   Desert, long straights and sweepers
+Col du Vent       4.60 km   13 turns   Alpine switchbacks and descents
+Sirocco Park      5.96 km   15 turns   Desert straights and sweepers
+Canyon Flight     3.61 km    2 gates   Ravine and suspension bridge
+Frostfjord        4.72 km    3 gates   Glacier, crosswinds and viaduct
+Earthrise         4.03 km    3 gates   Orbital turn and magnetic dock
+Borealis Sound    4.37 km    3 gates   Two channels under the ice
 
-Car & livery changes your single-seater immediately. AX-27 is balanced.
-The VX-12 Kestrel trades downforce for straight-line speed. The RX-8
-Manta has more downforce and more drag. All eight paint schemes are
-available on all three cars. Settings > Car setup fine-tunes each drive.
-Best laps and qualifying grids are saved by circuit and weather. All
-three chassis share these records.
+The red mark is the start line. Colour marks DRS zones on road circuits
+and the gate sector on the other four. Check the card for conditions,
+field and best time. Use Race setup to change the event on this circuit.
 
-CHAMPIONSHIP
-Open Championship. Choose three or six rounds, three or nine laps per
-race, and a weather schedule. Mixed visits each circuit twice over six
-rounds, once by day and once in night rain. Choose Start season, then
-Race weekend. The scheduled track and weather load when you begin a
-session. You can change your chassis or livery in Circuit & car.
+Race > Start takes you back to your last standalone circuit with the
+current settings. On roads, it remembers Grand Prix, Time trial or the
+race itself from a Race weekend. Choose a different road circuit for a
+three-lap Grand Prix with six rivals. Browsing, practice, qualifying,
+series and performance tests leave the shortcut alone.
 
-Practice is unlimited. Your fastest clean lap saves at the line. Pause
-and select Race weekend to move on. Qualifying gives you a flying lap
-against six reference times. You can retry. Every attempt replaces the
-previous one, including an invalid lap. Skip qualifying or set an invalid
-time and you start seventh. Standalone Race weekend grids stay separate.
+GARAGE
+Open Garage from the main menu or choose Race > Garage. Use Chassis and
+Livery to change the car and Car setup to tune it. Done takes you back
+to where you came from, keeping your selected circuit.
 
-Start race uses the saved grid. Pick starting tyres in dry weather.
-Live title shows your projected championship rank and the points from
-the current race order. Final classification includes time penalties.
-Rivals still running when you finish are ordered by progress. The game
-awards 25, 18, 15, 12, 10, 8 and 6 points from first to seventh. Ties use
-wins, then second places and so on, then the most recent race result.
+The AX-27 is balanced. The VX-12 Kestrel trades downforce for straight-line
+speed. The RX-8 Manta has more downforce and more drag. All eight paint
+schemes work on all three cars. The cars share road circuit best laps and
+qualifying grids. Time trial ghosts are specific to your chassis.
 
-Completed results save at the flag. Leaving a race early keeps the grid,
-but you restart that race from the beginning. In Championship, review
-Standings or cycle through Round results with left and right. New season
-asks before replacing the active championship. Riviera Cup is separate.
+ROAD RACE SETUP
+Choose a road circuit in Race, then open Race setup. Grand Prix starts a
+fresh three-lap sprint from seventh. Time trial gives you the whole road
+for as many laps as you want. Race weekend adds practice, qualifying and
+a choice of race distance, tyres, weather and damage.
 
-RIVIERA CUP
-This three-round series runs a three-lap sprint at each venue, starting
-at Port Azur. Each round uses the car and weather you currently selected.
-The grid starts you seventh. You score 25, 18, 15, 12, 10, 8 or 6 points.
-Ties use wins, then second places and so on, then the latest result.
-Standings save after each completed round. Leaving an unfinished race
-keeps previous results. Choose New cup to reset the standings.
-
-FIRST RACE
-Grand Prix starts with a short flyover. Press Enter or A to skip it.
-Start seventh and race six rivals for three laps. Hold W or RT while
-the five lights come on. When they go out, you're off. The race clock
-starts at lights out, the lap clock at the line under the first gantry.
-Red arrows at the edges of the screen warn about nearby cars.
-
-For an easier first lap, try Time trial. You'll have the road to
-yourself, and you can keep driving as many laps as you want. In the
-main menu, select Conditions to switch between Night rain and Sunny day.
-Wet tyres have less grip and need more room to brake. Best lap times
-are saved separately for each condition on this PC when storage allows.
-This build shares settings and progress with 0.8. At first launch it can
-also import older 0.7 or 0.6 data. Extract each version in its own folder.
+Use Conditions to choose Night rain, Sunny day or Golden hour. Each has
+separate records. Sunny day keeps a fixed sun. Golden hour runs from
+afternoon into sunset. Allow more room to brake in the rain.
 
 ROAD CONTROLS
+Open Settings > Controls or Pause > Controls for a quick reference.
 Settings > Keyboard lets you change 14 driving keys. Select an action and
-press a free key. Esc cancels. The arrow keys always work and the menus
-and replay keep their original bindings. The table shows defaults.
+press a free key. Esc cancels. Arrow keys always work. Menus and replays
+keep their original bindings. The table shows defaults for an Xbox pad.
 
 Settings > Driving aids > Corner guide shows the distance to turn-in, the
 direction and suggested apex speed. It uses the car's current grip. Brake
@@ -319,46 +108,75 @@ Request / cancel pit   X                           D-pad right
 Visor tear-off         V                           D-pad up
 Toggle driving HUD     H                           D-pad left
 Tyre telemetry         T                           D-pad down
-Pause                  Esc                         Start / Menu
+Pause                  Esc / P                     Start / Menu
 
 Start in the cockpit. Press C once for low chase, then again for T-cam,
-high chase, and back to the cockpit. Camera, assists, audio, graphics
-and cinematics are adjustable in Settings. Settings are saved locally.
+high chase, and back to the cockpit. Adjust Settings > Camera & seat for
+a live preview. The seat controls always show the cockpit. Select Cockpit
+on the Camera row to drive from it. Settings > Race cinematics lets you
+turn the flyover and finish sequence on or off.
+
+LAP ANALYSIS
+In Time trial, cross the line and complete a clean lap to record a ghost.
+Press Esc > Lap analysis. Section selects the full lap, sectors or turns.
+Drag the graph or use Inspect to step in 10 m increments. Mint shows your
+last clean lap and amber shows your prior best. Times, ghost and setup
+data are local to this circuit, chassis and weather. Ghost and Live delta
+can be switched off separately. Invalid laps leave the reference intact.
 
 RACE WEEKEND
-Practice runs until you pause and choose Race weekend. Qualifying starts
-at 160 km/h. Accelerate to the timing line and drive one clean flying lap.
-You compete against six reference times. The grid is saved locally by
-venue and conditions. An invalid qualifying lap puts you at the back.
-You can repeat qualifying. Practice and qualifying are optional.
+Choose Race > Race setup > Race weekend on a road circuit. Practice runs
+until you pause and choose Race weekend. Qualifying starts at 160 km/h.
+Accelerate to the timing line and drive one clean flying lap against six
+reference times. The grid saves locally by venue and conditions. An invalid
+qualifying lap puts you at the back. You can repeat qualifying. Practice
+and qualifying are optional.
 
-Start race uses the weekend grid. Choose 3 or 9 laps. In the dry, choose
-Soft for grip, Hard for endurance or Medium for balance. Wet tyres are
-automatic in Night rain. The main Grand Prix option always starts a fresh
-three-lap sprint from seventh.
+Set Race distance to 3 or 9 laps. In the dry, use Start tyres to choose
+Soft for grip, Hard for endurance or Medium for balance. Night rain gives
+you wet tyres automatically. Start race uses the saved weekend grid.
 
-Two dry DRS zones per track open the rear wing automatically under power.
-In a Grand Prix, you must be within one second of the car ahead at detection
-and on lap two or later. Solo runs do not have that restriction. Hold Shift
-or RB under throttle to deploy energy. Braking recovers some charge.
+CHANGING SKIES
+Set Race weather to Changing. Practice and qualifying stay dry.
+For a longer shower try nine laps. The weather panel shows the forecast,
+track temperature and engineer's call. X or D-pad right requests a stop.
+Pause > Pit strategy lets you override the next set before pit entry.
+Wets clear water. Slicks regain their advantage as the racing line dries.
+DRS becomes unavailable in heavy rain or when the road holds too much water.
 
-Press X or D-pad right to request a stop before you reach the pit entry.
-Pause > Pit strategy lets you choose the next compound and call or cancel.
-The car enters on the right, slows to 60 km/h, changes tyres and merges
-automatically. Stops are optional. The pit window closes on the final lap.
+PIT STOPS AND PENALTIES
+Use Pause > Pit strategy to check the next available stop and choose
+tyres. Press X or D-pad right to request or cancel a stop. A request
+after the entry line books the next available lap. The pit window closes
+on the final lap. Stops are optional. The car enters on the right, slows
+to 60 km/h, changes tyres and merges automatically.
 
 Running too far beyond the track edge invalidates a timed lap. Every third
 track warning in a race adds three seconds. Using recovery after the start
 adds five seconds in a race. A pit visit also invalidates a lap for records.
 
+FRONT-WING DAMAGE
+Enable Collision damage in Race weekend or Settings > Driving aids.
+Contact can fold a wingtip and reduce front grip. After a hit, pause
+and choose Pit strategy > Front wing to keep the wing or replace it.
+Replacement takes four seconds on top of a tyre stop. Choose Request
+stop or press X on the keyboard before pit entry. A recovery leaves
+the damage in place. Time trial remains damage-free.
+
+DRS AND ENERGY
+Two dry DRS zones per track open the rear wing automatically under power.
+In a Grand Prix, you must be within one second of the car ahead at detection
+and on lap two or later. Solo runs do not have that restriction. Hold Shift
+or RB under throttle to deploy energy. Braking recovers some charge.
+
 DRIVING AIDS
-Shifting defaults to automatic. Braking & steering assist, anti-lock brakes (ABS)
-and traction control (TC) start on. You still choose the line. Tap the
-keys for small corrections. Each aid can be switched off independently
+Shifting defaults to automatic. Braking & steering assist, anti-lock
+brakes (ABS) and traction control (TC) start on. You still choose the
+line. Tap the keys for small corrections. Switch off each aid separately
 in Settings > Driving aids. Gamepads with dual rumble can signal kerbs,
 contact and lost grip. Raise the stick dead zone if the steering drifts.
 
-To learn the new handling, try a gamepad and Sunny day in Time trial.
+To learn the handling, try a gamepad and Sunny day in Time trial.
 Turn off Braking & steering assist first. Watch the 150, 100 and 50 metre
 boards. Brake in a straight line, then ease off the brake as you turn.
 If the front pushes wide, ease off the throttle and reduce steering lock.
@@ -367,42 +185,220 @@ Build up power as you straighten the wheel. In rain, start braking earlier.
 Press T to check each tyre's load, tread temperature and wear. Blue
 means cold, orange means hot. Aim near 71 C on wets and 94 C on slicks.
 Wear is the percentage used. A long lock-up or wheelspin heats the tread
-and wears it faster. Water shows local surface wetness, not water depth.
+and wears it faster. Water shows local surface wetness.
 Wake shows disturbed air behind other cars, which reduces front grip.
 Watch the aero load and G forces under braking and in long corners.
+
+DRIVING DYNAMICS
+In a road race, press T to check which axle is near its grip limit. On a
+supported controller, the lighter motor signals a front slide and the
+heavier motor signals the rear. Check brake temperatures, fade, flat spots
+and alignment. Ease off the brake if you lock a tyre. In a slide unwind the
+steering as the car straightens. R restores control when the road clears.
+Use a tyre stop to clear flat spots or repair alignment. A stop does not
+replace the brakes. Give overheated discs time to cool.
 
 GEARBOX AND SETUP
 Select Settings > Driving aids > Gearbox > Manual to shift for yourself.
 Q shifts down and E shifts up. Watch the rev lights. The gearbox rejects
 unsafe downshifts. Release the throttle to feel engine braking. If you
-spin and stop facing the wrong way, press R or X to recover. Recovery
-retains tyre wear and heat.
+spin and stop facing the wrong way, press R or the controller's X button
+to recover. Recovery retains tyre wear and heat.
 
-Open Settings > Car setup to tune the wings, front brake bias, springs
-and cold tyre pressure. Changes take effect when driving resumes. Try a
-little more rear wing in the wet. If you bottom out at speed, try stiffer
-springs. Use Standard setup to reset the five adjustments. The performance
-test uses an automatic driver and neutral setup for repeatable comparisons.
+Open Garage > Car setup to tune the wings, front brake bias, springs
+and cold tyre pressure. During a road event use Pause > Settings >
+Car setup. Changes take effect when driving resumes. Try a little more
+rear wing in the wet. If you bottom out at speed, try stiffer springs.
+Use Standard setup to reset the five adjustments. Performance tests use
+automatic driving and a neutral setup for repeatable comparisons.
+
+RIVIERA CUP
+Select Series > Riviera Cup > Race Port Azur to start the first round.
+Race three laps at each road circuit with your current car and weather.
+The grid starts you seventh. You score 25, 18, 15, 12, 10, 8 or 6 points.
+Ties use wins, then second places and so on, then the latest result.
+Standings save after each completed round. Leaving an unfinished race
+keeps previous results. Choose New cup to reset the standings.
+
+CHAMPIONSHIP
+Open Series > Championship. Use Calendar, Race distance and Weather to
+choose three or six rounds, three or nine laps per race and a weather
+schedule. Mixed visits each circuit twice over six rounds, once by day
+and once in night rain. Choose Start season, then Race weekend. The
+scheduled track and weather load when you begin a session. Return to
+Garage on the main menu to change your chassis or livery.
+
+Practice is unlimited. Your fastest clean lap saves at the line. Pause
+and select Race weekend to move on. Qualifying gives you a flying lap
+against six reference times. You can retry. Every attempt replaces the
+previous one, including an invalid lap. Skip qualifying or set an invalid
+time and you start seventh. Standalone Race weekend grids stay separate.
+
+Start race uses the saved grid. Pick starting tyres in dry weather.
+Live title shows your projected championship rank and the points from
+the current race order. Final classification includes time penalties.
+Rivals still running when you finish are ordered by progress. The game
+awards 25, 18, 15, 12, 10, 8 and 6 points from first to seventh. Ties use
+wins, then second places and so on, then the most recent race result.
+
+Completed results save at the flag. Leaving a race early keeps the grid,
+but you restart that race from the beginning. In Championship, review
+Standings or cycle through Round results with left and right. New season
+asks before replacing the active championship. Riviera Cup is separate.
+
+RIVIERA WORLD TOUR
+Choose Series > World Tour > Start round. Race all seven circuits for
+three laps each. Start fifth. Finish to bank 25, 18, 15, 12 or 10 points.
+Each finish saves automatically. Leave an unfinished round to try it
+again later. Standings and Round results let you review the season.
+Your road championship and Riviera Cup are separate. Set Guidance to
+Assisted or Direct for the special events beginning with Canyon Flight
+in round four. This choice applies only to the tour.
+
+FLIGHT, ORBIT AND DIVE SETUP
+In Race, select Canyon Flight, Frostfjord, Earthrise or Borealis Sound.
+Choose Start to use your saved settings or Race setup to change them.
+For a first lap, leave Guidance on Assisted, hold W or RT and keep
+steering and pitch neutral. Choose Direct to control the whole route.
+
+Field       Choose 5 cars to race four rivals or Solo to practise.
+Distance    Select 1 lap or 3 laps.
+Conditions  Choose Sunny day or Night rain for either flight. Borealis
+            Sound offers Polar day or Aurora. Earthrise is always in orbit.
+Guidance    Direct adds an Approach row for the final section.
+Camera      Cockpit, Chase or T-cam. Change with C or Y during the event.
+
+Open Flight controls or Dive controls for a briefing. Choose Start event
+to drive. Pause > Leave event returns to the event settings. Use Back to
+return to the selected circuit. Canyon Flight and Frostfjord share setup
+options and have separate records.
+
+Press H or D-pad left to hide the HUD. R or the controller's X button
+recovers the car. Wait a second between recoveries. The clock keeps
+running and a recovery rules out a new event record. You can still finish
+and score World Tour points. Standalone records depend on the circuit,
+field, distance, conditions and guidance.
+
+FINAL APPROACH
+Set Guidance to Direct. Choose Approach > Cues for instructions or
+Assist to add steering and pitch correction after the last gate.
+Keep throttle on and ease the stick towards centre. Push firmly on
+either axis to override that axis. Amber marks the handoff. Red warns
+of an unsafe approach. This works for both airstrips, Earthrise and
+both channels at Borealis Sound. It cannot rescue a missed gate.
+Manual and Cues share records. Assist has its own times. Direct World
+Tour rounds always use Manual.
+
+CANYON FLIGHT AND FROSTFJORD
+Select either circuit directly in Race. Chase shows the wings extending
+before the ramp. A / D, the left stick or the wheel steers and banks.
+Use E to climb and Q to descend. On a controller pull the left stick
+back to climb or push forward to descend. A calibrated upshift paddle
+climbs and a downshift paddle descends. Rebinding the road shift keys
+also changes pitch keys. Gears are automatic. The wheel motor stays off.
+
+In Direct, reach at least 188 km/h before the ramp. Tap climb at launch.
+Expect rising air and gusts. Leave room behind other cars and bank out
+of the wake before passing. Keep both wing tips inside each ring. Lower
+the nose to recover from a stall. After the last gate, descend, centre
+on the runway, level the wings and gently raise the nose for touchdown.
+
+Canyon Flight goes right then left. Brake for two right hairpins after
+landing. Frostfjord goes left, right, left. Brake for the left sweeper,
+follow the viaduct through the double bend and slow for the last hairpin.
+
+EARTHRISE
+Choose Race > Earthrise > Start. Watch from the cockpit as the canopy
+seals and the jets swing out. The wheel shows the next gate, height,
+vertical speed and drift. Pressure difference rises in the airlock and
+falls on return. Side bars show jet activity and then magnetic capture.
+
+In Direct, reach at least 160 km/h at launch. The white chevron marks
+your nose and the mint circle shows your direction of travel. A / D
+steers the nose. Use throttle to bend your path. Release it to coast.
+E / Q thrusts up or down. Short opposite pulses stop a climb or descent.
+Use the left stick or calibrated wheel paddles for vertical thrust.
+
+Follow the three gates. Hold right under power through the orbital turn.
+Use S or LT to brake for a straight, centred approach at 187 km/h.
+Match the deck and hold level until the magnetic lock takes over.
+
+BOREALIS SOUND
+Choose Race > Borealis Sound > Start. The car seals automatically.
+The steering wheel shows depth and vertical speed under water. Chase
+shows the waterjets and fins unfolding. Pass gate one at 18 m depth.
+
+In Assisted, stay shallow for the mint Ice Slot or tap Q after entering
+the water and before gate one for the amber Current Channel at 50 m.
+Tap E to change back before gate one. Both routes merge at 18 m.
+
+In Direct, use A / D to steer, Q to dive and E to rise. Tap Q right at
+gate one to select the deep fork. Follow the cues to the second gate,
+then rise for the merge. Use short inputs to oppose vertical drift.
+Push the left stick forward to dive or pull back to rise. Calibrated
+steering-wheel paddles give the same commands. Watch for rivals at the
+merge and follow the lights up the slipway. Brake early for the hairpin.
+Grip recovers as the tyres dry.
+
+A clean dive creates a ghost from the slipway to the merge. Compare the
+split and merge times to judge your route. H hides both HUD and ghost.
+The tour and each standalone configuration have separate references.
+
+STEERING WHEEL
+1. Install your wheel manufacturer's Windows driver. Secure the wheel and
+   pedals. Connect them as one controller and check them in Windows.
+2. Choose Settings > Steering wheel > Input source > DirectInput. Use
+   Calibrate. Cycle each pedal once, then release both. Centre the wheel
+   and capture neutral. Hold each requested position and press Enter.
+   Only the steering, throttle and brake steps are required.
+3. Check the meters. The wheel should centre at 0% and reach -100% left
+   and +100% right. Both pedals should read 0% at rest and 100% when
+   fully depressed. Adjust the steering dead zone to remove drift.
+   If using paddles, set Driving aids > Gearbox to Manual.
+4. Start with force feedback Off. Try a dry Time trial with a low-speed
+   corner. Adjust the wheel's operating range in its driver if necessary,
+   then recalibrate. Steering follows your calibrated range linearly.
+
+Optional feedback requires a DirectInput X-axis force actuator supporting
+finite constant force. Begin with 2.5% and a low driver setting. Pause
+immediately if it pulls away from centre. Check Force direction or leave
+feedback off. 10% is the maximum nominal command. Actual torque depends on
+your hardware. Force is idle in menus, pit service and replays. Losing
+focus, unplugging or restarting the game switches feedback off. The game
+pauses if it loses a calibrated wheel while you are driving.
+
+If DirectInput cannot see your wheel, try Gamepad API and press a wheel
+button. This uses the first non-standard device exposed by the browser.
+It supports input only. A standard controller still uses the regular
+gamepad layout. The wheel and pedals must share one controller. Separate
+pedal devices and combining controllers are unsupported.
 
 COCKPIT AND SOUND
 Try Settings > Camera & seat > Perspective > Helmet. Press H to hide the
 HUD and rely on your steering wheel. V pulls a visor tear-off on Medium
-and above. In Night rain, water beads will return. Settings > Sound & radio
-controls the master level, engineer, music volume and replay music.
+and above. In Night rain, water beads will return.
+
+Open Settings > Sound & radio to adjust Master volume and Music volume.
+Set Engineer radio to Off to silence your engineer. Radio calls are
+silent in replays and performance tests.
+
 Menu track cycles through Playlist, eight individual songs, Shuffle and
-Favourites. A single title repeats. Use Skip track to move back or forward.
-Favourite saves or removes the current song. An empty collection plays
-the full list. All eight tracks play offline. Races are music-free.
+Favourites. A single title repeats. Use Left / Right on Skip track to
+move back or forward. Favourite saves or removes the current song.
+An empty collection plays the full list. All eight tracks play offline.
 Circuit selection has a different musical introduction for each venue.
-Set Music volume to 0% for silence between races. Replay music is off
-by default.
-Vehicle, traffic and environmental sounds follow the replay speed.
+
+Races are music-free. Set Music volume to 0% to silence the soundtrack.
+Replay music is off by default. Vehicle, traffic and environmental sounds
+follow the replay speed.
 
 INSTANT REPLAY
-Drive for at least a second, then select Instant replay from Pause or
-the race results. Review up to 30 seconds of your most recent road drive.
-All replays pause at the end. Press Space or X to play again.
-The live race stays frozen while you watch. Replay isn't saved on exit.
+Drive for at least a second and choose Pause > Instant replay. You can
+also choose Instant replay from road race results or Watch replay from
+special event results. Review up to 30 seconds of your latest road drive
+or five minutes of a special event. The live race stays frozen. Replays
+pause at the end. Press Space or X to play again. Exiting the game clears
+the recording.
 
                        Keyboard                    Controller
 Play / pause           Space                       X
@@ -414,14 +410,23 @@ Photo mode             F                           RB
 Back                   Esc                         B
 
 Speed cycles through 1x, 0.5x, 0.25x and 2x.
-Road replay starts in Director view. Cycle through the
-driving cameras to find Trackside, then cycle again for Director.
-The road is sampled each second. Visor rain resets when seeking.
+Road replay starts in Director view. Cycle through the driving cameras
+to find Trackside, then cycle again for Director. Visor rain resets
+when seeking.
+
+WINGS AND CANOPY
+After takeoff on Canyon Flight or Frostfjord, open Instant replay.
+Press C or Y to cycle past Flyby to Mechanism. Press Enter or A twice
+for quarter speed. Watch the lift rams, sliding rails and hinged flaps
+under the wings as they extend. Use Left / Right to revisit the launch.
+
+Try the same close-up at the start of Earthrise or Borealis Sound. The
+two curved canopy panels slide up from the sides and meet above the
+driver. Watch the locking pins engage and the light turn blue.
 
 PHOTO MODE
-In special-event replays, press C or Y to cycle past Flyby to Mechanism.
-Photo mode keeps that close-up. Reset returns to the opening angle.
-Open Photo mode in any replay to freeze that moment. Save a PNG at the
+Open Photo mode in any replay to freeze that moment. Mechanism keeps
+its close-up. Reset returns to the opening angle. Save a PNG at the
 rendered resolution with no HUD, controls or framing grid in the picture.
 
                        Keyboard                    Controller
@@ -436,46 +441,86 @@ Save PNG               Enter                       A
 Return paused          Esc                         B
 
 GRAPHICS
-Performance test > Quick sample warms up for two seconds and measures
-the next 20 seconds. Check the graph, average FPS, 1% low (the average
-rate over the slowest 1% of frames) and frames over 33.3 ms. GPU time
-appears when supported by the driver. Frame intervals include the display
-refresh limit and other system load. Resizing restarts the sample.
-Test target can score pacing against 45, 60, 90 or 120 FPS, subject to display
-refresh. GPU p95 is the 95th percentile of available GPU time samples.
+Open Settings > Graphics > Preset. Choose Low, Medium, High, Ultra or
+Ultra+. High is the default for a new save. Older settings keep their
+exact rendering limits and individual adjustments under the new names
+until you change preset. The old Performance preset appears as Medium.
+Balanced and RTX 5060 appear as High. Cinematic appears as Ultra.
 
-Select Road comparison for six cockpit runs at the same
-settings. Allow about three minutes. Resizing restarts the series. Esc
-cancels. Your original circuit, conditions and camera are restored.
+Low        Simpler road highlights. No real-time shadows, bloom, full
+           scene reflections or motion blur. Up to 1350 pixels wide.
+Medium     Up to 1920 pixels wide. A good choice for lighter hardware.
+High       Up to 2560 x 1440. Aim for 60 FPS on an RTX 5060 at 100%.
+Ultra      Up to 4096 pixels wide, with higher-resolution reflections.
+Ultra+     Up to 3840 x 2160. Two sun shadow maps, screen-space
+           reflections, ambient occlusion and volumetric sunlight.
 
-Export CSV saves the numbers behind a report. An All seven export
-includes all seven results and 16 extra rows for individual sections.
-GPU times are blank if unavailable. Performance test > Last results
-reopens the most recent road or comparison report until you quit.
-Export a standalone transformation test before leaving its results.
+Open Settings > Graphics > Advanced to adjust individual effects.
 
-The RTX preset adds temporal anti-aliasing, higher resolution reflections
-and shadows, plus 40 Hz mirrors. You can change these individually. For
-a lighter profile try Medium. Changing preset resets these four effects.
+Render scale             70%, 80%, 90% or 100%. The only option on Low.
+Temporal anti-aliasing   High and above. Reduces shimmer on thin edges.
+Reflections              Medium and above. Wet road reflection resolution.
+Shadows                  Medium and above. Keep Preset on Ultra+ for dual
+                         maps. A fixed resolution uses one shadow map.
+Mirror refresh           Medium and above. Choose Preset or 20 to 60 Hz.
+Motion blur              Medium and above. Off, Subtle or Full.
 
-Performance targets 120 FPS at 1080p. Balanced, High and Cinematic
-target 90, 60 and 45-60 FPS at 1440p. These are goals, and measured
-results depend on hardware and refresh rate.
+Changing preset resets Temporal anti-aliasing, Reflections, Shadows and
+Mirror refresh. If the game stutters, try 90% Render scale, then 80% or
+a lower preset. Only the 3D scene scales. Menus and HUD stay sharp.
 
-The RTX 5060 preset targets 60 FPS at up to 2560 x 1440. Actual performance
-depends on your system. If the game stutters, try 90% render scale, then
-80% or the Medium preset. Render scale changes the 3D scene and keeps the
-menus and HUD sharp. Keep weather, camera and screen size the same for
-comparisons. On laptops with two GPUs, use Windows Settings > System >
-Display > Graphics to select the high performance GPU for the game.
+In Graphics, Show FPS adds a live frame counter. Test target scores
+frame pacing against 45, 60, 90 or 120 FPS. Changing it leaves the
+display refresh rate alone. Performance depends on the display, graphics
+card and system load. On laptops with two GPUs, use Windows Settings >
+System > Display > Graphics to select the high performance GPU.
 
-Low uses simpler road highlights and disables real-time shadows, bloom,
-full scene reflections and motion blur. Medium, High and Ultra cap render
-width at 1920, 2560 and 4096 pixels respectively, subject to display size.
 The game needs hardware acceleration and WebGL 2. HDR rendering effects
-also need a floating-point color buffer. A standard display is fine.
+also need a floating-point colour buffer. A standard display is fine.
 
-The track, teams, car and race are fictional. All models, lights, track
-surfaces and engine sounds are generated locally. The offline voice clips use CMU
-Flite synthetic speech. See GAME-LICENSES.txt and the
+PERFORMANCE TESTS
+From the main menu open Settings > Graphics > Performance test. The game
+drives for you. Esc cancels. Race records and your last start stay intact.
+For comparisons, keep the camera, conditions and screen size the same.
+
+Quick sample
+Highlight this option to check the loaded road circuit, conditions and
+camera. A circuit preview alone does not change the loaded road. Drive
+on the road you want first, then return to the main menu. The sample
+warms up for two seconds and measures 20 seconds. Resizing restarts it.
+
+All seven
+Allow about seven minutes. Compare three road samples and full five-car
+laps of Canyon Flight, Frostfjord, Earthrise and Borealis Sound. The
+report highlights the special event section with the highest Frame p99.
+
+Road comparison
+Allow about three minutes for six cockpit runs, one dry and one in night
+rain on each road circuit. Resizing restarts the series. The original
+circuit, conditions and camera return after a comparison.
+
+Circuit test
+Use Circuit to select a special event. Set the camera and applicable
+conditions beforehand in Race > Race setup. Both tests drive five cars.
+Test flight measures a 20-second guided launch after a two-second warm-up
+at Canyon Flight, Frostfjord or Earthrise. Test full lap runs a complete
+lap after warm-up at any of the four and reports each phase separately.
+
+REPORTS
+Check average FPS, 1% low (the average rate over the slowest 1% of
+frames) and the count of frames over 33.3 ms. Frame p99 is the time
+that 99% of frames finished within. GPU p95 is the 95th percentile of
+available GPU times. A dash or blank GPU field means the driver did
+not provide timing data.
+
+Choose Run again to repeat a test or Export CSV to save its figures.
+An All seven export includes seven results and 16 section rows.
+Performance test > Last results reopens the latest Quick sample or
+comparison report until you quit. Export a Circuit test report before
+leaving it.
+
+CREDITS
+The circuits, teams, cars and races are fictional. Models, lights, track
+surfaces and engine sounds are generated locally. The offline voice
+clips use CMU Flite synthetic speech. See GAME-LICENSES.txt and the
 included runtime notices for third-party libraries and fonts.

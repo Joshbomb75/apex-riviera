@@ -1,8 +1,8 @@
-# APEX · Riviera Grand Prix 4.2
+# APEX · Riviera Grand Prix 4.3
 
 Race through the streets of Port Azur, climb Col du Vent and slipstream down the long straight at Sirocco Park. Fly over a canyon or a glacier, then take a jet-powered car into orbit. Dive beneath Arctic ice at Borealis Sound. Seven original courses, playable offline.
 
-**[Download APEX Riviera 4.2.0 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.2.0/Apex-Riviera-4.2.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.2.0)
+**[Published build · Download APEX Riviera 4.2.0 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.2.0/Apex-Riviera-4.2.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.2.0)
 
 Extract the **entire ZIP** into a fresh folder, then open **Apex Riviera.exe**. The Windows build is unsigned. GitHub’s source archives omit the executable.
 
@@ -10,7 +10,16 @@ Extract the **entire ZIP** into a fresh folder, then open **Apex Riviera.exe**. 
 
 [![Earthrise jet assembly on the studio turntable. Watch the 3.7 film.](media/full-motion/burn.jpg)](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/full-motion/Transformations.mp4)
 
-## Try it in 4.2
+## Play the development build
+
+- **Race** opens all seven circuits. Use left and right to browse, then press **Enter / A** on **Start**. The last standalone race is ready to repeat. **Race setup** offers conditions and event options.
+- **Series** holds Riviera Cup, Championship and World Tour. **Garage** holds chassis, livery and car setup.
+- **Settings → Graphics** has five presets from Low to Ultra+. Open **Advanced** to tune individual effects. **Performance test** contains Quick sample, All seven, Road comparison and Circuit test.
+- Try a low chase camera on the Canyon Flight ramp. Watch the lift gear beneath the wings, then switch to Earthrise or Borealis Sound and follow the two curved canopy shells up from the sides.
+
+[4.3 notes](releases/4.3.0.md) · [Build and test](#source-build)
+
+## Features introduced in 4.2
 
 - **Take a photograph.** Open Instant replay and press **F / RB** on any circuit. For a close-up on a special circuit, first cycle to Mechanism with **C / Y**. Photo mode keeps that framing. Orbit with the arrows or left stick, reset with **R / Y**, save a clean PNG with **Enter / A**, or return to paused replay with **Esc / B**.
 - **Watch the steering wheel.** Shift up and down with the cockpit camera active. Look for fingers following each paddle and the small shift in the wheel when you ride one kerb.
@@ -20,7 +29,6 @@ Extract the **entire ZIP** into a fresh folder, then open **Apex Riviera.exe**. 
 - **Watch the roof close.** Switch to an external camera at Earthrise or Borealis Sound. The two seals roll up the sides of the cockpit and meet above the halo. They change from amber to blue on contact.
 - **Follow a wing into its bay.** Try Canyon Flight or Frostfjord. Start a replay just after landing and slow it down to see the panels nest before the doors close.
 
-- **Drive all seven circuits.** Open **Circuit & car**. Use the left stick or D-pad to browse the maps. Select **Load circuit** for a new road venue or **Open event** for either flight circuit, Earthrise or Borealis Sound.
 - **Use your preferred controller.** Press a button on that pad in a menu. Select **Settings → Gamepad** to lock a device, match Xbox or Nintendo labels, see the sticks and test the motors. **A** selects and **B** goes back.
 - **Keep control until final approach.** Set **Guidance** to **Direct**, then set **Approach** to **Assist**. Clear the last gate and ease the stick towards centre. The car helps you land, dock or resurface. A firm input overrides the correction on that axis. **Cues** leaves the whole manoeuvre to you. Assist has separate event times.
 - **Listen in slow motion.** Pause after a launch, select **Instant replay** and press **A** or **Enter** twice. At quarter speed you can hear the latches engage as the wings move into place. Under **Settings → Sound & radio**, adjust the original score or opt into music during replays.
@@ -37,7 +45,7 @@ Run `node scripts/studio.mjs` to render the three mechanical sequences in `dist/
 
 **3.1.1** releases old graphics and race radio references when you switch circuits. Extract the ZIP into a new folder. The game reads your existing local save.
 
-**3.1 · The refinement series** Select **Performance test → All seven** to drive the full comparison straight from the main menu. Choose **Export CSV** to keep every sample, including the four special circuits’ sector times. **Last results** keeps your most recent road or comparison report until you quit.
+**3.1 · The refinement series** Select **Settings → Graphics → Performance test → All seven** to drive the full comparison from Graphics. Choose **Export CSV** to keep every sample, including the four special circuits’ sector times. **Last results** keeps your most recent road or comparison report until you quit.
 
 Menus remember your place and ask before resetting controls or settings. Replays now share the same speeds, HUD switch and end-of-clip controls. Press **H** or **LB** to hide the overlay, **Enter** or **A** to cycle speeds, and **Space** or **X** to play again at the end.
 
@@ -70,7 +78,7 @@ Waves reflect the station at the slipways. Foam follows the fractured edge of th
 
 Depth changes buoyancy and cavitation. Drifting sideways increases drag, and a rival’s jet wake can unsettle the car. The pressure model also drives the sound and bubble trails.
 
-This download includes the 2.2 lighting and materials, 2.3 road physics, 2.4 flight courses and 2.5 Earthrise overhaul. Your existing graphics preset is preserved. Run **Performance test → All seven** to check your preferred settings. The 1440p 60 FPS target for Ultra+ still needs physical hardware testing.
+This download includes the 2.2 lighting and materials, 2.3 road physics, 2.4 flight courses and 2.5 Earthrise overhaul. Your existing graphics preset is preserved. Run **Settings → Graphics → Performance test → All seven** to check your preferred settings. The 1440p 60 FPS target for Ultra+ still needs physical hardware testing.
 
 ![The 50-metre route under the ice in Borealis Sound](media/ultra/channel.jpg)
 
@@ -98,9 +106,9 @@ Enable **Collision damage** in a road race to risk bent suspension as well as fr
 
 **2.2 · Light and materials** Select **Settings → Graphics → Preset → Ultra+**. Try sunny Port Azur first and watch the low sun filter through the palm crowns at Golden hour. Two overlapping sun shadow maps keep cockpit detail sharp while distant buildings cast longer shadows. Screen-space ambient occlusion and reflections add contact and reflected colour in the cockpit and on the road. Volumetric clouds, a new asphalt grain, tar repairs, tyre rubber and lacquer respond to the light.
 
-Choose **Performance test → All seven** from the main menu. The game runs three 20-second road samples and four complete five-car laps including launch, landing, docking and the dive. The report identifies the slowest transformation course section by frame p99. **Road comparison** keeps the original six road tests for comparison.
+Choose **Settings → Graphics → Performance test → All seven** from the main menu. The game runs three 20-second road samples and four complete five-car laps including launch, landing, docking and the dive. The report identifies the slowest transformation course section by frame p99. **Road comparison** keeps the original six road tests for comparison.
 
-Ultra+ targets 60 FPS at 1440p. Performance depends on the driver, hardware and circuit. Ultra and the original RTX 5060 profile are still available. This is WebGL 2 with screen-space effects, so reflections use the existing environment and planar views when a screen ray misses.
+Ultra+ targets 60 FPS at 1440p. Performance depends on the driver, hardware and circuit. High uses the original default graphics budget. This is WebGL 2 with screen-space effects, so reflections use the existing environment and planar views when a screen ray misses.
 
 **2.1 · Riviera World Tour** Choose **World Tour → Start round** for 21 laps across all seven circuits. Take on the same four rivals from sunny Port Azur to the Arctic finale. Each finish saves the standings and round results separately from the road championship. Choose Assisted or Direct for the special events.
 
@@ -219,7 +227,7 @@ Select **Canyon Flight → Start event**. Hold **W** or **RT**. The wings extend
 
 Extract the comparison ZIP and open the HTML file. Drag the divider across each cockpit or chase view to compare the same corner in the two releases. It runs offline. The two directories passed to `node scripts/daylight.mjs BEFORE AFTER` should contain the three circuits' cockpit and chase JPEGs produced by `WIDTH=1280 VENUES=azur,summit,dune npm run test:landscapes` in the respective checkouts.
 
-**Compare the three circuits.** Choose **Performance test → Road comparison**. Allow about three minutes. The game runs each circuit from the cockpit in daylight and in night rain at your current graphics settings. The report compares average FPS, 1% lows, GPU p95 when available, frame p99 and hitches. Esc cancels and restores the original conditions. A resize restarts the series.
+**Compare the three circuits.** Choose **Settings → Graphics → Performance test → Road comparison**. Allow about three minutes. The game runs each circuit from the cockpit in daylight and in night rain at your current graphics settings. The report compares average FPS, 1% lows, GPU p95 when available, frame p99 and hitches. Esc cancels and restores the original conditions. A resize restarts the series.
 
 [Download the 0.7 and 0.8 comparison viewer](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/Riviera-08-Circuit-Comparison.zip). Extract the ZIP and open the HTML file in a browser. Drag the divider or use the arrow keys. All eight pairs of screenshots were captured from matched positions with the same car, weather, camera and Ultra preset. This offline viewer uses stills and requires no game installation.
 
@@ -235,12 +243,12 @@ Use **W A S D** or a standard gamepad to drive. Press **C** to change cameras, *
 
 ### Championship
 
-Choose **Championship → Start season → Race weekend**. The default six-round calendar visits each road circuit in daylight and again in night rain. Choose a three-round calendar for a shorter season. Each race runs for three or nine laps.
+Choose **Series → Championship → Start season → Race weekend**. The default six-round calendar visits each road circuit in daylight and again in night rain. Choose a three-round calendar for a shorter season. Each race runs for three or nine laps.
 
 - Practice freely, try a single flying qualifying lap or start at the back. A qualifying retry replaces the previous attempt, even if you invalidate the new lap.
 - **Live title** shows your projected championship rank and points from the current running order. Your result saves at the flag, before the finish film.
 - Review the grid, final order, times, pit stops and penalties in **Round results**. **Standings** tracks points, wins, podiums and poles. If you leave a race early you can restart that weekend's race from the saved grid.
-- **Riviera Cup** remains a separate sprint series. Versions 0.8 through 4.2 share road progress. First launch reads your previous preferences, wheel calibration, Cup results, standalone qualifying grids and lap records when available. Keep 0.7 in a separate folder if you want to return to it.
+- **Riviera Cup** remains a separate sprint series. The current build shares road progress with versions from 0.8 onward. First launch reads your previous preferences, wheel calibration, Cup results, standalone qualifying grids and lap records when available. Keep 0.7 in a separate folder if you want to return to it.
 
 ![The six-round mixed-weather calendar](media/championship-08.jpg)
 
@@ -254,9 +262,9 @@ Start with feedback off. If your Windows wheel supports constant force on the st
 
 [Watch the animated wing deployment](https://github.com/Joshbomb75/apex-riviera/releases/download/v0.7.0/Canyon-Flight.mp4) or [download the standalone 3D viewer](https://github.com/Joshbomb75/apex-riviera/releases/download/v0.7.0/Canyon-Flight.html). These early previews follow a scripted path. The playable 1.1 event uses the flight model and driver inputs. See the [roadmap](ROADMAP.md).
 
-### Circuit & car
+### Race and Garage
 
-Use **Circuit & car → Circuit** to preview each layout. Choose **Open event** for a special course. Set the weather, camera and guidance there. **Car & livery** changes your chassis and paint across the game.
+Open **Race** to preview each layout. Select a course and choose **Race setup** for format, weather and guidance where available. **Garage** changes your chassis and paint across the game.
 
 | Special course | Distance | Gates | First drive |
 | --- | --- | --- | --- |
@@ -265,7 +273,7 @@ Use **Circuit & car → Circuit** to preview each layout. Choose **Open event** 
 | Earthrise | 4.03 km | 3 | Cockpit for jet alignment on the dock |
 | Borealis Sound | 4.37 km | 3 | Aurora for the reflections as you resurface |
 
-Choose **Load circuit** for a road venue. In **Riviera Cup**, sprint through all three road circuits for points. The game saves the standings after each round.
+Select a road venue and choose **Start**. In **Series → Riviera Cup**, sprint through all three road circuits for points. The game saves the standings after each round.
 
 | Venue | Distance | Turns | First drive |
 | --- | --- | --- | --- |
@@ -279,14 +287,14 @@ At Col du Vent, look for the red train crossing the viaduct below the gondolas a
 
 ### Race weekend
 
-Practice at any circuit, take a flying qualifying lap against six reference times, then race for three or nine laps. Choose a dry compound, use **Shift** or **RB** to deploy energy, and press **X** or **D-pad right** to ask for a stop. **Pause → Pit strategy** changes the next set of tyres. Pits are automated after the entry point. The results include time penalties.
+In **Race → Race setup → Race weekend** on any road circuit, take practice laps, set a flying qualifying lap against six reference times, then race for three or nine laps. Choose a dry compound, use **Shift** or **RB** to deploy energy, and press **X** or **D-pad right** to ask for a stop. **Pause → Pit strategy** changes the next set of tyres. Pits are automated after the entry point. The results include time penalties.
 
 ### Try the new driving model
 
 - Start in Night rain. Follow a car and watch the wake and water readings with **T**. Follow the tyre tracks through standing water as rain eases. Your tyres heat up, wear and displace water at the contact patches.
 - In Settings, try **Camera & seat → Perspective → Helmet**. Press **V** to pull a visor tear-off. Listen for the engineer's calls or turn them off in **Sound & radio**.
 - Try manual gears in **Driving aids**. Press **Q / E** or **B / A** to shift down / up. Watch the wheel for shift lights, tyre temperatures and the remaining tread. Use **Car setup** to change brake bias, wings, pressure and springs.
-- The RTX 5060 preset adds temporal anti-aliasing and higher detail for shadows, reflections and mirrors. Run **Performance test** in the same weather and camera view to compare versions.
+- The High preset adds temporal anti-aliasing and higher detail for shadows, reflections and mirrors. Run **Settings → Graphics → Performance test** in the same weather and camera view to compare versions.
 
 ### Source history
 
@@ -317,7 +325,7 @@ Place the official Electron 45.7.0 x64 runtime archive in runtime/ beside SHASUM
 ```sh
 curl -fL https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-win32-x64.zip -o runtime/electron-v45.7.0-win32-x64.zip
 npm run package
-unzip -tq Apex-Riviera-4.2.0-Windows-x64.zip
+unzip -tq Apex-Riviera-4.3.0-Windows-x64.zip
 ```
 
 The portable build uses an unmodified runtime executable with a new filename. The game itself is unsigned. The Linux desktop and benchmark smoke tests in tests/ are optional. They expect the matching Electron Linux x64 archive extracted under runtime/linux/ and the unpacked app directory from npm run package.

@@ -675,6 +675,9 @@ export function createWings(car,{color='#ff6108',number='27',model='AX-27',scale
   // sleeve travels and the two span limits (six vec4 uniforms in total).
   // All values come from the live hinges, including flex during flight.
   const motion=new Float32Array(24);
+  // Unlike the mirrored spars, each flaperon responds independently to
+  // steering and bank. Keep the actual, limited angles in port-first order.
+  const flapAngles=car.userData.flapAngles=new Float32Array(4);
   function axis(i,x,y,a){
     motion[i]=x;motion[i+1]=y;motion[i+2]=Math.cos(a);motion[i+3]=Math.sin(a);
   }
@@ -739,8 +742,9 @@ export function createWings(car,{color='#ff6108',number='27',model='AX-27',scale
         const check=.19*smoothstep(p,.835+.023*i,.945+.019*i);
         const response=camber*(i?.76:1)+correction*(i?1:.72);
         const buffet=state?.air ? .003*strain*Math.sin(t*(73+i*16)+side+i):0;
-        const angle=check+smootherstep(p,.94,1)*(response-.155+buffet);
-        flap.quaternion.setFromAxisAngle(axis,clamp(angle,-.49,.55));
+        const angle=clamp(check+smootherstep(p,.94,1)*(response-.155+buffet),-.49,.55);
+        flap.quaternion.setFromAxisAngle(axis,angle);
+        flapAngles[(side<0?0:2)+i]=angle;
       }
       // A paired white-hot strobe over the steady red and green lamps.
       const phase=t-Math.floor(t/1.65)*1.65;

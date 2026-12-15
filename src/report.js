@@ -1,6 +1,6 @@
 import {roadLabel} from './golden.js';
 import {circuits} from './circuits.js';
-import {activeProfile,graphicsBudget} from './profile.js';
+import {presetName,graphicsBudget} from './profile.js';
 import {recommend} from './benchmark.js';
 export function performanceReport(stats,settings,canvas,view){
   const {width,height}=canvas;
@@ -21,7 +21,7 @@ export function performanceReport(stats,settings,canvas,view){
     '<g fill="#99b6c7" font-size="10"><text x="9" y="102">0 s</text><text x="191" y="102">10 s</text><text x="370" y="102">20 s</text></g></svg>';
   const surface=settings.orbital?'Zero-g':settings.eventName&&!settings.wet?'Sunny day':roadLabel(settings);
   const name=settings.eventName||circuits.find(c=>c.id===settings.venue)?.name;
-  const meta=[activeProfile(settings).name,Math.round(100*settings.scale)+'%',width+' × '+height,surface,view,name].filter(Boolean).join('　/　');
+  const meta=[presetName(settings),Math.round(100*settings.scale)+'%',width+' × '+height,surface,view,name].filter(Boolean).join('　/　');
   const aa=settings.taa&&settings.quality>=2?'Temporal AA':'';
   const labels=[aa,settings.wet?Math.round(budget.reflection*100)+'% reflection':'',budget.cascade?budget.shadow+' + '+budget.cascade+' shadows':budget.shadow?budget.shadow+' shadow map':'',settings.view===0?budget.mirror+' Hz mirrors':''].filter(Boolean);
   const GPU=stats.gpu95!=null?'GPU p95　'+ms(stats.gpu95)+' / '+ms(1000/goal):'';
@@ -46,7 +46,7 @@ export function tourReport(rows,settings,canvas){
       s.gpu95==null?'—':s.gpu95.toFixed(1)+' ms',s.p99.toFixed(1)+' ms',s.hitches];
     return '<tr class="'+(s.onTarget>=95?'pass':'check')+'">'+data.map(d=>'<td>'+d+'</td>').join('')+'</tr>';
   };
-  const meta=[activeProfile(settings).name,Math.round(100*settings.scale)+'%',canvas.width+' × '+canvas.height,'Cockpit',goal+' FPS target'].join('　/　');
+  const meta=[presetName(settings),Math.round(100*settings.scale)+'%',canvas.width+' × '+canvas.height,'Cockpit',goal+' FPS target'].join('　/　');
   const statsHtml='<div class="testmeta">'+meta+'</div><table><thead><tr>'+
     ['Circuit','Conditions','Avg FPS','1% low','GPU p95','Frame p99','>33 ms'].map(s=>'<th>'+s+'</th>').join('')+
     '</tr></thead><tbody>'+rows.map(tr).join('')+'</tbody></table>';

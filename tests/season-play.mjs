@@ -111,6 +111,7 @@ try {
     const before=await season();
     await page.reload();
     await panel('home');
+    await go('Series','series');
     await go('Championship','championship');
     assert.deepEqual(await season(),before,'Reload changed championship state');
   };
@@ -144,6 +145,7 @@ try {
 
   await page.goto('http://localhost/season-play');
   await panel('home');
+  await go('Series','series');
   await go('Championship','championship');
   for(const [name,values] of [
     ['Calendar',[/3/,/6/]],['Race distance',[/9/,/3/]],

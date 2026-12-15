@@ -23,6 +23,7 @@ export const motionShader=`
   uniform vec4 carEye[7];
   uniform bool pods[7];
   uniform vec4 shoulder[7];
+  uniform vec4 flapTurn[7]; // previous minus current angle, two per side
   uniform vec4 kit[84]; // current and previous 6 vec4 poses, up to 7 cars
   // Project a point into a hinge's rotating frame. The opposite wing is a
   // mirror image, so both sides share the same six uniforms per pose.
@@ -46,6 +47,32 @@ export const motionShader=`
       local.x*=side;
       return true;
     }
+    // The four sliding rails and their vertical lift towers are exposed
+    // below the raised wing. Leave open air between the two tracks alone.
+    if(p.x<1.76&&p.y<.76){
+      float lane=p.z<.4?-.172-p.z:p.z-.997;
+      vec2 carrier=kit[k].xy,travel=kit[k+6].xy-carrier;
+      if(abs(lane)<.027&&abs(p.x-carrier.x)<.027&&p.y>.24&&p.y<carrier.y+.054){
+        // Each wider barrel hides the next until it clears the .13 m lip.
+        float stage=clamp(ceil((p.y-.373)*3./max(.001,carrier.y-.323)),0.,3.);
+        local.xy+=vec2(side,stage/3.)*travel;
+        return true;
+      }
+      if(abs(p.y-.415)<.038&&lane>-.018&&lane<.091){
+        // MSAA can resolve depth just across a lane boundary. Reject a
+        // neighbouring lane if that rail cannot reach the sample.
+        float stage=lane<.0135?3.:lane<.0385?2.:lane<.0615?1.:0.;
+        float stepX=(carrier.x-.425)/3.;
+        float x=p.x-.425-stage*stepX;
+        if(x<-.006&&stage>0.){stage-=1.;x+=stepX;}
+        else if(x>.494&&stage<3.){stage+=1.;x-=stepX;}
+        float centre=stage==3.?0.:.073-.023*stage;
+        if(abs(lane-centre)<.018&&x>-.006&&x<(stage==3.?.11:.494)){
+          local.x+=side*travel.x*stage/3.;
+          return true;
+        }
+      }
+    }
     vec4 z=kit[k+3],reach=kit[k+5];
     vec3 inner=panelPoint(p,kit[k],z.x);
     vec3 outer=panelPoint(p,kit[k+1],z.y);
@@ -65,6 +92,21 @@ export const motionShader=`
       // Sleeves telescope along the swept spar. Use the overlap stops to
       // assign the point to the exposed skin, then undo its slide.
       vec4 offsets=kit[k+4],change=kit[k+10]-offsets;
+      // Undo the port or starboard flap rotation about the swept hinge
+      // at 76.5% chord before translating its sleeve back along the spar.
+      if(part==1&&q.x>.458){
+        bool outboard=q.x>offsets.z+.450;
+        float chord=outboard?.608:.696;
+        float hinge=.265*chord;
+        float aft=q.z-reach.w*q.x-hinge;
+        if(aft>.004&&aft<.245*chord){
+          float turn=flapTurn[i][(side<0.?0:2)+(outboard?1:0)];
+          float c=cos(turn),s=sin(turn),inv=inversesqrt(1.+reach.w*reach.w);
+          vec2 r=vec2(q.y+.021*hinge,aft*inv);
+          vec2 delta=mat2(c,s,-s,c)*r-r;
+          q+=vec3(-reach.w*inv*delta.y,delta.x,inv*delta.y);
+        }
+      }
       float slide=part==0?(q.x>.445?(q.x>offsets.x+.460?change.y:change.x):0.):
         (q.x>.458?(q.x>offsets.z+.450?change.w:change.z):0.);
       q.x+=slide;
@@ -187,6 +229,7 @@ export function createTemporal(src,pass){
     oldProjection:{value:matrices()},carEye:{value:centres()},
     pods:{value:new Int32Array(maxCars)},
     shoulder:{value:centres()},
+    flapTurn:{value:new Float32Array(maxCars*4)},
     kit:{value:new Float32Array(maxCars*wingStride*2)}
   };
   const resolve=pass({
@@ -197,6 +240,7 @@ export function createTemporal(src,pass){
   const previousPose=matrices();
   const visible=Array(maxCars).fill(false);
   const priorWing=Array.from({length:maxCars},()=>new Float32Array(wingStride));
+  const priorFlaps=new Float32Array(maxCars*4);
   const deployed=Array(maxCars).fill(false),priorShoulder=new Float32Array(maxCars);
   const prevCamera=new T.Matrix4(),viewProjection=new T.Matrix4(),bodyWorld=new T.Matrix4();
   const prevPos=new T.Vector3(),prevRot=new T.Quaternion(),savedProjection=new T.Matrix4();
@@ -223,7 +267,7 @@ export function createTemporal(src,pass){
     for(let i=0;i<Math.min(maxCars,models.length);i++){
       const model=models[i];
       if(!model.visible){deployed[i]=visible[i]=false;continue}
-      const wing=model.userData.wingMotion;
+      const {wingMotion:wing,flapAngles}=model.userData;
       bodyWorld.compose(model.position,model.quaternion,model.scale);
       const eye=motion.carEye.value[n].copy(model.position).applyMatrix4(camera.matrixWorldInverse);
       if(eye.z<(wing?5.5:3.2)&&eye.z>-200){
@@ -236,6 +280,9 @@ export function createTemporal(src,pass){
           const base=2*wingStride*n;
           motion.kit.value.set(wing,base);
           motion.kit.value.set(deployed[i]&&!cut?priorWing[i]:wing,base+wingStride);
+          for(let j=0;j<4;j++){
+            motion.flapTurn.value[4*n+j]=deployed[i]&&!cut?priorFlaps[4*i+j]-flapAngles[j]:0;
+          }
         }
         motion.eyeToBody.value[n].copy(bodyWorld).invert().multiply(camera.matrixWorld);
         if(visible[i]&&!cut)motion.oldProjection.value[n].copy(previousPose[i]);
@@ -243,7 +290,11 @@ export function createTemporal(src,pass){
         n++;
       }
       visible[i]=true;
-      if(wing){priorWing[i].set(wing);priorShoulder[i]=model.userData.rootPanelAngle??0}
+      if(wing){
+        priorWing[i].set(wing);
+        priorFlaps.set(flapAngles,4*i);
+        priorShoulder[i]=model.userData.rootPanelAngle??0;
+      }
       deployed[i]=!!wing;
       previousPose[i].multiplyMatrices(viewProjection,bodyWorld);
     }

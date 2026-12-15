@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {loadSave} from '../src/saves.js'
 import {baseline} from '../src/setup.js'
 import {wheelDefaults} from '../src/drivingWheel.js'
-import {applyProfile, profiles} from '../src/profile.js'
+import {activeProfile, applyProfile, cyclePreset, graphicsBudget, presetName, profiles} from '../src/profile.js'
 import {createSeason, practice, qualify} from '../src/championship.js'
 import {qualifyingGrid} from '../src/weekend.js'
 import {venues} from '../src/paddock.js'
@@ -32,6 +32,49 @@ test('all graphics profiles and valid setup options survive a round trip', () =>
     applyProfile(settings, profile)
     Object.assign(settings, {reflections:0, shadows:4, mirrors:3, scale:.8, goal:120, taa:false})
     assert.deepEqual(load({settings}).settings, settings)
+  }
+})
+
+test('legacy presets keep their budgets and cycle from the displayed graphics tier', () => {
+  const names = ['Low', 'Medium', 'High', 'Ultra', 'Ultra+']
+  const tiers = [0, 1, 2, 2, 3, 1, 2, 3, 4]
+  for (const [preset, tier] of tiers.entries()) {
+    const {settings} = load({settings:{preset}})
+    assert.equal(activeProfile(settings), profiles[preset])
+    assert.equal(settings.goal, profiles[preset].target ?? 60)
+    const original = {...settings, reflections:1, shadows:0, mirrors:4, scale:.8, goal:90, taa:false}
+    const restored = load({settings:original}).settings
+    assert.equal(presetName(restored), names[tier])
+    assert.deepEqual(restored, original)
+    const budget = graphicsBudget(restored)
+    assert.equal(budget.cap, profiles[preset].cap)
+    assert.equal(budget.shadow, 0)
+    assert.equal(budget.reflection, tier ? .34 : 0)
+    assert.equal(budget.mirror, tier ? 60 : 10)
+    for (const step of [-1, 1]) {
+      const moved = {...restored}
+      cyclePreset(moved, step)
+      assert.equal(presetName(moved), names[(tier + step + names.length) % names.length])
+      assert.equal(moved.scale, .8)
+      assert.equal(moved.goal, 90)
+      assert.deepEqual([moved.reflections, moved.shadows, moved.mirrors], [-1, -1, -1])
+      assert.equal(moved.taa, moved.quality >= 2)
+    }
+  }
+})
+
+test('cycling all five presets returns to the original High defaults', () => {
+  const {settings} = load({})
+  assert.equal(presetName(settings), 'High')
+  for (const name of ['Ultra', 'Ultra+', 'Low', 'Medium', 'High']) {
+    cyclePreset(settings, 1)
+    assert.equal(presetName(settings), name)
+  }
+  assert.deepEqual(settings, defaults)
+  for (const profile5060 of [false, true]) {
+    const old = load({settings:{quality:2, profile5060}}).settings
+    assert.equal(presetName(old), 'High')
+    assert.equal(old.preset, profile5060 ? 2 : 3)
   }
 })
 

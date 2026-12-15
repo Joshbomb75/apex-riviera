@@ -46,7 +46,7 @@ export function worldTour({panel,row,icon,home,launchRoad,launchSpecial}){
     try{localStorage.setItem(tourKey,JSON.stringify(state));notice=''}
     catch{notice=unavailable}
   }
-  const leave=()=>home(10)
+  const leave=()=>home()
   const back=['Back',()=>hub(),'back']
   const description=()=>state.results.length+' / 7 rounds   /   '+(next(state)?.name||'Tour complete')
   function hub(index=0,message=''){

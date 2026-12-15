@@ -1,5 +1,5 @@
 import {Benchmark, recommend} from '../benchmark.js'
-import {activeProfile} from '../profile.js'
+import {presetName} from '../profile.js'
 
 // A lap ends at the timing line rather than a fixed number of seconds.
 // Each section keeps its own asynchronous GPU queries. A delayed result
@@ -57,7 +57,7 @@ export class LapTest {
 }
 
 export function lapReport(rows,settings,canvas,conditions,view) {
-  const meta=[activeProfile(settings).name,Math.round(settings.scale*100)+'%',canvas.width+' × '+canvas.height,conditions,view,settings.eventName].join('　/　')
+  const meta=[presetName(settings),Math.round(settings.scale*100)+'%',canvas.width+' × '+canvas.height,conditions,view,settings.eventName].join('　/　')
   const total=rows.at(-1)
   const data=rows.map(s=>{
     const cols=[s.name,s.seconds.toFixed(1)+' s',s.mean.toFixed(1),s.low.toFixed(1),

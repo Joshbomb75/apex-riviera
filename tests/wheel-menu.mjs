@@ -59,7 +59,8 @@ try{
   assert.equal(await page.locator('#forceLevel').textContent(),'2.5%');
   if(process.env.CAPTURE)await page.screenshot({path:'/tmp/wheel-menu.jpg'});
   assert.deepEqual(await page.evaluate(()=>window.sent),[]);
-  await click('Back');await click('Back');await click('Time trial');
+  await click('Back');await click('Back');
+  await click('Race');await click('Race setup');await click('Time trial');
   await page.evaluate(()=>Object.assign(window.sample,{axes:[.15,-1,1],buttons:[false,false]}));
   await page.waitForFunction(()=>window.sent.some(n=>Math.abs(n)>0));
   await page.keyboard.press('Escape');

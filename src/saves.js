@@ -47,6 +47,8 @@ function preferences(saved, defaults) {
     const profile = activeProfile(settings)
     settings.preset = profiles.indexOf(profile)
     settings.profile5060 = profile === profiles[2]
+    // Older slots can have just a preset ID, with no explicit benchmark goal.
+    if (accepted.goal === undefined && profile.target) settings.goal = profile.target
   }
   if (settings.golden && (settings.wet || settings.dynamic)) settings.golden = false
   return settings

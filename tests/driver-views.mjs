@@ -42,9 +42,9 @@ try{
   }
   await page.waitForSelector('#panel.home');
   await capture('home');
-  await click('Canyon Flight');await click('Circuit');
+  await click('Race');await click('Frostfjord');await click('Race setup');
   await capture('fjord');
-  await click('Back');await click('Earthrise');
+  await click('Back');await click('Earthrise');await click('Race setup');
   await capture('hangar');await click('Flight controls');await capture('help');
   await page.keyboard.press('Escape');await click('Start event');
   await page.waitForFunction(()=>window.state()==='sky');

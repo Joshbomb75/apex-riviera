@@ -37,7 +37,7 @@ export function courseCard(id){
   const text='<aside id="survey" style="--ink:'+ink+'"><header><small>0'+(courses.indexOf(id)+1)+'　 /　 '+discipline+'</small><span>Gate sector</span></header>'+
     '<strong>'+name+'</strong>'+outline+'<svg viewBox="0 0 380 49" aria-label="Elevation profile"><polygon points="0,49 '+profile+' 380,49" fill="var(--ink)" opacity=".17"/><polyline points="'+profile+'" stroke="var(--ink)" stroke-width="1.35" fill="none"/></svg>'+
     '<footer><span>'+(length/1000).toFixed(2)+' km</span><span>'+gates.length+' gates</span><span>'+((landing-launch)/1000).toFixed(2)+' km '+discipline+'</span></footer></aside>';
-  const card={name,text,outline,description};
+  const card={name,text,outline,description,length,feature:gates.length+' gates'};
   cache.set(id,card);
   return card;
 }
