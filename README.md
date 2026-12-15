@@ -12,7 +12,7 @@ Extract the **entire ZIP** into a fresh folder, then open **Apex Riviera.exe**. 
 
 ## Try it in 4.2
 
-- **Take a photograph.** Pause after launch, open Instant replay and press **C / Y** to reach the Mechanism camera. Tap **F / RB** on any circuit. Orbit with the arrows or left stick. Press **Enter / A** to save a clean PNG or **Esc / B** to return to paused replay.
+- **Take a photograph.** Open Instant replay and press **F / RB** on any circuit. For a close-up on a special circuit, first cycle to Mechanism with **C / Y**. Photo mode keeps that framing. Orbit with the arrows or left stick, reset with **R / Y**, save a clean PNG with **Enter / A**, or return to paused replay with **Esc / B**.
 - **Watch the steering wheel.** Shift up and down with the cockpit camera active. Look for fingers following each paddle and the small shift in the wheel when you ride one kerb.
 - **Look beyond the road.** Watch for passing water taxis at Port Azur and the ice breaking off the glacier at Frostfjord.
 

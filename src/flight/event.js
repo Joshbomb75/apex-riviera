@@ -1,4 +1,5 @@
 import {photo} from '../photo.js';
+import {mechanismFraming} from '../photoLens.js';
 import {EventRumble} from './rumble.js';
 import {approaches,eventKey} from './approach.js';
 import {DiveRace} from '../dive/race.js';
@@ -314,7 +315,15 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
     if(mode==='skyReplay'){
       const r=replay;
       if(code==='Escape'||code==='KeyP'){pause();return}
-      if(code==='KeyF'){r.paused=true;sound.mute();photo.open(padUsed);return}
+      if(code==='KeyF'){
+        r.paused=true;
+        sound.mute();
+        const p=clip.at(r.time).player;
+        const kind=dive?'dive':orbital?'orbit':'flight';
+        photo.open(padUsed,kind==='flight'?p.deploy:0,
+          r.view===4?mechanismFraming(kind,p,innerWidth/innerHeight):null);
+        return;
+      }
       if(code==='KeyH')r.hidden=!r.hidden;
       if(code==='Space'){
         if(r.paused&&r.time===clip.end)r.time=clip.start;

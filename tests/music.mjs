@@ -106,7 +106,8 @@ test('each circuit has an original fanfare followed by the circuit loop',()=>{
 })
 
 test('shuffle draws every track, avoids a repeat on wrap and supports Previous',()=>{
-  const order=new RunningOrder(()=>.36)
+  let seed=0
+  const order=new RunningOrder(()=>((seed+=37)%101)/101)
   let song=order.select(shuffle,0,0)
   for(let round=0;round<5;round++){
     const played=[song]
@@ -120,6 +121,8 @@ test('shuffle draws every track, avoids a repeat on wrap and supports Previous',
     assert.equal(new Set(played).size,songs.length)
     const next=order.move(song)
     assert.ok(next!==song)
+    assert.equal(order.move(next,-1),song)
+    assert.equal(order.move(song),next)
     song=next
   }
 })

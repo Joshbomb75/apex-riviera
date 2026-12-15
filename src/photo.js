@@ -4,7 +4,7 @@ const clamp=(x,min,max)=>Math.max(min,Math.min(max,x))
 const apertures=[1.4,2,2.8,4,5.6,8,11,16,22,Infinity]
 const signed=x=>(x>0?'+':'')+x.toFixed(1)
 const settings=[
-  ['lens','Lens',16,180,2,v=>v+' mm'],
+  ['lens','Lens',16,180,2,v=>+v.toFixed(1)+' mm'],
   ['fStop','Aperture',0,9,1,v=>v===9?'Deep':'ƒ / '+apertures[v]],
   ['focus','Focus',-8,25,.2,(v,c)=>focusDistance(c).toFixed(1)+' m'],
   ['exposure','Light',-3,3,.1,v=>signed(v)+' EV'],
@@ -78,7 +78,7 @@ const markup=`
 
 export function createPhoto(){
   let ui,rows,status,guide,root,saving=false,shot=false,dirty=false,padMode=false
-  let index=0,state,drag,stamp=null,span=null,release
+  let index=0,state,initial,drag,stamp=null,span=0,release
   const paint=()=>{
     rows.forEach((row,i)=>{
       const [key,,,,,label]=settings[i]
@@ -94,7 +94,8 @@ export function createPhoto(){
   function select(delta){ index=(index+settings.length+delta)%settings.length;paint() }
   function adjust(i,delta){
     const [key,,min,max,step]=settings[i]
-    const low=key==='distance'?min+span*2.5:key==='focus'?Math.max(min,.45-(state.plane??state.distance)):min
+    const low=key==='distance'?Math.min(initial.distance,min+span*2.5):
+      key==='focus'?Math.max(min,.45-(state.plane??state.distance)):Math.min(min,initial[key])
     state[key]=clamp(+(state[key]+delta*step).toFixed(3),low,max)
     if(key==='distance'){state.plane=null;state.focus=Math.max(.45-state.distance,state.focus)}
     paint()
@@ -112,7 +113,7 @@ export function createPhoto(){
     root.classList.remove('photoMode')
     release?.()
     ui=rows=guide=status=root=drag=release=null
-    stamp=span=null
+    stamp=initial=null
     saving=shot=false
     dirty=true
   }
@@ -142,14 +143,16 @@ export function createPhoto(){
       case 'KeyE':return select(1)
       case 'KeyG':guide.hidden=!guide.hidden;break
       case 'KeyH':ui.classList.toggle('clean');break
-      case 'KeyR':state=cameraDefaults(span||0);paint();break
+      case 'KeyR':state={...initial};paint();break
       case 'Enter':case 'NumpadEnter':return capture()
     }
   }
-  function open(pad=false){
+  function open(pad=false,wing=0,framing=null){
     if(ui)return
     root=document.body
-    state=cameraDefaults()
+    span=wing
+    initial={...cameraDefaults(span),...framing}
+    state={...initial}
     index=0
     padMode=pad
     ui=document.createElement('div')
@@ -238,20 +241,12 @@ export function createPhoto(){
     }
     try{canvas.toBlob(done,'image/png')}catch{done(null)}
   }
-  function frame(wing){
-    if(span===null){
-      span=wing
-      state.distance+=4*span
-      paint()
-    }
-    return state
-  }
   function setPlane(plane){
     state.plane=plane
     rows[2].lastElementChild.textContent=settings[2][5](state.focus,state)
   }
   return {get active(){return !!ui},get state(){return state},onClose(fn){release=fn},
-    open,close,frame,setPlane,after,press,pad,tick}
+    open,close,setPlane,after,press,pad,tick}
 }
 
 export const photo=createPhoto()

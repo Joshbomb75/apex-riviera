@@ -131,6 +131,7 @@ export class RunningOrder {
     if(this.mode===mode&&this.mask===mask)return null
     this.mode=mode
     this.mask=mask
+    this.previousList=this.nextList=null
     if(mode===shuffle)this.deal(playing)
     else if(mode===favourites){
       this.list=mask?all.filter(i=>mask&(1<<i)):all
@@ -142,7 +143,18 @@ export class RunningOrder {
   move(playing,direction=1){
     const i=this.list.indexOf(playing), n=this.list.length
     if(i<0)return this.list[0]
-    if(this.mode===shuffle&&i===n-1&&direction>0)this.deal(playing)
+    // Keep one previous set so Previous and Next can cross a shuffle
+    // boundary without silently picking a different song in either direction.
+    if(this.mode===shuffle&&i===n-1&&direction>0){
+      this.previousList=this.list
+      if(this.nextList)this.list=this.nextList
+      else this.deal(playing)
+      this.nextList=null
+    }else if(this.mode===shuffle&&i===0&&direction<0&&this.previousList){
+      this.nextList=this.list
+      this.list=this.previousList
+      this.previousList=null
+    }
     return this.list[(i+(direction<0?-1:1)+n)%n]
   }
 }
@@ -187,8 +199,10 @@ export class Music {
     const playing=this.track, scheduled=this.current?.songIndex
     // During a prepared 420 ms handoff the visible title is still the old
     // song. Pressing Next should hear the queued track without skipping it.
-    const next=direction>0&&scheduled!=null&&scheduled!==playing?
-      scheduled:this.order.move(playing,direction)
+    const queued=scheduled!=null&&scheduled!==playing
+    // Previous must first undo a shuffle wrap prepared ahead of the beat.
+    if(queued&&direction<0&&this.order.mode===shuffle)this.order.move(scheduled,-1)
+    const next=queued&&direction>0?scheduled:this.order.move(playing,direction)
     if(this.current?.scene==='menu')this.silence(false)
     this.resumeSong=next
     this.resumeTime=0
@@ -218,11 +232,22 @@ export class Music {
     }
     // Update the player while muted, before creating an AudioContext. A
     // selection made at zero volume should be the one heard on unmute.
-    const first=scene==='menu'?this.order.select(settings.song,settings.favourites,this.track):null
+    const playing=scene==='menu'?this.activeCue:null
+    const first=scene==='menu'?this.order.select(settings.song,settings.favourites,playing?.songIndex??this.resumeSong):null
     if(first!==null){
       this.silence(false)
       this.resumeSong=first
       this.resumeTime=0
+    }else if(playing&&playing!==this.current&&this.order.mode===favourites){
+      // A favourite can change during the 420 ms handoff. Keep the audible
+      // ending and replace only the queued downbeat if the order changed.
+      const next=this.order.move(playing.songIndex)
+      if(next!==this.current.songIndex){
+        const now=this.ctx.currentTime
+        this.current.synth.stop(now)
+        this.current.dispose()
+        this.current=new Cue(scene,this.ctx,this.palette,now,level,next,playing.finish)
+      }
     }
     if(!level || this.away || globalThis.document?.hidden) return this.silence()
     if(!this.ctx) {

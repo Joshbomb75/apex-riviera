@@ -876,9 +876,9 @@ function press(code){
 }
 addEventListener('keydown',e=>{
   if(e.altKey||e.metaKey||e.ctrlKey)return;
+  if(padUsed){padUsed=false;footer()}
   if(photo.active){e.preventDefault();photo.press(e.code,e.repeat);return}
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','Enter','Tab'].includes(e.code))e.preventDefault();
-  if(padUsed){padUsed=false;footer()}
   if(mode==='capture'){
     if(!e.repeat){
       if(e.code==='Escape')list[0][1]();

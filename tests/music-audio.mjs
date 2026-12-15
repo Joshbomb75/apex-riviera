@@ -117,6 +117,23 @@ try{
     assert.ok(sample.ending>.06 && sample.opening>.06 && sample.muted<.00001)
     console.log(title,'resolved into',sample.names[31])
   }
+  // Star the current song after the empty collection has already queued
+  // the next title. Finish the phrase, then repeat the only favourite.
+  const handoff=await page.evaluate(async length=>{
+    const ctx=new OfflineAudioContext(2,16000,32000)
+    const music=new Riviera.Music(ctx)
+    music.resumeTime=length-.25
+    music.update('menu',{song:Riviera.favourites,favourites:0})
+    music.update('menu',{song:Riviera.favourites,favourites:1})
+    const before=music.elapsed
+    await ctx.startRendering()
+    const after={name:music.currentName,elapsed:music.elapsed}
+    music.dispose()
+    return {before,after}
+  },songLength(0))
+  assert.ok(handoff.before>songLength(0)-.3)
+  assert.equal(handoff.after.name,songNames[0])
+  assert.ok(handoff.after.elapsed>.2&&handoff.after.elapsed<.23)
   // Rapid changes of venue and transport settings: exercise all the new
   // instrument paths and ensure navigation keeps only the live score.
   const sample=await page.evaluate(async ()=>{

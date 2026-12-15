@@ -9,7 +9,7 @@ import {readFile} from 'node:fs/promises'
 const {outputFiles}=await build({stdin:{resolveDir:process.cwd(),contents:`
   import * as T from 'three'
   import {photo} from './src/photo.js'
-  import {frameCamera,renderFrame} from './src/photoLens.js'
+  import {frameCamera,mechanismFraming,renderFrame} from './src/photoLens.js'
   import {createOptics} from './src/optics.js'
   const renderer=new T.WebGLRenderer({antialias:true})
   const width=640,height=360
@@ -34,8 +34,26 @@ const {outputFiles}=await build({stdin:{resolveDir:process.cwd(),contents:`
     strip.position.set(d===5?-50:0,0,-d)
     scene.add(strip)
   }
+  window.checkFraming=()=>{
+    for(const kind of ['flight','orbit','dive'])for(const span of [0,.4,1]){
+      const p={x:0,air:true,deploy:span,canopy:1,covers:span,jets:span}
+      const pose=()=>{
+        frameCamera(camera,[car],p,kind)
+        return [...camera.matrixWorld.elements,camera.fov]
+      }
+      const replay=pose()
+      photo.open(false,kind==='flight'?span:0,mechanismFraming(kind,p,camera.aspect))
+      const matches=()=>pose().every((n,i)=>Math.abs(n-replay[i])<1e-8)
+      if(!matches())throw Error('Changed framing on entry: '+kind)
+      photo.press('ArrowRight')
+      if(matches())throw Error('Orbit did not move: '+kind)
+      photo.press('KeyR')
+      if(!matches())throw Error('Changed framing on reset: '+kind)
+      photo.close()
+    }
+  }
   window.input=()=>{
-    photo.open()
+    photo.open(false,1)
     photo.tick(0)
     const pose=()=>{
       frameCamera(camera,[car],race.cars[0],'flight')
@@ -101,6 +119,7 @@ try{
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(-1600))})
   await page.setContent('<!doctype html><body></body>')
   await page.addScriptTag({content:outputFiles[0].text})
+  await page.evaluate(()=>window.checkFraming())
   const {begin,turn,zoom,stick,guide,hidden,reset,closed}=await page.evaluate(()=>window.input())
   assert.notDeepEqual(turn,begin)
   assert.ok(zoom[3]<turn[3])

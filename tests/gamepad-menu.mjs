@@ -34,7 +34,13 @@ try{
     const p=window.inputs[1];
     p.axes=axes;
     p.buttons.forEach((b,i)=>{b.value=Number(b.pressed=buttons.includes(i))});
-    await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done())));
+    // A single navigation tap must not last through a slow preview decode
+    // and reach the menu's held-stick repeat threshold on the next frame.
+    await new Promise(done=>requestAnimationFrame(()=>{
+      if(!buttons.length)p.axes=[0,0,0,0];
+      for(const i of buttons)if(i>=12&&i<=15)p.buttons[i]={pressed:false,value:0};
+      requestAnimationFrame(done);
+    }));
   },{axes,buttons});
   const press=async(n,axes)=>{await input(axes,[n]);await input()};
   const active=()=>page.locator('#choices button.active').textContent();

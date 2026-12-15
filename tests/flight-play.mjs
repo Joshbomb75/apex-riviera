@@ -132,6 +132,7 @@ try{
   await key('Space');await key('f');
   assert.equal((await advance(1)).time,6);
   assert.ok(await visible('#still'));
+  assert.notEqual(await text('#still [data-row="0"] b'),'34 mm');
   assert.ok(!(await visible('#flightHUD')));
   await key('ArrowRight');await key('g');
   assert.equal((await advance(1)).time,6);
@@ -207,6 +208,9 @@ try{
   await mode('skyReplay');await pad([]);
   assert.ok(!(await visible('#still')));
   assert.ok(await visible('#flightHUD'));
+  await pad([5]);await pad([]);
+  await key('Escape');await advance();
+  assert.match(await text('#flightFilm'),/Space +Play/);
   await pad([4]);assert.ok(!(await visible('#flightHUD')));
   await pad([]);await pad([4]);assert.ok(await visible('#flightHUD'));
   await pad([]);

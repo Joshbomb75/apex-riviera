@@ -30,22 +30,29 @@ export function mechanismShot(kind,p){
     angle:31-.8*roof+2*pump}
 }
 
-function pose(kind,p){
-  const wing=kind==='flight'?p.deploy:0
-  const c=photo.frame(wing)
+// Convert the recorded close-up to an editable orbit about the same part.
+// Apply obstacle avoidance only once, in frameCamera, just as in the replay.
+export function mechanismFraming(kind,p,aspect){
+  const {eye,aim,angle}=mechanismShot(kind,p)
+  const [x,y,z]=eye.map((v,i)=>v-aim[i])
+  return {pivot:aim,distance:Math.hypot(x,y,z),azimuth:Math.atan2(x,z)/radians,
+    elevation:Math.atan2(y,Math.hypot(x,z))/radians,lens:min(32,18/(aspect*Math.tan(angle*radians/2)))}
+}
+
+function pose(c){
   const yaw=c.azimuth*radians,tilt=c.elevation*radians
   const y=sin(tilt),z=cos(tilt)
   const sx=sin(yaw),cz=cos(yaw)
-  const target=.69
+  const [x,y0,z0]=c.pivot??[0,.69,0]
   // Pan in image space. Leave the lens on its orbit to keep the dolly
   // independent of framing, especially on the inside of a tight corner.
-  return {eye:[sx*z*c.distance,max(.28,target+y*c.distance),cz*z*c.distance],
-    aim:[cz*c.x-sx*y*c.y,target+z*c.y,-sx*c.x-cz*y*c.y],lens:c.lens,roll:c.roll}
+  return {eye:[x+sx*z*c.distance,max(.28,y0+y*c.distance),z0+cz*z*c.distance],
+    aim:[x+cz*c.x-sx*y*c.y,y0+z*c.y,z0-sx*c.x-cz*y*c.y],lens:c.lens,roll:c.roll}
 }
 
 export function frameCamera(camera,models,p,kind){
   const car=models[0]
-  const shot=photo.active?pose(kind,p):mechanismShot(kind,p)
+  const shot=photo.active?pose(photo.state):mechanismShot(kind,p)
   const world=xyz=>V(...xyz).applyQuaternion(car.quaternion).add(car.position)
   const eye=world(shot.eye),target=world(shot.aim)
   camera.up.set(0,1,0).applyQuaternion(car.quaternion)

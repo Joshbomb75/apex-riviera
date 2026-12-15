@@ -420,6 +420,7 @@ The road is sampled each second. Visor rain resets when seeking.
 
 PHOTO MODE
 In special-event replays, press C or Y to cycle past Flyby to Mechanism.
+Photo mode keeps that close-up. Reset returns to the opening angle.
 Open Photo mode in any replay to freeze that moment. Save a PNG at the
 rendered resolution with no HUD, controls or framing grid in the picture.
 
