@@ -1,6 +1,7 @@
 // Borealis Sound. Contact with a slipway uses the normal four-tyre model.
 // Between the slipways the car can move on three independent axes. World
 // +Y is up and -Z points down the channel. Distances and speeds are SI.
+import {groundReverse} from '../flight/ground.js'
 import {approachMode,approachBlend} from '../flight/approach.js'
 import {resistance,buoyancy,wakeAt} from './hydrodynamics.js'
 import {Race} from '../physics.js'
@@ -17,7 +18,7 @@ const clamp=(x,low=0,high=1)=>max(low,min(x,high))
 const ease=t=>clamp(t)**2*(3-2*clamp(t))
 const approach=(v,target,k,dt)=>v+(target-v)*(1-exp(-k*dt))
 const track={length,width,curvature}
-const roadFields=['s','x','speed','steer','gear','rpm','throttle','brake',
+const roadFields=['s','x','speed','steer','gear','reverseReady','rpm','throttle','brake',
   'impact','latG','longG','ride','shock','slip']
 const pace=[1,.982,.953,1.006,.968]
 const g=9.81,seal=104,lane=id=>id?(id%2?-4:4):0
@@ -27,7 +28,7 @@ const deep=s=>ease(min(s-split,merge-s)/200)
 function car(id){
   return {
     id,s:id*13,x:lane(id),y:quay,speed:0,heading:0,pitch:0,bank:0,
-    spin:0,wheelOmega:0,impeller:0,steer:0,brake:0,throttle:0,gear:1,rpm:.26,ride:0,shock:0,
+    spin:0,wheelOmega:0,impeller:0,steer:0,brake:0,throttle:0,gear:1,reverseReady:false,rpm:.26,ride:0,shock:0,
     slip:0,latG:0,longG:0,impact:0,air:false,deploy:0,stall:false,
     vertical:0,climb:0,alpha:0,ghost:0,resets:0,gates:0,finishTime:null,
     lap:1,aided:false,canopy:0,jets:0,capture:false,thrust:0,reverse:0,
@@ -40,7 +41,7 @@ function car(id){
 // the initial rotation and the brake holds it until slipway contact.
 function roll(c,dt,grounded){
   const initial=c.wheelOmega
-  c.wheelOmega=grounded?approach(initial,c.speed/.36,36,dt):
+  c.wheelOmega=grounded?approach(initial,(c.gear===-1?-1:1)*c.speed/.36,36,dt):
     max(0,(initial+2)*exp(-14*dt)-2)
   c.spin=(c.spin+.5*(initial+c.wheelOmega)*dt)%(2*PI)
 }
@@ -220,7 +221,7 @@ export class DiveRace {
       else{checkpoint=seal; gates=route=0}
     }
     const air=checkpoint>=launch&&checkpoint<landing,s=c.s-p+checkpoint
-    const y=reference(s,route).y,depth=max(0,-y),speed=min(c.speed,air?25:19)
+    const y=reference(s,route).y,depth=max(0,-y),speed=c.gear===-1?0:min(c.speed,air?25:19)
     Object.assign(c,car(c.id),{s,y,speed,lap:c.lap,gates,air,route,depth,targetDepth:depth,
       wetTyres:c.wetTyres,ghost:2.5,resets:c.resets+1})
     if(air){
@@ -318,17 +319,19 @@ export class DiveRace {
     d.speed=v
     d.stability=!!guide||input.digital
     d.tcEnabled=d.absEnabled=true
-    d.throttle=approach(c.throttle,throttle*(1-brake),18,dt)
-    d.brake=approach(c.brake,brake,29,dt)
-    d.steer=approach(c.steer,atan(wheelbase*lock*steer),guide?20:input.digital?9:14,dt)
-    transmission(d,dt,false,0)
-    this.road.integrate(d,dt,drag)
+    if(!groundReverse(this,c,d,dt,input,distance(c.s),seal,waterOut+180)){
+      d.throttle=approach(c.throttle,throttle*(1-brake),18,dt)
+      d.brake=approach(c.brake,brake,29,dt)
+      d.steer=approach(c.steer,atan(wheelbase*lock*steer),guide?20:input.digital?9:14,dt)
+      transmission(d,dt,false,0)
+      this.road.integrate(d,dt,drag)
+    }
     suspension(d,track,dt)
     for(const k of roadFields)c[k]=d[k]
     roll(c,dt,true)
     c.heading=d.yaw
     c.bank=d.roll
-    c.drift=wrap(d.heading-d.yaw)
+    c.drift=d.gear===-1?0:wrap(d.heading-d.yaw)
     const s=distance(c.s)
     c.y=reference(s).y
     c.climb=atan(slope(s))
@@ -472,7 +475,7 @@ export class DiveRace {
     this.messageTime=max(0,this.messageTime-dt)
     if(!this.messageTime)this.message=''
     const input={steer:clamp(controls.steer||0,-1,1),pitch:clamp(controls.pitch||0,-1,1),
-      throttle:clamp(controls.throttle||0),brake:clamp(controls.brake||0),digital:controls.digital}
+      throttle:clamp(controls.throttle||0),brake:clamp(controls.brake||0),digital:controls.digital,wheel:controls.wheel}
     for(const c of this.cars){
       this.starts[c.id]=c.s
       if(c.finishTime!==null)continue

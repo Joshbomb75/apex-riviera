@@ -133,6 +133,34 @@ try{
     prior=last
   }
   if(LEGACY!=='1'){
+    // Keep captures from the actual bundle. Moving one pixel horizontally
+    // under Back used to switch to World Tour, even with the pointer still
+    // on the very same scanline.
+    await click('Series')
+    const tour=await button(/^World Tour/).boundingBox()
+    const back=await button(/^Back/).boundingBox()
+    const at=b=>page.mouse.move(b.x+b.width/2,b.y+b.height/2)
+    await at(tour)
+    await capture('series-tour')
+    await at(back)
+    for(let i=0;i<8;i++){
+      await page.mouse.move(back.x+back.width/2+(i%2),back.y+back.height/2)
+      assert.equal(await page.locator('button.active').textContent(),'Back')
+      assert.deepEqual(await button(/^Back/).boundingBox(),back)
+    }
+    await capture('series-back')
+    await page.keyboard.press('Escape')
+    await click(/^Race/)
+    const orbit=await button(/^Earthrise/).boundingBox()
+    await at(orbit)
+    assert.equal(await page.textContent('#survey strong'),'Earthrise')
+    await capture('hover-earthrise')
+    await page.mouse.move(width*.51,orbit.y+orbit.height/2)
+    assert.equal(await page.textContent('#survey strong'),'Port Azur')
+    assert.ok(await page.locator('#panel.venues[data-live]:not([data-preview])').isVisible())
+    await tick()
+    await capture('return-to-grid')
+    await page.keyboard.press('Escape')
     await click('Conditions','button.option')
     await tick()
     const initial=await capture('before-garage')

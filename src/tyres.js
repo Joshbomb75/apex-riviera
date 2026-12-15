@@ -77,7 +77,11 @@ export function tyreForces(c, model, wet, dt, waterMap) {
   // Per-wheel speed in the chassis frame. The rolling direction differs
   // from travel when the car has sideslip, or is rotating about the CG.
   const forward = v*alignment, sideways = -v*sin(c.beta)
-  const kinematic = clamp((11-v)/6)
+  // Reverse is governed at manoeuvring speed. Keep low-speed steering
+  // geometry throughout its range, with signed drive and wheel rotation.
+  const reverse = c.gear < 0
+  const driveSign = reverse ? -1 : 1
+  const kinematic = reverse ? 1 : clamp((11-v)/6)
   const muY = model.staticGrip/g
   const muX = model.peakBraking(0)/g
   const pedal = c.brake*model.peakBraking(v)*1.16
@@ -128,7 +132,7 @@ export function tyreForces(c, model, wet, dt, waterMap) {
     const hydraulic = pedal*.5*(steerAxle ? c.bias : 1-c.bias)*(1-fade)
     const brakingForce = hydraulic+(steerAxle ? 0 : c.engineBrake*.5)
     const braking = brakingForce > propulsive
-    const direction = rolling < 0 ? -1 : 1
+    const direction = rolling < 0 || (reverse && rolling === 0) ? -1 : 1
     let ask = propulsive-brakingForce
     const remaining = peakX*sqrt(max(0, 1-fraction*fraction))
     if (braking && c.absEnabled && -ask > .96*remaining) {
@@ -148,7 +152,7 @@ export function tyreForces(c, model, wet, dt, waterMap) {
     c.spinSlip[i] = ease(c.spinSlip[i], wheelspin, dt, wheelspin > 0 ? 15 : 24)
     lockMax = max(lockMax, c.skid[i])
     spinMax = max(spinMax, c.spinSlip[i])
-    const use = clamp(ask/peakX, -1, 1) * (braking ? direction : 1)
+    const use = clamp(ask/peakX, -1, 1) * (braking ? direction : driveSign)
     // Even with a sliding contact patch the resisting force follows
     // its slip vector. Preserve lateral stiffness at tiny angles during
     // a launch while allowing heavy wheelspin to break away in a turn.
@@ -161,7 +165,7 @@ export function tyreForces(c, model, wet, dt, waterMap) {
       // Give cornering force priority for the first instant of excess
       // throttle. Once rolling speed catches up, let side grip come back
       // with the tread, even when the driver has already lifted.
-      if (wheelspin > 0) fx -= .18*(1-c.spinSlip[i])**2*max(0,fx-remaining)
+      if (wheelspin > 0) fx -= driveSign*.18*(1-c.spinSlip[i])**2*max(0,driveSign*fx-remaining)
       // Blend into the edge of the friction ellipse rather than clipping
       // steering abruptly when the driver carries brake into a corner.
       // Scale the projected lateral request with the actual tread force.
@@ -194,10 +198,10 @@ export function tyreForces(c, model, wet, dt, waterMap) {
     longitudinal += along
     lateral += across
     torque += z*across-side*along
-    const treadSpeed = rolling*(1-c.skid[i])+c.spinSlip[i]*max(5, v*.36)
+    const treadSpeed = rolling*(1-c.skid[i])+driveSign*c.spinSlip[i]*max(5, v*.36)
     if (c.roadSpec) {
       const discShare = hydraulic/max(.001,brakingForce)
-      heatDisc(c,i,dt,discShare*min(brakingForce,abs(fx-propulsive)),treadSpeed)
+      heatDisc(c,i,dt,discShare*min(brakingForce,abs(fx-driveSign*propulsive)),treadSpeed)
     }
     heat(c,i,dt,fx,fy,rolling,sliding,treadSpeed,weather)
     c[omega[i]] = treadSpeed/radius
@@ -216,8 +220,8 @@ export function tyreForces(c, model, wet, dt, waterMap) {
   c.slipRear = rearSlip
   // Integrate yaw independently of the path. At walking speeds use the
   // no-slip geometry to avoid a discontinuity in slip angle at standstill.
-  const yawTarget = v*tan(c.steer)/wheelbase
-  const geometric = -atan(rearArm*tan(c.steer)/wheelbase)*clamp(v/4)
+  const yawTarget = driveSign*v*tan(c.steer)/wheelbase
+  const geometric = (reverse ? Math.PI : 0)-atan(rearArm*tan(c.steer)/wheelbase)*clamp(v/4)
   const cb = cos(c.beta), sb = sin(c.beta)
   const bodyLat = cb*lateral+sb*longitudinal
   const bodyLong = cb*longitudinal-sb*lateral
@@ -244,7 +248,8 @@ export function tyreForces(c, model, wet, dt, waterMap) {
   // ask for. A wheel lock signals lost steering authority too.
   const imbalance = abs(frontSlip)-abs(rearSlip)
   const push = clamp((abs(frontSlip)-.042)*15)*clamp(.5+imbalance*20)
-  const slide = max(clamp(abs(beta)*3-1), clamp((abs(rearSlip)-.042)*14)*clamp(.5-imbalance*20))
+  const sideslip = reverse ? Math.PI-abs(beta) : abs(beta)
+  const slide = max(clamp(sideslip*3-1), clamp((abs(rearSlip)-.042)*14)*clamp(.5-imbalance*20))
   c.understeer = ease(c.understeer, max(push, lockMax*.6)*moving, dt, 12)
   c.oversteer = ease(c.oversteer, slide*moving, dt, 12)
   c.slip = ease(c.slip, max(scrub*moving, lockMax, spinMax), dt, 12)

@@ -40,7 +40,7 @@ function makeCar(scene,id,settings){
     const lateral=c.x*cos(tilt);
     model.position.set(x+lateral*cos(yaw),c.y+c.ride+.017-c.x*sin(tilt),z-lateral*sin(yaw));
     model.rotation.set(c.pitch,yaw-c.heading,c.bank-tilt,'YXZ');
-    const spin=c.speed/.36;
+    const spin=(c.gear===-1?-1:1)*c.speed/.36;
     rolling.omegaFL=rolling.omegaFR=rolling.omegaRL=rolling.omegaRR=spin;
     // Keep tyre contact planted through suspension dive, roll and touchdown.
     for(let j=0;j<4;j++)travel[j]=c.air?-.03:clamp(

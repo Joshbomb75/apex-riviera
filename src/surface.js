@@ -159,7 +159,8 @@ export class Surface {
       const cs=Math.cos(car.yaw||0),sn=Math.sin(car.yaw||0)
       const distance=min(1,speed*dt*this.ds)
       const clear=this.wet&&(!this.weather||this.damp>.01)?(.106+.114*clamp(speed/42)):0
-      const scrub=clamp((car.slip||0)*.46+abs(car.beta||0)*1.5)
+      const drift=car.gear<0?Math.sin(car.beta||0):car.beta||0
+      const scrub=clamp((car.slip||0)*.46+abs(drift)*1.5)
       for(let i=0;i<4;i++){
         const u=(car.x+side[i]*cs-aft[i]*sn+9)*dx-.5
         const v=(car.s-aft[i]*cs-side[i]*sn)*this.ds-.5

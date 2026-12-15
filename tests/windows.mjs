@@ -169,7 +169,7 @@ try {
   }
   await click('Back');
   await page.waitForSelector('#panel.home');
-  assert.equal(await page.locator('#panel.home #choices button:first-child i').textContent(),'Frostfjord');
+  assert.equal(await page.locator('#panel.home #choices button:first-child i').textContent(),'Last race · Frostfjord');
 
   await click('Race');await click('Earthrise');await click('Race setup');
   if(/Distance\s*1\s*lap/i.test(await page.locator('#choices').textContent()))await click('Distance');
@@ -182,7 +182,7 @@ try {
   await page.locator('#choices button').filter({hasText:/^Start event/}).waitFor();
   await click('Back');await click('Back');
   await page.waitForSelector('#panel.home');
-  assert.equal(await page.locator('#panel.home #choices button:first-child i').textContent(),'Earthrise');
+  assert.equal(await page.locator('#panel.home #choices button:first-child i').textContent(),'Last race · Earthrise');
   const road=await page.evaluate(()=>JSON.parse(localStorage.getItem('riviera-08')).settings.venue);
   assert.equal(road,'dune');
   console.log('Windows opened the three-lap Earthrise grid and restored the previous road circuit.');
@@ -199,7 +199,7 @@ try {
   await page.waitForSelector('#panel.hangar');
   await click('Back');await click('Back');
   await page.waitForSelector('#panel.home');
-  assert.equal(await page.locator('#panel.home #choices button:first-child i').textContent(),'Borealis Sound');
+  assert.equal(await page.locator('#panel.home #choices button:first-child i').textContent(),'Last race · Borealis Sound');
   console.log('Windows opened the Borealis Sound grid and returned to the main menu.');
   assert.deepEqual(errors,[]);
   console.log('Time trial, tyre telemetry and pause passed on Windows.');

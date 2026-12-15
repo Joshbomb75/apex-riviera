@@ -11,34 +11,14 @@ const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bi
 try{
   const page=await browser.newPage()
   await page.addScriptTag({content:bundle.outputFiles[0].text})
-  // Menu navigation uses the master's gain even with the score off. The
-  // regular silent menu update must allow this short transient to finish.
-  const ticks=await page.evaluate(async()=>{
-    const samples=[]
-    for(const volume of [100,50,0]){
-      const hz=48000,ctx=new OfflineAudioContext(1,hz/10,hz)
-      const music=new Riviera.Music(ctx),settings={volume,music:0}
-      music.selectionTick(settings)
-      music.update('off',settings)
-      const data=(await ctx.startRendering()).getChannelData(0)
-      const peak=(a,b)=>data.subarray(a*hz,b*hz).reduce((p,s)=>Math.max(p,Math.abs(s)),0)
-      samples.push([peak(0,.005),peak(.005,.02),peak(.04,.1)])
-      music.dispose()
-    }
-    return samples
-  })
-  assert.ok(ticks[0][0]>.07&&ticks[0][0]<.22)
-  assert.ok(ticks[0][1]>.005&&ticks[0][1]<ticks[0][0]/2)
-  assert.equal(ticks[0][2],0)
-  assert.deepEqual(ticks[1],ticks[0].map(a=>a/2))
-  assert.deepEqual(ticks[2],[0,0,0])
-  console.log('Menu tick attack, decay and tail peaks',ticks)
   const {stats,pcm}=await page.evaluate(async record=>{
     const hz=48000,fps=12
-    // Export a full 32-bar menu loop for listening. Keep CI short.
-    // The flyover must end on its own.
-    const sections=[['menu',record?65:5],['circuit',record?10:4],['garage',record?10:4],['intro',10],
-      ['results',record?9:5],['replay',record?11:5],['disabled',2],['menu',2],['muted',2],['garage',1],['off',2]]
+    // The game requests 'off' on every menu, including Pause. Verify the
+    // transitions out of cinematics and replay at full volume. Exercise
+    // the dormant playlist separately so legacy exports remain covered.
+    const sections=[['off',1],['intro',10],['results',record?9:5],['off',1],
+      ['replay',record?11:5],['off',1],['disabled',2],['menu',record?65:5],
+      ['circuit',record?10:4],['garage',record?10:4],['muted',2],['off',2]]
     const seconds=sections.reduce((n,[,s])=>n+s,0)
     const ctx=new OfflineAudioContext(2,hz*seconds,hz)
     const music=new Riviera.Music(ctx)

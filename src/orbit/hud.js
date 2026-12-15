@@ -1,6 +1,7 @@
 import * as course from './course.js'
 import {cabinState} from '../cabin.js'
 import {approachCue} from '../flight/approach.js'
+import {reverseCue} from '../flight/ground.js'
 import {eventHud} from '../eventHud.js'
 import {Vector3} from 'three'
 import {length,launch,turnIn,turnOut,dock,touchdown,ring,gates,distance,reference,sample} from './course.js'
@@ -63,7 +64,10 @@ export function orbitHud(){
     }
     let label='',guide='',warn=false
     if(!air||r.assist)lastCue=null
-    if(r.countdown>0){
+    const reverse=reverseCue(r)
+    if(reverse){
+      label=reverse.label;guide=reverse.guide;warn=!!reverse.warn
+    }else if(r.countdown>0){
       label='Hold '+(pad?'RT':key('KeyW'))+' to start'
       guide=String(Math.ceil(r.countdown))
     }else if(!air&&r.message){
@@ -109,7 +113,7 @@ export function orbitHud(){
     set(cue.firstElementChild,label)
     set(cue.lastElementChild,guide)
 
-    set(speed.firstElementChild,air?mode+'   /   Zero-g':mode+'   /   Gear '+p.gear)
+    set(speed.firstElementChild,air?mode+'   /   Zero-g':mode+'   /   Gear '+(p.gear===-1?'R':p.gear))
     set(speed.children[1],String(Math.round(p.speed*3.6)))
     const vectoring=Math.abs(p.jetX)>.02||Math.abs(p.jetY)>.02
     set(speed.lastElementChild,approach?'Target   '+Math.round(3.6*dockSpeed)+' km/h':

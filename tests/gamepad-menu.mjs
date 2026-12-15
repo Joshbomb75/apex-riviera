@@ -10,6 +10,10 @@ function createGraphics(el,settings){
   track.setLights=()=>{};
   return {renderer:{domElement:el},track,draw(){},updateSettings(){},changeCar(){},dispose(){}};
 }
+window.mix=()=>({
+  scene:music.current?.scene??'off', fading:music.fading.length,
+  volume:audio.output?.gain.value, recorded:recording?.end
+});
 `);
 const bundle=await build({stdin:{contents:js,resolveDir:process.cwd()+'/src'},bundle:true,write:false});
 const html=file('dist/index.html','utf8').replace(/<meta http-equiv=.*?>/,'')
@@ -23,12 +27,12 @@ try{
   await page.route('**/*',r=>r.fulfill({contentType:'text/html',body:html}));
   await page.addInitScript(()=>{
     // Keep the old track selection and a mix of old and new favourites.
-    localStorage.setItem('riviera-08',JSON.stringify({settings:{volume:100,song:12,favourites:545}}));
+    localStorage.setItem('riviera-08',JSON.stringify({settings:{volume:100,music:100,song:12,favourites:545}}));
     window.sounds=[];
     for(const prototype of [AudioBufferSourceNode.prototype,OscillatorNode.prototype]){
       const start=prototype.start;
       prototype.start=function(...args){
-        window.sounds.push(this.buffer?.duration??0);
+        window.sounds.push(this.frequency?.value??0);
         return start.apply(this,args);
       };
     }
@@ -54,7 +58,7 @@ try{
   },{axes,buttons});
   const press=async(n,axes)=>{await input(axes,[n]);await input()};
   const active=()=>page.locator('#choices button.active').textContent();
-  const ticks=()=>page.evaluate(()=>window.sounds.length);
+  const starts=()=>page.evaluate(()=>window.sounds.length);
   const shot=async name=>{if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/'+name+'.png'})};
   await page.goto('http://localhost/controller');
   await page.waitForSelector('#panel.home');
@@ -65,39 +69,34 @@ try{
   await page.keyboard.press('Home');
   await page.locator('#choices button').nth(2).focus();
   await page.locator('#choices button').first().focus();
-  assert.equal(await ticks(),0,'Opening the menu and setting focus are silent');
   await input([0,1]);await input();
   assert.match(await active(),/^Conditions/);
-  assert.equal(await ticks(),1);
+  await press(15);
+  await press(14);
   await press(13);assert.match(await active(),/^Series/);
   await press(13);assert.match(await active(),/^Garage/);
-  assert.equal(await ticks(),3);
+  assert.equal(await starts(),0,'Opening the menu, changing options and moving the pad are silent');
   const before=await active();
   await press(1,[1,0]);assert.equal(await active(),before);
   await page.keyboard.press('Tab');
   await page.keyboard.press('Shift+Tab');
-  assert.equal(await ticks(),5,'Tab and DOM focus each refer to the same change');
   const settings=page.locator('#choices button').filter({hasText:/^Settings/});
   await settings.hover();
   await settings.hover();
   await settings.click();
-  assert.equal(await ticks(),6,'Hover, click and opening a submenu produce one tick');
+  assert.equal(await starts(),0,'Keyboard navigation, hover and click are silent');
   await click('Sound & radio');
   assert.deepEqual((await choices()).map(text=>text.replace(/(\d+%|Captions|Off|On)$/,'')),
     ['Master volume','Engineer radio','Music volume','Replay music','Back']);
   assert.equal(await page.locator('#player').count(),0);
   await page.keyboard.press('ArrowRight');
   assert.match(await active(),/^Master volume0%/);
-  const muted=await ticks();
   await click('Engineer radio');assert.match(await active(),/Off/);
   await click('Engineer radio');assert.match(await active(),/Captions/);
   await page.keyboard.press('Home');
-  assert.equal(await ticks(),muted);
   await page.keyboard.press('ArrowLeft');
   assert.match(await active(),/^Master volume100%/);
-  const restored=await ticks();
   await page.keyboard.press('ArrowDown');
-  assert.equal(await ticks(),restored+1);
   await click('Replay music');assert.match(await active(),/On/);
   const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('riviera-08')).settings);
   assert.deepEqual([saved.song,saved.favourites,saved.replayMusic],[12,545,true]);
@@ -126,10 +125,8 @@ try{
     assert.equal(await page.textContent('#survey strong'),name);
     assert.equal(await page.locator('#panel.venues[data-live]').count(),i===0?1:0);
     if(i)assert.ok(await page.locator('#panel').evaluate(el=>getComputedStyle(el,'::before').backgroundImage.includes('data:image/jpeg')));
-    const count=await ticks();
     await press(0);
     assert.match(await active(),/^Start/);
-    assert.equal(await ticks(),count,'Committing the course silently restores focus to Start');
     if(name==='Frostfjord'||name==='Borealis Sound'){
       await page.evaluate(()=>document.fonts.ready);
       await shot(name==='Frostfjord'?'fjord-menu':'dive-menu');
@@ -159,8 +156,37 @@ try{
   await press(1);await click('Garage');await click('Done');
   await page.waitForSelector('#panel.home');
   assert.match(await active(),/^Garage/);
-  assert.ok(await page.evaluate(()=>window.sounds.every(duration=>duration>0&&duration<.05)),
-    'Menus should play only short selection ticks');
+  assert.equal(await starts(),0,'Browsing all seven circuits and changing settings starts no sounds');
+
+  // Check the same controls with live audio contexts after the flyover.
+  await click('Race');
+  await press(0);
+  await page.waitForFunction(()=>window.mix().scene==='intro'&&window.mix().volume>.5);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(()=>window.mix().recorded>2);
+  assert.deepEqual(await page.evaluate(()=>window.sounds.filter(hz=>hz===740||hz===1280)),
+    [740,740,740,740,740,1280],'Five countdown tones and lights out');
+  const waitForSilence=()=>page.waitForFunction(()=>{
+    const {scene,fading,volume}=window.mix();
+    return scene==='off'&&!fading&&volume<.001;
+  });
+  await press(9);
+  await page.waitForSelector('#panel.pause');
+  await waitForSilence();
+  const paused=await starts();
+  await press(13);
+  await page.keyboard.press('Tab');
+  await click('Settings');
+  await click('Sound & radio');
+  await press(1);
+  await press(1);
+  await page.waitForSelector('#panel.pause');
+  assert.equal(await starts(),paused,'Pause and its submenus stay silent at full volume');
+  await click('Instant replay');
+  await page.waitForFunction(()=>window.mix().scene==='replay'&&window.mix().volume>.5);
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#panel.pause');
+  await waitForSilence();
   assert.deepEqual(errors,[]);
-  console.log('Menu ticks, mute, saved music choices, dual pads, layouts, vibration and seven previews passed.');
+  console.log('Silent menus and Pause, saved music choices, dual pads, vibration, previews, intro, lights and replay passed.');
 }finally{await browser.close()}

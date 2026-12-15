@@ -1,6 +1,9 @@
+import {wrap} from './tyres.js'
+
 // Speed at 15,000 rpm in each ratio (m/s). Torque cuts and rev matching
 // operate on the physics clock, independent of display and audio frame rate.
 const atRedline = [0, 31, 44, 55, 65, 74, 82, 89, 97]
+export const reverseLimit = 8
 const {abs, cos, max, min, exp, sign} = Math
 
 export function resetTransmission(c) {
@@ -8,6 +11,45 @@ export function resetTransmission(c) {
   c.rpm = max(.26, c.speed / atRedline[1])
   c.cut = c.shiftTime = c.shiftDirection = c.shiftDenied = c.engineBrake = 0
   c.manual = c.limiter = false
+  c.reverseReady = c.reverseHeld = false
+}
+
+// Read physical pedals before assists or smoothing. Holding the brakes all
+// the way to rest must never drive the car backwards. Separate thresholds
+// allow a pedal or trigger to settle without counting noise as a new press.
+export function selectDirection(c, input) {
+  const reverse = c.gear < 0
+  const stopped = c.speed <= .25
+  const manual = !!input.manual
+  const accelerating = input.throttle > .08
+  let change = false
+  if (manual || reverse || !stopped || accelerating || c.gear !== 1) {
+    c.reverseReady = c.reverseHeld = false
+    if (manual && !c.shiftTime && (reverse ? input.shift > 0 : c.gear === 1 && input.shift < 0)) {
+      // Use total ground speed. A sideways slide can have zero wheel speed.
+      if (stopped) change = true
+      else c.shiftDenied = .6
+    } else if (!manual && reverse && accelerating && stopped) change = true
+  } else if (input.brake > .25) {
+    if (c.reverseReady) change = true
+    else c.reverseHeld = true
+  } else if (c.reverseHeld && input.brake < .08) {
+    c.reverseHeld = false
+    c.reverseReady = true
+  }
+  if (!change) return reverse
+
+  // The clutch takes up at rest. Keep the chassis orientation continuous
+  // while the *velocity* changes direction, even after a spin into a wall.
+  c.gear = reverse ? 1 : -1
+  c.reverseReady = c.reverseHeld = false
+  c.speed = c.yawRate = c.brake = c.throttle = c.shiftDenied = 0
+  c.beta = reverse ? 0 : -Math.PI
+  c.heading = wrap(c.yaw - c.beta)
+  c.shiftDirection = c.gear
+  c.shiftTime = .14
+  c.cut = .04
+  return true
 }
 
 export function transmission(c, dt, manual, shift) {
@@ -17,6 +59,16 @@ export function transmission(c, dt, manual, shift) {
   c.shiftDenied = max(0, c.shiftDenied - dt)
   const v = abs(c.speed * cos(c.beta))
   const driven = abs(.18 * (c.omegaRL + c.omegaRR))
+  if (c.gear < 0) {
+    // Short reverse ratio with enough engine braking to settle on a grade
+    // when the driver releases the pedal. The speed governor also applies
+    // to downhill coasting, in the road integrator.
+    c.limiter = c.speed >= reverseLimit
+    c.engineBrake = 2.6 * max(0, 1 - 6 * c.throttle)
+    const revs = max(.26 + .38 * c.throttle, max(v, driven) / reverseLimit)
+    c.rpm += (min(1, revs) - c.rpm) * (1 - exp(-32 * dt))
+    return
+  }
   let change = 0
   if (manual) {
     if (shift && !c.shiftTime) change = sign(shift)

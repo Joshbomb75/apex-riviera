@@ -16,7 +16,7 @@
 #flightSample{position:fixed;bottom:6vh;left:50%;transform:translateX(-50%);font:700 .9rem var(--reg);letter-spacing:.12em;color:var(--a);background:#081622e8;padding:.6rem 1rem;text-transform:uppercase}
 #panel.hangar button:first-child{height:3.1rem}
 #panel.flightHelp p{font:500 1rem/1.4 var(--reg);margin:.9rem 0}
-#panel.flightHelp .row{font-size:1rem}
+#panel.flightHelp .row{font-size:1rem;line-height:1.7}
 #flightHUD{position:fixed;inset:0;pointer-events:none;text-transform:uppercase;font:italic 700 1.25rem/1 var(--cond);--side:3.2vw;--top:4vh;--bottom:5.8vh}
 #flightHUD section,#flightCue{position:absolute;min-width:10.4rem;padding:.65rem 1rem;background:linear-gradient(115deg,#04121ff7,#07172acc);border-top:.16rem solid var(--a);box-shadow:0 .3rem 1rem #03142126}
 #flightHUD small{display:block;color:#c5d6e6;font:700 .7rem/1.2 var(--reg);letter-spacing:.16em;margin-bottom:.24rem}

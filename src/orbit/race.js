@@ -1,6 +1,7 @@
 // The ring and its approach decks rotate together. The ground model uses
 // the road car's contact patches and springs. Free flight advances a point
 // mass in an inertial frame before projecting it back onto the course map.
+import {groundReverse} from '../flight/ground.js'
 import {approachMode,approachBlend} from '../flight/approach.js'
 import {orient,magnet} from './systems.js'
 import {Race} from '../physics.js'
@@ -20,13 +21,13 @@ const track={length,width,curvature}
 const g=9.81,sealAt=95
 const lane=id=>id?(id%2?-4.5:4.5):0
 export const launchSpeed=160/3.6,dockSpeed=52
-const roadFields=['s','x','speed','steer','spin','gear','rpm','throttle','brake',
+const roadFields=['s','x','speed','steer','spin','gear','reverseReady','rpm','throttle','brake',
   'impact','latG','longG','ride','shock','slip']
 
 function vehicle(id){
   return {
     id,x:lane(id),s:id*13,y:0,speed:0,heading:0,pitch:0,bank:0,
-    spin:0,steer:0,brake:0,throttle:0,gear:1,rpm:.26,ride:0,shock:0,
+    spin:0,steer:0,brake:0,throttle:0,gear:1,reverseReady:false,rpm:.26,ride:0,shock:0,
     slip:0,latG:0,longG:0,impact:0,air:false,deploy:0,stall:false,
     vertical:0,climb:0,alpha:0,ghost:0,resets:0,gates:0,finishTime:null,
     lap:1,aided:false,canopy:0,jets:0,capture:false,thrust:0,reverse:0,
@@ -193,7 +194,7 @@ export class OrbitRace {
     // Restart before either shell moves so a cut never skips the seal.
     const retry=c.air||p>sealAt&&p<dock
     const s=retry ? c.s-p+sealAt : c.s
-    const speed=min(c.speed,retry?30:16)
+    const speed=c.gear===-1?0:min(c.speed,retry?30:16)
     Object.assign(c,vehicle(c.id),{
       s,speed,lap:c.lap,ghost:2,resets:c.resets+1,gates:retry?0:c.gates
     })
@@ -267,18 +268,20 @@ export class OrbitRace {
     d.speed=v
     d.stability=!!guide||input.digital
     d.tcEnabled=d.absEnabled=true
-    d.throttle=smooth(c.throttle,throttle*(1-brake),18,dt)
-    d.brake=smooth(c.brake,brake,29,dt)
-    d.steer=smooth(c.steer,atan(wheelbase*lock*steer),guide?20:input.digital?6:14,dt)
-    transmission(d,dt,false,0)
-    this.road.integrate(d,dt,drag)
+    if(!groundReverse(this,c,d,dt,input,p,sealAt,touchdown+12)){
+      d.throttle=smooth(c.throttle,throttle*(1-brake),18,dt)
+      d.brake=smooth(c.brake,brake,29,dt)
+      d.steer=smooth(c.steer,atan(wheelbase*lock*steer),guide?20:input.digital?6:14,dt)
+      transmission(d,dt,false,0)
+      this.road.integrate(d,dt,drag)
+    }
     suspension(d,track,dt)
     for(const k of roadFields)c[k]=d[k]
     c.heading=d.yaw
     c.bank=d.roll
     c.pitch=d.pitch
     c.y=0
-    c.drift=wrap(d.heading-d.yaw)
+    c.drift=d.gear===-1?0:wrap(d.heading-d.yaw)
   }
 
   release(c){
@@ -428,7 +431,7 @@ export class OrbitRace {
     this.messageTime=max(0,this.messageTime-dt)
     if(!this.messageTime)this.message=''
     const input={steer:clamp(controls.steer||0,-1,1),pitch:clamp(controls.pitch||0,-1,1),
-      throttle:clamp(controls.throttle||0),brake:clamp(controls.brake||0),digital:controls.digital}
+      throttle:clamp(controls.throttle||0),brake:clamp(controls.brake||0),digital:controls.digital,wheel:controls.wheel}
     for(const c of this.cars){
       this.starts[c.id]=c.s
       if(c.finishTime!==null)continue

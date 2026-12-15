@@ -1,4 +1,5 @@
 import {approachCue} from './approach.js'
+import {reverseCue} from './ground.js'
 import {eventHud} from '../eventHud.js'
 import {launchSpeed} from './race.js';
 
@@ -14,7 +15,7 @@ export function instruments(){
     const climb=Math.round(p.vertical);
     const wind=Math.round(Math.abs(p.wind));
     const flow=p.wake>.28?'Wake':wind?'Wind '+(p.wind>0?'→ ':'← ')+wind+' m/s':'Airspeed';
-    set(speed.firstElementChild,air?flow:'Gear '+p.gear);
+    set(speed.firstElementChild,air?flow:'Gear '+(p.gear===-1?'R':p.gear));
     set(speed.children[1],String(Math.round(p.speed*3.6)));
     speed.lastElementChild.firstElementChild.style.width=Math.round(100*Math.min(1,p.rpm))+'%';
     const ready=p.deploy>0;
@@ -23,7 +24,10 @@ export function instruments(){
       s<launch?'Launch':s<north?'North bend':s<south?'Bridge':'Finish');
     set(level.lastElementChild,air?(climb>0?'+':'')+climb+' m/s  ·  '+Math.round(Math.abs(p.bank)*180/Math.PI)+'° bank':views[view]);
     let label='',guide='',warn=false;
-    if(r.countdown>0){
+    const reverse=reverseCue(r)
+    if(reverse){
+      label=reverse.label;guide=reverse.guide;warn=!!reverse.warn
+    }else if(r.countdown>0){
       label='Hold '+(pad?'RT':key('KeyW'))+' to launch';
       guide=String(Math.ceil(r.countdown));
     }else if(p.stall){

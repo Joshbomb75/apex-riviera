@@ -135,6 +135,18 @@ try{
      await key('ArrowUp');await preview('Port Azur','Col du Vent')
      await scene('azur','wet',loaded)
      await button('Start').hover();await preview('Col du Vent');await scene('summit','wet',loaded)
+     // Cross Earthrise on the way to Start, then stop in the open space
+     // between them. The road preview, format and selection must agree.
+     const memory=()=>page.evaluate(()=>JSON.stringify({...localStorage}))
+     const prior=await memory()
+     await button('Earthrise').hover();await preview('Earthrise','Col du Vent')
+     await page.mouse.move(570,375);await preview('Col du Vent')
+     await active('Start Grand Prix');await scene('summit','wet',loaded)
+     assert.equal(await memory(),prior)
+     // A key takes over the preview, even with a stale mouse on a route.
+     await button('Frostfjord').hover();await key('ArrowDown');await preview('Earthrise','Col du Vent')
+     await page.mouse.move(570,375);await preview('Earthrise','Col du Vent')
+     await key('ArrowRight');await active('Start');await preview('Col du Vent')
      await button('Borealis Sound').hover();await preview('Borealis Sound','Col du Vent')
      await scene('dive','day',loaded)
      await button('Garage').hover();await preview('Col du Vent');await scene('summit','wet',loaded)

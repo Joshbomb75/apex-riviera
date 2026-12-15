@@ -4,7 +4,7 @@ import {getChassis} from './constructor.js'
 import {prepareRacecraft,zonesFor,detect,hybrid,planOpponent,pitTraffic,followingSpeed} from './racecraft.js'
 import {wheelbase,rearArm,resetTyres,tyreForces,wrap} from './tyres.js'
 import {prepareCompound} from './compound.js'
-import {resetTransmission,transmission} from './transmission.js'
+import {resetTransmission,transmission,selectDirection,reverseLimit} from './transmission.js'
 import {prepareRide,suspension} from './suspension.js'
 // Distances are metres, velocities m/s, angles radians, +x to the driver's right.
 // The centreline is a coordinate system only. The car's velocity is free to
@@ -101,6 +101,13 @@ const wallClearance = car => halfLength * abs(sin(car.yaw)) + halfWidth * (abs(c
 function collisionImpulse(c, ds, dx) {
   const along = c.speed*cos(c.heading)+ds
   const across = c.speed*sin(c.heading)+dx
+  if (c.gear < 0) {
+    // Contact has already pushed the cars apart. The low-speed no-slip
+    // solver can keep only motion along the reversed wheel path. Otherwise
+    // a push from behind becomes a fresh burst of reverse on the next tick.
+    c.speed = clamp(along*cos(c.heading)+across*sin(c.heading), 0, reverseLimit)
+    return
+  }
   c.speed = min(97, Math.hypot(along, across))
   c.heading = Math.atan2(across, along)
   c.beta = wrap(c.yaw-c.heading)
@@ -184,7 +191,7 @@ export class Race {
     if (p.pitting) return false
     // Check the swept path to prevent a reset directly in front of a
     // faster car, including one a lap behind or rejoining from the pits.
-    const speed = min(18, p.speed)
+    const speed = p.gear < 0 ? 0 : min(18, p.speed)
     const lane = [0, -3, 3, -5.5, 5.5].find(x => {
       if (abs(x) > this.wall - 1) return false
       for (const q of this.cars) {
@@ -211,6 +218,38 @@ export class Race {
     return true
   }
 
+  reverseControls(car, dt, input) {
+    if (!selectDirection(car, input)) return false
+    // The brake pedal in automatic requests reverse torque. Throttle first
+    // slows the car to rest, then selects first on the following tick.
+    const reversing = car.gear < 0
+    const brake = reversing ? clamp(input.manual ? input.brake : input.throttle) : 0
+    const drive = reversing ? clamp(input.manual ? input.throttle : input.brake) : 0
+    car.brake = ease(car.brake, brake, dt, 29)
+    car.throttle = ease(car.throttle, brake > .08 ? 0 : drive, dt, 18)
+    car.power = 5.6
+    car.draft = car.dirtyAir = 0
+    car.drs = car.eligible = car.qualified = car.deploying = false
+    car.detection = null
+    car.passage.length = 0
+    // Bypass forward lane guidance and slide correction. The steering
+    // wheel still points the front tyres in the direction the driver chose.
+    car.stability = false
+    const steer = clamp(input.steer, -1, 1)
+    car.lock = ease(car.lock, steer, dt, input.wheel ? 54 : input.digital ? 6 : 13)
+    car.steer = atan(wheelbase * this.tyres.steeringLock(car.speed) * car.lock)
+    transmission(car, dt, !!input.manual, 0)
+    return true
+  }
+
+  // Special circuits choose when ground controls are safe to engage.
+  // Share the road solver, including contact loads, grade and wall limits.
+  reverseGround(car, dt, input) {
+    if (car.id || car.pitting || !this.reverseControls(car, dt, input)) return false
+    this.integrate(car, dt, .32)
+    return true
+  }
+
   controls(car, dt, input) {
     const v = car.speed
     const { peakBraking, steeringLock } = this.tyres
@@ -218,7 +257,6 @@ export class Race {
     const setup = bot ? null : input.setup
     const chassis = getChassis(setup?.chassis)
     if (!bot) this.playerTyres.aeroGrip = this.tyres.aeroGrip * chassis.downforce
-    detect(this, car, dt)
     car.frontWing = clamp(setup?.frontWing ?? 5, 1, 9)
     car.rearWing = clamp(setup?.rearWing ?? 5, 1, 9)
     car.bias = clamp(setup?.bias ?? 61, 54, 66) / 100
@@ -227,6 +265,8 @@ export class Race {
     car.stability = bot || input.assist
     car.absEnabled = bot || (input.abs ?? input.assist)
     car.tcEnabled = bot || (input.tc ?? input.assist)
+    if (!bot && car.roadSpec && this.reverseControls(car, dt, input)) return .32
+    detect(this, car, dt)
     let throttle = bot ? 1 : clamp(input.throttle)
     let brake = bot ? 0 : clamp(input.brake)
     let steer = bot ? planOpponent(this, car, dt) : clamp(input.steer, -1, 1)
@@ -381,6 +421,7 @@ export class Race {
 
   integrate(car, dt, drag) {
     const v = car.speed
+    const reverse = car.gear < 0
     const edge = abs(car.x) - this.track.width * .5
     // The road suspension samples actual kerb contacts at the four hubs.
     if (!car.roadSpec) car.curb = clamp(1 - abs(edge) / 1.25) * clamp(v / 14)
@@ -390,12 +431,14 @@ export class Race {
     if (car.drs) car.rearWing -= 4
     const force = tyreForces(car, car.id ? this.tyres : this.playerTyres, this.wet, dt, this.surface)
     if (car.drs) car.rearWing += 4
-    const accel = force - drag - runoff * v * .36 + car.grade * clamp(v)
-    car.lateral += car.bank * clamp(v / 6)
-    car.speed = clamp(v + dt * accel, 0, 97)
-    car.latG = car.lateral / 9.81
-    car.longG = (car.speed - v) / (9.81 * dt)
-    car.spin = (car.spin + car.speed * dt / .36) % (Math.PI * 2)
+    const grade = reverse ? car.grade*cos(car.heading) + car.bank*sin(car.heading) : car.grade
+    const accel = force - drag - runoff * v * .36 + grade * clamp(v)
+    if (!reverse) car.lateral += car.bank * clamp(v / 6)
+    car.speed = clamp(v + dt * accel, 0, reverse ? reverseLimit : 97)
+    const direction = reverse ? -1 : 1
+    car.latG = direction * car.lateral / 9.81
+    car.longG = direction * (car.speed - v) / (9.81 * dt)
+    car.spin = (car.spin + direction * car.speed * dt / .36) % (Math.PI * 2)
     car.impact *= exp(-dt * 9)
     car.wallTimer = max(0, car.wallTimer - dt)
 
@@ -428,7 +471,7 @@ export class Race {
         const along = sign(tangent) * max(0, abs(tangent) - .27 * normalSpeed)
         const rebound = min(.16 * normalSpeed, 2.4, .24 * abs(along))
         car.speed = Math.hypot(along, rebound)
-        car.heading = car.speed ? Math.atan2(-side * rebound, along) : wrap(car.yaw)
+        car.heading = car.speed ? Math.atan2(-side * rebound, along) : wrap(car.yaw + (reverse ? Math.PI : 0))
         car.lateral *= .25
         // A broadside or nose-first strike must not snap the tub round
         // to face the way it glanced off the wall.

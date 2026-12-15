@@ -72,6 +72,23 @@ test('only starting a race updates the shortcut, and course-specific modes survi
   assert.equal(local.last.course,'dive');
 });
 
+test('Grand Prix keeps its road when a special start replaces the shortcut',()=>{
+  let slot=null;
+  const storage={getItem:()=>slot,setItem:(_,v)=>{slot=v}};
+  assert.equal(raceMemory('azur',storage).road,'azur');
+  // 4.6 saves do not contain the previous road alongside a special event.
+  slot=JSON.stringify({course:'orbit'});
+  const recent=raceMemory('summit',storage);
+  assert.equal(recent.road,'summit');
+  recent.remember('dune');
+  recent.remember('orbit');
+  const restored=raceMemory('summit',storage);
+  assert.equal(restored.last.course,'orbit');
+  assert.equal(restored.road,'dune');
+  slot=JSON.stringify({course:'dive',road:'orbit'});
+  assert.equal(raceMemory('canyon',storage).road,'azur');
+});
+
 test('the flag on Home describes the visible road even after a special event',()=>{
   for(const id of venues){
     const road=createTrack(null,id);

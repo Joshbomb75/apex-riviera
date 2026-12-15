@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 4.6.0 | Offline
+Windows x64 | 4.7.0 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -46,6 +46,7 @@ RACE
 Choose Race to see all seven circuits. Start is already selected.
 Press Up to return to the selected circuit. Browse with Up / Down or
 hover with your mouse. Click a name or press Enter / A to select it.
+Moving the pointer out of the list restores the circuit you chose.
 Left / Right moves between Start and Race setup. Choose Start to drive.
 
 Format switches between Grand Prix, Time trial and Race weekend on
@@ -69,7 +70,10 @@ Race > Start takes you back to your last standalone circuit with the
 current settings. On roads, it remembers Grand Prix, Time trial or the
 race itself from a Race weekend. Choose a different road circuit for a
 three-lap Grand Prix with six rivals. Browsing, practice, qualifying,
-series and performance tests leave the shortcut alone.
+series and performance tests leave the shortcut alone. After a flight,
+dive or orbital race, Last race on Home identifies the repeat shortcut.
+The banner identifies the road you see. In Choose circuit, look for
+Grand Prix beside your previous road to return to it.
 
 GARAGE
 Open Garage from the main menu or choose Race > Garage. Use Chassis and
@@ -227,8 +231,28 @@ GEARBOX AND SETUP
 Select Settings > Driving aids > Gearbox > Manual to shift for yourself.
 Q shifts down and E shifts up. Watch the rev lights. The gearbox rejects
 unsafe downshifts. Release the throttle to feel engine braking. If you
-spin and stop facing the wrong way, press R or the controller's X button
-to recover. Recovery retains tyre wear and heat.
+spin and stop facing the wrong way, you can reverse and rejoin. The
+R key or X button still resets the car and retains tyre wear and heat.
+
+REVERSE
+Stop before changing direction. Look behind with Space or LB. Watch
+for R on the steering wheel or speed display. Reverse is limited to
+29 km/h. You can steer while backing away.
+
+Automatic   Brake to a stop. Release, then press the brake again (S,
+            Down, LT or pedal) and hold to back up. The throttle slows
+            the car to a stop and selects first for forward driving.
+Manual      Stop in first gear. Downshift once more (Q, B or paddle)
+            to select R. Use the throttle to reverse. Brake to a stop
+            and upshift once (E, A or paddle) to select first again.
+
+The road lap timer keeps running. Backing up during a timed lap rules
+out a personal best for that lap. Reverse is unavailable during the
+starting lights and automatic pit service.
+
+The four special events use automatic reverse on open tarmac. Near
+transformation zones, the car warns you and brakes before the limit.
+Pitch controls still operate the wings, jets and fins.
 
 Open Garage > Car setup to tune the wings, front brake bias, springs
 and cold tyre pressure. During a road event use Pause > Settings >
@@ -413,9 +437,8 @@ work even when muted and leave engine volume unchanged. Choose Off to
 hide them. Earlier Off settings carry over. Replays and performance
 tests hide the captions.
 
-Menus use one short click for each new highlight. Master volume sets
-the click level. The menu playlist is paused in 4.6 and your saved
-track choice and favourites carry over.
+Menu navigation and Pause are silent. Saved tracks and favourites
+carry over from older versions.
 
 Races are music-free. The Coastal Run melody returns at the finish.
 Switch Replay music on for a quieter half-time arrangement. Pausing

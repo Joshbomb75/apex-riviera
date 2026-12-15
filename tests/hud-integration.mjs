@@ -108,7 +108,7 @@ try{
     }
     await mode('home');
     assert.deepEqual(await layout(),[]);
-    assert.equal(await text('#panel.home #choices button:first-child i'),name);
+    assert.equal(await text('#panel.home #choices button:first-child i'),road?name:'Last race · '+name);
     console.log('Checked '+name+' '+(solo?'trial':'grid')+' at '+page.viewportSize().width);
   };
   const names=['Port Azur','Col du Vent','Sirocco Park','Canyon Flight','Frostfjord','Earthrise','Borealis Sound'];
@@ -128,6 +128,17 @@ try{
       assert.match(await text('#choices button.active'),/^Start Time trialUnlimited/);
     }
     await key('Enter');await enter(i<3,name,host,i<3);
+    if(name==='Earthrise'){
+      await page.reload();await mode('home');
+      assert.equal(await text('#panel.home #choices button:first-child i'),'Last race · Earthrise');
+      await click('Race');await mode('venues');
+      assert.equal(await text('#survey strong'),'Earthrise');
+      assert.match(await text('#choices button.route:nth-child(3)'),/^Sirocco ParkGrand Prix$/);
+      await click('Sirocco Park');
+      assert.match(await text('#choices button.active'),/^Start Grand Prix3 laps/);
+      await key('Escape');await mode('home');
+      assert.equal(await text('#panel.home #choices button:first-child i'),'Last race · Earthrise');
+    }
   }
   await click('Race');await click('Port Azur');await key('Enter');
   await enter(true,'Port Azur','hud',false);

@@ -24,19 +24,25 @@ h1,.eyebrow,nav,button,#event,#footer,small,#note,#hud{text-transform:uppercase}
 .eyebrow,#event,#footer,#note,#hint,small{font-weight:700;font-size:.76rem;letter-spacing:.15em}
 .eyebrow{color:var(--a);margin:.2rem 0 .36rem}
 h1{font:italic 900 3.2rem/.92 var(--reg);letter-spacing:-.045em;margin:0 0 1.7rem}
-:empty:is(h1,#subtitle,#note,#extra){display:none}
+:empty:is(h1,#subtitle,#extra){display:none}
 nav{display:grid;gap:.42rem}
-button{appearance:none;text-align:left;cursor:pointer;color:white;display:flex;align-items:center;gap:1rem;background:linear-gradient(100deg,#10202ce8,#0b1723ad);border:0;border-left:.15rem solid #7a8899;padding:0 1.22rem;height:3.18rem;outline:0;font:italic 700 1.4rem/1 var(--cond);letter-spacing:.05em;clip-path:polygon(0% 0%,100% 0%,calc(100% - .81rem) 100%,0% 100%);transition:transform .12s,background .12s}
+button{appearance:none;text-align:left;cursor:pointer;color:white;display:flex;align-items:center;gap:1rem;background:linear-gradient(100deg,#10202ce8,#0b1723ad);border:0;border-left:.15rem solid #7a8899;padding:0 1.22rem;height:3.18rem;outline:0;font:italic 700 1.4rem/1 var(--cond);letter-spacing:.05em;transition:background .12s;
+  /* Mask only the paint. The angled end still accepts clicks across the full rectangle. */
+  mask:linear-gradient(#000 0 0) left / calc(100% - .8rem) 100% no-repeat,
+       linear-gradient(to bottom right,#000 49%,transparent 51%) right / .81rem 100% no-repeat
+}
 button svg{width:1.32rem;height:1.32rem;fill:none;stroke:currentColor;stroke-linejoin:round;stroke-linecap:round;stroke-width:1.8}
 button i{margin-left:auto;display:flex;align-items:center;padding-right:.6rem}
-button.active{background:var(--a);color:var(--dark);border-color:white;transform:translateX(.35rem)}
+button.active{background:var(--a);color:var(--dark);border-color:white}
 button:not(.active):not(.option) i{opacity:.25}
 button.option{height:2.57rem;font-size:1.02rem;font-family:var(--reg);font-style:normal;font-weight:500;text-transform:none;letter-spacing:0}
 button.option i{font:700 .86rem/1 var(--reg);letter-spacing:.05em;text-transform:uppercase;gap:.55rem}
 button.option i svg{width:.83rem}
 button.option i svg:first-child{transform:rotate(180deg)}
 #panel.settings .sheet{width:27rem}
-#note{margin-top:1.2rem;font-size:.77rem;color:#ccdae1;letter-spacing:.085em;line-height:1.6}
+/* Keep the centered sheet stationary when the selection changes. Each screen
+   can reserve additional lines with min-height. Longer text stays visible. */
+#note{height:1lh;flex:none;margin-top:1.2rem;font-size:.77rem;color:#ccdae1;letter-spacing:.085em;line-height:1.6}
 #event{display:flex;position:absolute;right:4%;top:6%;align-items:center;gap:1rem;font-size:1.1rem;letter-spacing:.1em;text-shadow:0 .09rem .4rem #021723;text-align:left}
 .tricolor{transform:skewX(-14deg);height:1.65rem;width:2.32rem;background:linear-gradient(90deg,#1741b0 33%,white 33%,white 66%,#fc4342 66%);box-shadow:0 .06rem .45rem #1223}
 #event small{display:block;margin-top:.18rem;font-size:.68rem;letter-spacing:.11em}
@@ -222,7 +228,8 @@ body.tuning #lens{display:none}
 #panel.weekend button{height:2.5rem}
 #panel.driving nav{gap:.30rem}
 @media(max-width:710px){#panel.strategy .wingReport{left:calc(100% + 2vw);width:min(44vw,26rem);padding:1rem}}
-#panel.help .row{line-height:1.72}
+#panel.help .row{line-height:1.6}
+#panel.help #note{margin-top:.82rem;min-height:2lh;text-transform:none;letter-spacing:.02em;font-size:.89rem;line-height:1.32}
 /* Riviera Cup paddock */
 #panel:is(.car,.cup,.resetCup) .sheet{width:26.5rem}
 #panel:is(.car,.cup,.resetCup) #note{color:#cfe0e8;letter-spacing:.017em;font-size:.98rem;text-transform:none;min-height:3.2em;line-height:1.47}

@@ -108,10 +108,15 @@ export class Session {
     this.race.step(step,input);
     this.race.surface.step(this.race.cars,step);
     trackLimits(this,step);
+    // Race progress is the unwrapped distance travelled around the course.
+    // Reverse can clear an obstruction but cannot set a timed record, even
+    // if a spun car happens to back across a line in the race direction.
+    const backing=p.gear<0&&(p.speed>0||p.s!==old[p.id]);
+    if(backing)this.invalidateLap();
     const cross=(c,line)=>crossedAt(this.race.time,step,old[c.id],c.s,line);
     if(this.start===null){
       this.start=cross(p,startLine);
-      if(this.start!==null)p.invalidLap=p.offTrack;
+      if(this.start!==null)p.invalidLap=p.offTrack||backing;
     }
     const line=startLine+this.lap*this.track.length;
     const at=cross(p,line);
@@ -122,7 +127,7 @@ export class Session {
       const valid=!p.invalidLap;
       this.lapValid.push(valid);
       if(valid)this.bestLap=Math.min(this.bestLap,delta);
-      p.invalidLap=p.offTrack||p.pitting;
+      p.invalidLap=p.offTrack||p.pitting||backing;
       this.lap++;
       if(!p.pitting)this.notify('Lap '+this.laps.length+'   /   '+(valid?duration(delta):'Invalid'),2.5);
     }

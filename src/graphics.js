@@ -535,7 +535,9 @@ export function createGraphics(canvas,settings){
       latG=damp(latG,clamp(p.latG,-5,5),9,dt);
       longG=damp(longG,clamp(p.longG,-5,3),9,dt);
       const apex=track.curvature(p.s+speed*.36)*speed;
-      camAngle=damp(camAngle,clamp(p.steer*.46+.039*apex-.38*(p.beta||0),-.105,.105)*(settings.apex??1),8,dt);
+      // In reverse the velocity points behind the car. Keep looking along
+      // the chassis instead of treating that half-turn as a skid.
+      camAngle=damp(camAngle,p.gear<0?0:clamp(p.steer*.46+.039*apex-.38*(p.beta||0),-.105,.105)*(settings.apex??1),8,dt);
       headRoll=damp(headRoll,latG*.006,8,dt);
       signal=damp(signal,p.impact,24,dt);
       const head=driver.update(p,dt);

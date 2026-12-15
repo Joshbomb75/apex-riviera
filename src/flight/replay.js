@@ -6,8 +6,8 @@ const circle = 2*Math.PI
 const common = ['s','x','y','speed','heading','pitch','bank','steer','spin','brake',
   'throttle','rpm','ride','shock','slip','latG','longG','impact','deploy','vertical',
   'alpha','climb','ghost']
-const discrete = ['id','gear','resets']
-const flags = ['stall','aided']
+const discrete = ['id','resets']
+const flags = ['stall','aided','reverseReady']
 
 // Each format retains only the channels its renderer and instruments use.
 // Discrete transitions need the time of the actual physics tick. In a four-
@@ -20,10 +20,14 @@ function format(orbit,dive=false) {
     motion.push('depth','wetTyres','covers','fins','current','targetDepth','wheelOmega','impeller')
     transitions.push('route','selection')
   }
-  const fields = [...motion,...discrete,...flags]
-  const finish = fields.length, cut = finish+1, air = cut+1
+  // Pack the flags into one slot. Gear changes now carry the exact shift
+  // tick, including the handover from reverse, with no larger tape.
+  transitions.push('gear')
+  const fields = [...motion,...discrete]
+  const finish = fields.length+1, cut = finish+1, air = cut+1
   return {motion,fields,transitions,finish,cut,air,stride:air+2*transitions.length,
     resets:fields.indexOf('resets'),speed:fields.indexOf('speed'),
+    gear:air+2*(transitions.length-1),
     height:fields.indexOf('y'),deploy:fields.indexOf('deploy'),omega:fields.indexOf('wheelOmega')}
 }
 const wing = format(false), orbit = format(true), dive = format(true,true)
@@ -84,6 +88,9 @@ export class FlightReplay {
       }
       data[base+finish] = c.finishTime ?? Infinity
       for (let i=0;i<fields.length;i++) data[base+i] = c[fields[i]]
+      let mask=0
+      for(let i=0;i<flags.length;i++) if(c[flags[i]])mask|=1<<i
+      data[base+fields.length]=mask
       prev += stride
       base += stride
     }
@@ -103,7 +110,7 @@ export class FlightReplay {
     const span = this.times[b]-this.times[a]
     const mix = span ? (time-this.times[a])/span : 0
     const data = this.frames, cars = []
-    const {motion,transitions,speed,finish,cut,air,height,deploy,omega,stride} = this.format
+    const {motion,transitions,speed,finish,cut,air,height,deploy,omega,stride,gear} = this.format
     for (let n=0;n<this.count;n++) {
       const from = a*this.width+n*stride, to = b*this.width+n*stride
       // A recovery snaps only the affected car. Rivals continue moving.
@@ -125,7 +132,7 @@ export class FlightReplay {
           // A fast wheel makes more than a complete turn in one frame.
           // A fast submersible can also have stationary wheels. Recover
           // wraps using axle velocity instead of jet-driven hull speed.
-          const expected = omega<0 ? (data[from+speed]+data[to+speed])*.5*span/.36 :
+          const expected = omega<0 ? (data[from+speed]+data[to+speed])*.5*span/.36*(data[from+gear]<0?-1:1) :
             (data[from+omega]+data[to+omega])*.5*span
           delta += circle*Math.round((expected-delta)/circle)
         }
@@ -138,7 +145,8 @@ export class FlightReplay {
       }
       let i = nearest+motion.length
       for (const key of discrete) c[key] = data[i++]
-      for (const key of flags) c[key] = !!data[i++]
+      const mask=data[i]
+      for(let k=0;k<flags.length;k++) c[flags[k]]=!!(mask&(1<<k))
       let offset = air
       for (const key of transitions) {
         const changed = data[to+offset+1]

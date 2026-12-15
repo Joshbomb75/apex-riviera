@@ -15,9 +15,27 @@ export function createHud(track){
   let drawReplay;
   let projectedSession,lastOrder,guideTime=-1;
   const coach=el('coach');
+  // Teach the gesture at a stop, never over the grid instructions. Once
+  // the driver has used reverse, leave the normal turn cues alone.
+  let reverseUsed=false,driven=false;
+  function reverseHint(s,settings,pad){
+    const p=s.player;
+    if(p.pitting||s.countdown>0)return '';
+    if(p.gear<0){
+      reverseUsed=true;
+      if(p.speed>.25)return 'Reverse';
+      return settings.manual?'R  ·  Shift up for first':'R  ·  Throttle for first';
+    }
+    if(p.speed>2)driven=true;
+    if(reverseUsed||p.speed>.25||!driven)return '';
+    if(settings.manual)return p.gear>1?'Shift down to first for R':
+      'Shift down for R  ·  '+(pad?'B':settings.key('KeyQ'));
+    if(p.reverseReady)return 'Brake again for R';
+    return p.reverseHeld?'Release brake, then brake again for R':'Brake twice for R';
+  }
   function guide(s,settings){
     const p=s.player;
-    if(!el('toast').hidden||s.countdown>0||p.pitting||s.solo&&p.invalidLap&&p.speed<1){coach.hidden=true;return}
+    if(!el('toast').hidden||s.countdown>0||p.pitting||p.gear<0||s.solo&&p.invalidLap&&p.speed<1){coach.hidden=true;return}
     const now=s.race.time;
     if(!coach.hidden&&now>=guideTime&&now-guideTime<.05)return;
     guideTime=now;
@@ -84,17 +102,21 @@ export function createHud(track){
     print('rank',solo?'Solo':'P'+s.position); print('lap',s.lap);
     print('time',duration(s.elapsed));print('best',duration(best));
     el('dash').hidden=settings.view===0;
-    print('speed',Math.round(p.speed*3.6));print('gear',p.gear);
+    print('speed',Math.round(p.speed*3.6));print('gear',p.gear<0?'R':p.gear);
     bar('tach',p.rpm);bar('throttle',p.throttle);bar('brake',p.brake);
     el('signals').hidden=s.countdown<=0;
     lamps.forEach((lamp,i)=>lamp.classList.toggle('on',i<s.lights));
     print('hint',pad?'Hold RT to launch':'Hold '+settings.key('KeyW')+' to launch');
     const active=race.time<s.messageTime;
-    const brake=!p.pitting&&!settings.assist&&p.speed>p.targetSpeed+.25&&p.brake<.36;
-    const shift=p.shiftDenied>0?'Downshift blocked':p.limiter&&p.gear<8?(pad?'Shift up  ·  A':'Shift up  ·  '+settings.key('KeyE')):'';
-    el('toast').hidden=s.countdown>0||!active&&!brake&&!shift;
-    el('toast').style.color=active?'':'#ff795e';
-    print('toast',shift||(active?s.message:'Brake'));
+    if(s.countdown>0)driven=false;
+    const reverse=reverseHint(s,settings,pad);
+    const brake=p.gear>0&&!p.pitting&&!settings.assist&&p.speed>p.targetSpeed+.25&&p.brake<.36;
+    const shift=p.shiftDenied>0?(p.gear<0?'Stop to shift':'Downshift blocked'):
+      p.limiter&&p.gear>0&&p.gear<8?(pad?'Shift up  ·  A':'Shift up  ·  '+settings.key('KeyE')):'';
+    const message=shift||(active?s.message:reverse||(brake?'Brake':''));
+    el('toast').hidden=s.countdown>0||!message;
+    el('toast').style.color=active||reverse?'':'#ff795e';
+    print('toast',message);
     let left=false,right=false;
     for(const car of race.cars){
       if(car===p)continue;

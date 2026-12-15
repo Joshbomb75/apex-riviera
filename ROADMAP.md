@@ -1,5 +1,12 @@
 # APEX Riviera roadmap
 
+## [4.7 · Quiet menus and reverse](releases/4.7.0.md)
+
+- Sweep from World Tour to Back and back again. The buttons stay still. Check mouse, keyboard and controller navigation with the master volume up. Race and replay sound should still work.
+- Move across Earthrise on the way to Start. The preview returns to your chosen course. Start an orbital event, then look for Last race on Home and Grand Prix beside the previous road in Choose circuit.
+- Back out of a wall on the flat and on a hill. In manual, downshift from first at a stop. In automatic, brake to a stop, release and brake again. Test with default assists and with the aids off.
+- Try the same manoeuvre on open tarmac at each special event. Check the warning near the deployment area and the return to normal flight, docking and dive controls.
+
 ## Development builds after 4.2
 
 Each version has its own build. The [4.2](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.2.0) and [3.7](https://github.com/Joshbomb75/apex-riviera/releases/tag/v3.7.0) releases remain available separately.
@@ -16,7 +23,7 @@ Each version has its own build. The [4.2](https://github.com/Joshbomb75/apex-riv
 - Run **Settings → Graphics → Performance test → All seven** at the same resolution and preset as the earlier build. Compare first and repeated runs, especially frames over 33.3 ms at water entry and launch. Software rendering cannot predict frame times on a gaming GPU.
 - Check the curved pressure shells in cockpit and chase views. Watch for clipped sightlines and sudden changes where the glass meets the side rails.
 - Compare the 4.2 and 4.6 Home cameras with the same save. Change paint, cycle all road lighting options, switch quickly between events and verify the actual race matches the preview.
-- Listen for one quiet tick per new highlight, silence on automatic focus and no music in menus. Test the master mute, cinematic cues and replay music separately.
+- In 4.6, a quiet tick accompanied each new highlight. The 4.7 menus are silent. Test the master mute, cinematic cues and replay music separately.
 - Check wheel calibration and force feedback on a physical device. Keep each build in its own folder. The normal desktop builds share progress.
 
 ## Engineering & Atmosphere

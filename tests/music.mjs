@@ -47,19 +47,20 @@ test('music follows master, has an independent fader and is opt-in on replay',()
   music.dispose()
 })
 
-test('muted, unfocused and disposed menus never open audio for a tick',()=>{
+test('silent scenes stay idle through focus changes with full volume and saved music',()=>{
+  const settings={volume:100,music:100,song:12,favourites:545,replayMusic:true}
   const music=new Music()
-  music.selectionTick({volume:0})
+  music.update('off',settings)
   music.blur()
-  music.selectionTick({volume:100})
+  music.update('intro',settings)
   music.focus()
+  music.update('off',settings)
   assert.equal(music.ctx,null)
   assert.ok(!music.failed)
   music.dispose()
-  music.selectionTick({volume:100})
+  music.update('replay',settings)
   assert.equal(music.ctx,null)
 })
-
 
 test('playlist indices, tempos and original Night Ferry opening remain stable',()=>{
   assert.deepEqual(songNames,['Night Ferry','Coastline Radio','Polar Signal','Redline Relay',

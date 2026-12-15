@@ -163,6 +163,7 @@ function enter(s,c,lap){
   }
   c.pitRequested=false
   c.pitting=true
+  c.reverseReady=c.reverseHeld=false
   c.pitPhase='entry'
   c.pitServiced=false
   c.wingChange=!!(c.wingDamage&&c.repairWing)
@@ -314,6 +315,7 @@ export function pits(s,dt){
   const length=s.track.length
   for(const c of race.cars){
     if(!c.pitting){
+      if(c.gear<0)continue
       const lap=floor((c.s-gate)/length)
       const approach=c.s-lap*length
       if(lap<1||lap>=s.totalLaps||approach>=gate+1.5||c.pitBase===lap*length)continue

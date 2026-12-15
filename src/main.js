@@ -100,17 +100,20 @@ const keys=new Set();
 let g,hud,audio,session,mode='loading',prev='home',list=[],selected=0,acc=0,last=0,clock=0,dirty=true;
 let pad=null,padState=[],padUsed=false,frames=0,frameTime=0;
 let lastHome=0,defaultNote='',lastTests=0;
-function selectionTick(){
-  music.selectionTick(settings);
+// Only a mouse preview reverts on leaving the circuit list. Keyboard and pad
+// focus must survive the pointer being parked over a different row.
+let hoveredRoute=false;
+function restoreCourse(){
+  if(hoveredRoute&&mode==='venues')focus(primary);
 }
-// Initial focus, redraws and returning from a submenu are silent.
-function navigate(index){
-  const before=selected;
-  focus(index);
-  if(selected===before)return;
-  selectionTick();
-}
+commands.addEventListener('pointerleave',restoreCourse);
+commands.addEventListener('pointermove',e=>{
+  // Skip the narrow gutters between rows when moving down the list.
+  if(hoveredRoute&&e.target===commands&&
+    e.clientY>commands.children[primary-1].getBoundingClientRect().bottom)restoreCourse();
+});
 function focus(index){
+  hoveredRoute=false;
   const before=selected;
   if(mode==='seating')dirty=true;
   selected=(index+list.length)%list.length;
@@ -178,11 +181,14 @@ function panel(id,title,sub,options,extra='',note='',which=0){
     const b=document.createElement('button');
     if(value!==undefined)b.className='option';
     b.innerHTML=(art?icon(art):'')+name+'<i>'+(value!==undefined?icon('next')+value:'')+icon('next')+'</i>';
-    b.onpointermove=()=>{if(i!==selected)navigate(i)};
-    b.onpointerdown=e=>{if(e.button===0&&i!==selected)navigate(i)};
+    b.onpointermove=()=>{
+      if(i!==selected)focus(i);
+      hoveredRoute=mode==='venues'&&i<primary;
+    };
+    b.onpointerdown=e=>{if(e.button===0&&i!==selected)focus(i)};
     b.onfocus=()=>{if(i!==selected)focus(i)};
     b.onclick=e=>{
-      if(i!==selected)navigate(i);
+      if(i!==selected)focus(i);
       action(value!==undefined&&e.target.closest('i svg:first-child')?-1:1);
     };
     commands.append(b);
@@ -225,7 +231,7 @@ function home(which=lastHome){
   panel('home','','',buttons,'','',Math.max(0,which));
   // The road in view and the quick repeat can differ after a series or a flight.
   el('event').innerHTML=homeCaption(g.track);
-  commands.children[0].querySelector('i').prepend(courseCard(course).name);
+  commands.children[0].querySelector('i').prepend((road?'':'Last race · ')+courseCard(course).name);
   if(app)commands.lastElementChild.classList.add('quit');
 }
 function series(index=0){
@@ -351,7 +357,9 @@ function paddock(index=primary,which){
     const button=commands.children[i];
     button.classList.add('route');
     button.setAttribute('aria-pressed',String(i===venueIndex));
-    button.querySelector('i').textContent=discipline[i];
+    // Keep a clear route back to the most recent road after a special event.
+    const returnRoad=special&&courses[i]===recent.road&&!venues.includes(recent.last.course);
+    button.querySelector('i').textContent=returnRoad?'Grand Prix':discipline[i];
   }
   ['launch','configure','customize','close'].forEach((name,i)=>commands.children[primary+i].classList.add(name));
   commands.children[primary].querySelector('i').prepend(info.distance);
@@ -569,6 +577,8 @@ function pause(){
   pauseMenu();
 }
 function pauseMenu(){
+  // A brake pedal held while resuming must never complete a reverse gesture.
+  session.player.reverseReady=session.player.reverseHeld=false;
   prev='pause';
   const s=session;
   const stats=row('Current lap',s.lap)+row('Best lap',duration(best))+row('Last lap',duration(s.laps.at(-1)));
@@ -842,7 +852,7 @@ function setup(id,index=0){
     change('Engineer radio','radio',[false,true],['Off','Captions']);
     change('Music volume','music',Array.from({length:11},(_,i)=>10*i),null,'%');
     change('Replay music','replayMusic');
-    items[0][4]='Overall level for the car, environment, menu clicks and music.';
+    items[0][4]='Overall level for the car, environment and music. Menus are silent.';
     items[1][4]='Show race updates as captions, even when muted. Replays and performance tests hide them.';
     items[2][4]='Adjust the music in race cinematics and replays. Set to 0% to switch it off.';
     items[3][4]='Add a quiet instrumental track to the recorded race sounds. Pausing stops both.';
@@ -862,7 +872,8 @@ function setup(id,index=0){
     const notes=['Assists with braking, steering and yaw stability. You still choose the line.',
       'Reduces brake pressure at a tyre about to lock.',
       'Limits torque when a driven tyre loses grip.',
-      'Manual gears use '+key('KeyQ')+' / '+key('KeyE')+' or B / A. Unsafe downshifts are blocked.',
+      settings.manual?'Shift with '+key('KeyQ')+' / '+key('KeyE')+' or B / A. Stop in first and shift down for reverse.':
+        'To reverse, stop, release the brake and press it again. Use throttle to drive forward.',
       'Check temperatures, wear and grip. Press '+key('KeyT')+' to show the panel.',
       'Press '+key('KeyH')+' to hide the screen overlay. The steering wheel stays active.',
       'For gamepads with dual rumble. Reacts to kerbs, slip and contact.',
@@ -952,7 +963,8 @@ function help(fromSettings){
   if(app)items.push(['Full screen','F11','']);
   panel('help','Controls','Driving school',[['Back',back,'back']],
     items.map(([action,k,p])=>row(action,k+(p?'   ·   '+p:''))).join(''),
-    'DRS opens automatically when eligible. Change tyres in Pause > Pit strategy.');
+    settings.manual?'Reverse   /   Stop in 1st, shift down for R. Stop and shift up for 1st.':
+      'Reverse   /   Stop, release the brake and press it again. Throttle returns to 1st.');
 }
 function drive(){
   document.body.classList.remove('tuning');
@@ -1027,23 +1039,23 @@ function press(code){
     }
     return;
   }
-  if(code==='Home')navigate(0);
-  if(code==='End')navigate(list.length-1);
-  if(code==='Tab')navigate(selected+1);
-  if(code==='BackTab')navigate(selected-1);
+  if(code==='Home')focus(0);
+  if(code==='End')focus(list.length-1);
+  if(code==='Tab')focus(selected+1);
+  if(code==='BackTab')focus(selected-1);
   const up=code==='ArrowUp'||code==='KeyW',down=code==='ArrowDown'||code==='KeyS';
   if(up||down){
     const direction=up?-1:1;
-    if(mode==='venues')navigate(pickerVertical(direction));
-    else navigate(selected+direction*(el('panel').classList.contains('single')?3:1));
+    if(mode==='venues')focus(pickerVertical(direction));
+    else focus(selected+direction*(el('panel').classList.contains('single')?3:1));
   }
   if(code==='ArrowLeft'||code==='ArrowRight'){
     const dir=code==='ArrowLeft'?-1:1;
     if(list[selected]?.[3]!==undefined)list[selected][1](dir);
     else if(mode==='venues'){
-      if(selected<primary){if(dir>0)navigate(primary)}
-      else navigate((selected<=setupRow?primary:garageRow)+Number(dir>0));
-    }else if(el('panel').classList.contains('benchmark'))navigate(selected+dir);
+      if(selected<primary){if(dir>0)focus(primary)}
+      else focus((selected<=setupRow?primary:garageRow)+Number(dir>0));
+    }else if(el('panel').classList.contains('benchmark'))focus(selected+dir);
   }
   if(code==='Enter'||code==='Space')list[selected]?.[1](1);
 }

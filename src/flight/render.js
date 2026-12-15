@@ -47,7 +47,7 @@ function makeCar(scene,id,settings,{sample,rampAngle}){
     const {x,z,yaw}=sample(c.s);
     model.position.set(x+c.x*cos(yaw),c.y+c.ride+.011,z-c.x*sin(yaw));
     model.rotation.set(c.pitch,yaw-c.heading,c.bank,'YXZ');
-    const spin=c.speed/.36;
+    const spin=(c.gear===-1?-1:1)*c.speed/.36;
     rolling.omegaFL=rolling.omegaFR=rolling.omegaRL=rolling.omegaRR=spin;
     // Keep tyre contact planted through suspension dive, roll and touchdown.
     const grade=rampAngle(c.s);

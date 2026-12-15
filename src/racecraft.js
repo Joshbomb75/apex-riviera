@@ -46,7 +46,7 @@ export function zonesFor(track){
 export function detect(race,c,dt){
   c.eligible=false
   c.drs=false
-  if(race.wet||race.surface?.weather?.drsOff||c.pitting||c.speed<1||cos(c.heading)<.5)return
+  if(race.wet||race.surface?.weather?.drsOff||c.pitting||c.gear<0||c.speed<1||cos(c.heading)<.5)return
   const length=race.track.length
   for(let i=0;i<race.zones.length;i++){
     const z=race.zones[i]
@@ -63,7 +63,7 @@ export function detect(race,c,dt){
       // distance to the car ahead by an arbitrary constant speed.
       c.passage[i]=elapsed<2*dt?at:null
       for(const other of race.cars){
-        if(c===other||other.pitting)continue
+        if(c===other||other.pitting||other.gear<0)continue
         const past=other.passage[i]
         const ahead=race.gap(c,other)
         if(ahead<=0||ahead>=105)continue
@@ -88,6 +88,7 @@ export function detect(race,c,dt){
 const capacity=4e6, motor=120000, mass=800
 export function hybrid(c,race,input,dt){
   c.deploying=false
+  if(c.gear<0)return
   if(c.brake>.025){
     const brakeWork=mass*c.speed*c.brake*race.tyres.peakBraking(c.speed)
     c.energy=min(1,c.energy+dt*min(motor,brakeWork*.33)*(1-c.lockup)/capacity)

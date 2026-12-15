@@ -73,7 +73,7 @@ export class Recorder {
         if(jump){c[key]=mix?y:x;continue}
         if(key==='heading'||key==='beta')diff-=Math.round(diff/circle)*circle;
         if(key.startsWith('spin')){
-          const omega=key==='spin'?c.speed/.36:c['omega'+key.slice(4)];
+          const omega=key==='spin'?(c.gear<0?-1:1)*c.speed/.36:c['omega'+key.slice(4)];
           diff+=Math.round((omega*(this.times[b]-this.times[a])-diff)/circle)*circle;
         }
         c[key]=discrete.has(key)?(mix<.5?x:y):x+diff*mix;

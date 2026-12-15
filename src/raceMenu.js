@@ -7,7 +7,8 @@ const slot='riviera-last-race';
 export const discipline=['Road','Road','Road','Flight','Flight','Zero-G','Dive'];
 
 export function raceMemory(venue,storage){
-  let last={course:venue,trial:false,weekend:false,played:false};
+  let road=venues.includes(venue)?venue:venues[0];
+  let last={course:road,trial:false,weekend:false,played:false};
   const race=(course,trial,weekend)=>({
     course,trial:venues.includes(course)&&trial===true,
     weekend:venues.includes(course)&&trial!==true&&weekend===true,played:true
@@ -16,14 +17,18 @@ export function raceMemory(venue,storage){
     const value=JSON.parse(storage.getItem(slot));
     if(courses.includes(value?.course)){
       last=race(value.course,value.trial,value.weekend);
+      if(venues.includes(last.course))road=last.course;
+      else if(venues.includes(value.road))road=value.road;
     }
   }catch{}
   return {
     get last(){return last},
+    get road(){return road},
     remember(course,trial=false,weekend=false){
       if(!courses.includes(course))return;
       last=race(course,trial,weekend);
-      try{storage.setItem(slot,JSON.stringify(last))}catch{}
+      if(venues.includes(course))road=course;
+      try{storage.setItem(slot,JSON.stringify({...last,road}))}catch{}
     }
   };
 }

@@ -1,6 +1,7 @@
 import {photo} from '../photo.js';
 import {mechanismFraming} from '../photoLens.js';
 import {EventRumble} from './rumble.js';
+import {disarmReverse} from './ground.js';
 import {approaches,eventKey} from './approach.js';
 import {DiveRace} from '../dive/race.js';
 import * as strait from '../dive/course.js';
@@ -60,7 +61,7 @@ export function flightInput(input,pad,analog,keys,deadzone){
   const y=pad?.axes[1]||0;
   const pitch=Math.sign(y)*Math.max(0,Math.abs(y)-deadzone)/(1-deadzone);
   const up=keys.has('KeyE')||analog?.upshift,down=keys.has('KeyQ')||analog?.downshift;
-  return {steer:input.steer,brake:input.brake,throttle:input.throttle,digital:input.digital,
+  return {steer:input.steer,brake:input.brake,throttle:input.throttle,digital:input.digital,wheel:input.wheel,
     pitch:up||down?Number(!!up)-Number(!!down):pitch};
 }
 
@@ -176,6 +177,7 @@ export function flightEvent({settings,key,panel,home,onStart,swap,activate,keys,
   function help(){
     const lines=[
       ['Throttle / brake',key('KeyW')+' / '+key('KeyS')+'   ·   RT / LT'],
+      ['Reverse on road','Stop, release brake, brake again'],
       [dive?'Steer / fins':orbital?'Steer / jets':'Steer / bank',key('KeyA')+' / '+key('KeyD')+'   ·   Stick or wheel'],
       [dive?'Rise':'Climb',key('KeyE')+'   ·   Pull stick or upshift'],
       [dive?'Dive':'Descend',key('KeyQ')+'   ·   Push stick or downshift'],
@@ -259,6 +261,7 @@ export function flightEvent({settings,key,panel,home,onStart,swap,activate,keys,
     resume();
   }
   function resume(){
+    disarmReverse(race);
     replay=null;acc=0;
     sound.start();
     activate('sky');
@@ -290,6 +293,7 @@ export function flightEvent({settings,key,panel,home,onStart,swap,activate,keys,
   }
   function pause(){
     if(sample){exit();return}
+    disarmReverse(race);
     replay=null;
     photo.close();
     hud.hide();rumble.stop();sound.mute();keys.clear();

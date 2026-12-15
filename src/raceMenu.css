@@ -8,7 +8,7 @@
 #panel.home button i{font:700 .76rem/1 var(--reg);gap:.42rem;letter-spacing:.06em;opacity:1}
 #panel.home button:not(.active) i{color:var(--a)}
 #panel.home button:not(.active,.option) i svg{opacity:.46;color:#c8d6df}
-#panel.home #note{margin-top:.86rem;min-height:2.5em;line-height:1.35}
+#panel.home #note{margin-top:.86rem;min-height:2lh;line-height:1.35}
 #panel.home #footer{gap:1.15rem;pointer-events:none}
 #panel.home .quit{
   position:absolute;bottom:3.75%;left:53%;height:2rem;gap:.55rem;font-size:1.07rem;
@@ -66,7 +66,7 @@
 #panel.venues .launch i{font:700 .78rem/1 var(--reg);letter-spacing:.06em;gap:.55rem;opacity:1}
 #panel.venues .configure{width:calc(var(--card)*.4 - .27rem);right:var(--right)}
 #panel.venues :is(.launch,.configure):not(.active){background:#12273de8}
-#panel.venues :is(.launch,.configure).active{transform:none}
+#panel #choices button.active{transform:none}
 #panel.venues[data-preview] :is(.launch,.configure,.option){opacity:.54}
 #panel.venues #note{min-height:4.2em;font-size:.95rem;color:#cfdfeb}
 #panel:is(.series,.raceSetup,.focusTest) .sheet{width:min(40vw,28rem)}
