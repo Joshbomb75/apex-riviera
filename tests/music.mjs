@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {cueBars,barSeconds,score} from '../src/score.js'
-import {Music,cueVolume,songNames,RunningOrder,favourites,shuffle} from '../src/music.js'
+import {Music,cueVolume,songNames,RunningOrder,favourites,shuffle,trackChoices} from '../src/music.js'
 import {songs,songBar,songLength} from '../src/songs.js'
 
 test('five looped arrangements and one flyover',()=>{
@@ -50,12 +50,12 @@ test('music follows master, has an independent fader and is opt-in on replay',()
 
 test('playlist indices, tempos and original Night Ferry opening remain stable',()=>{
   assert.deepEqual(songNames,['Night Ferry','Coastline Radio','Polar Signal','Redline Relay',
-    'Glass Harbour','Switchback','Sea of Tranquility','Afterburn'])
+    'Glass Harbour','Switchback','Sea of Tranquility','Afterburn','Coastal Run','Coastal Run Arcade'])
   assert.equal(new Set(songs.map(s=>s.bpm)).size,songs.length)
   for(let bar=0;bar<32;bar++)assert.deepEqual(songBar(0,bar),score('menu',bar))
 })
 
-test('all eight complete scores have finite parts, a final tonic and no accidental restart',()=>{
+test('all ten complete scores have finite parts, a final tonic and no accidental restart',()=>{
   for(const [i,{bpm,bars}] of songs.entries()){
     assert.ok(songLength(i)>=120 && songLength(i)<=180)
     const instruments=new Set()
@@ -73,7 +73,7 @@ test('all eight complete scores have finite parts, a final tonic and no accident
       }
     }
     assert.ok(instruments.size>=10)
-    const tonic=[30,33,36,33,38,40,31,37][i]
+    const tonic=[30,33,36,33,38,40,31,37,38,38][i]
     const ending=songBar(i,bars-1)
     assert.ok(ending.some(n=>n.at===0 && n.key===tonic))
     assert.ok(!ending.some(n=>n.voice==='sweep'))
@@ -137,12 +137,12 @@ test('favourites mask, repeat, wrap and empty-list fallback',()=>{
   assert.equal(order.select(favourites,mask^2,4),null)
   assert.equal(order.move(7),4)
   assert.equal(order.select(favourites,0,7),null)
-  assert.equal(order.move(7),0)
-  assert.equal(order.select(favourites,256,2),null)
+  assert.equal(order.move(7),8)
+  assert.equal(order.select(favourites,1024,2),null)
   assert.equal(order.select(8,0,3),7)
   assert.equal(order.move(7),7)
-  assert.equal(order.select(0,0,7),0)
-  assert.equal(order.move(0,-1),7)
+  assert.equal(order.select(0,0,7),8)
+  assert.equal(order.move(0,-1),9)
   assert.equal(order.select(99,0,3),null)
 })
 
@@ -161,5 +161,46 @@ test('selection, previous, next and repeat also work with audio off',()=>{
   music.update('menu',{song:shuffle,volume:0})
   assert.ok(music.track!==7)
   assert.equal(music.ctx,null)
+  music.dispose()
+})
+
+test('the cinematic and arcade hooks carry through the finish and replay',()=>{
+  const melody=(notes,voice,transpose=0)=>notes.filter(n=>n.voice===voice&&Math.abs(n.pan)<.2)
+    .map(n=>n.key+transpose)
+  for(let bar=0;bar<8;bar++){
+    const phrase=melody(songBar(8,bar),'coast')
+    assert.ok(phrase.length>=3)
+    assert.deepEqual(melody(songBar(9,bar),'pulse'),phrase)
+    assert.deepEqual(melody(score('results',bar),'coast'),phrase)
+    assert.deepEqual(melody(score('replay',bar),'felt',12),phrase)
+  }
+})
+
+test('4.2 saved modes retain their IDs and new titles can repeat or join favourites',()=>{
+  const music=new Music()
+  const select=(song,favourites=0)=>music.update('menu',{song,favourites,music:0})
+  select(0)
+  assert.equal(music.track,8)
+  assert.ok(music.skip())
+  assert.equal(music.track,9)
+  assert.ok(music.skip())
+  assert.equal(music.track,0)
+  assert.deepEqual(trackChoices,[1,2,3,4,5,6,7,8,11,12])
+  for(const [i,id] of trackChoices.entries()){
+    select(id)
+    assert.equal(music.track,i)
+    assert.equal(music.skip(),false)
+  }
+  select(9)
+  assert.equal(music.order.mode,shuffle)
+  assert.equal(new Set(music.order.list).size,10)
+  select(10,255)
+  assert.deepEqual(music.order.list,[0,1,2,3,4,5,6,7])
+  select(10,769)
+  assert.deepEqual(music.order.list,[0,8,9])
+  select(10,1023)
+  assert.equal(music.order.list.length,10)
+  select(10,1024)
+  assert.equal(music.order.mask,0)
   music.dispose()
 })

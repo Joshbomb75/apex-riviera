@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 4.4.0 | Offline
+Windows x64 | 4.5.0 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -326,8 +326,11 @@ landing. Frostfjord goes left, right, left. Brake for the left sweeper,
 follow the viaduct through the double bend and slow for the last hairpin.
 
 EARTHRISE
-Choose Race > Earthrise > Start. Watch from the cockpit as the canopy
-seals and the jets swing out. The wheel shows the next gate, height,
+Choose Race > Earthrise > Start. Watch the canopy seal and the jets
+swing out. The launch doors open automatically for the approaching
+field. Look through the opening to line up with the first gate.
+
+In the cockpit, the wheel shows the next gate, height,
 vertical speed and drift. Pressure difference rises in the airlock and
 falls on return. Side bars show jet activity and then magnetic capture.
 
@@ -397,18 +400,28 @@ HUD and rely on your steering wheel. V pulls a visor tear-off on Medium
 and above. In Night rain, water beads will return.
 
 Open Settings > Sound & radio to adjust Master volume and Music volume.
-Set Engineer radio to Off to silence your engineer. Radio calls are
-silent in replays and performance tests.
+Engineer radio defaults to Captions. On the road, watch for tyre advice,
+weather updates, damage estimates, passes and the final lap. Messages
+work even when muted and leave engine volume unchanged. Choose Off to
+hide them. Earlier Off settings carry over. Replays and performance
+tests hide the captions.
 
-Menu track cycles through Playlist, eight individual songs, Shuffle and
-Favourites. A single title repeats. Use Left / Right on Skip track to
-move back or forward. Favourite saves or removes the current song.
-An empty collection plays the full list. All eight tracks play offline.
-Circuit selection has a different musical introduction for each venue.
+Menu track offers Playlist, ten individual songs, Shuffle and Favourites.
+Playlist opens with Coastal Run, then Coastal Run Arcade and the eight
+earlier tracks. Pick Coastal Run for a rolling bass line and wide synth
+chords. Try Coastal Run Arcade for the same melody at a quicker pace
+with a bright, pulsing lead. A single title repeats.
 
-Races are music-free. Set Music volume to 0% to silence the soundtrack.
-Replay music is off by default. Vehicle, traffic and environmental sounds
-follow the replay speed.
+Use Left / Right on Skip track to move back or forward. Favourite saves
+or removes the current song. Your saved track choice and favourites
+carry over. An empty collection plays the full list. All music plays
+offline. Each circuit has its own musical introduction.
+
+Races are music-free. The Coastal Run melody returns at the finish.
+Switch Replay music on for a quieter half-time arrangement. Pausing
+stops both music and race sounds. Vehicle, traffic and environmental
+sounds follow the replay speed. Set Music volume to 0% to silence the
+soundtrack.
 
 INSTANT REPLAY
 Drive for at least a second and choose Pause > Instant replay. You can
@@ -539,6 +552,5 @@ leaving it.
 
 CREDITS
 The circuits, teams, cars and races are fictional. Models, lights, track
-surfaces and engine sounds are generated locally. The offline voice
-clips use CMU Flite synthetic speech. See GAME-LICENSES.txt and the
-included runtime notices for third-party libraries and fonts.
+surfaces and engine sounds are generated locally. See GAME-LICENSES.txt
+and the included runtime notices for third-party libraries and fonts.

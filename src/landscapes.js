@@ -1,7 +1,7 @@
 import {plantLandscape} from './vegetation.js'
 import {highlands,landscapeHaze} from './highlands.js'
 import {alpineDetail} from './alpine.js'
-import {siroccoDetail,siroccoGlass} from './sirocco.js'
+import {siroccoDetail,siroccoGlass,towerScreens} from './sirocco.js'
 import * as T from 'three'
 
 const {PI,sin,cos,abs,max,min,hypot,floor,pow,sqrt}=Math
@@ -924,10 +924,11 @@ function chalets(w){
   })
 }
 
-// Staggered office floors and shaded recessed glass. Keep one draw per city
-// district even though individual towers twist, taper or open to roof decks.
+// Twisting office towers share the same atlas by day and night. Keep the
+// floor heights aligned with the baked surrounds as the towers taper.
 function skyline(w){
   const {rand,ground,batch,free,reserve,canvasMap,luminous:led,glow}=w
+  const screens=towerScreens(w)
   const windows=canvasMap(1024,1024,c=>{
     for(let i=0;i<16;i++)for(let j=0;j<16;j++){
       const x=i*64,y=j*64
@@ -938,6 +939,12 @@ function skyline(w){
       c.fillStyle='#afa693';c.fillRect(x,y+52,64,3)
       c.fillStyle='#8fa0a7';c.fillRect(x,y,3,54)
       c.fillStyle='#385565';c.fillRect(x+32,y,2,54)
+      // Vary the blinds independently on each side of a mullion.
+      for(let k=0;k<2;k++){
+        const stop=(13*i+19*j+7*k)%9
+        c.fillStyle='#c7e8f162'
+        for(let m=0;m<stop;m++)c.fillRect(x+4+31*k,y+8+4*m,27,2)
+      }
       const shadow=c.createLinearGradient(x,y,x,y+64)
       shadow.addColorStop(0,'#041535d5');shadow.addColorStop(.56,'#04153518')
       shadow.addColorStop(1,'#00283a99')
@@ -947,11 +954,23 @@ function skyline(w){
   const lightMap=canvasMap(1024,1024,c=>{
     c.fillStyle='#000';c.fillRect(0,0,1024,1024)
     for(let i=0;i<16;i++)for(let j=0;j<16;j++){
-      if(rand()<.54)continue
+      const dark=rand()<.54,x=i*64,y=j*64
+      // Entire lobby levels share a ceiling ribbon and warm downlights.
+      // Preserve the existing random stream for the skyline and trees.
+      if(j===2||j===13){
+        c.fillStyle=j===2?'#80cefc':'#ffbe72'
+        c.globalAlpha=.72
+        for(const dx of [4,35]){
+          c.fillRect(x+dx,y+8,27,5)
+          c.fillRect(x+dx+3,y+16,3,19)
+        }
+      }
+      if(dark)continue
       c.fillStyle=['#9acbef','#bddfff','#d48d69','#fed297','#ffe7b9','#ffeab2'][floor(rand()*6)]
       c.globalAlpha=.22+.64*rand()
-      const x=i*64,y=j*64
       c.fillRect(x+4,y+8,27,41);c.fillRect(x+35,y+8,27,41)
+      c.fillStyle='#fff6cd'
+      c.fillRect(x+8,y+11,19,3);c.fillRect(x+39,y+11,19,3)
       c.fillStyle='#0b1824'
       for(let k=0;k<5;k++)c.fillRect(x+4+rand()*46,y+27+rand()*16,9,24)
     }
@@ -974,13 +993,17 @@ function skyline(w){
       const radius=r*(1.-u*(style===2?.34:.07))+dr
       return V(x+radius*sin(angle)+off,base+u*height,z+radius*cos(angle))
     }
+    const panes=floor(r*.3)
     const top=at(0,1)
     const peak=V(x+(style===1?r*.48:0),top.y+1,z)
     for(let i=0;i<n;i++){
       for(let j=-1;j<sections;j++){
         const a=j/sections,c=(j+1)/sections
-        front.quad(at(i,a),at(i+1,a),at(i+1,c),at(i,c),col,i/16,j*.25,(i+floor(r*.3))/16,(j+1)*.25)
+        const l=at(i,a),r=at(i+1,a),tr=at(i+1,c),tl=at(i,c)
+        const u=(i*panes+index)/16,v=j*.25+index/16
+        front.quad(l,r,tr,tl,col,u,v,u+panes/16,v+.25)
         if(j<0)continue
+        screens.bay(l,r,tr,tl,panes,col)
         if(index%2===0||i%2===0){
           b.quad(at(i,a,.44),at(i+.05,a,.44),at(i+.05,c,.44),at(i,c,.44),0xf9d79d)
           led.quad(at(i,a,.49),at(i+.025,a,.49),at(i+.025,c,.49),at(i,c,.49),tone)
@@ -996,8 +1019,25 @@ function skyline(w){
         }
       }
       b.tri(at(i,1,.79),at(i+1,1,.79),peak,steel)
+      // Set-back roof plant behind scalloped fins and a lit parapet.
+      const crown=(k,y,d=.48)=>at(k,1,d).add(V(0,y,0))
+      const rise=k=>2.3+(style===2?6.1:3.3)*(.5+.5*cos((k+index)*tau/n*(1+style%2)))
+      b.quad(crown(i,.02),crown(i+1,.02),crown(i+1,1.21),crown(i,1.21),steel)
+      b.pole(crown(i,0),crown(i,rise(i)),.47,col,5,.27)
+      b.pole(crown(i,rise(i)),crown(i+1,rise(i+1)),.28,col)
+      led.pole(crown(i,rise(i)-.38),crown(i+1,rise(i+1)-.38),.14,tone)
+      if(i%2===style%2){
+        b.pole(crown(i,rise(i)-.26),crown(i+1,1.23),.22,steel)
+        b.pole(crown(i,1.23),crown(i+1,rise(i+1)-.26),.22,steel)
+      }
     }
     b.box(peak.x,peak.y+2,z,r*.77,4.41,r*.64,steel)
+    b.box(peak.x,peak.y+4.29,z,r*.84,.38,r*.71,col)
+    for(const side of [-1,1]){
+      const u=peak.x+side*r*.23
+      b.box(u,peak.y+5.14,z,r*.23,1.4,r*.49,slate)
+      for(let i=-2;i<=2;i++)b.box(u,peak.y+5.92,z+i*r*.095,r*.24,.22,.42,steel)
+    }
     const tip=V(peak.x,peak.y+height*.15,z)
     if(storeys>19){
       b.pole(peak,tip,.34,steel,4,.077)
@@ -1009,5 +1049,6 @@ function skyline(w){
     for(let i=0;i<count;i++){
       tower(x+rand()*237-117,z+rand()*187-92,12+rand()*13,13+floor(rand()*31),i)
     }
+    screens.finish(x,z)
   }
 }

@@ -8,6 +8,7 @@ import {tuning} from './setup.js'
 import {compounds} from './stewards.js'
 import {qualifyingGrid, validGrid} from './weekend.js'
 import {sanitizeWheel} from './wheelInput.js'
+import {trackChoices,shuffle,favourites} from './music.js'
 
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 const indices = items => items.map((_, i) => i)
@@ -19,7 +20,8 @@ const choices = {
   shadows:[-1, 0, 1, 2, 4], reflections:[-1, 0, 1, 2, 3, 4], mirrors:[-1, 1, 2, 3, 4],
   blur:[0, .65, 1.25], view:[0, 1, 2, 3], fov:[55, 59, 63, 67, 71, 75], halo:[0, 1, 2],
   seat:[-3, -2, -1, 0, 1, 2, 3], reach:[-4, -2, 0, 2, 4, 6], motion:amounts, apex:amounts,
-  deadzone:[.04, .08, .12, .16, .2], rumble:amounts, song:Array.from({length:11},(_,i)=>i), favourites:Array.from({length:256},(_,i)=>i), music:Array.from({length:11}, (_, i) => i*10), volume:Array.from({length:11}, (_, i) => i*10),
+  deadzone:[.04, .08, .12, .16, .2], rumble:amounts, song:[0,...trackChoices,shuffle,favourites],
+  music:Array.from({length:11}, (_, i) => i*10), volume:Array.from({length:11}, (_, i) => i*10),
   ...Object.fromEntries(tuning.map(([, key, values]) => [key, values]))
 }
 
@@ -31,7 +33,9 @@ function preferences(saved, defaults) {
     if (!Object.hasOwn(saved, key)) continue
     const value = saved[key]
     if (key === 'wheelProfile') accepted[key] = sanitizeWheel(value)
-    else if (typeof fallback === 'boolean' ? typeof value === 'boolean' : choices[key]?.includes(value)) {
+    else if (key === 'favourites') {
+      if (Number.isInteger(value) && value >= 0 && value < 2**trackChoices.length) accepted[key] = value
+    } else if (typeof fallback === 'boolean' ? typeof value === 'boolean' : choices[key]?.includes(value)) {
       accepted[key] = value
     }
   }

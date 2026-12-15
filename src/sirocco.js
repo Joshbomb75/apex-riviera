@@ -280,3 +280,62 @@ export function siroccoDetail(w){
     [4695,1,4],[5400,-1,3],[5690,1,4]
   ])pavilion(w,glass,s,side,count)
 }
+
+// Each district adds a single draw for the sunshades around the recessed
+// windows. The glass, structural bands and crown stay in the distant model.
+// Bake all transforms at construction, including on the twisting towers.
+export function towerScreens(w){
+  const cube=new T.BoxGeometry()
+  const material=new T.MeshLambertMaterial()
+  const pieces=[],districts=[],ranges=[220,350,480,540]
+  const axis=V(0,0,0),centre=V(0,0,0),normal=V(0,0,0),across=V(0,0,0)
+  function beam(a,b,breadth,depth,color){
+    axis.subVectors(b,a)
+    const length=axis.length()
+    axis.normalize()
+    across.crossVectors(normal,axis).normalize()
+    const out=V(0,0,0).crossVectors(axis,across)
+    centre.lerpVectors(a,b,.5).addScaledVector(out,depth*.31)
+    const matrix=new T.Matrix4().makeBasis(axis,across,out)
+    matrix.scale(V(length+.06,breadth,depth)).setPosition(centre)
+    pieces.push({matrix,color})
+  }
+  function bay(a,b,c,d,panes,color){
+    // Follow the panel edges as the tower twists. The local outward axis
+    // keeps most of each shade proud of the glass.
+    normal.set(a.z-b.z,0,b.x-a.x).normalize()
+    for(let k=1;k<=4;k++){
+      const y=k/4
+      beam(a.clone().lerp(d,y),b.clone().lerp(c,y),k===4?.31:.18,k===4?1.16:.87,color)
+    }
+    for(let k=2;k<panes;k+=2){
+      const x=k/panes
+      beam(a.clone().lerp(b,x),d.clone().lerp(c,x),.18,1.08,bronze)
+    }
+  }
+  function finish(x,z){
+    if(!pieces.length)return
+    const screens=new T.InstancedMesh(cube,material,pieces.length)
+    screens.name='Recessed window surrounds'
+    const tint=new T.Color()
+    pieces.forEach(({matrix,color},i)=>{
+      screens.setMatrixAt(i,matrix)
+      screens.setColorAt(i,tint.setHex(color))
+    })
+    screens.computeBoundingSphere()
+    pieces.length=0
+    const district=new T.LOD()
+    district.name='Sirocco sunshades'
+    district.position.set(x,65,z)
+    screens.position.copy(district.position).negate()
+    district.addLevel(screens,0)
+    district.addLevel(new T.Group(),540)
+    w.scene.add(district)
+    districts.push(district)
+  }
+  w.update.push((t,night)=>{
+    material.color.setScalar(night?.31:1)
+    for(const district of districts)district.levels[1].distance=ranges[w.quality.value]
+  })
+  return {bay,finish}
+}

@@ -72,7 +72,7 @@ try{
       assert.ok(stereo>.006,scene)
     }
   }
-  // Exercise real handoffs at all eight tempos. Start near each written
+  // Exercise real handoffs at all ten tempos. Start near each written
   // ending rather than waiting through a second full soundtrack render.
   for(const [index,title] of songNames.entries()){
     const sample=await page.evaluate(async ({index,length})=>{
@@ -122,6 +122,7 @@ try{
   const handoff=await page.evaluate(async length=>{
     const ctx=new OfflineAudioContext(2,16000,32000)
     const music=new Riviera.Music(ctx)
+    music.resumeSong=0
     music.resumeTime=length-.25
     music.update('menu',{song:Riviera.favourites,favourites:0})
     music.update('menu',{song:Riviera.favourites,favourites:1})

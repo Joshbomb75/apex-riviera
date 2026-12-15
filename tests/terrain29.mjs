@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Scene,ShaderLib} from 'three'
+import {Scene,ShaderLib,PerspectiveCamera,Vector3,Matrix4} from 'three'
+import {towerScreens} from '../src/sirocco.js'
 import {flightCourse} from '../src/flight/course.js'
 import {createCanyon} from '../src/flight/canyon.js'
 import {createFjord} from '../src/flight/fjord.js'
@@ -102,4 +103,44 @@ test('Frostfjord uses one static coast atlas and only moves loose pack ice',()=>
   update(8)
   assert.equal(shader.uniforms.t.value,8)
   assert.equal(atlas,shader.uniforms.foam.value.image)
+})
+
+test('Sirocco recesses glass behind a single instanced set of shades per district',()=>{
+  const w={scene:new Scene(),update:[],quality:{value:3}}
+  const screens=towerScreens(w)
+  for(let floor=0;floor<9;floor++){
+    const y=floor*16
+    screens.bay(new Vector3(32,y,100),new Vector3(48,y,100),
+      new Vector3(48,y+16,100),new Vector3(32,y+16,100),6,0xffeedd)
+  }
+  screens.finish(40,100)
+  w.scene.updateMatrixWorld()
+  const lod=w.scene.getObjectByName('Sirocco sunshades')
+  const mesh=lod.getObjectByName('Recessed window surrounds')
+  assert.ok(lod.isLOD&&mesh.isInstancedMesh)
+  assert.equal(mesh.count,9*(4+2))
+  const matrix=new Matrix4()
+  for(let i=0;i<mesh.count;i++){
+    mesh.getMatrixAt(i,matrix)
+    assert.ok(matrix.determinant()>0)
+    const {x,y,z}=new Vector3().setFromMatrixPosition(matrix)
+    assert.ok(x>=32&&x<=48&&y>=0&&y<=144&&z>100)
+  }
+  const camera=new PerspectiveCamera()
+  const visible=(range,quality,wet=false)=>{
+    camera.position.copy(lod.position)
+    camera.position.z+=range
+    camera.updateMatrixWorld()
+    w.quality.value=quality
+    w.update[0](0,wet)
+    lod.update(camera)
+    return mesh.visible
+  }
+  assert.ok(visible(100,0)&&!visible(320,0)&&visible(320,3))
+  const day=mesh.material.color.r
+  assert.ok(!visible(610,3)&&visible(320,3,true))
+  assert.ok(mesh.material.color.r<day)
+  assert.ok(visible(320,3))
+  assert.equal(mesh.material.color.r,day)
+  assert.equal(mesh.instanceMatrix.version,0)
 })

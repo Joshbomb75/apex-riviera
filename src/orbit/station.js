@@ -1,3 +1,4 @@
+import {spaceport,portPosition} from './spaceport.js';
 import {salvage} from './salvage.js';
 import * as T from 'three';
 import {guidanceRails,guideSection} from './guides.js';
@@ -218,15 +219,16 @@ function decks(scene,structure,sign,quality){
     const n=Math.min(end,s+8);
     const f=frame(s),g=frame(n),m=frame(s+4);
     const open=s<dock+72||s>end-72;
+    const doorSlot=s<=length+portPosition&&n>length+portPosition;
     const enclosed=s>ring-96&&s<length-165;
     beam(f(0,-1.43),g(0,-1.43),30,2.08,i%5===0?steel:ink,false,bank(s+4));
     for(const side of [-1,1]){
       const X=(x,y)=>f(x*side,y),Y=(x,y)=>g(x*side,y);
       const nudge=d=>side*d;
-      beam(X(13,.14),Y(13,.14),1.59,.31,ceramic);
+      if(!doorSlot)beam(X(13,.14),Y(13,.14),1.59,.31,ceramic);
       beam(X(14.5,-.45),Y(14.5,-.45),1.7,1.4,blue);
       beam(X(15,-1.96),Y(15,-1.96),1.57,.69,steel);
-      if(!open){
+      if(!open&&!doorSlot){
         beam(X(12.88,.64),Y(12.88,.64),1.46,.87,i%4===0?amber:ceramic);
         beam(X(12.48,1.17),Y(12.48,1.17),.64,.19,ink);
         beam(X(12.29,1.29),Y(12.29,1.29),.14,.105,ice,true);
@@ -333,7 +335,7 @@ function decks(scene,structure,sign,quality){
   arch(length,'APEX  /  01');
   arch(length+89,'SEAL');
   arch(length+189,'DEPLOY');
-  arch(end-88,'LAUNCH',true);
+  sign('LAUNCH',frame(portPosition)(0,20,-4.46),0,17.9,2.98,'#ff872a');
   for(let i=0;i<48;i++)for(let row=0;row<2;row++){
     const f=frame(length-row*.5),g=frame(length-row*.5-.5),x=(i-23.5)*.5;
     beam(f(x,.023),g(x,.023),.5,.02,(i+row)%2?ceramic:ink);
@@ -777,5 +779,9 @@ export function createStation(scene,{quality=2,preset}={}){
   const navigate=beacons(scene,structure,sign,quality),capture=approach(scene,structure,sign);
   const move=traffic(scene,quality,preset===8,cells),lock=coils(scene,structure);
   const drift=salvage(scene,quality,preset===8);
-  return (t,car)=>{navigate(t);capture(t);move(t);drift(t);if(car)lock(car)};
+  const doors=spaceport(scene,quality);
+  return (t,cars)=>{
+    navigate(t);capture(t);move(t);drift(t);
+    if(cars?.length){lock(cars[0]);doors(cars)}
+  };
 }

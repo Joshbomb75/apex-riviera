@@ -1,5 +1,6 @@
-// "Night Ferry" — original score for Riviera. All six arrangements share a
-// 120 bpm clock, a common set of open voicings and a four-note pickup.
+import {coastalCue} from './coastal.js'
+
+// The venue fanfares, Night Ferry and Coastal Run cues share a 120 bpm clock.
 export const barSeconds = 2
 export const cueBars = {menu:32, circuit:16, garage:16, intro:4, results:16, replay:24}
 
@@ -19,9 +20,7 @@ const chords = {
             D,D,A,A,B,H,S,E, F,D,H,E,F,D,B,V],
   circuit: [D,A,F,S,D,H,B,S, D,A,G,F,B,C,D,E],
   garage:  [F,F,C,C,D,D,B,C, F,F,C,C,D,H,B,V],
-  intro:   [D,S,V,F],
-  results: [A,E,F,D,A,E,D,S, A,G,F,E,D,H,B,E],
-  replay:  [B,D,A,E,B,D,F,C, F,D,H,E,F,D,B,S, D,F,A,C,B,H,D,E]
+  intro:   [D,S,V,F]
 }
 
 // Each group is one bar. Notes are [sixteenth, pitch, duration, accent].
@@ -35,16 +34,6 @@ const hook = [
   [[0,76,3],[4,73,4],[10,69,4,.8]],
   [[0,71,6],[7,69,1.5,.85],[10,66,4]],
   [[0,68,6],[9,68,1.5,.65],[12,71,2.5,.82]]
-]
-const podium = [
-  [[0,69,3],[4,73,2.5],[7,76,8]],
-  [[2,71,2],[5,68,2.5],[8,71,6]],
-  [[0,73,5],[6,76,2],[10,78,5]],
-  [[0,76,8],[11,73,3,.8]],
-  [[0,81,6],[6,80,2,.7],[9,76,6]],
-  [[0,71,3],[4,73,2],[7,76,4],[12,71,3,.85]],
-  [[0,69,8],[9,66,4,.75]],
-  [[0,71,6],[8,68,6,.85]]
 ]
 const crossing = [
   [[0,66,6],[10,61,3,.64]], [[4,64,6]],
@@ -102,7 +91,7 @@ function fanfare(id,index,add,chordAt,drums,swell){
 // Drum pitches are MIDI notes too, so a fill can play a tuned sample down.
 export function score(scene, index, course) {
   const out = []
-  if (!Object.hasOwn(chords,scene)) return out
+  if (!Object.hasOwn(cueBars,scene)) return out
   const local=hasFanfare(course)
   if(scene==='circuit' && local){
     if(index<cueBars.intro)return score('intro',index,course)
@@ -111,11 +100,15 @@ export function score(scene, index, course) {
   const bar = index % cueBars[scene]
   if (scene === 'intro' && index >= cueBars.intro) return out
   const phrase = bar % 8, fourth = bar % 4
-  const chord = local&&scene==='intro'?scenes[course][1][bar]:chords[scene][bar]
-  const [root] = chord
   const add = (voice,step,key,length,level=1,pan=0) => {
     out.push({voice, at:step*barSeconds/16, key, duration:length*barSeconds/16, level, pan})
   }
+  if(scene==='results'||scene==='replay'){
+    coastalCue(scene,bar,add)
+    return out.sort((a,b)=>a.at-b.at)
+  }
+  const chord = local&&scene==='intro'?scenes[course][1][bar]:chords[scene][bar]
+  const [root] = chord
   const drums = (voice,steps,level=1,pan=0) => {
     for(const step of steps) add(voice,step,60,1,level,pan)
   }
@@ -191,30 +184,6 @@ export function score(scene, index, course) {
     drums('metal',fourth===3?[2,5,10,13,14.5]:[2,5,10],.68,.49)
     if(bar>=8) arp([1,3.1,4,7.1,9,13.1],[2,3,1,2,5,4],.61)
     if(fourth===3) drums('tom',[12,15],.51)
-  } else if (scene==='results') {
-    chordAt('pad',0,15,.78)
-    chordAt('brass',0,5,.65)
-    if(fourth===0 || fourth===2) chordAt('brass',7,3.5,.51)
-    tune('lead',podium[phrase],.95)
-    bass([[0,5.5],[6,1.3,1],[8,3],[11,2.3],[14,1.5,1]])
-    drums('kick',[0,4,8,12])
-    hats(.92)
-    snap([4,12],.95)
-    if(!fourth) chime(.7)
-    if(fourth===3) drums('tom',[10,13,14.5],.71)
-    if(phrase===7) swell(.57)
-  } else if (scene==='replay') {
-    chordAt('pad',0,15,.8)
-    add('sub',0,root,15,.57)
-    const build=bar>=8 && bar<16
-    if(build) tune('keys',hook[phrase],.86,-12)
-    arp([0,3,6,8,11,14],[1,2,5,4,3,5],.85)
-    drums('kick',build?[0,4,8,12]:[0,6,12],.88)
-    drums('snare',[8],.65)
-    drums('tom',fourth===3?[6,10,13,15]:[6],.57)
-    if(bar>=4 && bar<20) hats(.66)
-    if(!phrase) chime(.42)
-    if(phrase===7) swell(.67)
   } else {
     // Eight bars of pickup, statement, an open bridge and a final return.
     const bridge=bar>=16 && bar<24

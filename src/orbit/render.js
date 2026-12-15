@@ -189,7 +189,7 @@ export function createOrbitGraphics(canvas,settings){
     scene.environmentIntensity=.56+.19*visible;
     renderer.toneMappingExposure=exposure;
     if(!budget.shadow)light.position.copy(direction).multiplyScalar(169);
-    station(t,p);
+    station(t,race.cars);
     wheel.visible=cockpit;
     if(car.userData.haloPost)car.userData.haloPost.opacity=cockpit?[.17,1,0][settings.halo]:1;
     if(cockpit)wheel.userData.update(p.steer,Math.round(p.speed*3.6),p.gear,p.rpm,race.lap,p,t,false,gates.length,settings.motion);

@@ -360,7 +360,6 @@ export class RaceAudio {
 
   setVolume(v) {
     this.volume = clip(v)
-    if (this.volume === 0) this.engineer.silence()
     if (this.ctx) this.output.gain.setTargetAtTime(this.volume, this.ctx.currentTime, .02)
   }
 
@@ -432,7 +431,7 @@ export class RaceAudio {
   }
 
   update(dt, player, cars, session = null, radio = false, view = 0, playback = 1) {
-    if (radio && session) this.engineer.update(session, this.ctx, this.mix, this.limiter, this.volume > 0)
+    if (radio && session) this.engineer.update(session)
     else this.engineer.silence()
     if (!this.ctx || !player || dt <= 0) return
     const t = this.ctx.currentTime

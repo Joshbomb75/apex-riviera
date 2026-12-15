@@ -1,4 +1,6 @@
-// Eight original arrangements. Time and note lengths are sixteenths inside
+import {coastalThemes} from './coastal.js'
+
+// Original arrangements. Time and note lengths are sixteenths inside
 // each measure. Offsets, swing and rolled chords are written into the part,
 // so the live score and the album take use exactly the same performances.
 import {score} from './score.js'
@@ -13,6 +15,7 @@ export const songs=[
   {name:'Switchback',bpm:110,bars:64,trim:.93,arrange:switchback},
   {name:'Sea of Tranquility',bpm:76,bars:44,trim:1.06,arrange:tranquility},
   {name:'Afterburn',bpm:138,bars:84,trim:.95,arrange:afterburn},
+  ...coastalThemes
 ]
 export const songNames=songs.map(s=>s.name)
 export const songLength=index=>songs[index].bars*240/songs[index].bpm

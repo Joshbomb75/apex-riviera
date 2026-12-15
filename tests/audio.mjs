@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {contacts, trafficMix, acoustics, passing, gripSounds, RaceAudio} from '../src/audio.js'
-import {Engineer, receiverSamples} from '../src/engineer.js'
+import {Engineer} from '../src/engineer.js'
 import {radioClips} from '../src/radioClips.js'
 
 function grid() {
@@ -95,15 +95,34 @@ test('radio prioritises final lap, avoids repeats and acknowledges sustained pas
   assert.notEqual(event(1.6), 'last')
 })
 
-test('narrowband voice samples fit the radio caption window and have usable levels', () => {
-  for (const key of Object.keys(radioClips)) {
-    const samples = receiverSamples(key)
-    const rms = Math.sqrt(samples.reduce((sum, v) => sum + v * v, 0) / samples.length)
-    assert.ok(samples.length > 8000 && samples.length < 8000 * 2.7)
-    assert.ok(rms > .07 && rms < .21)
+test('engineer captions use the race clock without speaking or ducking the engine',()=>{
+  for(const clip of Object.values(radioClips)){
+    assert.deepEqual(Object.keys(clip),['text'])
+    assert.ok(clip.text.length>0)
   }
+  const audio=new RaceAudio(),s=grid()
+  // No Web Audio call should be made by the engineer, even at full volume.
+  audio.ctx={createBuffer(){assert.fail('speech buffer')}}
+  audio.mix={gain:{setTargetAtTime(){assert.fail('engine ducking')}}}
+  const tick=time=>{
+    s.race.time=time
+    audio.update(0,s.player,s.race.cars,s,true)
+  }
+  tick(0)
+  tick(1.5)
+  assert.equal(audio.caption,radioClips.wet.text)
+  audio.ctx=null
+  audio.setVolume(0)
+  tick(3)
+  assert.equal(audio.caption,radioClips.wet.text)
+  tick(4.5)
+  assert.equal(audio.caption,'')
+  s.lap=3
+  tick(5)
+  assert.equal(audio.caption,radioClips.last.text)
+  tick(0)
+  assert.equal(audio.caption,'')
 })
-
 
 test('kerb impulses follow active axles and water softens the contact',()=>{
   const c={speed:60,x:6,curb:1,travel:[0,.03,0,0]}

@@ -58,13 +58,17 @@ try{
   const before=await active();
   await press(1,[1,0]);assert.equal(await active(),before);
   await click('Settings');await click('Sound & radio');
+  await page.waitForFunction(()=>document.querySelector('#trackName').textContent==='Coastal Run');
   await click('Engineer radio');assert.match(await active(),/Off/);
-  await click('Engineer radio');assert.match(await active(),/On/);
+  await click('Engineer radio');assert.match(await active(),/Captions/);
   await click('Menu track');
   for(const song of songNames){
     assert.ok((await active()).includes(song));
     await page.waitForFunction(name=>document.querySelector('#trackName').textContent===name,song);
-    if(song==='Coastline Radio')await shot('music');
+    if(song==='Coastal Run Arcade'){
+      assert.equal(await page.locator('#player').evaluate(e=>e.scrollWidth<=e.clientWidth+1),true);
+      await shot('music');
+    }
     await input([1,0]);await input();
   }
   assert.match(await active(),/Shuffle/);

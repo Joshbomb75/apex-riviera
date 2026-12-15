@@ -6,7 +6,10 @@ import {chaseLights} from '../src/orbit/station.js'
 import {createOrbitalKit} from '../src/orbit/kit.js'
 import {photovoltaicWing,instrumentBus,relays,relayPose,trackingDish} from '../src/orbit/hardware.js'
 import {guidanceRails,guideSection} from '../src/orbit/guides.js'
-import {dock,launch,gates,locate} from '../src/orbit/course.js'
+import {dock,launch,gates,locate,length,width} from '../src/orbit/course.js'
+import {OrbitRace} from '../src/orbit/race.js'
+import {FlightReplay} from '../src/flight/replay.js'
+import {doorTravel,portPosition,spaceport} from '../src/orbit/spaceport.js'
 
 test('Earthrise stars keep their bearings and brightness between quality modes',()=>{
   const economical=starCatalogue(16800),full=starCatalogue(31500)
@@ -220,4 +223,65 @@ test('both drive packages clear the doors and rear tyres through a complete actu
       })
     })
   }
+})
+
+test('the launch lock clears every lane and gate sightline before the field arrives',()=>{
+  const scene=new T.Scene(),move=spaceport(scene,3)
+  const port=scene.getObjectByName('Launch lock')
+  const door=port.getObjectByName('Launch door')
+  const snapshot=cars=>{
+    move(cars)
+    port.updateMatrixWorld()
+    return [door.position.x,...door.children[2].material.color.toArray()]
+  }
+  const ray=new T.Raycaster()
+  const blocked=(x,y,aim=new T.Vector3(0,0,-1))=>{
+    ray.set(new T.Vector3(x,y,port.position.z+32),aim)
+    return ray.intersectObject(port).length>0
+  }
+  const stopped={s:portPosition-93,speed:0}
+  const fast={s:portPosition-101,speed:105}
+  const waiting=snapshot([stopped])
+  const opening=snapshot([stopped,fast])
+  assert.ok(opening[0]>waiting[0])
+  assert.deepEqual(opening,snapshot([fast,stopped]))
+  const closed=snapshot([{s:0,speed:0}])
+  assert.equal(closed[0],0)
+  for(const x of [-11,-3,3,11])assert.ok(blocked(x,1))
+  const clear=snapshot([{s:portPosition,speed:0,ghost:2}])
+  assert.ok(clear[0]>width/2&&clear[2]>closed[2])
+  for(let x=-width/2;x<=width/2;x+=.5){
+    for(const y of [.12,1,2,5,10])assert.ok(!blocked(x,y))
+    const gate=gates[0]
+    const line=new T.Vector3(gate.x-x,gate.y-1,portPosition-32-gate.s)
+    assert.ok(!blocked(x,1,line.normalize()))
+  }
+  for(const lap of [0,1,2]){
+    for(const offset of [-32,0,84]){
+      assert.deepEqual(snapshot([stopped,{s:lap*length+portPosition+offset,speed:0}]),clear)
+    }
+  }
+  assert.deepEqual(snapshot([stopped,fast]),opening)
+})
+
+test('Earthrise keeps the launch doors clear through a recovery, all rivals and reverse seeks',()=>{
+  const race=new OrbitRace(),tape=new FlightReplay()
+  const crossed=new Set(),trace=[]
+  while(race.time<16){
+    race.tick(1/120,{throttle:1})
+    if(race.player.s>=portPosition-10&&!race.player.resets)assert.ok(race.recover())
+    tape.record(race)
+    const travel=doorTravel(race.cars)
+    for(const car of race.cars){
+      if(Math.abs(car.s-portPosition)<28){
+        crossed.add(car.id)
+        assert.equal(travel,1)
+      }
+    }
+  }
+  assert.equal(crossed.size,5)
+  assert.equal(race.player.resets,1)
+  for(let i=0;i<=960;i++)trace.push(doorTravel(tape.at(i/60).cars))
+  assert.ok(trace.some(travel=>travel>0&&travel<1))
+  for(let i=960;i>=0;i--)assert.equal(doorTravel(tape.at(i/60).cars),trace[i])
 })

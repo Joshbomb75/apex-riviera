@@ -168,8 +168,8 @@ test('cup scores keep their original rounds and season validation stays independ
 })
 
 test('legacy and invalid song selections fall back to the full playlist', () => {
-  for(const song of [undefined, -1, 11, 1.5, '2', null])assert.equal(load({settings:{song}}).settings.song,0)
-  for(const song of [0,1,2,3,4,5,6,7,8,9,10])assert.equal(load({settings:{song}}).settings.song,song)
-  for(const favourites of [0,1,128,255])assert.equal(load({settings:{favourites}}).settings.favourites,favourites)
-  for(const favourites of [null,256,-1,2.1,"1"])assert.equal(load({settings:{favourites}}).settings.favourites,0)
+  for(const song of [undefined, -1, 13, 1.5, '2', null])assert.equal(load({settings:{song}}).settings.song,0)
+  for(const song of [0,1,2,3,4,5,6,7,8,9,10,11,12])assert.equal(load({settings:{song}}).settings.song,song)
+  for(const favourites of [0,1,128,255,256,512,1023])assert.equal(load({settings:{favourites}}).settings.favourites,favourites)
+  for(const favourites of [null,1024,-1,2.1,"1"])assert.equal(load({settings:{favourites}}).settings.favourites,0)
 })

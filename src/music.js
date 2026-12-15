@@ -58,7 +58,7 @@ class Cue {
       const note=this.queue[this.next], at=this.start+this.bar*this.seconds+note.at
       if(at>until) return
       if(at>=now-.028) this.synth.play(note,Math.max(now,at))
-      else if(resuming && at+note.duration>now+.2 && ['bow','pad','sub','reese','flute','stack','prism'].includes(note.voice)){
+      else if(resuming && at+note.duration>now+.2 && ['bow','pad','sub','reese','flute','stack','prism','coast'].includes(note.voice)){
         // Returning from another menu halfway through a sustained chord
         // should restore its harmony without retriggering the old drums.
         this.synth.play({...note,duration:at+note.duration-now},now)
@@ -97,11 +97,13 @@ export async function renderSong(index,hz=48000) {
   return buffer
 }
 
-// Saved choices 1..8 repeat a single track. A playlist stores only a mode
-// and a favourites bitmask. Shuffle draws without replacement and the first
-// title of each new set cannot repeat the previous set's closing title.
+// 4.2 stored the first eight titles as 1–8 and reserved 9 and 10 for
+// Shuffle and Favourites. Append new selections after those two IDs.
+// Favourite bits and album numbers continue to follow the track index.
 const all=songs.map((_,i)=>i)
-export const shuffle=all.length+1, favourites=all.length+2
+export const shuffle=9, favourites=10
+export const trackChoices=all.map(i=>i<8?i+1:i+3)
+const opener=8 // Coastal Run starts the playlist. Original album order wraps after track 10.
 
 export class RunningOrder {
   constructor(random=Math.random){
@@ -126,7 +128,8 @@ export class RunningOrder {
     this.list=bag
   }
   select(song,mask,playing){
-    const mode=Number.isInteger(song)&&song>=0&&song<=favourites?song:0
+    const repeat=trackChoices.indexOf(song)
+    const mode=repeat>=0||song===shuffle||song===favourites?song:0
     mask=mode===favourites&&Number.isInteger(mask)&&mask>0&&mask<(1<<all.length)?mask:0
     if(this.mode===mode&&this.mask===mask)return null
     this.mode=mode
@@ -137,8 +140,8 @@ export class RunningOrder {
       this.list=mask?all.filter(i=>mask&(1<<i)):all
       // Starring the current track should never cut the phrase short.
       if(this.list.includes(playing))return null
-    }else this.list=mode?[mode-1]:all
-    return this.list[0]
+    }else this.list=repeat>=0?[repeat]:all
+    return mode===0?opener:this.list[0]
   }
   move(playing,direction=1){
     const i=this.list.indexOf(playing), n=this.list.length
@@ -165,7 +168,7 @@ export class Music {
     this.ownsContext=!ctx
     this.fading=[]
     this.order=new RunningOrder()
-    this.resumeSong=0
+    this.resumeSong=opener
     this.resumeTime=0
     this.away=false
     this.unlock=()=>{
@@ -195,7 +198,7 @@ export class Music {
     return cue?Math.max(0,Math.min(this.ctx.currentTime-cue.start,songLength(cue.songIndex))):0
   }
   skip(direction=1){
-    if(this.order.mode>0&&this.order.mode<shuffle)return false
+    if(trackChoices.includes(this.order.mode))return false
     const playing=this.track, scheduled=this.current?.songIndex
     // During a prepared 420 ms handoff the visible title is still the old
     // song. Pressing Next should hear the queued track without skipping it.

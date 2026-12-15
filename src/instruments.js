@@ -130,7 +130,9 @@ const envelopes = {
   pan:   [.205,.005,.38,.16,.39,.69],
   stack: [.24,.008,.22,.72,.128,.23],
   flute: [.196,.08,.38,.72,.36,.91],
-  prism: [.172,.023,.27,.67,.24,.62]
+  prism: [.172,.023,.27,.67,.24,.62],
+  coast: [.233,.034,.35,.78,.28,.81],
+  pulse: [.144,.004,.15,.63,.048,.36]
 }
 
 export class Instruments {
@@ -140,6 +142,9 @@ export class Instruments {
     for(const name in percussion) this.kit[name]=drum(ctx,name)
     const wave = partials => ctx.createPeriodicWave(new Float32Array(partials.length+1),Float32Array.from([0,...partials]))
     this.waves={
+      // A band-limited one-third duty pulse, with a softer top octave.
+      pulse:wave(Array.from({length:15},(_,i)=>Math.sin((i+1)*Math.PI/3)/(i+1))),
+      coast:wave([1,.29,.21,.085,.096,.064,.035,.02]),
       clav:wave([1,.42,.13,.69,.1,.17,.29,.12,.03,.19,.04,.17,.11]),
       fret:wave([1,.44,.56,.27,.055,.17,.19,.09,.05,.02,.071,.09,.034,.02]),
       round:wave([1,.65,.24,.03,.23,.24,.04,.13,.07,.04]),
@@ -226,6 +231,22 @@ export class Instruments {
         return src
       }
       switch(voice){
+        case 'coast': {
+          // The front of a wind note scoops up to pitch. Two softer
+          // detuned voices widen it as the low-pass filter opens.
+          tone(980,3100,Math.min(.27,duration),.8)
+          const horn=osc('coast',.93)
+          horn.detune.setValueAtTime(-39,at)
+          horn.detune.linearRampToValueAtTime(0,at+.068)
+          osc('triangle',.27,-7)
+          osc('sawtooth',.19,9)
+          break
+        }
+        case 'pulse':
+          tone(5400,2200,.14,.93)
+          osc('pulse',.93)
+          osc('triangle',.34,0,.5)
+          break
         case 'pan': {
           // Pitched steel. The octave sharpens under the mallet then
           // settles. Damp the fifth partial separately after the attack.

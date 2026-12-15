@@ -1,4 +1,4 @@
-# APEX · Riviera Grand Prix 4.4
+# APEX · Riviera Grand Prix 4.5
 
 Race through the streets of Port Azur, climb Col du Vent and slipstream down the long straight at Sirocco Park. Fly over a canyon or a glacier, then take a jet-powered car into orbit. Dive beneath Arctic ice at Borealis Sound. Seven original courses, playable offline.
 
@@ -16,10 +16,11 @@ Extract the **entire ZIP** into a fresh folder, then open **Apex Riviera.exe**. 
 - **Series** holds Riviera Cup, Championship and World Tour. **Garage** holds chassis, livery and car setup.
 - **Settings → Graphics** has five presets from Low to Ultra+. Open **Advanced** to tune individual effects. **Performance test** contains Quick sample, All seven, Road comparison and Circuit test.
 - Try a low chase camera on the Canyon Flight ramp. Watch the lift gear beneath the wings, then switch to Earthrise or Borealis Sound and follow the two curved canopy shells up from the sides.
-
 - **Read the race** in the same place on all seven circuits. Position, lap and the next cue sit at the upper left, timing at the upper right. The lower-left map follows you through turns, gates, recovery and replay. At Borealis Sound it distinguishes the overlapping channels by name and depth.
+- **Coastal Run** opens the playlist. Select **Settings → Sound & radio → Menu track** to compare it with **Coastal Run Arcade**. The engineer now uses captions. Switch them off in the same menu.
+- **Earthrise** opens a pair of launch doors for the approaching field. **Sirocco Park** has new recessed windows, lit lobby floors and rooftop details.
 
-[4.4 notes](releases/4.4.0.md) · [4.3 notes](releases/4.3.0.md) · [Build and test](#source-build)
+[4.5 notes](releases/4.5.0.md) · [4.4 notes](releases/4.4.0.md) · [4.3 notes](releases/4.3.0.md) · [Build and test](#source-build)
 
 ## Features introduced in 4.2
 
@@ -27,7 +28,7 @@ Extract the **entire ZIP** into a fresh folder, then open **Apex Riviera.exe**. 
 - **Watch the steering wheel.** Shift up and down with the cockpit camera active. Look for fingers following each paddle and the small shift in the wheel when you ride one kerb.
 - **Look beyond the road.** Watch for passing water taxis at Port Azur and the ice breaking off the glacier at Frostfjord.
 
-- **Choose your soundtrack.** Go to **Settings → Sound & radio → Menu track**. Select **Playlist** to rotate through eight original songs. Use **Favourite** to bookmark a track. Choose **Favourites** or **Shuffle** under Menu track. Pick an individual track to hear it immediately and repeat it on the main menu. The choice is saved.
+- **Choose your soundtrack.** Go to **Settings → Sound & radio → Menu track**. Select **Playlist** to rotate through ten original songs in this build. Use **Favourite** to bookmark a track. Choose **Favourites** or **Shuffle** under Menu track. Pick an individual track to hear it immediately and repeat it on the main menu. The choice is saved.
 - **Watch the roof close.** Switch to an external camera at Earthrise or Borealis Sound. The two seals roll up the sides of the cockpit and meet above the halo. They change from amber to blue on contact.
 - **Follow a wing into its bay.** Try Canyon Flight or Frostfjord. Start a replay just after landing and slow it down to see the panels nest before the doors close.
 
@@ -41,7 +42,7 @@ See the [3.2–3.7 release notes](ROADMAP.md#player-feedback-series) for what ch
 
 See [the dedicated development setup](CLOUD.md). After installing the dependencies, set `CHROME` to a local Chromium executable if needed. Run `node tests/mechanical-clearance.mjs` to check the moving parts against the car meshes on an assisted run. The Windows workflow repeats this with `CHASSIS` set to 0, 1 and 2. Increase `SAMPLES` for a finer sweep. The check allows fixed joints and pin seats, and samples selected loads and control positions.
 
-Run `node scripts/studio.mjs` to render the three mechanical sequences in `dist/studio`. The studio uses the same parts and poses as the game, with a separate turntable, cameras and lighting. Run `node scripts/export-music.mjs` to render the eight offline arrangements to stereo 24-bit WAV in `dist/soundtrack`.
+Run `node scripts/studio.mjs` to render the three mechanical sequences in `dist/studio`. The studio uses the same parts and poses as the game, with a separate turntable, cameras and lighting. Run `node scripts/export-music.mjs` to render the ten offline arrangements to stereo 24-bit WAV in `dist/soundtrack`.
 
 ## Earlier releases
 
@@ -294,7 +295,7 @@ In **Race → Race setup → Race weekend** on any road circuit, take practice l
 ### Try the new driving model
 
 - Start in Night rain. Follow a car and watch the wake and water readings with **T**. Follow the tyre tracks through standing water as rain eases. Your tyres heat up, wear and displace water at the contact patches.
-- In Settings, try **Camera & seat → Perspective → Helmet**. Press **V** to pull a visor tear-off. Listen for the engineer's calls or turn them off in **Sound & radio**.
+- In Settings, try **Camera & seat → Perspective → Helmet**. Press **V** to pull a visor tear-off. Watch for engineer captions or turn them off in **Sound & radio**.
 - Try manual gears in **Driving aids**. Press **Q / E** or **B / A** to shift down / up. Watch the wheel for shift lights, tyre temperatures and the remaining tread. Use **Car setup** to change brake bias, wings, pressure and springs.
 - The High preset adds temporal anti-aliasing and higher detail for shadows, reflections and mirrors. Run **Settings → Graphics → Performance test** in the same weather and camera view to compare versions.
 
@@ -329,7 +330,7 @@ Place the official Electron 45.7.0 x64 runtime archive in runtime/ beside SHASUM
 ```sh
 curl -fL https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-win32-x64.zip -o runtime/electron-v45.7.0-win32-x64.zip
 npm run package
-unzip -tq Apex-Riviera-4.4.0-Windows-x64.zip
+unzip -tq Apex-Riviera-4.5.0-Windows-x64.zip
 ```
 
 The portable build uses an unmodified runtime executable with a new filename. The game itself is unsigned. The Linux desktop and benchmark smoke tests in tests/ are optional. They expect the matching Electron Linux x64 archive extracted under runtime/linux/ and the unpacked app directory from npm run package.
@@ -354,8 +355,8 @@ On release tags, GitHub Actions packages the game, checks the archive, then laun
 - src/reflection.js, src/wetroad.js, src/rain.js, src/visor.js and src/optics.js handle road reflections, precipitation, spray, visor water, tone mapping and speed blur.
 - src/track.js and src/scenery.js create the circuit and surroundings. src/surface.js tracks water and rubber. src/temporal.js handles motion vectors and temporal filtering.
 - src/car.js and src/wheel.js build the car, driver and instruments.
-- src/audio.js synthesizes sounds using Web Audio. src/engineer.js plays original radio lines generated offline with CMU Flite's AWB voice.
-- src/main.js, src/hud.js, src/style.css and src/index.html provide controls, menus and HUD.
+- src/audio.js synthesizes sounds using Web Audio. src/engineer.js selects timed captions. src/coastal.js supplies the new themes and reprises.
+- src/main.js and src/raceMenu.js handle navigation and race selection. src/raceMap.js shares course geometry with the picker. src/hud.js and src/eventHud.js use src/raceHud.css for the race display.
 - src/benchmark.js and src/report.js drive the automatic performance test and present the results.
 - src/drivingWheel.js and src/wheelInput.js handle wheel setup and input. native/wheel.cpp reads DirectInput and sends bounded effects. wheel-bridge.cjs and preload.cjs connect it to the game.
 - desktop.cjs is the Electron main process. The renderer is sandboxed with Node integration disabled. A hash-based content security policy protects the bundled script.

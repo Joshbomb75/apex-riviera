@@ -21,7 +21,7 @@ import {Feedback,gripDisplay} from './feedback.js';
 import {Recorder,introLength,finishLength} from './film.js';
 import {Benchmark} from './benchmark.js';
 import {createGraphics} from './graphics.js';
-import {Music,songNames} from './music.js';
+import {Music,songNames,trackChoices,shuffle,favourites} from './music.js';
 import {RaceAudio} from './audio.js';
 import {Session,duration,drivers,step} from './session.js';
 import {createHud} from './hud.js';
@@ -754,13 +754,14 @@ function setup(id,index=0){
   }else if(id==='sound'){
     title='Sound & radio';
     change('Master volume','volume',Array.from({length:11},(_,i)=>10*i),null,'%');
-    change('Engineer radio','radio');
+    change('Engineer radio','radio',[false,true],['Off','Captions']);
     change('Music volume','music',Array.from({length:11},(_,i)=>10*i),null,'%');
-    change('Menu track','song',[0,...songNames.map((_,i)=>i+1),9,10],['Playlist',...songNames,'Shuffle','Favourites']);
+    change('Menu track','song',[0,...trackChoices,shuffle,favourites],['Playlist',...songNames,'Shuffle','Favourites']);
     change('Replay music','replayMusic');
     items.push(['Skip track',dir=>{
-      if(settings.song>0&&settings.song<=songNames.length){
-        settings.song=1+(settings.song-1+dir+songNames.length)%songNames.length;
+      const index=trackChoices.indexOf(settings.song);
+      if(index>=0){
+        settings.song=trackChoices[(index+dir+trackChoices.length)%trackChoices.length];
         save();
       }else music.skip(dir);
       setup('sound',5);
@@ -769,10 +770,10 @@ function setup(id,index=0){
       settings.favourites^=1<<music.track;
       save();setup('sound',6);
     },null,'<span id="starState"></span>','Save this track or remove it. Choose Favourites under Menu track to play your collection.']);
-    items[0][4]='Overall level for the car, environment, radio and soundtrack.';
-    items[1][4]='Your engineer calls out race events. Radio is silent in replays and performance tests.';
+    items[0][4]='Overall level for the car, environment and soundtrack.';
+    items[1][4]='Show race updates as captions, even when muted. Replays and performance tests hide them.';
     items[2][4]='Set to 0% to switch the score off. Races are always music-free.';
-    items[3][4]='Play all eight songs, shuffle, play favourites or repeat a single title. An empty collection plays the full list.';
+    items[3][4]='Play all ten songs, shuffle, play favourites or repeat a single title. An empty collection plays the full list.';
     items[4][4]='Add a quiet instrumental track to the recorded race sounds. Pausing stops both.';
     note='Music and radio settings are saved on this device.';
   }else if(id==='driving'){
@@ -1176,14 +1177,14 @@ function loop(now){
     const title=name||songNames[index]||'Paused';
     const clockLabel=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
     const label=(node,value)=>{if(node.textContent!==value)node.textContent=value};
-    label(el('playIndex'),name?String(index+1).padStart(2,'0')+' / 08':settings.music&&settings.volume?'Paused':'Muted');
+    label(el('playIndex'),name?String(index+1).padStart(2,'0')+' / '+songNames.length:settings.music&&settings.volume?'Paused':'Muted');
     label(player.querySelector('time'),clockLabel(music.elapsed)+' / '+clockLabel(music.duration));
     const progress=player.querySelector('progress');
     const fraction=music.duration>0?music.elapsed/music.duration:0;
     if(Math.abs(progress.value-fraction)>.0009)progress.value=fraction;
     const saved=!!(settings.favourites&(1<<index));
     const count=settings.favourites.toString(2).replaceAll('0','').length;
-    label(el('starState'),(saved?'Saved':'Add')+'   /   '+count+' of 8');
+    label(el('starState'),(saved?'Saved':'Add')+'   /   '+count+' of '+songNames.length);
     player.classList.toggle('playing',!!name);
     if(track.textContent!==title){
       track.textContent=title;
