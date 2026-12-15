@@ -24,7 +24,7 @@ const V=(...p)=>new T.Vector3(...p);
 const up=V(0,1,0);
 const colors=[0xff5d0a,0x0fe2c7,0xffb815,0x2a75f0,0xfafcfc];
 
-function makeCar(scene,id,settings){
+export function createOrbitCar(scene,id,settings){
   const player=id===0,primary=player?getLivery(settings.livery).primary:colors[id];
   const model=createCar(primary,player,id,settings.chassis,settings.livery,'orbit');
 
@@ -38,7 +38,8 @@ function makeCar(scene,id,settings){
   function update(c,dt,t,cockpit){
     const {x,z,yaw}=sample(c.s),tilt=bank(c.s);
     const lateral=c.x*cos(tilt);
-    model.position.set(x+lateral*cos(yaw),c.y+c.ride+.017-c.x*sin(tilt),z-lateral*sin(yaw));
+    // At rest the cambered tread extends 9 mm below the model origin.
+    model.position.set(x+lateral*cos(yaw),c.y+c.ride+.009-c.x*sin(tilt),z-lateral*sin(yaw));
     model.rotation.set(c.pitch,yaw-c.heading,c.bank-tilt,'YXZ');
     const spin=(c.gear===-1?-1:1)*c.speed/.36;
     rolling.omegaFL=rolling.omegaFR=rolling.omegaRL=rolling.omegaRR=spin;
@@ -148,14 +149,14 @@ export function createOrbitGraphics(canvas,settings){
   const optics=quality?createOptics(renderer):null;
   const entries=[],models=[];
   function appendCar(){
-    const entry=makeCar(scene,entries.length,settings);
+    const entry=createOrbitCar(scene,entries.length,settings);
     entries.push(entry);models.push(entry.model);
   }
   appendCar();
   const car=models[0],wheel=createWheel(settings.livery,orbitalPanel),rear=rearView(car);
   car.add(wheel);
   rear.rt.setSize(budget.mirrorWidth,budget.mirrorWidth/5);
-  let mirror=0,lastView;
+  let mirror=0,lastView,lastCut;
   const shadow=V(),aim=V(),inverse=new T.Quaternion();
   const frame={camera,models,quality,menu:false,behind:false,post:!!optics};
   function resize(){
@@ -206,9 +207,11 @@ export function createOrbitGraphics(canvas,settings){
     Object.assign(frame,{race,dt,t,cockpit});
     cascades.update(budget,camera);
     renderer.shadowMap.needsUpdate=true;
-    renderFrame(renderer,scene,camera,optics,dt,settings,'orbit-'+view+'-'+(race.cutTime??p.resets),0,frame);
+    // Never blend the frame before a recovery with the new gate position.
+    const cut=race.cutTime??p.resets;
+    renderFrame(renderer,scene,camera,optics,dt,settings,'orbit-'+view+'-'+cut,0,frame);
     if(cockpit){
-      if(view!==lastView)mirror=0;
+      if(view!==lastView||cut!==lastCut)mirror=0;
       rear.vibrate(t,p,settings.motion);
       mirror-=dt;
       if(mirror<=0){
@@ -223,7 +226,7 @@ export function createOrbitGraphics(canvas,settings){
         car.visible=true;
       }
     }
-    lastView=view;
+    lastView=view;lastCut=cut;
   }
   function dispose(){
     removeEventListener('resize',resize);

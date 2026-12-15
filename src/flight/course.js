@@ -4,7 +4,7 @@ import {lip} from './path.js'
 
 const {sin, cos, atan, PI} = Math
 export const radius = 110, width = 20
-export const launch = 360, landing = 980, touchdown = 1040
+export const launch = 360, landing = 980, touchdown = 1040, cutoff = touchdown + 110
 export const north = 1400, south = north + PI * radius + 1460
 export const length = south + PI * radius + 60
 const slope = 6 / 59
@@ -58,13 +58,13 @@ export function sample(s) {
 // screen may coexist, so no global state is changed when selecting a course.
 const hairpin=(start,radius,dir)=>({start,radius,dir,end:start+PI*radius})
 const canyon={
-  id:'canyon',name:'Canyon Flight',dir:1,length,width,launch,landing,touchdown,
+  id:'canyon',name:'Canyon Flight',dir:1,length,width,launch,landing,touchdown,cutoff,
   gates,reference,north,south,radius,distance,sample,curvature,rampAngle,
   lip,ramp:59,turns:[hairpin(north,radius,1),hairpin(south,radius,1)]
 }
 
 function makeFjord(){
-  const launch=480, landing=1440, touchdown=1515, ramp=79, rise=5.2
+  const launch=480, landing=1440, touchdown=1515, cutoff=touchdown+110, ramp=79, rise=5.2
   const lip=z=>rise*Math.max(0,1-z/ramp)**2
   const slope=rise*2/ramp
   // A broad left sweeper, reverse curves on the viaduct, then a tighter
@@ -121,7 +121,7 @@ function makeFjord(){
     }
     return {x,y:0,z,yaw,curvature:curvature(p)}
   }
-  return {id:'fjord',name:'Frostfjord',dir:-1,length,width,launch,landing,touchdown,
+  return {id:'fjord',name:'Frostfjord',dir:-1,length,width,launch,landing,touchdown,cutoff,
     gates,reference,north,south,radius,distance,sample,curvature,rampAngle,lip,ramp,turns}
 }
 const fjord=makeFjord()

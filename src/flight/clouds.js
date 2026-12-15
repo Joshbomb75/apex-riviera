@@ -45,12 +45,13 @@ function billows() {
 
 export function cloudBank(scene,route,{wet,quality,preset},direction){
   const centre=cloudCentre(route)
+  const gate=route.gates.at(-1)
   const radii=new T.Vector3(route.id==='fjord'?162:121,54,65)
   const mat=new T.ShaderMaterial({
     transparent:true,side:T.BackSide,depthWrite:false,
     defines:{STEPS:preset===8?32:[8,12,18,24][quality],NIGHT:wet?1:0},
     uniforms:{clock:{value:0},centre:{value:centre},radii:{value:radii},
-      sun:{value:direction},mist:{value:billows()}},
+      sun:{value:direction},mist:{value:billows()},inbound:{value:new T.Vector2(gate.x,gate.y)}},
     vertexShader:`
       varying vec3 p;
       varying vec2 depthAB;
@@ -62,6 +63,7 @@ export function cloudBank(scene,route,{wet,quality,preset},direction){
     fragmentShader:`
       uniform highp sampler3D mist;
       uniform vec3 sun,centre,radii;
+      uniform vec2 inbound;
       uniform float clock;
       varying vec3 p;
       varying vec2 depthAB;
@@ -83,7 +85,11 @@ export function cloudBank(scene,route,{wet,quality,preset},direction){
         float east=envelope(d-vec3(.36,.26,.11),vec3(8.1,3.1,2.65));
         float crown=envelope(d-vec3(-.03,.06,.18),vec3(12.,7.3,3.9));
         float cover=max(max(core,crown),max(west,east))+2.27*(n-.55);
-        return smoothstep(.03,.71,cover)*smoothstep(.24,.74,n)
+        // A break in the low cloud keeps the runway in sight from the
+        // last hoop. Preserve the denser banks above and on either side.
+        vec2 gap=(pos.xy+centre.xy-inbound*.76)/vec2(22.,15.);
+        float veil=mix(.055,1.,smoothstep(.75,2.25,length(gap)));
+        return veil*smoothstep(.03,.71,cover)*smoothstep(.24,.74,n)
           * (1.-smoothstep(.76,1.,max(abs(d.z),max(abs(d.x),abs(d.y)))));
       }
       void main(){
@@ -145,7 +151,7 @@ export function cloudBank(scene,route,{wet,quality,preset},direction){
     mat.uniforms.clock.value=t
     const r=car.position.distanceTo(centre)
     const coverage=1-T.MathUtils.smoothstep(r,20,77)
-    sun.intensity=power*(1-.79*coverage)
+    sun.intensity=power*(1-.42*coverage)
   }
 }
 

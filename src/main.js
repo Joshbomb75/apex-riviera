@@ -144,9 +144,9 @@ function footer(){
     return;
   }
   if(['hangar','flightHelp','skyPause','skyResults'].includes(mode)){
-    const control=flight===airEvent?'Bank':'Steer';
+    const control=flight===airEvent?'Bank':'Steer',underwater=flight===diveEvent;
     el('footer').innerHTML=padUsed?hint([control,'LS'],['Pitch','LS ↕'],['Throttle','RT'],['Select','A'],['Back','B']):
-      hint([control,key('KeyA'),key('KeyD')],['Climb',key('KeyE')],['Descend',key('KeyQ')],['Throttle',key('KeyW')],['Back','Esc']);
+      hint([control,key('KeyA'),key('KeyD')],[underwater?'Rise':'Climb',key('KeyE')],[underwater?'Dive':'Descend',key('KeyQ')],['Throttle',key('KeyW')],['Back','Esc']);
     return;
   }
   el('footer').innerHTML=padUsed

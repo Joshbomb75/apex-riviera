@@ -16,6 +16,13 @@ const smooth = (v, target, rate, dt) => v + (target-v)*(1-exp(-rate*dt))
 const g = 9.81
 export const launchSpeed = 52, stallSpeed = 43
 const halfSpan = 4.6
+// qS/m, for a nine square metre lifting surface on an 800 kg car.
+const liftScale = speed => .5*1.205*9/800*speed*speed
+// Below this, even a level wing at peak attached lift cannot hold altitude.
+// The stall warning starts sooner, leaving room for a low-speed recovery.
+const separationAngle = .225
+export const minimumFlightSpeed = sqrt(g/(liftScale(1)*(.2+4.7*separationAngle)))
+const flightLane = id => id ? (id%2 ? -4.7 : 4.7) : 0
 const wall = (c,width) => width*.5-1.05-(halfSpan-1)*c.deploy
 const wrapGap = (a,b,length) => b.s - a.s - Math.round((b.s-a.s)/length)*length
 const roadFields = ['s','x','speed','steer','spin','gear','reverseReady','rpm','throttle','brake',
@@ -34,11 +41,28 @@ function car(id) {
   }
 }
 
+// Keep a single trim state per pilot, outside the flat replay samples. A
+// wingtip pass, steep dive or near stall shouldn't make every retry fail.
+// Re-use this same crossing speed on subsequent retries, even after a dive.
+function checkpoint(c, gate, {distance,reference}) {
+  const before=reference(gate.s-1), after=reference(gate.s+1)
+  const heading=atan((after.x-before.x)/2)
+  const climb=atan((after.y-before.y)*cos(heading)/2)
+  const speed=c.speed
+  const alpha=(g*cos(climb)/liftScale(speed)-.2)/4.7
+  return {
+    s:c.s-distance(c.s)+gate.s,x:gate.x+flightLane(c.id),y:gate.y,
+    heading,climb,speed,alpha,pitch:climb+alpha,vertical:speed*sin(climb),
+    air:true,deploy:1,gates:c.gates,gear:c.gear,rpm:c.rpm,load:1,flex:1,
+    throttle:c.throttle,stall:speed<stallSpeed
+  }
+}
+
 // Lateral and vertical acceleration demanded by the guidance computer.
 // Feed forward the curvature, then damp errors in position and velocity.
 // Joystick commands act on the controls as well, so a pilot can deliberately
 // fly outside the gates even with assistance enabled.
-function guidance(c, steer, pitch, {distance,reference,landing}, blend) {
+function guidance(c, steer, pitch, {distance,reference,landing,touchdown}, blend) {
   const speed = c.speed*cos(c.climb)
   const forward = speed*cos(c.heading), across = speed*sin(c.heading)
   const p = distance(c.s)
@@ -60,12 +84,17 @@ function guidance(c, steer, pitch, {distance,reference,landing}, blend) {
     return curve*forward*forward + 3.2*(forward*slope-v) + 2.6*(b-x)
   }
   // Alternate left/right flight lines to leave passing space in the gates.
-  const lane = c.id ? (c.id%2 ? -4.7 : 4.7) : 0
+  const lane = flightLane(c.id)
   const guided={
     ax:command(prev.x,aim.x,next.x,c.x-lane,across)+steer*33,
     ay:command(prev.y,aim.y,next.y,c.y,c.vertical)+pitch*28
   }
-  if(!blend)return guided
+  if(!blend){
+    // Slow guided approaches can float a few centimetres above the deck
+    // past the target. Let the controller settle through the ground cushion.
+    guided.ay-=1.55*clamp((p-touchdown)/20)
+    return guided
+  }
   // A small downward bias on short final prevents the ground cushion
   // balancing the glider just above the deck. Contact is still physical.
   guided.ay-=1.55*clamp((p-landing+45)/65)
@@ -87,8 +116,7 @@ function fly(c, dt, steer, pitch, race) {
   const bank = clamp(atan2(-ax,max(normal,.55*g)), -1.18,1.18)
   c.aileron = smooth(c.aileron,clamp(2.5*(bank-c.bank),-1,1),16,dt)
   c.bank = smooth(c.bank,bank,7.8,dt) + flow.roll*1.35*dt
-  // qS/m, for a nine square metre lifting surface on an 800 kg car.
-  const q = .5*1.205*9/800*v*v
+  const q = liftScale(v)
   const cushion=groundEffect(c,race.route)
   // Anticipate the flare in guided mode. In direct control the pilot
   // feels the full increase in lift and must ease the nose down.
@@ -98,7 +126,7 @@ function fly(c, dt, steer, pitch, race) {
   // An excessive angle of attack separates flow. Unload the wing by
   // lowering the nose or regain speed on throttle to reattach it.
   c.alpha = smooth(c.alpha, trim, 13, dt)
-  const separation = clamp((c.alpha-.225)/.105)
+  const separation = clamp((c.alpha-separationAngle)/.105)
   const cl = (.2+4.7*c.alpha)*(1-.7*separation)
   const lift = q*cl*(1-.095*c.wake)*(1+.12*cushion)
   c.load=clamp((lift+.8*flow.up)/g,-.4,3.7)
@@ -146,6 +174,7 @@ export class CanyonRace {
     this.player = this.cars[0]
     this.order = this.cars.slice().reverse()
     this.starts = new Array(this.cars.length)
+    this.checkpoints = new Array(this.cars.length)
     this.countdown = 3
     this.time = 0
     this.laps = []
@@ -165,29 +194,38 @@ export class CanyonRace {
   }
 
   reset(c, reason) {
-    if(c===this.player)this.retryAfter=this.time+1
-    const {distance,landing}=this.route
+    if(c===this.player){
+      this.retryAfter=this.time+1
+      this.overriding=false
+    }
+    const {distance,landing,gates}=this.route
     const p = distance(c.s)
-    // A failed flight always returns to the approach, never across the gap.
-    // Keep accrued time and lap position. Do not grant speed on a reset.
+    const saved = c.air && this.checkpoints[c.id]
+    // Before the first gate use the ramp approach. After a successful
+    // landing recover on the road, even while the wings are folding.
     const retry = c.air || (p > 100 && p < landing)
-    const s = retry ? c.s-p+100 : c.s
-    const speed = c.gear===-1?0:min(c.speed,retry ? 30 : 15)
-    Object.assign(c,car(c.id),{
-      x:0,s,speed,lap:c.lap,resets:c.resets+1,ghost:2,
-      gates:retry ? 0 : c.gates
+    Object.assign(c,car(c.id),saved || {
+      s:retry ? c.s-p+100 : c.s,x:0,gates:retry ? 0 : c.gates,
+      speed:c.gear===-1?0:min(c.speed,retry ? 30 : 15)
+    },{
+      lap:c.lap,resets:c.resets+1,ghost:2,aided:this.assist
     })
     const d = this.road.cars[c.id]
-    Object.assign(d,{s,x:0,speed,spin:0,heading:0,yaw:0,impact:0,wallTimer:0})
+    Object.assign(d,{s:c.s,x:c.x,speed:c.speed,spin:0,heading:0,yaw:0,impact:0,wallTimer:0})
     resetTyres(d)
     resetTransmission(d)
+    if(saved){
+      d.gear=c.gear
+      d.rpm=c.rpm
+      reason??=c.gates===gates.length?'Retrying landing':'Retrying gate '+(1+c.gates)
+    }
     prepareRide(d)
-    this.notify(c,reason,2.5)
+    this.notify(c,reason??'Back on track',2.5)
   }
 
   recover(){
     if(this.countdown||this.finishTime!==null||this.time<(this.retryAfter??0))return false
-    this.reset(this.player,'Back on track')
+    this.reset(this.player)
     return true
   }
 
@@ -280,6 +318,7 @@ export class CanyonRace {
 
   takeoff(c) {
     const {lip,launch,rampAngle}=this.route
+    this.checkpoints[c.id]=null
     const heading = this.road.cars[c.id].heading
     if (c.speed < launchSpeed || abs(heading) > .18 || cos(c.heading)<.92) {
       this.reset(c,'Launch straight above 188 km/h')
@@ -299,14 +338,12 @@ export class CanyonRace {
 
   land(c) {
     const {width,gates}=this.route
-    if (abs(c.x)>width/2-halfSpan || abs(c.heading)>.15 || abs(c.bank)>.24) {
-      this.reset(c,'Line up and level the wings')
-      return
-    }
-    if (c.vertical < -8.5 || c.gates !== gates.length) {
-      this.reset(c,'Hard landing  /  Flare before touchdown')
-      return
-    }
+    if (c.gates !== gates.length) return this.reset(c,'Missed gate '+(1+c.gates))
+    if (abs(c.x)>width/2-halfSpan) return this.reset(c,c.x<0?'Too far left':'Too far right')
+    if (abs(c.bank)>.24) return this.reset(c,'Banked  /  Level wings')
+    if (abs(c.heading)>.15) return this.reset(c,'Heading off line  /  Straighten up')
+    if (c.vertical < -8.5) return this.reset(c,'Descending too fast  /  Flare sooner')
+    this.checkpoints[c.id]=null
     const d = this.road.cars[c.id]
     c.air = c.stall = false
     c.wind=c.wake=0
@@ -335,7 +372,7 @@ export class CanyonRace {
   }
 
   airborne(c, dt, input) {
-    const {distance,landing,gates,touchdown}=this.route
+    const {distance,landing,gates,cutoff}=this.route
     const bot = c.id!==0
     let throttle = bot ? 1 : input.throttle
     let brake = bot ? 0 : input.brake
@@ -360,15 +397,24 @@ export class CanyonRace {
         dy + side*halfSpan*sin(c.bank) + .9*cos(c.bank)
       ) <= gate.radius
       if (!clears(-1) || !clears(1)) return this.reset(c,'Missed gate '+(1+c.gates))
+      if (c.speed<minimumFlightSpeed) return this.reset(c,'Too slow  /  Add throttle')
       c.gates++
-      this.notify(c,'Gate '+c.gates+' / '+gates.length)
+      this.checkpoints[c.id]=checkpoint(c,gate,this.route)
+      if(c.gates===gates.length)this.notify(c,'',0)
+      else this.notify(c,'Gate '+c.gates+' / '+gates.length)
     }
-    if (abs(c.x)>60 || c.y < -9 || c.y > 80 || abs(c.heading)>1.1 || c.speed<18) {
-      this.reset(c,'Flight lost  /  Keep your airspeed up')
-    } else if (p >= landing && c.y<=0) {
-      if (before<landing && y<=0) this.reset(c,'Short landing  /  Raise the nose')
-      else this.land(c)
-    } else if (p>touchdown+110) this.reset(c,'Missed runway  /  Descend sooner')
+    if (c.speed<18) return this.reset(c,'Too slow  /  Add throttle')
+    if (c.y < -9) return this.reset(c,'Short landing  /  Raise the nose')
+    if (c.y > 80) return this.reset(c,'Too high  /  Lower the nose')
+    if (abs(c.x)>60 || abs(c.heading)>1.1) return this.reset(c,'Off course  /  Aim for centre')
+    // One step can cross both the stripe and the runway plane. Judge the
+    // station at contact, including both painted edges of the landing zone.
+    if (p >= landing && c.y<=0) {
+      const contact=y<=0?before:before+(p-before)*y/(y-c.y)
+      if (contact<landing) return this.reset(c,'Short landing  /  Raise the nose')
+      if (contact<=cutoff) return this.land(c)
+    }
+    if (p>=cutoff) this.reset(c,'Missed runway  /  Descend sooner')
   }
 
   contacts() {
@@ -458,7 +504,7 @@ export class CanyonRace {
           this.lastSplit = crossing
         }
         if (c.lap===this.totalLaps) c.finishTime = crossing
-        else { c.lap++; c.gates = 0 }
+        else { c.lap++; c.gates = 0; this.checkpoints[c.id]=null }
       }
     }
     this.order.sort((a,b) => {

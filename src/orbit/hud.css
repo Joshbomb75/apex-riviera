@@ -45,3 +45,28 @@
 #orbitFilm i{display:block;height:100%;background:var(--a)}
 
 #orbitVector.locking{--info:#ffd18c}
+
+/* The final approach stays in the existing lower-right readout, clear
+   of the flight reticles. The cockpit wheel carries the numeric speed. */
+#orbitHUD #orbitDock {
+  margin-top:.56rem;color:#bad0df;text-align:left;
+  font:700 max(9px,.81rem)/1.24 var(--reg);letter-spacing:.025em
+}
+#orbitDock>div {display:flex;justify-content:space-between;align-items:center;gap:.32rem;margin-top:.19rem}
+#orbitDock strong {font-weight:700;color:#fff;text-align:right;white-space:nowrap}
+#orbitDock>div:first-child strong {color:var(--a)}
+#orbitDock .dockScale {
+  position:relative;height:.42rem;margin:.47rem .28rem .62rem;
+  background:linear-gradient(to right,#4e5b6d var(--low,25%),#147f6d var(--low,25%) var(--high,75%),#4e5b6d var(--high,75%))
+}
+#orbitDock .dockScale :is(i,u) {
+  position:absolute;top:50%;transform:translate(-50%,-50%);
+  background:white;width:.16rem;height:.94rem;box-shadow:0 0 .18rem #010b13
+}
+#orbitDock .dockScale u {
+  width:.63rem;height:.63rem;transform:translate(-50%,-50%) rotate(45deg);
+  border:.14rem solid var(--a);background:#072232
+}
+#orbitDock .outside strong,#orbitHUD #orbitSpeed.braking span{color:#ffbf72}
+#orbitDock .outside i {background:#ffbf72}
+#orbitDock .outside+.dockScale u{border-color:#ffbf72}

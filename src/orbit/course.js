@@ -37,11 +37,12 @@ export function reference(s){
 }
 export const gates=[launch+400,(turnIn+turnOut)/2,dock-400].map(s=>({s,...reference(s),radius:25}))
 
-// Ease the camber across both ends of the station bend. Positive tilt
-// lowers the right tyre. The finish line falls midway through the exit.
+// Keep the 60 m transitions and the existing entry from the docking deck.
+// Unwind fully 12 m before the line so the last grid car, its rear tyres
+// and the deck triangles behind it all sit on the level part of the road.
 export function bank(s){
   const p=distance(s)
-  const t=Math.max(0,Math.min(1,(30+(p<launch?-p:Math.min(p-ring,length-p)))/60))
+  const t=Math.max(0,Math.min(1,(p-ring+30)/60,(length-p-12)/60))
   return PI/18*t*t*(3-2*t)
 }
 

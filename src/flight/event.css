@@ -68,3 +68,27 @@
   :is(#flightCue,#orbitCue,#diveCue).final.warn{animation:approachAlert .8s ease-in-out 2}
   @keyframes approachAlert{50%{box-shadow:inset 0 0 0 .15rem #ffbbaa;background-color:#bf3324}}
 }
+/* A retry must leave the next manoeuvre and distance in view. */
+.raceCue .raceRecovery{
+  margin-top:.45rem;padding-top:.38rem;border-top:1px solid #fff4;
+  color:#ffce88;font:700 max(11px,1rem)/1.2 var(--reg);letter-spacing:.04em
+}
+.raceCue.warn .raceRecovery{color:white}
+/* Keep both runway distances visible under the active cue, even if a
+   warning takes over the headline. */
+#flightLanding{
+  margin:.55rem -.35rem 0;padding:.35rem .55rem;background:#04111ccf;
+  font:700 max(.85rem,9px)/1.2 var(--reg);letter-spacing:.055em;color:#f5f9ff
+}
+#flightLanding div{display:flex;align-items:center;gap:.6rem;white-space:nowrap}
+#flightLanding strong{margin-left:auto;font:italic 700 1.36rem/1.35 var(--cond);letter-spacing:.015em}
+#flightLanding div:first-child{color:var(--a)}
+#flightLanding.late div:first-child{color:#abbbc4}
+#flightLanding div::before{content:"";width:.92rem;height:.57rem}
+#flightLanding div:first-child::before{
+  background:currentColor;clip-path:polygon(0 0,50% 30%,100% 0,100% 100%,50% 70%,0 100%)
+}
+#flightLanding div:last-child::before{
+  background:#ff3651;border-block:.09rem solid white;box-sizing:border-box
+}
+#flightLanding.late div:last-child strong{color:#ffba83}

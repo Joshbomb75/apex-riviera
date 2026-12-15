@@ -59,7 +59,11 @@ function run(course,approach,wet=false,override=false){
     if(!entry&&p.gates<route.gates.length)assert.equal(cue(),null)
   }
   assert.ok(entry,'Direct pilot reached final gate')
-  assert.equal(cue(),null)
+  if(p.resets&&race.course!=='dive'&&approach!=='manual'){
+    assert.ok(p.ghost>0&&p.air&&race.message,'Aerial retry retains the failure reason')
+    const retry=cue()
+    assert.ok(retry?.label.includes(approach)&&retry.guide,'Guidance resumes immediately on retry')
+  }else assert.equal(cue(),null)
   return {entry,p,warning,overrideSeen}
 }
 

@@ -20,7 +20,7 @@ Build first, then set `CHROME` to the Chromium executable if it differs from `/u
 | --- | --- |
 | `npm run test:menu` | Layout, repeated pointer sweeps, condition previews, silent controller navigation and the live grid |
 | `npm run test:reverse` | Keyboard, simulated gamepad and calibrated wheel inputs, shift protection, pausing and crossing the timing line |
-| `npm run test:hud` | Race displays, maps, warnings and replay views |
+| `npm run test:hud` | Race displays, maps, warnings and replay views. Run `ORBIT_LAYOUT=1 node --test tests/orbit-guidance.mjs` to check the docking display. |
 | `npm run test:play` | Headless playthrough with software rendering |
 | `npm run test:render` | Deterministic race, camera and quality checks, with images in `/tmp/` |
 | `node tests/paddock.mjs` | Circuit selection, car changes, sessions and pit stops |
@@ -28,6 +28,7 @@ Build first, then set `CHROME` to the Chromium executable if it differs from `/u
 | `npm run test:season` | Championship menus and sessions with rendering disabled |
 | `npm run test:landscapes` | WebGL weather, motion and quality captures in `dist/views` |
 | `npm run test:flight` | Flight events and controls with a simulated clock |
+| `npm run test:approaches` | Fly from the grid on scripted Direct + Manual controls. Inspect dry Canyon, wet Frostfjord and Earthrise captures in `dist/approaches`. Use `COURSE=fjord WET=0` for a dry run or `COURSE=orbit GRID=all` for both views at all five grid positions. |
 | `npm run test:canyon` | Flight cameras, rain and replays. Set `COURSE=fjord` for Frostfjord |
 | `node tests/orbit-views.mjs` and `node tests/orbit-audio.mjs` | Earthrise cameras and sound |
 | `node tests/driver-views.mjs` | HUD and menus with WebGL and a controlled clock |

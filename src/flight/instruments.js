@@ -1,16 +1,27 @@
-import {approachCue} from './approach.js'
+import {approachCue,landingDistances} from './approach.js'
 import {reverseCue} from './ground.js'
 import {eventHud} from '../eventHud.js'
-import {launchSpeed} from './race.js';
+import {launchSpeed,stallSpeed,minimumFlightSpeed} from './race.js';
 
 export function instruments(){
   const {start,showReplay,hide,cue,speed,views,detail:level}=eventHud('flight')
+  const [title,action]=cue.children
+  const marks=document.createElement('div')
+  marks.id='flightLanding'
+  marks.hidden=true
+  marks.innerHTML='<div>Ideal target<strong></strong></div><div>Last touchdown<strong></strong></div>'
+  const [ideal,limit]=marks.querySelectorAll('strong')
+  const retry=document.createElement('div')
+  retry.id='flightRecovery'
+  retry.className='raceRecovery'
+  retry.hidden=true
+  cue.append(marks,retry)
   const set=(el,text)=>{if(el.textContent!==text)el.textContent=text}
   function drive(r,view,hidden,pad,key){
     if(!start(r,view,hidden))return
     const {launch,gates,distance,touchdown,north,south,turns,name}=r.route
     const p=r.player,s=distance(p.s);
-    const air=p.air;
+    const air=p.air,recovery=p.ghost>0&&r.message;
     const m=d=>Math.max(0,Math.ceil(d))+' m';
     const climb=Math.round(p.vertical);
     const wind=Math.round(Math.abs(p.wind));
@@ -30,10 +41,19 @@ export function instruments(){
     }else if(r.countdown>0){
       label='Hold '+(pad?'RT':key('KeyW'))+' to launch';
       guide=String(Math.ceil(r.countdown));
+    }else if(!air&&recovery){
+      label='Recovery';guide=r.message;
     }else if(p.stall){
-      warn=true;guide='Lower nose';label='Stall';
-    }else if(r.message&&(!air||r.message.startsWith('Gate '+gates.length)||r.message==='Air contact')){
-      guide=r.message;label=p.ghost?'Recovery':name;warn=r.message==='Air contact';
+      warn=true;
+      const gate=gates[p.gates];
+      if(gate&&p.speed<stallSpeed){
+        label='Gate 0'+(p.gates+1)+'   /   '+m(gate.s-s);
+        guide='Throttle  ·  Min '+Math.ceil(minimumFlightSpeed*3.6)+' km/h';
+      }else{
+        label='Stall';guide='Lower nose';
+      }
+    }else if(r.message&&(!air||r.message==='Air contact')){
+      guide=r.message;label=name;warn=r.message==='Air contact';
     }else if(air){
       const gate=gates[p.gates];
       if(gate){
@@ -42,9 +62,10 @@ export function instruments(){
         const dx=gate.x-p.x,dy=gate.y-p.y;
         guide=r.assist?distance:(Math.abs(dx)<3?'Centre':dx>0?'Right':'Left')+'   ·   '+(Math.abs(dy)<3?'Level':dy>0?'Climb':'Descend');
       }else{
-        label='Touchdown   /   '+m(touchdown-s);
-        guide=r.assist?'Guided approach':Math.abs(p.x)>3?p.x>0?'Move left':'Move right':climb < -6?'Raise nose':p.y>8?'Descend':'Level wings';
-        warn=climb < -6;
+        label=r.assist?'Guided landing':'Manual landing';
+        guide=r.assist?'Land by red stripe':Math.abs(p.x)>3?p.x>0?'Move left':'Move right':
+          climb < -6?'Raise nose':p.y>8?'Descend':Math.abs(p.bank)>.24?'Level wings':'Land by red stripe';
+        warn=!r.assist&&climb < -6;
       }
     }else if(s<launch){
       label='Ramp   /   '+m(launch-s);
@@ -62,12 +83,21 @@ export function instruments(){
         break;
       }
     }
+    const distances=landingDistances(r,s)
+    marks.hidden=!distances
+    cue.classList.toggle('final',!!distances)
+    if(distances){
+      set(ideal,distances.ideal===null?'Passed':distances.ideal+' m')
+      set(limit,distances.limit+' m')
+      marks.classList.toggle('late',distances.ideal===null)
+    }
     const final=approachCue(r,s,gates,touchdown,guide)
-    cue.classList.toggle('final',!!final)
     if(final){label=final.label;guide=final.guide;warn=final.warn}
+    retry.hidden=!air||!recovery
+    set(retry,retry.hidden?'':r.message)
     cue.hidden=!guide;
     cue.classList.toggle('warn',warn);
-    set(cue.firstElementChild,label);set(cue.lastElementChild,guide);
+    set(title,label);set(action,guide);
   }
   return {drive,showReplay,hide}
 }

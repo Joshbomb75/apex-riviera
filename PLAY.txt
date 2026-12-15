@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 4.7.0 | Offline
+Windows x64 | 4.8.0 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -328,6 +328,11 @@ running and a recovery rules out a new event record. You can still finish
 and score World Tour points. Standalone records depend on the circuit,
 field, distance, conditions and guidance.
 
+In Canyon Flight, Frostfjord and Earthrise, a missed landing or a reset
+in the air takes you back to the last ring you cleared this lap. Before
+the first ring you retry the launch. You have two seconds clear of
+traffic. Start steering right away, especially on the orbital turn.
+
 FINAL APPROACH
 Set Guidance to Direct. Choose Approach > Cues for instructions or
 Assist to add steering and pitch correction after the last gate.
@@ -349,8 +354,13 @@ also changes pitch keys. Gears are automatic. The wheel motor stays off.
 In Direct, reach at least 188 km/h before the ramp. Tap climb at launch.
 Expect rising air and gusts. Leave room behind other cars and bank out
 of the wake before passing. Keep both wing tips inside each ring. Lower
-the nose to recover from a stall. After the last gate, descend, centre
-on the runway, level the wings and gently raise the nose for touchdown.
+the nose to recover from a stall. Carry at least 123 km/h through
+each ring. After the last ring, descend, centre on the runway, level
+the wings and gently raise the nose for touchdown.
+
+Aim for the mint chevrons. The second distance counts down to the red
+stripe 110 m farther on. You can still touch down after the ideal target
+until you reach that stripe. Leave room to brake for the first turn.
 
 Canyon Flight goes right then left. Brake for two right hairpins after
 landing. Frostfjord goes left, right, left. Brake for the left sweeper,
@@ -373,7 +383,12 @@ Use the left stick or calibrated wheel paddles for vertical thrust.
 
 Follow the three gates. Hold right under power through the orbital turn.
 Use S or LT to brake for a straight, centred approach at 187 km/h.
+After the last ring, white markers show your current forward speed
+and offset. The diamonds mark target speed and where you will cross
+the deck if you coast. Aim for the middle of the deck and keep speed
+in the green band (roughly 72 to 238 km/h). Arrest sideways drift.
 Match the deck and hold level until the magnetic lock takes over.
+A close approach can still lock in the first 10 m past the dock line.
 
 BOREALIS SOUND
 Choose Race > Borealis Sound > Start. The car seals automatically.

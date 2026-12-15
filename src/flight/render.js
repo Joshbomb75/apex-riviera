@@ -238,7 +238,7 @@ export function createFlightGraphics(canvas,settings){
   const car=models[0],wheel=createWheel(settings.livery),rear=rearView(car);
   car.add(wheel);
   rear.rt.setSize(budget.mirrorWidth,budget.mirrorWidth/5);
-  let mirror=0,lastView;
+  let mirror=0,lastView,lastCut;
   const shadow=V(),aim=V(),inverse=new T.Quaternion();
   const frame={camera,models,quality,menu:false,behind:false,post:!!optics};
   const emitters=[],airborne={visible:false};
@@ -307,11 +307,13 @@ export function createFlightGraphics(canvas,settings){
     }
     cascades.update(budget,camera);
     renderer.shadowMap.needsUpdate=true;
-    renderFrame(renderer,scene,camera,optics,dt,settings,route.id+'-'+view,0,frame);
+    // Never blend the frame before a recovery with the new gate position.
+    const cut=race.cutTime??p.resets;
+    renderFrame(renderer,scene,camera,optics,dt,settings,route.id+'-'+view+'-'+cut,0,frame);
     track.setReflection(null);
     if(rain)rain.visible=false;
     if(cockpit){
-      if(view!==lastView)mirror=0;
+      if(view!==lastView||cut!==lastCut)mirror=0;
       rear.vibrate(t,p,settings.motion);
       mirror-=dt;
       if(mirror<=0){
@@ -326,7 +328,7 @@ export function createFlightGraphics(canvas,settings){
         car.visible=true;
       }
     }
-    lastView=view;
+    lastView=view;lastCut=cut;
   }
   function dispose(){
     removeEventListener('resize',resize);

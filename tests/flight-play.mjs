@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import {readFileSync as file} from 'node:fs';
 import {build} from 'esbuild';
 import {chromium} from 'playwright-core';
+import {flightCourse} from '../src/flight/course.js';
+import {gates as rings} from '../src/orbit/course.js';
 
 const main=file('src/main.js','utf8').replaceAll('requestAnimationFrame(loop)','window.nextFrame=loop');
 const clock=`
@@ -189,7 +191,26 @@ try{
   await key('Space');await advance();
   assert.match(await text('#flightFilm'),/Paused/);
   await key('Escape');await mode('skyResults');
+  // A recovery deployed from a real key press must bring back the wings,
+  // keep the final ring and timer, and disqualify just this attempt from
+  // the records. Restart discards the checkpoint.
   await click('Race again');await mode('sky');
+  await page.keyboard.down('j');
+  const final=await advance(18);
+  assert.ok(final.p.air&&final.p.gates===2);
+  assert.ok(await visible('#flightLanding'));
+  await key('r');
+  const retry=await advance(.125);
+  const gate=flightCourse('canyon').gates.at(-1);
+  assert.ok(retry.time>final.time&&retry.p.resets===1&&retry.p.ghost>0);
+  assert.ok(retry.p.air&&retry.p.gates===2&&retry.p.deploy===1);
+  assert.ok(retry.p.s>=gate.s&&retry.p.s<gate.s+16);
+  assert.ok(await visible('#flightLanding'));
+  assert.match(await text('#flightRecovery'),/Retrying landing/);
+  assert.match(await text('#flightCue b'),/Land by red stripe/);
+  assert.match(await text('#flightTime'),/No record/);
+  await page.keyboard.up('j');
+  await key('Escape');await click('Restart');await mode('sky');
   await page.keyboard.down('j');
   const beforePitch=await advance(12);
   await page.keyboard.down('e');
@@ -335,8 +356,18 @@ try{
   const pb=await orbitSave();
   assert.ok(pb.records['0101']>40);
   assert.equal((await save()).records['0101'],dry.records['0101']);
-  await click('Start event');await mode('sky');await pad([7],14);
-  await pad([2]);await pad([7],69);
+  await click('Start event');await mode('sky');
+  const close=await pad([7],34);
+  assert.ok(close.p.air&&!close.p.capture&&close.p.gates===3);
+  assert.ok(await visible('#orbitDock'));
+  const orbitalRetry=await pad([2]);
+  assert.ok(orbitalRetry.time>close.time&&orbitalRetry.p.gates===3&&orbitalRetry.p.resets===1);
+  assert.ok(orbitalRetry.p.air&&orbitalRetry.p.jets===1&&orbitalRetry.p.canopy===1);
+  assert.ok(orbitalRetry.p.s>=rings.at(-1).s&&orbitalRetry.p.s<rings.at(-1).s+18);
+  assert.match(await text('#orbitRecovery'),/Retrying dock/);
+  assert.match(await text('#orbitCue b'),/Docking approach/);
+  assert.match(await text('#orbitClock'),/No record/);
+  await pad([7],69);
   assert.match(await text('#note'),/Recovered/);
   await key('Escape');await mode('hangar');
   assert.deepEqual(await orbitSave(),pb);
@@ -367,6 +398,7 @@ try{
   assert.match(await text('#choices'),/5 cars.*1 lap/);
   await click('Field');
   await click('Dive controls');assert.match(await text('#extra'),/Current Channel/);
+  assert.match(await text('#footer'),/Rise.*Dive/);
   await key('Escape');await click('Conditions');await click('Start event');await mode('sky');
   await page.keyboard.down('j');
   state=await advance(13);assert.equal(state.wet,true);assert.equal(state.view,0);

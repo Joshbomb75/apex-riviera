@@ -97,11 +97,13 @@ export function flightEvent({settings,key,panel,home,onStart,swap,activate,keys,
   const finalHint=()=>config.approach==='assist'?
     'After the last gate, centre the stick to line up with the '+finalName+'. Push firmly to override. Separate best time.':
     config.approach==='cues'?'Final approach prompts only. You control the car and keep your Manual record.':
-    'No extra help. Choose Cues for final approach alerts or Assist to guide you to the '+finalName+'.';
+    dive?'Control the fins yourself. Choose Cues for alerts or Assist for steering and pitch correction.':
+    orbital?'Fly the approach yourself. Watch the drift and speed band, then line up with the magnetic dock.':
+    'Fly the approach yourself. The distance counts down to the end of the landing zone.';
   const hint=()=>landingAssist()?finalHint():dive?(config.assist?'Hold '+key('KeyW')+' or RT. Stay shallow or tap '+key('KeyQ')+' underwater to pass in the deep current.':
     'Follow the depth cues. Use '+key('KeyE')+' to rise, '+key('KeyQ')+' to dive. Brake early after the ramp.'):config.assist?'Hold '+key('KeyW')+' or RT. Keep steering and pitch neutral for a guided first lap.':
-    orbital?'Fire the jets to steer. Use the velocity marker and brake to 187 km/h for capture.':
-    'Direct control. Climb after launch, clear all gates, then descend and flare over the runway.';
+    orbital?'Use thrust to steer. After the last ring, line up over the deck and brake towards 187 km/h.':
+    'Clear each ring. Aim for the touchdown marks and land before the end stripe.';
   let round=null,trace=null;
   function startRound(request,award,done){
     // Temporary tour settings must never replace the standalone event.
@@ -186,7 +188,7 @@ export function flightEvent({settings,key,panel,home,onStart,swap,activate,keys,
     ];
     const finalInstructions=landingAssist()?
       (dive?'Let the fins guide you up to the slipway.':orbital?'The jets correct drift and match deck speed.':'Keep speed up while the wings level for touchdown.'):
-      (dive?'Follow the depth cues up to the ramp.':orbital?'Slow to 187 km/h and centre over the deck for magnetic capture.':'Centre the car, level the wings and ease the nose up before touchdown.');
+      (dive?'Follow the depth cues up to the ramp.':orbital?'Slow to 187 km/h and centre over the deck for magnetic capture.':'Level the wings and touch down before the end stripe.');
     panel('flightHelp',dive?'Dive controls':'Flight controls',route().name+(dive?'   /   Briefing':'   /   Pilot briefing'),[
       ['Back',briefing,'back']
     ],lines.map(([l,r])=>row(l,r)).join('')+
@@ -198,7 +200,8 @@ export function flightEvent({settings,key,panel,home,onStart,swap,activate,keys,
       '<p>'+finalInstructions+' Brake for the left sweeper, follow the viaduct through the double bend and slow down for the last hairpin.</p>':
       '<p>Stay straight and reach 188 km/h before the ramp. The wings extend automatically. Clear both rings with both wing tips.</p>'+
       '<p>In Direct, tap climb as you leave the ramp, then aim right and left. '+finalInstructions+'</p>'),
-      config.assist?'A missed gate returns you to the approach. The clock keeps running. Only clean events set records.':finalHint());
+      dive?(config.assist?'Recovery keeps the clock running. Only clean events set records.':finalHint()):
+        'After the first ring, '+key('KeyR')+' or X retries from the last ring cleared in flight. The clock runs on. Only clean events set records.');
     decorate();
   }
   function start(test){

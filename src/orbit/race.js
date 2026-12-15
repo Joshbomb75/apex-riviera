@@ -3,6 +3,7 @@
 // mass in an inertial frame before projecting it back onto the course map.
 import {groundReverse} from '../flight/ground.js'
 import {approachMode,approachBlend} from '../flight/approach.js'
+import {dockIssue,dockLimits,dockSpeed,borderline} from './dock.js'
 import {orient,magnet} from './systems.js'
 import {Race} from '../physics.js'
 import {transmission,resetTransmission} from '../transmission.js'
@@ -20,7 +21,18 @@ const ease=t=>clamp(t)**2*(3-2*clamp(t))
 const track={length,width,curvature}
 const g=9.81,sealAt=95
 const lane=id=>id?(id%2?-4.5:4.5):0
-export const launchSpeed=160/3.6,dockSpeed=52
+export const launchSpeed=160/3.6
+export {dockSpeed}
+
+function flightIssue(c){
+  if(c.speed<12)return 'Too slow'
+  if(c.y < -18)return 'Too low'
+  if(c.y>145)return 'Too high'
+  if(abs(c.x)>105)return c.x<0?'Left of course':'Right of course'
+  if(abs(c.drift+c.heading)>1.35)return 'Off heading'
+  return ''
+}
+
 const roadFields=['s','x','speed','steer','spin','gear','reverseReady','rpm','throttle','brake',
   'impact','latG','longG','ride','shock','slip']
 
@@ -68,6 +80,24 @@ function orbitTarget(s,id){
   const bend=clamp(min((s-turnIn+130)/130,(turnOut-s+130)/130))
   return min((101-14*ease(bend))*pace[id],
     sqrt(dockSpeed**2+2*14*max(0,dock-60-s)))
+}
+
+// Restore a stable tangent through the cleared hoop even after a spin or
+// dive through its edge. Compute station-frame velocity once at the original
+// crossing so repeated retries cannot build up speed.
+function checkpoint(c,gate){
+  const s=gate.s,x=gate.x+lane(c.id),f=sample(s)
+  const a=reference(s-1),b=reference(s+1)
+  const along=1-f.curvature*x,right=(b.x-a.x)/2,up=(b.y-a.y)/2
+  const targetSpeed=orbitTarget(s,c.id),speed=min(c.speed,targetSpeed)
+  const scale=speed/hypot(along,right,up)
+  const sn=-sin(f.yaw),cs=cos(f.yaw),climb=atan2(up,hypot(along,right))
+  return {
+    s:c.s-distance(c.s)+s,x,y:gate.y,lap:c.lap,gates:c.gates,
+    air:true,canopy:1,jets:1,deploy:1,aided:c.aided,gear:c.gear,
+    targetSpeed,speed,heading:atan2(right,along),pitch:climb,climb,
+    vx:scale*(along*sn+right*cs),vz:scale*(-along*cs+right*sn),vertical:scale*up
+  }
 }
 
 function thrust(c,input,f,limit,trim){
@@ -169,6 +199,7 @@ export class OrbitRace {
     this.message=''
     this.messageTime=0
     this.starts=new Float64Array(this.cars.length)
+    this.checkpoints=this.cars.map(()=>null)
   }
 
   get lap(){return this.player.lap}
@@ -183,21 +214,29 @@ export class OrbitRace {
 
   recover(){
     if(this.countdown||this.finishTime!==null||this.time<(this.retryAfter??0))return false
-    this.reset(this.player,'Back on track')
+    const p=this.player
+    this.reset(p,!p.air?'Back on track':!p.gates?'Retrying launch':
+      p.gates===gates.length?'Retrying dock':'Retrying gate '+(p.gates+1))
     return true
   }
 
   reset(c,message){
-    if(c===this.player)this.retryAfter=this.time+1
+    if(c===this.player){
+      this.retryAfter=this.time+1
+      this.overriding=false
+    }
     const p=distance(c.s)
-    // A retry cannot skip space, earn extra velocity, or advance a lap.
-    // Restart before either shell moves so a cut never skips the seal.
+    // Use the last scored hoop of this lap. Before gate one, restart
+    // early enough for the canopy to seal and the jets to deploy.
     const retry=c.air||p>sealAt&&p<dock
+    const saved=this.checkpoints[c.id]
     const s=retry ? c.s-p+sealAt : c.s
     const speed=c.gear===-1?0:min(c.speed,retry?30:16)
     Object.assign(c,vehicle(c.id),{
       s,speed,lap:c.lap,ghost:2,resets:c.resets+1,gates:retry?0:c.gates
     })
+    if(retry&&saved?.lap===c.lap)Object.assign(c,saved)
+    this.starts[c.id]=c.s
     Object.assign(this.attitude[c.id],{yaw:0,pitch:0,roll:0,rail:0})
     this.attach(c)
     this.notify(c,message,2.5)
@@ -301,38 +340,49 @@ export class OrbitRace {
   }
 
   freeFlight(c,dt,input){
-    const before=distance(c.s),x=c.x,y=c.y
+    const before=distance(c.s),{x,y,vx,vz,vertical,heading}=c
     const trim=approachBlend(this,c,before,gates,dock,input)
     fly(c,this.attitude[c.id],dt,input,this.traffic(c).limit,trim)
     const p=distance(c.s)
     const gate=gates[c.gates]
+    const offCourse=flightIssue(c)
+    if(offCourse)return this.reset(c,offCourse)
     if(gate&&p>=gate.s){
       // Intersect the gate plane between ticks. Require clearance for the
       // chassis, including the side pods, rather than just its centre.
       const t=clamp((gate.s-before)/max(.001,p-before))
-      if(hypot(x+t*(c.x-x)-gate.x,y+t*(c.y-y)+.8-gate.y)>gate.radius-2.2){
+      if(before>gate.s||hypot(x+t*(c.x-x)-gate.x,y+t*(c.y-y)+.8-gate.y)>gate.radius-2.2){
         this.reset(c,'Missed gate '+(1+c.gates))
         return
       }
       c.gates++
+      this.checkpoints[c.id]=checkpoint(c,gate)
       this.notify(c,'Gate '+c.gates+' / '+gates.length)
     }
-    if(abs(c.x)>105||c.y < -18||c.y>145||c.speed<12||abs(c.drift+c.heading)>1.35){
-      this.reset(c,'Off course   /   Retry launch')
-    }else if(p>=dock){
-      if(c.gates!==gates.length||abs(c.x)>8||abs(c.heading)>.26||abs(c.vx)>8){
-        this.reset(c,'Dock missed   /   Centre on the lights')
-      }else if(c.y<-.7||c.y>7||abs(c.vertical)>7){
-        this.reset(c,'Dock missed   /   Level above deck')
-      }else if(c.vz<20||c.vz>66){
-        this.reset(c,'Match deck speed   /   Aim for 187 km/h')
+    if(p>=dock){
+      if(c.gates!==gates.length)return this.reset(c,'Missed gate '+(1+c.gates))
+      const end=dock+dockLimits.window
+      if(p>=end){
+        // A braking car may become eligible between samples, just before
+        // or just after the final coil. Judge it at the actual cutoff.
+        const t=clamp((end-before)/max(.001,p-before))
+        const issue=dockIssue({
+          x:x+t*(c.x-x),y:y+t*(c.y-y),vx:vx+t*(c.vx-vx),vz:vz+t*(c.vz-vz),
+          vertical:vertical+t*(c.vertical-vertical),heading:heading+t*wrap(c.heading-heading)
+        })
+        if(issue||before>end)return this.reset(c,issue||'Past dock')
       }else{
-        c.capture=true
-        // Latch the nearest guide rail once. A large lateral velocity
-        // cannot make the car oscillate between competing rails.
-        this.attitude[c.id].rail=clamp(Math.round((c.x-.14*c.vx)/4.5),-1,1)*4.5
-        this.notify(c,'Docking',.85)
+        const issue=dockIssue(c)
+        if(issue){
+          if(!borderline(c))this.reset(c,issue)
+          return
+        }
       }
+      c.capture=true
+      // Latch the nearest guide rail once. A large lateral velocity
+      // cannot make the car oscillate between competing rails.
+      this.attitude[c.id].rail=clamp(Math.round((c.x-.14*c.vx)/4.5),-1,1)*4.5
+      this.notify(c,'Docking',.85)
     }
   }
 
@@ -366,6 +416,7 @@ export class OrbitRace {
     c.spin=(c.spin+c.speed*dt/.36)%(2*PI)
     if(distance(c.s)<touchdown)return
     c.capture=c.air=false
+    this.checkpoints[c.id]=null
     rates.yaw=rates.pitch=rates.roll=c.alpha=0
     c.y=c.heading=c.bank=c.pitch=c.drift=c.climb=c.vx=c.vz=0
     c.impact=.18+.6*clamp(-c.vertical/8)

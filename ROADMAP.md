@@ -1,5 +1,12 @@
 # APEX Riviera roadmap
 
+## [4.8 · Landings and checkpoints](releases/4.8.0.md)
+
+- Try **Direct → Manual** in Canyon Flight and Frostfjord. Fly past the mint target and touch down before the red stripe. Compare the distance readouts in daylight and night rain. Check braking room for the first corner.
+- Check the Earthrise grid from cockpit and chase, then use the coast prediction and brake cue to dock. Try arriving too fast, too high and off centre. Check that each miss tells you what to correct.
+- Miss a gate or press **R / X** in the air. Check the next gate, the running clock and the absence of a new record. Try this on lap two and during a World Tour round.
+- Before release, have two drivers warm up and try five manual approaches each per circuit without coaching. Look for at least three successes per driver on each course and a clear explanation of every miss.
+
 ## [4.7 · Quiet menus and reverse](releases/4.7.0.md)
 
 - Sweep from World Tour to Back and back again. The buttons stay still. Check mouse, keyboard and controller navigation with the master volume up. Race and replay sound should still work.

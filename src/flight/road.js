@@ -122,10 +122,12 @@ function steelwork(scene,wet){
     const d=direction.subVectors(b,a).length();
     position.lerpVectors(a,b,.5);
     rotation.setFromUnitVectors(unitZ,direction.normalize());
-    const key=[Math.floor((position.x+54)/200),Math.floor(position.z/265),lit].join('/');
+    const key=[Math.floor((position.x+54)/200),Math.floor(position.z/265),!!lit].join('/');
     if(!groups.has(key))groups.set(key,{lit,parts:[]});
     const color=new T.Color(tint);
-    if(lit)color.multiplyScalar(wet?4.8:1.85);
+    // The runway markings share lamp batches. Keep their signal colours
+    // below the exposure that washes lit geometry out to white in rain.
+    if(lit===true)color.multiplyScalar(wet?4.8:1.85);
     const transform=new T.Matrix4().compose(position,rotation,size.set(w,h,d));
     groups.get(key).parts.push({transform,color});
   }
@@ -345,9 +347,43 @@ function signs(scene,structure,track){
   for(const side of [-1,1])panel('LAUNCH',launch-64,side*12.9,2.07,4.5,1.4,'#62fff1');
 }
 
+// The ideal touchdown and the last legal contact are distinct. All paint and
+// lights use the same straight deck and metre coordinates as contact scoring.
+export function landingZone({launch,landing,touchdown,cutoff,width},{beam,box}){
+  const mint=0x00efb4,red=0xff0422,marker='marker';
+  const paint=(x,s,w,d,color,lit=false)=>box(x,.008,launch-s,w,.016,d,color,lit);
+  const edge=width/2-2.5;
+  for(const side of [-1,1]){
+    // Inset rails leave the centre clear. Tightening bars count down the
+    // last 60 m in amber before the red limit.
+    const from=landing+16,to=cutoff-4;
+    paint(side*edge,(from+to)/2,.32,to-from,0xe1eee8);
+    for(let s=from+5;s<to-3;s+=s<cutoff-60?16:8){
+      if(abs(s-touchdown)<11)continue;
+      paint(side*(edge-.88),s,1.08,3.4,s<cutoff-60?mint:amber,marker);
+    }
+    // Opposing chevrons converge at the ideal touchdown station.
+    for(const d of [-1,1]){
+      beam(V(side*5.9,.009,launch-touchdown+d*7),V(side*1.45,.009,launch-touchdown),1.48,.018,mint,marker);
+    }
+    // These vertical beacons remain readable at the shallow angle of the
+    // cockpit view. Keep them outside the wing envelope and the brake boards.
+    const x=side*(width/2+.5);
+    for(const [s,color] of [[touchdown,mint],[cutoff,red]]){
+      box(x,1.82,launch-s,1.02,3.65,.85,steel);
+      box(x,2.21,launch-s+.44,.89,2.94,.078,color,marker);
+      box(x,3.64,launch-s,1.22,.24,.98,color,marker);
+    }
+  }
+  paint(0,touchdown,2.9,.95,mint,marker);
+  // One full-width red stripe with white edges, unmistakable against rain.
+  paint(0,cutoff,width,6,red,marker);
+  for(const d of [-1,1])paint(0,cutoff+d*4.2,width,.94,white);
+}
+
 function roadFurniture(scene,track,structure,wet){
   const {beam,box}=structure,frame=track.sample;
-  const {length,launch,landing,curvature,lip,ramp,id}=track.route;
+  const {length,launch,landing,cutoff,curvature,lip,ramp,id}=track.route;
   const threshold=launch-landing, stripe=id==='fjord'?0x087eb5:papaya;
   const lamps=[],aim=[];
   const count=Math.ceil((length+launch-landing)/4),step=(length+launch-landing)/count;
@@ -382,7 +418,7 @@ function roadFurniture(scene,track,structure,wet){
   // overhead lamps. The hard-deck lights resume after the landing flare.
   for(let i=0;i<round(length/track.lampSpacing);i++){
     const s=track.lampOffset+i*track.lampSpacing;
-    if(s>=launch-140&&s<landing+126)continue;
+    if(s>=launch-140&&s<cutoff+12)continue;
     if([0,launch-252,crossSpan(track.route)].some(v=>abs(v-s)<10))continue;
     const {pos,right,forward}=frame(s);
     for(const sign of [-1,1]){
@@ -415,6 +451,7 @@ function roadFurniture(scene,track,structure,wet){
   for(let i=0;i<32;i++)for(let j=0;j<2;j++)
     box((i-15.5)*.625,.002,launch+(j-.5)*.625,.625,.004,.625,(i+j)%2?0x191d23:white);
   // Distant threshold piano keys and a PAPI-style pair of approach bars.
+  landingZone(track.route,structure);
   box(0,-1,threshold-.09,20,1.95,.19,steel);
   for(const side of [-1,1]){
     for(let i=0;i<6;i++)box(side*(1.13+i*1.19),.004,threshold-8,.68,.008,13,white);

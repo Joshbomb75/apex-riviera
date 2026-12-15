@@ -130,21 +130,23 @@ test('under direct control both surfaces are driveable and rain costs grip',()=>
   assert.ok(wet>dry+3)
 })
 
-test('missed gates, overshoot and undershoot return to the approach without advancing laps',()=>{
-  for (const [input,reason] of [
-    [p=>({steer:-1}), /gate 1/],
-    [p=>({steer:1}), /gate 2/],
-    [p=>({pitch:p.s>800 ? 1 : 0}), /Missed runway/],
-    [p=>({pitch:p.s>800 ? -1 : 0}), /Short landing/]
+test('missed gates, overshoot and undershoot preserve cleared gates without advancing laps',()=>{
+  for (const [input,reason,count] of [
+    [p=>({steer:-1}), /gate 1/,0],
+    [p=>({steer:1}), /gate 2/,1],
+    [p=>({pitch:p.s>800 ? 1 : 0}), /Missed runway/,2],
+    [p=>({pitch:p.s>800 ? -1 : 0}), /Short landing/,2]
   ]) {
     const r=new CanyonRace({solo:true})
     until(r,c=>c.resets>0,c=>c.air ? {...flat,...input(c)} : flat)
     const c=r.player
     assert.match(r.message,reason)
-    assert.ok(c.s<launch-200 && c.ghost>0 && c.speed<launchSpeed)
-    assert.equal(c.gates,0)
-    assert.equal(c.deploy,0)
-    assert.equal(c.air,false)
+    assert.ok(c.ghost>0)
+    assert.equal(c.s,count?gates[count-1].s:100)
+    assert.equal(c.speed>=launchSpeed,!!count)
+    assert.equal(c.gates,count)
+    assert.equal(c.deploy,+!!count)
+    assert.equal(c.air,!!count)
     assert.equal(r.laps.length,0)
     assert.equal(r.finishTime,null)
   }
@@ -160,8 +162,8 @@ test('a slow launch cannot drive across the gap, and manual recovery preserves t
   r.recover()
   assert.equal(r.time,before)
   assert.equal(r.player.resets,2)
-  assert.equal(r.player.gates,0)
-  assert.ok(r.player.s<launch-200)
+  assert.equal(r.player.gates,1)
+  assert.equal(r.player.s,gates[0].s)
   until(r,()=>r.finishTime!==null,()=>flat,80)
   assert.ok(r.finishTime>before+40)
 })
@@ -197,7 +199,7 @@ test('manual keyboard flight can clear both hoops and needs a flare to survive t
   for (const flare of [true,false]) {
     const r=new CanyonRace({solo:true,assist:false})
     until(r,c=>c.air)
-    until(r,c=>!c.air,({s})=>({
+    until(r,c=>!c.air||c.resets,({s})=>({
       throttle:1, digital:true,
       steer:s<400 ? 1 : s>540 && s<640 ? -1 : s>776 && s<819 ? 1 : 0,
       pitch:s<435 ? 1 : s>876 && (!flare || s<970) ? -1 : 0
@@ -208,9 +210,9 @@ test('manual keyboard flight can clear both hoops and needs a flare to survive t
       assert.ok(Math.abs(r.player.x)<2)
       assert.match(r.message,/Touchdown/)
     } else {
-      assert.match(r.message,/Hard landing/)
+      assert.match(r.message,/Descending too fast/)
       assert.equal(r.player.resets,1)
-      assert.ok(r.player.s<launch)
+      assert.equal(r.player.s,gates.at(-1).s)
     }
   }
 })

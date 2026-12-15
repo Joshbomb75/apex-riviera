@@ -180,17 +180,23 @@ for(const device of ['keyboard','wheel','gamepad']){
 test('a missed gate, excessive dock speed and off-centre arrival all return to a safe retry',()=>{
   for(const [where,change,reason] of [
     [gates[0].s-5,{x:32},/gate 1/],
-    [dock-3,{vz:80},/speed/],
-    [dock-3,{x:10},/Centre/],
-    [dock-3,{y:9},/Level/]
+    [dock-3,{vz:80},/Too fast/],
+    [dock-3,{x:10},/Right of deck/],
+    [dock-3,{y:9},/Too high/]
   ]){
     const r=new OrbitRace({solo:true}),p=r.player
     until(r,c=>c.s>=where)
     Object.assign(p,change)
     until(r,c=>c.resets===1,()=>full,.3)
     assert.match(r.message,reason)
-    assert.ok(p.ghost>0&&p.s<launch&&p.speed<launchSpeed&&!p.air)
-    assert.equal(p.gates,0)
+    assert.ok(p.ghost>0)
+    if(where<gates[0].s){
+      assert.ok(p.s<launch&&p.speed<launchSpeed&&!p.air)
+      assert.equal(p.gates,0)
+    }else{
+      assert.equal(p.s,gates.at(-1).s)
+      assert.ok(p.air&&!p.capture&&p.gates===gates.length)
+    }
     assert.equal(p.lap,1)
     assert.deepEqual(r.laps,[])
     const time=r.time
