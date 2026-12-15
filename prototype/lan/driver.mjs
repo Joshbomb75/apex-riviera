@@ -22,6 +22,7 @@ async function exchange(){
       method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
       body:JSON.stringify(client?{seq:++seq,buttons,ready}:'sync'),signal:AbortSignal.timeout(1800)
     })
+    if(response.status>=500)throw Error('Waiting for host')
     if(!response.ok){
       done=true
       say(response.status===409?'This seat is in use. Open your own link.':'Open the private link shown by the host.')
@@ -31,6 +32,7 @@ async function exchange(){
     stamp=performance.now()
     lead=Math.min(12,Math.round((stamp-sent)/(2000*step)))
     if(!client){
+      el('route').textContent=response.headers.get('X-Riviera-Route')==='relay'?'RELAY':'DIRECT'
       seq=packet.seq
       ready=packet.tick>=0
       client=new Client(graphics.track,packet.index)

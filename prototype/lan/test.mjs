@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {createTrack} from '../../src/track.js'
 import {Client,finish,keys,Sprint} from './sprint.mjs'
 import {host} from './host.mjs'
+import {relay} from './relay.mjs'
 
 const track=createTrack(null,'azur')
 const frames=(s,n)=>{for(let i=0;i<n;i++)s.advance()}
@@ -75,6 +76,46 @@ test('private links control only their own seat, with no client-selected state',
   assert.equal(sprint.drivers[1].seq,0)
 })
 
+async function trial(t,viaRelay){
+  const hub=viaRelay?await relay({port:0}):null
+  if(hub)t.after(()=>hub.server.close())
+  const game=await host({port:0,manual:true,relay:hub?.link})
+  t.after(()=>game.server.close())
+  return {...game,hub}
+}
+
+test('private invite pins one guest, preserves its sequence and never grants the host seat',async t=>{
+  await assert.rejects(relay({ip:'0.0.0.0'}),/private IPv4/)
+  const {links:[a,b],invite,sprint,hub,server}=await trial(t,true)
+  const {origin,hash}=new URL(invite)
+  assert.notEqual(origin,new URL(a).origin)
+  assert.notEqual(hash,new URL(b).hash)
+  assert.equal((await post(hub.link,'sync')).status,403,'host key cannot drive')
+  assert.equal((await post(a,input(1),{Authorization:'Bearer '+hash.slice(1)})).status,403)
+  assert.equal((await post(invite,'sync',{Origin:new URL(b).origin})).status,403)
+  assert.equal((await post(invite,{...input(1),index:0})).status,400)
+  assert.equal((await fetch(origin+'/poll',{method:'POST',headers:{Authorization:'Bearer '+hash.slice(1)}})).status,403)
+  sprint.tick=0
+  assert.equal((await post(b,input(81,keys.gas))).status,200)
+  frames(sprint,75)
+  assert.equal(sprint.drivers[1].buttons,0)
+  const synced=await (await post(invite,'sync')).json()
+  assert.equal(synced.index,1)
+  assert.equal(synced.seq,81)
+  assert.ok(synced.cars[1].car.s>0)
+  assert.equal(synced.cars[1].car.s,sprint.drivers[1].race.cars[0].s)
+  assert.equal((await post(invite,input(81))).status,409)
+  assert.equal((await post(invite,input(82,keys.left))).status,200)
+  assert.equal(sprint.drivers[1].buttons,keys.left)
+  assert.equal(sprint.drivers[0].seq,0)
+  assert.equal((await post(b,input(83))).status,200,'direct route resumes the same seat')
+  await assert.rejects(host({port:0,relay:hub.link}),/409/,'a different race must use a fresh relay')
+  await new Promise(resolve=>server.close(resolve))
+  const lost=await post(invite,input(84,keys.gas))
+  assert.ok([503,504].includes(lost.status),'no response fabricated after shutdown')
+  assert.equal(sprint.drivers[1].seq,83)
+})
+
 // Reuse the assisted digital steering exercise from tests/physics.mjs. Inputs
 // travel over HTTP. Only the host clock is accelerated to keep this test short.
 function driver(car){
@@ -84,9 +125,14 @@ function driver(car){
   return keys.gas|(steer<0?keys.left:steer>0?keys.right:0)
 }
 
-for(const first of [0,1])test('two loopback clients finish independently, lead seat '+first,async t=>{
-  const {links,server,sprint}=await host({port:0,manual:true})
-  t.after(()=>server.close())
+for(const viaRelay of [false,true])for(const first of [0,1])
+test((viaRelay?'forced relay':'direct')+' loopback clients finish independently, lead seat '+first,async t=>{
+  const {links,invite,sprint,server}=await trial(t,viaRelay)
+  let guestBytes=0,snapshots=0,hostRequests=0
+  if(viaRelay){
+    links[1]=invite
+    server.on('request',()=>hostRequests++)
+  }
   const clients=links.map((_,i)=>new Client(track,i))
   let firstAt=null,complete=false
   for(let n=1;n<720;n++){
@@ -94,7 +140,10 @@ for(const first of [0,1])test('two loopback clients finish independently, lead s
       const buttons=n>12+(i===first?0:12)?driver(c.lanes[i].cars[0]):0
       const reply=await post(links[i],input(n,buttons))
       assert.equal(reply.status,200)
-      const snap=await reply.json()
+      assert.equal(reply.headers.get('X-Riviera-Route'),viaRelay&&i===1?'relay':'direct')
+      const body=await reply.text()
+      if(i===1){guestBytes+=Buffer.byteLength(body);snapshots++}
+      const snap=JSON.parse(body)
       assert.equal(snap.index,i)
       c.reconcile(snap)
       assert.equal(c.frame(.25).cars[0].s,sprint.drivers[i].race.cars[0].s)
@@ -116,4 +165,8 @@ for(const first of [0,1])test('two loopback clients finish independently, lead s
     frames(sprint,30)
   }
   assert.equal(complete,true)
+  if(viaRelay){
+    assert.equal(hostRequests,snapshots,'only the left driver reached the host directly')
+    t.diagnostic(snapshots+' guest snapshots, '+Math.round(guestBytes/snapshots)+' mean bytes')
+  }
 })
