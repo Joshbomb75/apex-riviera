@@ -38,6 +38,6 @@
 #diveFilm i{display:block;height:100%;background:var(--a)}
 
 /* Keep the jets and tail in the frame when the hangar uses a 16:9 still. */
-#panel:is(.hangar,.flightHelp)[data-course="dive"]{background-position:center,center,right center,center}
+#panel:is(.hangar,.guidance,.flightHelp)[data-course="dive"]{background-position:center,center,right center,center}
 
 #diveDepth.locking{--info:#ffd18c}

@@ -27,7 +27,8 @@ Build first, then set `CHROME` to the Chromium executable if it differs from `/u
 | `npm run test:wheel` | Simulated devices, menus and disconnection |
 | `npm run test:season` | Championship menus and sessions with rendering disabled |
 | `npm run test:landscapes` | WebGL weather, motion and quality captures in `dist/views` |
-| `npm run test:flight` | Flight events and controls with a simulated clock |
+| `npm run test:flight` | Flight, orbit and dive controls, legacy guidance choices, record isolation and return to manual road gears with a simulated clock |
+| `node tests/finish-sound.mjs` | Compare the engine and music channels during the final straight, automatic film, skip, standings, manual replay and next start. Repeat in rain with Films off. |
 | `npm run test:approaches` | Fly from the grid on scripted Direct + Manual controls. Inspect dry Canyon, wet Frostfjord and Earthrise captures in `dist/approaches`. Use `COURSE=fjord WET=0` for a dry run or `COURSE=orbit GRID=all` for both views at all five grid positions. |
 | `npm run test:canyon` | Flight cameras, rain and replays. Set `COURSE=fjord` for Frostfjord |
 | `node tests/orbit-views.mjs` and `node tests/orbit-audio.mjs` | Earthrise cameras and sound |

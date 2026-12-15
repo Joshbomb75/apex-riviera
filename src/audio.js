@@ -220,6 +220,12 @@ export function gripSounds(p) {
   }
 }
 
+// The automatic slow-motion finish is picture only. The replay the
+// player chooses from standings still carries the original race audio.
+export function filmAudio({kind,paused}) {
+  return !paused && (kind === 'intro' || kind === 'replay') ? kind : 'off'
+}
+
 export class RaceAudio {
   get caption() { return this.engineer.caption || '' }
 
@@ -228,6 +234,7 @@ export class RaceAudio {
     this.engineer = new Engineer()
     this.volume = 1
     this.traffic = new Map()
+    this.loopGains = []
     this.gear = 1
     this.lastImpact = 0
     this.cutUntil = 0
@@ -288,6 +295,7 @@ export class RaceAudio {
     this.intake.source.connect(this.plenum)
     this.induction=ctx.createGain()
     this.induction.gain.value=0
+    this.loopGains.push(this.induction.gain)
     this.plenum.connect(this.induction).connect(this.mix)
     const mesh = bearings(ctx, false)
     this.gears = this.loop(mesh, 'lowpass', 4700)
@@ -340,6 +348,7 @@ export class RaceAudio {
     filter.frequency.value = frequency
     const gain = ctx.createGain()
     gain.gain.setValueAtTime(0, ctx.currentTime)
+    this.loopGains.push(gain.gain)
     source.connect(filter).connect(gain).connect(destination)
     source.start(ctx.currentTime, offset)
     return { source, filter, gain }
@@ -361,6 +370,17 @@ export class RaceAudio {
   setVolume(v) {
     this.volume = clip(v)
     if (this.ctx) this.output.gain.setTargetAtTime(this.volume, this.ctx.currentTime, .02)
+  }
+
+  fadeFinish() {
+    // Fade the whole mix, including reflections and one-shots. Retire
+    // the sustained revs too, so reopening the output for another grid
+    // or a replay cannot bring back the last frame of the previous race.
+    this.setVolume(0)
+    this.releaseSession()
+    if (!this.ctx) return
+    const now = this.ctx.currentTime
+    for (const gain of this.loopGains) gain.setTargetAtTime(0, now, .05)
   }
 
   beep(go) {

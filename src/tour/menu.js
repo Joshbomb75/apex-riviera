@@ -55,7 +55,7 @@ export function worldTour({panel,row,icon,home,launchRoad,launchSpecial}){
     const actions=[]
     if(event){
       const tip=event.type==='road'?'Start from P5. Your usual driving aids apply. Finish the race to bank points.':
-        event.type==='dive'?'The shallow line is shorter. Dive before the split to follow the current and compare your times.':
+        event.type==='dive'?'Automatic gears. Use the pitch controls or shift paddles to dive and rise. Dive before the split to follow the current.':
         event.type==='orbit'?'Seal the canopy, steer with thrust and slow down for magnetic capture.':
         'Reach 188 km/h before takeoff. Pass through each gate and set up for landing.'
       actions.push(['Start round',launch,'go',undefined,message||notice||tip])

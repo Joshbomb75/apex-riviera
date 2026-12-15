@@ -186,8 +186,15 @@ try {
   const road=await page.evaluate(()=>JSON.parse(localStorage.getItem('riviera-08')).settings.venue);
   assert.equal(road,'dune');
   console.log('Windows opened the three-lap Earthrise grid and restored the previous road circuit.');
+  // Check the actual packaged app with a new event and manual road aids.
+  await click('Settings');await click('Driving aids');
+  await click('Braking & steering assist');await click('Gearbox');
+  await page.keyboard.press('Escape');await page.keyboard.press('Escape');
+  await page.waitForSelector('#panel.home');
   await click('Race');await click('Borealis Sound');await click('Race setup');
   await page.waitForSelector('#panel.hangar');
+  assert.match(await page.locator('#extra').textContent(),/Direct · Manual/);
+  assert.match(await page.locator('#note').textContent(),/Automatic gears/);
   assert.match(await page.locator('#choices').textContent(),/5 cars/);
   await click('Conditions');
   await click('Distance');
@@ -195,11 +202,16 @@ try {
   await page.waitForSelector('#diveHUD #divePlace');
   assert.match(await page.locator('#divePlace').textContent(),/Borealis Sound.*P[1-5].*Lap 1.*3/);
   await page.keyboard.press('Escape');
+  await page.waitForSelector('#panel.skyPause');
+  assert.match(await page.locator('#extra').textContent(),/GuidanceDirect · Manual/);
   await click('Leave event');
   await page.waitForSelector('#panel.hangar');
   await click('Back');await click('Back');
   await page.waitForSelector('#panel.home');
   assert.equal(await page.locator('#panel.home #choices button:first-child i').textContent(),'Last race · Borealis Sound');
+  const prefs=await page.evaluate(()=>JSON.parse(localStorage.getItem('riviera-08')).settings);
+  assert.equal(prefs.manual,true);
+  assert.equal(prefs.assist,false);
   console.log('Windows opened the Borealis Sound grid and returned to the main menu.');
   assert.deepEqual(errors,[]);
   console.log('Time trial, tyre telemetry and pause passed on Windows.');

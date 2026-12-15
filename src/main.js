@@ -22,7 +22,7 @@ import {Recorder,introLength,finishLength} from './film.js';
 import {Benchmark} from './benchmark.js';
 import {createGraphics} from './graphics.js';
 import {Music} from './music.js';
-import {RaceAudio} from './audio.js';
+import {RaceAudio,filmAudio} from './audio.js';
 import {Session,duration,drivers,step} from './session.js';
 import {createHud} from './hud.js';
 import {exportResults,exportButton} from './exports.js';
@@ -138,7 +138,7 @@ function footer(){
       hint(['Navigate','↑','↓'],...extra,['Select','Enter'],['Back','Esc']);
     return;
   }
-  if(mode==='tests'||mode==='skyReport'||mode==='confirmReset'||el('panel').classList.contains('benchmark')){
+  if(mode==='tests'||mode==='skyReport'||mode==='guidance'||mode==='confirmReset'||el('panel').classList.contains('benchmark')){
     el('footer').innerHTML=padUsed?hint(['Navigate','LS / D-pad'],['Select','A'],['Back','B']):
       hint(['Navigate','↑','↓'],['Select','Enter'],['Back','Esc']);
     return;
@@ -332,7 +332,7 @@ function previewCircuit(i){
   el('panel').toggleAttribute('data-preview',preview);
   el('extra').innerHTML=describeCircuit(i,info,preview);
   el('note').textContent=preview?'Select to race here. '+courseCard(id).description:
-    info.lighting==='changing'?'Dry qualifying. A shower and a drying line during the race.':courseCard(id).description;
+    info.lighting==='changing'?'Dry qualifying. A shower and a drying line during the race.':info.controls||courseCard(id).description;
 }
 function paddock(index=primary,which){
   prev='home';
@@ -733,6 +733,7 @@ function scoreSeason(s){
   if(s.scored)save();
 }
 function results(){
+  audio.fadeFinish();
   const s=session;
   if(s.stage==='qualifying'){qualifyingResults();return}
   scoreSeason(s);
@@ -759,6 +760,7 @@ function back(){
   else if(mode==='raceSetup')paddock(setupRow,venueIndex);
   else if(mode==='garage'&&prev==='car')customize(2);
   else if(mode==='confirmReset')list[0][1]();
+  else if(mode==='guidance')list.at(-1)[1]();
   else if(mode==='hangar')flight.home();
   else if(mode==='flightHelp')flight.briefing();
   else if(mode==='skyPause')flight.resume();
@@ -854,7 +856,7 @@ function setup(id,index=0){
     change('Replay music','replayMusic');
     items[0][4]='Overall level for the car, environment and music. Menus are silent.';
     items[1][4]='Show race updates as captions, even when muted. Replays and performance tests hide them.';
-    items[2][4]='Adjust the music in race cinematics and replays. Set to 0% to switch it off.';
+    items[2][4]='Adjust the music in race intros and replays. Set to 0% to switch it off.';
     items[3][4]='Add a quiet instrumental track to the recorded race sounds. Pausing stops both.';
     note='Music and radio settings are saved on this device.';
   }else if(id==='driving'){
@@ -869,7 +871,7 @@ function setup(id,index=0){
     change('Stick dead zone','deadzone',[.04,.08,.12,.16,.2],['4%','8%','12%','16%','20%']);
     change('Corner guide','coach');
     change('Collision damage','damage');
-    const notes=['Assists with braking, steering and yaw stability. You still choose the line.',
+    const notes=['Controls braking and steering help. Special events set to Follow road use this setting too.',
       'Reduces brake pressure at a tyre about to lock.',
       'Limits torque when a driven tyre loses grip.',
       settings.manual?'Shift with '+key('KeyQ')+' / '+key('KeyE')+' or B / A. Stop in first and shift down for reverse.':
@@ -1189,7 +1191,8 @@ function playFilm(kind){
   el('filmSub').textContent=kind==='intro'?'Riviera Grand Prix   /   '+conditions():
     replay?'Director':'Chequered flag   /   '+duration(session.finishTime);
   updateFilmHints();
-  audio.setVolume(settings.volume/100);
+  if(kind==='finish')audio.fadeFinish();
+  else audio.setVolume(settings.volume/100);
   last=performance.now();
 }
 function updateFilmHints(){
@@ -1245,7 +1248,7 @@ function drawFilm(dt){
   const time=replay?recording.start+film.time:recording.end-(film.length-film.time)*.54;
   const race=intro?session.race:recording.at(time);
   if(replay)hud.replay(race);
-  if(advance>0&&!film.paused)audio.update(advance,race.cars[0],race.cars,{race},false,film.view,film.rate);
+  if(advance>0&&filmAudio(film)!=='off')audio.update(advance,race.cars[0],race.cars,{race},false,film.view,film.rate);
   el('playhead').style.transform='scaleX('+film.time/film.length+')';
   if(replay)el('filmTime').textContent=duration(film.time).slice(0,6)+'  /  '+duration(film.length).slice(0,6)+'    '+film.rate+'×'+(film.paused?'    Paused':'');
   if(intro)clock+=advance;
@@ -1256,7 +1259,7 @@ function drawFilm(dt){
 function soundtrack(){
   if(tour||benchmark)return 'off';
   if(mode==='skyReplay')return flight.replayRunning?'replay':'off';
-  if(mode==='film')return film.paused?'off':film.kind==='finish'?'results':film.kind;
+  if(mode==='film')return filmAudio(film);
   return 'off';
 }
 function loop(now){
@@ -1344,7 +1347,7 @@ function loop(now){
     }
   }
   // Static posters need no background race render or per-frame GPU work.
-  const poster=['hangar','flightHelp','focusTest'].includes(mode)||
+  const poster=['hangar','flightHelp','guidance','focusTest'].includes(mode)||
     ((mode==='venues'||mode==='raceSetup')&&!el('panel').hasAttribute('data-live'));
   if(!poster&&(running||menu||preview||dirty)){
     clock+=dt;
@@ -1362,7 +1365,7 @@ function loop(now){
 // road save, calibration and the single input/animation loop alive.
 const flightOptions={settings,key,panel,keys,
   onStart:id=>recent.remember(id),
-  home:()=>paddock(setupRow,venueIndex),
+  home:(quick=false)=>paddock(quick?primary:setupRow,venueIndex),
   activate(id){
     mode=id;dirty=true;
     el('panel').hidden=el('hud').hidden=el('film').hidden=true;

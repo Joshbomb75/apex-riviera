@@ -178,6 +178,18 @@ try{
          if(id==='orbit')assert.equal(await conditionsRow.count(),0)
          else await option('Conditions',weather(id,condition))
          if(n===0)await shot(i===courses.length-1?'setup':'setup-'+id)
+         if(id==='dive'&&n===0){
+           await option('Guidance','Follow road')
+           assert.match(await page.textContent('#extra'),/In useAssisted/)
+           const guidance=button('Guidance'),box=await guidance.boundingBox()
+           for(const next of ['Direct','Assisted','Follow road']){
+             await page.mouse.click(box.x+18,box.y+box.height/2)
+             await option('Guidance',next)
+             assert.deepEqual(await guidance.boundingBox(),box,'Guidance moved at '+width)
+             assert.equal(await button('Approach').count(),Number(next==='Direct'))
+             if(next==='Direct')await shot('setup-direct')
+           }
+         }
          if(exhaustive&&n===0&&conditions.length>1){
            await conditionsRow.focus();await key('ArrowRight')
            await scene(id,conditions[1],loaded)

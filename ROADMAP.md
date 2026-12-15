@@ -2,7 +2,7 @@
 
 ## Release plan after the 4.7 playtest
 
-[4.7 is public](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.7.0). The [4.8 build](releases/4.8.0.md) is in playtest. Finish its manual landing checks before changing assistance defaults. Later milestones are proposals.
+[4.7 is public](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.7.0). The [4.8 build](releases/4.8.0.md) is in playtest. Keep 4.8 available for its uncoached landing checks. [4.8.1](releases/4.8.1.md) is a separate playtest build. Milestones from 4.9 onward are proposals.
 
 | Version | Driver experience | What to verify |
 | --- | --- | --- |

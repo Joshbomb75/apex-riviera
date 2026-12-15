@@ -3,6 +3,7 @@ import {mechanismFraming} from '../photoLens.js';
 import {EventRumble} from './rumble.js';
 import {disarmReverse} from './ground.js';
 import {approaches,eventKey} from './approach.js';
+import {followsRoad,needsChoice,syncGuidance,guidanceOptions,guidanceIndex,chooseGuidance,approachLabels,drivingMode} from './guidance.js';
 import {DiveRace} from '../dive/race.js';
 import * as strait from '../dive/course.js';
 import {DiveAudio} from '../dive/audio.js';
@@ -28,7 +29,7 @@ import {DiveGhost} from '../tour/trace.js';
 import {step,duration} from '../session.js';
 
 const station={name:'Earthrise',launch,landing,length:orbitalLength,gates:orbitalGates};
-const defaults={course:'canyon',approach:'manual',wet:false,assist:true,solo:false,laps:1,view:1};
+const defaults={course:'canyon',approach:'manual',wet:false,assist:true,followRoad:true,solo:false,laps:1,view:1};
 const views=['Cockpit','Chase','T-cam'];
 const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
 const row=(name,value)=>'<div class="row"><span>'+name+'</span><b>'+value+'</b></div>';
@@ -37,8 +38,10 @@ function restore(slot,orbital,dive){
   const config={...defaults,view:orbital||dive?0:1},records={};
   try{
     const data=JSON.parse(localStorage.getItem(slot));
+    config.followRoad=followsRoad(data?.config);
     if(data?.config?.course==='fjord')config.course='fjord';
     if(approaches.includes(data?.config?.approach))config.approach=data.config.approach;
+    if(config.followRoad===false)config.assist=false;
     for(const k of presets){
       const v=data?.config?.[k];
       if(k==='view'?[0,1,2].includes(v):k==='laps'?[1,3].includes(v):typeof v==='boolean')config[k]=v;
@@ -89,8 +92,7 @@ export function flightEvent({settings,key,panel,home,onStart,swap,activate,keys,
     dataset.course=config.course;
     dataset.condition=lighting();
   }
-  const category=(course=config.course)=>eventKey({...config,course});
-  const personal=course=>duration(records[category(course)]);
+  const personal=(options=config)=>duration(records[eventKey(options)]);
   const conditions=()=>dive?(config.wet?'Aurora':'Polar day'):orbital?'Orbital station':config.wet?'Night rain':'Sunny day';
   const finalName=dive?'slipway':orbital?'dock':'runway';
   const landingAssist=()=>!config.assist&&config.approach==='assist';
@@ -125,13 +127,17 @@ export function flightEvent({settings,key,panel,home,onStart,swap,activate,keys,
   }
   function save(){
     if(round||survey||focused)return;
+    syncGuidance(config,settings.assist);
     try{localStorage.setItem(slot,JSON.stringify({config,records}));saved=true}catch{saved=false}
   }
   // Previewing a circuit in the picker must not replace the saved choice.
   const courseId=id=>dive?'dive':orbital?'orbit':id==='fjord'?'fjord':'canyon';
+  const depthTip=()=>'Automatic gears. Use '+key('KeyQ')+' / '+key('KeyE')+' or the shift paddles to dive and rise.';
   function summary(id){
-    return {conditions:conditions(),lighting:lighting(),best:personal(courseId(id)),field:config.solo?'Solo':'5 cars',
-      format:config.assist?'Assisted':'Direct',distance:config.laps===1?'1 lap':'3 laps'};
+    const preview={...config,course:courseId(id)};
+    syncGuidance(preview,settings.assist);
+    return {conditions:conditions(),lighting:lighting(),best:personal(preview),field:config.solo?'Solo':'5 cars',
+      controls:dive?depthTip():null,format:preview.assist?'Assisted':'Direct',distance:config.laps===1?'1 lap':'3 laps'};
   }
   function cycleWeather(){
     if(orbital)return;
@@ -140,7 +146,8 @@ export function flightEvent({settings,key,panel,home,onStart,swap,activate,keys,
   }
   function selectCourse(id,launch=false){
     config.course=courseId(id);
-    if(launch)start(false);
+    syncGuidance(config,settings.assist);
+    if(launch)launchEvent(true);
     else menu();
   }
   // A targeted run borrows the same camera and weather as that event.
@@ -151,29 +158,55 @@ export function flightEvent({settings,key,panel,home,onStart,swap,activate,keys,
     config.course=courseId(id);
     start(test);
   }
+  // Both Start buttons pass through here. A Tour or a graphics test borrows
+  // its own settings and never resolves a standalone preference.
+  function launchEvent(quick=false){
+    if(!needsChoice(config,settings.assist)){start(false);return}
+    const choose=index=>{
+      // Commit this choice with the rest of the setup after the first draw.
+      chooseGuidance(config,index,settings.assist);
+      start(false);
+    };
+    const scope=orbital||dive?route().name:'Canyon Flight + Frostfjord';
+    panel('guidance','Choose guidance',scope,[
+      ['Follow road settings',()=>choose(0),'go',undefined,'Start in Direct with Manual approach. Future starts follow your road assist setting.'],
+      ['Keep Assisted',()=>choose(2),'go',undefined,'Start with guidance on, even when road assists are off. Change this later in Race setup.'],
+      ['Back',()=>quick?home(true):menu(),'back',undefined,'Return without changing your saved settings.']
+    ],row('Road braking & steering','Off')+row('Saved guidance','Assisted'));
+    decorate();
+  }
   function menu(index=0,error=''){
+    syncGuidance(config,settings.assist);
     const items=[];
     const change=(k,values,index=items.length)=>dir=>{
+      if(k==='approach')config.followRoad=false;
       config[k]=values?values[(values.indexOf(config[k])+dir+values.length)%values.length]:!config[k];
       save();menu(index);
     };
     const {length,name,gates}=route();
-    items.push(['Start event',()=>start(false),'go',undefined,error||hint()]);
+    items.push(['Start event',()=>launchEvent(),'go',undefined,error||(dive?depthTip():hint())]);
     items.push(['Field',change('solo'),null,config.solo?'Solo':'5 cars','Race four rivals or practise alone. Each field has its own records.']);
     items.push(['Distance',change('laps',[1,3]),null,config.laps===1?'1 lap':'3 laps',dive?'Each lap combines a dive, the wet hairpin and a run along the seawall.':'Each lap combines one flight with a road section.']);
     if(!orbital)items.push(['Conditions',change('wet'),null,conditions(),dive?'Drive in polar daylight or follow the station lights under the aurora.':'Night rain reduces grip on the road and strengthens crosswinds.']);
-    items.push(['Guidance',change('assist'),null,config.assist?'Assisted':'Direct',
-      !config.assist?'Steer and pitch manually through the gates. Set Approach below to customise the final section.':
-      dive?'Assisted follows the depth profile. Direct gives you control of the fins, steering and speed.':orbital?'Assisted trims drift and speed. Direct gives you control over thrust, coasting and braking.':'Assisted steers and brakes on the road and trims the flight path. Direct gives you control of the line.']);
+    const guidanceRow=items.length,choice=guidanceIndex(config);
+    const scope=orbital||dive?'':'Both flights share this. ';
+    const guideHelp=config.followRoad?'Road assist on gives Assisted. Off gives Direct + Manual.':
+      config.assist?'Assisted guides steering and speed regardless of your road setting.':
+      'Steer and control pitch yourself. Approach sets help for the final section.';
+    items.push(['Guidance',dir=>{
+      chooseGuidance(config,(choice+dir+guidanceOptions.length)%guidanceOptions.length,settings.assist);
+      save();menu(guidanceRow);
+    },null,guidanceOptions[choice],scope+guideHelp]);
     if(!config.assist)items.push(['Approach',change('approach',approaches),null,
-      {manual:'Manual',cues:'Cues',assist:'Assist'}[config.approach],finalHint()]);
+      approachLabels[config.approach],finalHint()]);
     items.push(['Camera',change('view',[0,1,2]),null,views[config.view],dive?'Watch the pressure canopy from inside or see the waterjets and fins unfold in chase view.':orbital?'See the canopy seal from the cockpit or watch the jets swing out in chase view.':'Chase shows the wing deployment. You can change views throughout the race.']);
     const controls=dive?'Dive controls':'Flight controls';
     items.push([controls,help,'help',undefined,'Review the controls and guidance for '+name+'.'],
-      ['Back',home,'back',undefined,'Return to circuit selection.']);
-    panel('hangar',name,(dive?'Arctic Grand Prix':orbital?'Orbital station':'Flight')+'   /   '+(length/1000).toFixed(2)+' km   /   '+gates.length+' gates',items,row('Best event',personal()),'',index);
+      ['Back',()=>home(),'back',undefined,'Return to circuit selection.']);
+    panel('hangar',name,(dive?'Arctic Grand Prix':orbital?'Orbital station':'Flight')+'   /   '+(length/1000).toFixed(2)+' km   /   '+gates.length+' gates',items,row('In use',drivingMode(config))+row('Best event',personal()),'',index);
     decorate();
-    if(!saved)document.getElementById('note').textContent='Storage unavailable. Event times are kept for this session.';
+    document.getElementById('panel').classList.toggle('assisted',config.assist);
+    if(!saved)document.getElementById('note').textContent='Storage unavailable. Choices and times last only for this session.';
   }
   function briefing(){menu((orbital?5:6)+Number(!config.assist))}
   function help(){
@@ -305,7 +338,7 @@ export function flightEvent({settings,key,panel,home,onStart,swap,activate,keys,
       ['Resume',resume,'go'],['Restart',restart,'retry'],
       ...(clip.end-clip.start>.25?[['Instant replay',watch,'film']]:[]),
       [round?'World Tour':'Leave event',exit,'back']
-    ],row('Lap',race.lap+' / '+race.totalLaps)+row('Time',duration(race.time))+
+    ],row('Guidance',drivingMode(race))+row('Lap',race.lap+' / '+race.totalLaps)+row('Time',duration(race.time))+
       (round?'':row('Event record',race.player.resets?'Ineligible after recovery':'Eligible')),hint());
   }
   function finish(){
@@ -315,7 +348,7 @@ export function flightEvent({settings,key,panel,home,onStart,swap,activate,keys,
       results();
       return;
     }
-    const id=category();
+    const id=eventKey(config);
     if(!race.player.resets&&(!records[id]||race.finishTime<records[id])){
       records[id]=race.finishTime;record=true;
     }

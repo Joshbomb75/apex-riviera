@@ -164,3 +164,41 @@ test('pausing keeps the radio history while a session exit drops the old driver 
   assert.equal(sound.engineer.session,null)
   assert.equal(sound.prevPlayer,null)
 })
+
+test('the flag fades the shared output and retires sustained player and rival sounds',()=>{
+  const sound=new RaceAudio()
+  const param=()=>({
+    events:[],
+    setValueAtTime(value,at){this.events.push({value,at})},
+    setTargetAtTime(value,at,response){this.events.push({value,at,response})}
+  })
+  const node=props=>({...props,connect(to){return to}})
+  const ctx=sound.ctx={
+    currentTime:82,
+    createGain:()=>node({gain:param()}),
+    createBiquadFilter:()=>node({frequency:{},Q:{}}),
+    createBufferSource:()=>node({start(){}})
+  }
+  sound.output=ctx.createGain()
+  const player=sound.loop({},'lowpass',1800)
+  const rival=sound.loop({},'lowpass',1200)
+  sound.traffic.set(1,{voice:rival})
+  sound.setVolume(.7)
+  ctx.currentTime=84
+  sound.fadeFinish()
+  assert.equal(sound.volume,0)
+  for(const gain of [sound.output.gain,player.gain.gain,rival.gain.gain]){
+    const {value,at,response}=gain.events.at(-1)
+    assert.equal(value,0)
+    assert.equal(at,84)
+    assert.ok(response>0&&response<=.05,'smooth fade on the audio clock')
+  }
+  // Skip immediately to standings and start another race. No queued
+  // automation from the old race should cut this unmute short.
+  ctx.currentTime+=.016
+  sound.fadeFinish()
+  sound.setVolume(.7)
+  assert.equal(sound.output.gain.events.at(-1).value,.7)
+  assert.ok(sound.output.gain.events.every(event=>event.at<=ctx.currentTime))
+  assert.doesNotThrow(()=>new RaceAudio().fadeFinish())
+})

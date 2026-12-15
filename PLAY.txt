@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 4.8.0 | Offline
+Windows x64 | 4.8.1 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -307,14 +307,24 @@ in round four. This choice applies only to the tour.
 FLIGHT, ORBIT AND DIVE SETUP
 In Race, select Canyon Flight, Frostfjord, Earthrise or Borealis Sound.
 Choose Start to use your saved settings or Race setup to change them.
-For a first lap, leave Guidance on Assisted, hold W or RT and keep
-steering and pitch neutral. Choose Direct to control the whole route.
+New events follow Settings > Driving aids > Braking & steering assist.
+With that on, hold W or RT for an Assisted lap. With it off, you start
+in Direct with Manual approach. Changing gearbox alone has no effect.
+Check In use in Race setup or Guidance on the pause screen.
+
+If an older Assisted setting conflicts with your road aids, choose
+Follow road settings or Keep Assisted before the first start. Back
+leaves the choice open. Existing Direct and approach choices carry
+over. Canyon Flight and Frostfjord share guidance. Earthrise and
+Borealis Sound each remember their own choice. Graphics tests and
+World Tour keep their settings separate.
 
 Field       Choose 5 cars to race four rivals or Solo to practise.
 Distance    Select 1 lap or 3 laps.
 Conditions  Choose Sunny day or Night rain for either flight. Borealis
             Sound offers Polar day or Aurora. Earthrise is always in orbit.
-Guidance    Direct adds an Approach row for the final section.
+Guidance    Follow road tracks your road assist. Choose Direct or
+            Assisted to override it. Changing Approach selects Direct.
 Camera      Cockpit, Chase or T-cam. Change with C or Y during the event.
 
 Open Flight controls or Dive controls for a briefing. Choose Start event
@@ -395,6 +405,8 @@ Choose Race > Borealis Sound > Start. The car seals automatically.
 The steering wheel shows depth and vertical speed under water. Chase
 shows the waterjets and fins unfolding. Pass gate one at 18 m depth.
 
+Gears shift automatically here. The shift keys or wheel paddles control
+depth instead. Your road gearbox, ABS and traction control stay saved.
 In Assisted, stay shallow for the mint Ice Slot or tap Q after entering
 the water and before gate one for the amber Current Channel at 50 m.
 Tap E to change back before gate one. Both routes merge at 18 m.
@@ -455,7 +467,8 @@ tests hide the captions.
 Menu navigation and Pause are silent. Saved tracks and favourites
 carry over from older versions.
 
-Races are music-free. The Coastal Run melody returns at the finish.
+At the flag, the engine and rivals fade out. The automatic finish film
+and standings are silent. Replays you open still have driving sounds.
 Switch Replay music on for a quieter half-time arrangement. Pausing
 stops both music and race sounds. Vehicle, traffic and environmental
 sounds follow the replay speed. Set Music volume to 0% to silence the

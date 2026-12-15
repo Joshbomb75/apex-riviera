@@ -1,18 +1,21 @@
-#panel:is(.hangar,.flightHelp){
+#panel:is(.hangar,.guidance,.flightHelp){
   background:linear-gradient(90deg,#06101cfc 0%,#081729ef 24%,#07132220 57%,transparent 83%),
     linear-gradient(0deg,#05111fdd,transparent 24%),
     var(--scene) right center / 80% auto no-repeat,#0a1825;
   background-size:cover,cover,max(90vw,177.78vh) auto,cover;
   background-position:center,center,15vw center,center
 }
-#panel:is(.hangar,.flightHelp) .sheet{width:26rem}
-#panel:is(.hangar,.flightHelp) #subtitle{color:#ffba7b}
+#panel:is(.hangar,.guidance,.flightHelp) .sheet{width:26rem}
+#panel:is(.hangar,.guidance,.flightHelp) #subtitle{color:#ffba7b}
 #panel:is(.hangar,.flightHelp) h1{font-size:3.75rem;white-space:nowrap}
-#panel:is(.hangar,.flightHelp,.skyPause,.skyResults) #note{font-size:1rem;letter-spacing:.012em;line-height:1.35;text-transform:none;min-height:3em;color:#e4edf4}
-#panel.hangar .row{font-size:1.05rem;letter-spacing:.02em}
-#panel.hangar .row b{color:var(--a)}
+#panel.guidance h1{font-size:3.2rem}
+#panel:is(.hangar,.guidance,.flightHelp,.skyPause,.skyResults) #note{font-size:1rem;letter-spacing:.012em;line-height:1.35;text-transform:none;min-height:3em;color:#e4edf4}
+#panel:is(.hangar,.guidance) .row{font-size:1.05rem;letter-spacing:.02em}
+#panel:is(.hangar,.guidance) .row b{color:var(--a)}
 #panel.hangar nav{gap:.32rem}
-#panel.hangar button{height:2.07rem}
+/* Reserve the hidden Approach row so repeated clicks stay on Guidance. */
+#panel.hangar.assisted nav::after{content:''}
+#panel.hangar button,#panel.hangar.assisted nav::after{height:2.07rem}
 #flightSample{position:fixed;bottom:6vh;left:50%;transform:translateX(-50%);font:700 .9rem var(--reg);letter-spacing:.12em;color:var(--a);background:#081622e8;padding:.6rem 1rem;text-transform:uppercase}
 #panel.hangar button:first-child{height:3.1rem}
 #panel.flightHelp p{font:500 1rem/1.4 var(--reg);margin:.9rem 0}
@@ -47,7 +50,7 @@
 #flightFilm div{width:100%;height:.18rem;background:#a7bed76e}
 #flightFilm i{display:block;height:100%;background:var(--a)}
 @media(max-aspect-ratio:16/10){
-  #panel:is(.hangar,.flightHelp){background-position:center,center,5vw center,center}
+  #panel:is(.hangar,.guidance,.flightHelp){background-position:center,center,5vw center,center}
 }
 
 .skyReport.comparison tbody tr:last-child{font-weight:700;background:#32f7ce1c;border-top:2px solid var(--a)}

@@ -4,6 +4,24 @@ import {createTrack} from '../src/track.js';
 import {Session,step} from '../src/session.js';
 import {Recorder,shot,introLength,finishLength} from '../src/film.js';
 import {Benchmark} from '../src/benchmark.js';
+import {filmAudio} from '../src/audio.js';
+import {cueVolume} from '../src/music.js';
+
+test('automatic finish is silent and only manual replay honours Replay music',()=>{
+  for(const replayMusic of [false,true]){
+    const settings={volume:100,music:100,replayMusic};
+    const finish=filmAudio({kind:'finish',paused:false,rate:1});
+    assert.equal(finish,'off');
+    assert.equal(cueVolume(finish,settings),0);
+    assert.equal(filmAudio({kind:'intro'}),'intro');
+    for(const rate of [.25,.5,1,2]){
+      const replay=filmAudio({kind:'replay',paused:false,rate});
+      assert.equal(replay,'replay');
+      assert.equal(cueVolume(replay,settings)>0,replayMusic);
+      assert.equal(filmAudio({kind:'replay',paused:true,rate}),'off');
+    }
+  }
+});
 
 test('replay wraps, seeks, and leaves all seven live cars and result unchanged',()=>{
   const session=new Session(createTrack(),false,true);
