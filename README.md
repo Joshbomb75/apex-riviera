@@ -6,9 +6,9 @@ Race through the streets of Port Azur, climb Col du Vent and slipstream down the
 
 Extract the **entire ZIP** into a fresh folder, then open **Apex Riviera.exe**. The Windows build is unsigned. GitHub’s source archives omit the executable.
 
-[See the new circuits and controls](PLAYTEST.md) · [Watch the 3.6 transformations](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/night-ferry/Transformations.mp4) · [Hear the 3.6 medley](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/night-ferry/Night-Ferry.mp3) · [Release guide](ROADMAP.md)
+[Watch the transformations](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/full-motion/Transformations.mp4) · [Four songs and a bonus medley](PLAYTEST.md#soundtrack) · [Photo gallery](PLAYTEST.md#on-the-circuits) · [Release guide](ROADMAP.md)
 
-[![Driver’s view under the aurora at Borealis Sound](media/night-ferry/aurora.jpg)](PLAYTEST.md)
+[![Earthrise jet assembly on the studio turntable. Watch the 3.7 film.](media/full-motion/burn.jpg)](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/full-motion/Transformations.mp4)
 
 ## Try it in 3.7
 
@@ -21,7 +21,7 @@ Extract the **entire ZIP** into a fresh folder, then open **Apex Riviera.exe**. 
 - **Keep control until final approach.** Set **Guidance** to **Direct**, then set **Approach** to **Assist**. Clear the last gate and ease the stick towards centre. The car helps you land, dock or resurface. A firm input overrides the correction on that axis. **Cues** leaves the whole manoeuvre to you. Assist has separate event times.
 - **Listen in slow motion.** Pause after a launch, select **Instant replay** and press **A** or **Enter** twice. At quarter speed you can hear the latches engage as the wings move into place. Under **Settings → Sound & radio**, adjust the original score or opt into music during replays.
 
-See the [3.2–3.7 release notes](ROADMAP.md#player-feedback-series) for what changed on the road, in the air, underwater and in orbit. The [Windows build checks](https://github.com/Joshbomb75/apex-riviera/actions/workflows/windows.yml) cover packaging and an extracted executable.
+See the [3.2–3.7 release notes](ROADMAP.md#player-feedback-series) for what changed on the road, in the air, underwater and in orbit. The [Windows build checks](https://github.com/Joshbomb75/apex-riviera/actions/runs/49426387116) cover packaging and an extracted executable.
 
 ### Reproduce the checks and previews
 

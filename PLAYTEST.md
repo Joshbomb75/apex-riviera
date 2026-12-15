@@ -4,9 +4,50 @@
 
 ## 3.7 in motion
 
+[**Watch Full Motion** · 0:25 · MP4](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/full-motion/Transformations.mp4) · [**Hear the full drop** · 2:58 · MP3](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/full-motion/05-Night-Ferry-Extended-Medley.mp3)
+
+The film shows the game’s actual moving parts on a studio turntable, with close-up cameras, dedicated lighting and slower pump rotation. **Redline Relay** plays its final sixteen bars. Click any photo to see the full frame.
+
+| 0:00 · Canyon Flight | | |
+| --- | --- | --- |
+| [![Open wing bay](media/full-motion/bay.jpg)](media/full-motion/bay.jpg) | [![Wing rolling out of its carriage](media/full-motion/unfold.jpg)](media/full-motion/unfold.jpg) | [![Wings at full span](media/full-motion/span.jpg)](media/full-motion/span.jpg) |
+| **0:08 · Earthrise** | | |
+| [![Pressure canopy over the driver](media/full-motion/seal.jpg)](media/full-motion/seal.jpg) | [![Paired scissor links carrying the jet](media/full-motion/scissors.jpg)](media/full-motion/scissors.jpg) | [![Thrusters firing](media/full-motion/burn.jpg)](media/full-motion/burn.jpg) |
+| **0:16 · Borealis Sound** | | |
+| [![Front wheel shutter closing](media/full-motion/shutter.jpg)](media/full-motion/shutter.jpg) | [![Pump sitting inside the open bay](media/full-motion/pump.jpg)](media/full-motion/pump.jpg) | [![Deployed waterjet and fin](media/full-motion/fin.jpg)](media/full-motion/fin.jpg) |
+
 Try **Settings → Sound & radio → Menu track**. Leave **Playlist** selected to hear all four songs or switch to a favourite. Look for the title above the volume controls. Leave the menu for a race and come back to hear where you left off.
 
 For a close look at the mechanisms, start a special event, drive past the launch and choose **Pause → Instant replay**. Select quarter speed. Scrub back across the launch, then let it play. At Earthrise and Borealis Sound, follow the two light strips from the side rails to the centre of the roof. On the flight circuits, watch the wing doors clear the carriage before it extends.
+
+### Soundtrack
+
+The 3.6 preview stopped eleven seconds into the replay arrangement. The **extended medley** keeps that arrangement going for all 48 seconds, then brings back the main theme for a final chorus and a closing chord. The first four tracks below play in the game. The medley is a bonus recording for this page.
+
+| Stereo MP3 | Time | Listen for |
+| --- | ---: | --- |
+| [Night Ferry](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/full-motion/01-Night-Ferry.mp3) | 2:18 | The original opening, a half-time bridge and a new melody over the returning theme |
+| [Coastline Radio](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/full-motion/02-Coastline-Radio.mp3) | 2:21 | Clavinet on the left, a picked answer on the right and a swinging backbeat |
+| [Polar Signal](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/full-motion/03-Polar-Signal.mp3) | 2:31 | Bells, strings and felt piano trading a rising phrase |
+| [Redline Relay](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/full-motion/04-Redline-Relay.mp3) | 2:16 | A 172 BPM break, a pause for solo keys and one last sprint |
+| [Night Ferry · Extended Medley](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/full-motion/05-Night-Ferry-Extended-Medley.mp3) | 2:58 | The menu, circuit browser, garage, introduction, results and replay themes in one take |
+
+### On the circuits
+
+These are 1600 × 900 captures from the game on Ultra+. The studio lights are off.
+
+| Canyon Flight | Frostfjord |
+| --- | --- |
+| [![Banking by the waterfall](media/full-motion/canyon.jpg)](media/full-motion/canyon.jpg) | [![Crossing the glacier gate](media/full-motion/frostfjord.jpg)](media/full-motion/frostfjord.jpg) |
+| **Earthrise** | **Borealis Sound** |
+| [![Racing over the night side of Earth](media/full-motion/earthrise.jpg)](media/full-motion/earthrise.jpg) | [![Submerged at the ice slot](media/full-motion/borealis.jpg)](media/full-motion/borealis.jpg) |
+| [![Cockpit under the orbital canopy](media/full-motion/earthrise-cockpit.jpg)](media/full-motion/earthrise-cockpit.jpg) | [![Cockpit beneath the ice](media/full-motion/borealis-cockpit.jpg)](media/full-motion/borealis-cockpit.jpg) |
+
+### 3.7 checks
+
+All 357 automated tests passed. A separate browser test checked menu navigation with two simulated controllers and matched the four on-screen titles to the playing songs. The [Windows build](https://github.com/Joshbomb75/apex-riviera/actions/runs/49426387116) checks 1,419 poses across three chassis during deployment, retraction, steering and suspension travel. A second local run with `SAMPLES=800` checked 9,819 poses and 129,557,244 candidate triangle pairs. Neither run found an unexpected intersection among the parts checked.
+
+The clearance tests allow intentional contact at joints and bearings. They sample specific positions and loads, so a brief crossing elsewhere is still possible. The captures use software rendering. They do not measure frame rates on an RTX 5060.
 
 ## 3.6 on the starting grid
 
