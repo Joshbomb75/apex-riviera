@@ -1,11 +1,58 @@
 # APEX Riviera roadmap
 
+## Release plan after the 4.7 playtest
+
+[4.7 is public](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.7.0). The [4.8 build](releases/4.8.0.md) is in playtest. Finish its manual landing checks before changing assistance defaults. Later milestones are proposals.
+
+| Version | Driver experience | What to verify |
+| --- | --- | --- |
+| **4.8.1** | Follow road assist preferences in unconfigured special events. Keep explicit overrides. Fade the engine and rivals at the flag and remove the automatic finish music. | Drive Col du Vent with manual gears and aids off, enter Borealis Sound, relaunch and return. Check a fresh and upgraded save. Record the final straight through standings, then replay and race again. |
+| **4.9** | Angle-dependent wall and car contact, a speed cost for wall riding and right-stick look. | Clean braking beats wall riding before penalties on all three roads. Both cars react and recover. Looking around leaves steering, shifting and flight inputs unchanged. |
+| **4.10** | Two states in Choose circuit with a continuous live preview. | A confirms the highlighted course in green and focuses Start. B returns to that row. Check held inputs and mixed devices. Cycle through all seven courses and 16 lighting variants without stale scenery or camera resets. |
+| **4.11** | Select Solo through five cars for standalone special events and two through seven for standalone road Grands Prix, including the player. | Test every count from setup through results and replay. Preserve solo sessions, series grids, benchmarks, older records and ghosts. |
+| **4.12** | Short, skippable intros on all seven circuits and a trackside Grand Prix finish. | Compare 3.5 and 4 seconds at Port Azur against the current 6.6. Blend into the chosen view. Check skips, Films off, clock and lights, instant retries, close finishes and quiet standings. |
+| **4.13** | Optional racing line in road Practice and Time Trial, moved out of 4.10 for dedicated lap testing. | Test Off, Corners and Full lap in rain and dry conditions. Compare with fast legal laps. Verify identical timing and physics with the overlay on and off. |
+| **5.0** | Host or join a private two-player race. Show both live cars angled toward the camera, one slightly ahead, with names, liveries and ready status. | Run a dry Port Azur sprint on two Windows PCs. Swap hosts, finish in both orders, disconnect and rematch. Check matching results under latency and loss. Verify internet play across households before advertising it. |
+
+### Decisions to test with drivers
+
+- **Guidance.** In the released 4.7 HTML, turning road aids off at Col du Vent left Borealis set to Assisted on first visit. After selecting Direct, both choices survived a browser reload. Verify an upgraded save in the Windows build. If the road braking and steering assist is off, propose Direct + Manual for an unconfigured event. An older Assisted save may be intentional. Offer a one-time choice on an ambiguous mismatch. Explain Borealis automatic gears and depth controls before driving. Keep road gearbox, ABS and traction control intact. Tour and performance tests must never overwrite preferences.
+- **Circuit selection.** In Browse, focus and hover can preview a circuit. Only confirmation opens Ready. There, keep the selected row green with a checkmark, limit focus to actions and require a fresh press to start. Setup and Garage return to Ready. Back from Ready returns to the chosen row. Back from Browse goes Home. Preserve quick repeat for the last race actually launched.
+- **Network play.** Keep both cars and ready states readable even with matching paint. Keep solo play fully offline and multiplayer results separate from offline records and seasons.
+
+### Engineering and playtest commitments
+
+- **4.8 preview prototype.** During the 4.8 playtest, prototype Port Azur → Earthrise → Borealis Sound in one lightweight scene. Keep the car animated and the camera fixed while the scenery and equipment change. Check rapid switching on Low and Ultra+. Keep the prototype separate from the landing candidate. The full selector remains scheduled for 4.10.
+- **4.9 network prototype.** Separate player input from car number. Give each PC a local camera, HUD and immediate control response, then reconcile positions with the host’s simulation. On two PCs over a local network, run a dry Port Azur sprint with equal cars. Both drivers must finish independently before enabling multiplayer contact.
+- **4.10 connection test.** By the end of 4.10, prove direct joining on a local network, then test a private invite across two home networks and force a relay fallback. Document which connections work and who would pay for and maintain any hosted service. Resolve those questions before committing to it. Private two-player racing remains scheduled for 5.0.
+
+#### 4.9 · Handling and visibility
+
+Compare clean braking with shallow wall riding at matched entry speeds through the next straight on all three roads. Clean runs must win on elapsed time before penalties, dry and wet, with assists and damage on and off. **A throttle-only run must no longer complete the Port Azur Grand Prix.** Repeat the original test with default assists. Finishing with three invalid laps still fails this check.
+
+Film a rear tap, rear-quarter hit, squeeze and pile-up from both cars. Check that both rotate and move appropriately, recover without wedging against a wall and avoid repeated impacts. Review braking and stability separately with a novice driving a clean lap. Use right-stick look on all seven courses while shifting and flying where applicable. Identical inputs with and without free look must produce the same trajectory.
+
+#### 4.10 · Live circuit selection
+
+Record slow and rapid passes across all seven circuits and 16 lighting variants. Check the changing forecast separately. Repeat 50 full list cycles on Low and Ultra+. Inspect frame times and memory. Compare frames for changes in camera angle, distance, framing, animation time, paint and equipment. Force late and failed loads to verify stale scenery is discarded and the correct 4.6 still appears on failure. Browsing must never start a race or write a save. Match the confirmed preview to the starting grid.
+
+#### 5.0 · Private racing
+
+Run the packaged build on two Windows PCs. Swap hosts, change liveries, join and leave, and inspect both screens from Low at 720p through ultrawide. Race door to door, switch windows, finish in both orders, disconnect and rematch. Repeat with 100 ms round-trip latency and 2% packet loss. Require matching penalties and results, no duplicate impacts and no frozen host simulation. Demonstrate a full race across two home networks before advertising internet play.
+
+### How to judge each build
+
+- **Drivers.** Run the same short session with defaults, then with manual gears and minimal aids. In the air, use Direct + Manual. Collect each driver's impressions separately. Log the device, conditions, unexpected assistance, recovery time, unexplained resets and every point where someone needed help.
+- **Evidence.** Keep matching clips from 4.6, the previous build and the candidate. Include cursor motion, cockpit view, replay and audio. Compare the same manoeuvre, weather and camera side by side.
+- **Hardware.** Check new and upgraded saves, packaged Windows startup, controller and wheel behaviour, audio and frame times on a gaming PC alongside automated tests. Record which checks still need hardware or a second player.
+
 ## [4.8 · Landings and checkpoints](releases/4.8.0.md)
 
-- Try **Direct → Manual** in Canyon Flight and Frostfjord. Fly past the mint target and touch down before the red stripe. Compare the distance readouts in daylight and night rain. Check braking room for the first corner.
-- Check the Earthrise grid from cockpit and chase, then use the coast prediction and brake cue to dock. Try arriving too fast, too high and off centre. Check that each miss tells you what to correct.
-- Miss a gate or press **R / X** in the air. Check the next gate, the running clock and the absence of a new record. Try this on lap two and during a World Tour round.
-- Before release, have two drivers warm up and try five manual approaches each per circuit without coaching. Look for at least three successes per driver on each course and a clear explanation of every miss.
+- **Canyon Flight and Frostfjord.** Compare daylight and night rain from the same final-ring positions as 4.6. From the last ring, show the distance to the red cutoff, 110 m beyond the mint target. Keep the gate message clear of that readout. Touch down just before and just after the cutoff. Check braking room for the first corner and a specific reason for each miss. If drivers still lack time, move the final ring earlier or extend the runway, then repeat the test.
+- **Earthrise.** Check every grid slot from cockpit and chase. Keep the grid level and the bend banked. From the final ring, check projected drift, deck alignment, speed band and early brake cue. Try fast, slow, high and off-centre docking and both edges of the capture window. Verify one clear correction per miss and distinct Manual, Cues and Assist behaviour.
+- **Recovery.** Miss each ring in turn and repeat with a manual reset (**R / X**), including lap two and a Tour round. Return to launch only before the first ring. Restore a safe heading, altitude, speed and vehicle configuration at the last cleared ring with room to correct the next manoeuvre. Check brief protection from traffic. Preserve clock, lap, gate order and record invalidation. Repeated retries must give no extra speed or gate credit. Retest Borealis Sound recovery.
+
+After a warm-up, give each of two drivers five uncoached Direct + Manual approaches per course on Canyon Flight, Frostfjord and Earthrise. Aim for at least three successes out of five per driver per course, with every miss explained. Keep manual control throughout. Recheck assisted runs and retain the candidate for comparison.
 
 ## [4.7 · Quiet menus and reverse](releases/4.7.0.md)
 
@@ -13,6 +60,13 @@
 - Move across Earthrise on the way to Start. The preview returns to your chosen course. Start an orbital event, then look for Last race on Home and Grand Prix beside the previous road in Choose circuit.
 - Back out of a wall on the flat and on a hill. In manual, downshift from first at a stop. In automatic, brake to a stop, release and brake again. Test with default assists and with the aids off.
 - Try the same manoeuvre on open tarmac at each special event. Check the warning near the deployment area and the return to normal flight, docking and dive controls.
+
+### Regression checks for later releases
+
+- **Menu stability.** On Home, Series, Choose circuit, setup, Garage, Settings, pause and results, reserve space for empty and wrapping help text. Sweep each pointer path 20 times in both directions at 800 × 540, 1280 × 720, 1680 × 720 and 2560 × 1440. Include the path between World Tour and Back, edges and corners. Click, hold, back out and switch between mouse, keyboard and controller. Require zero layout jumps, stray activations or navigation sounds, even with the master volume up. Keep menu music off. Verify race starts, engines and optional replay music separately. Keep the audio tests and controls guide current.
+- **Race memory.** Start a fresh profile on Port Azur and check the remembered road on an upgraded profile. Repeat a special event on each. Cross Earthrise, leave the list, back out, visit Tour, run a benchmark and relaunch. Compare the Home label, last road, chosen format, weather and actual grid. Hover must never change the saved race.
+- **Reverse.** With keyboard, controller and wheel, back out after a spin and a nose-first stop on flat and sloped roads. In manual, downshift at rest and upshift to leave R. In automatic, stop, release and brake again. Check the first-use hint, speed cap, shift lockout, reset button, lights, pits and special-event transitions. Crossing the line backwards must never earn extra lap credit.
+- **Distribution.** Have a newcomer find, download and start the actual Windows ZIP without coaching. Verify its checksum and the [latest release](https://github.com/Joshbomb75/apex-riviera/releases/latest) link before updating the download link. Keep the default branch aligned with the tested release. Keep the prominent Windows x64 download, screenshot, three launch steps, unsigned-build guidance, controls and issue link current. Archive old material, check references before deleting assets and preserve old tags, galleries and downloads, including 3.7.
 
 ## Development builds after 4.2
 
