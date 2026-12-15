@@ -28,7 +28,13 @@ try{
     window.sent=[];
     window.sample={name:'Rig <axis>',connected:true,axes:[0,1,1],buttons:[false,false],ffb:true,active:false};
     window.rivieraWheel={native:true,subscribe:f=>receive=f,enable:on=>enabled=on,force:n=>window.sent.push(n)};
-    setInterval(()=>{if(enabled)receive(window.sample)},12);
+    // Provide a fresh mock bridge sample before each game poll. A timer
+    // starved by a slow CI frame can look like a disconnected wheel.
+    function sample(){
+      if(enabled)receive(window.sample);
+      requestAnimationFrame(sample);
+    }
+    requestAnimationFrame(sample);
   });
   const click=async name=>page.locator('#choices button').filter({hasText:new RegExp('^'+name)}).first().click();
   const open=async()=>{
@@ -60,7 +66,7 @@ try{
   if(process.env.CAPTURE)await page.screenshot({path:'/tmp/wheel-menu.jpg'});
   assert.deepEqual(await page.evaluate(()=>window.sent),[]);
   await click('Back');await click('Back');
-  await click('Race');await click('Race setup');await click('Time trial');
+  await click('Race');await click('Port Azur');await click('Race setup');await click('Time trial');
   await page.evaluate(()=>Object.assign(window.sample,{axes:[.15,-1,1],buttons:[false,false]}));
   await page.waitForFunction(()=>window.sent.some(n=>Math.abs(n)>0));
   await page.keyboard.press('Escape');

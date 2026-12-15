@@ -104,7 +104,7 @@ function dashboard(rotor, customPage) {
     label(orbital?'ZERO G':'AERO',390,62,40,pale);
     ctx.fillStyle=color;
     ctx.fillRect(12,78,152,148);
-    label(returning?(orbital?'187':'↓'):c.gates+1,88,176,returning?72:110,'#02121b');
+    label(returning?'↓':c.gates+1,88,176,returning?72:110,'#02121b');
     label(target,88,214,33,'#02121b');
     label(speed,334,186,141,'#fff',900);
     label('KM/H',335,221,30,pale);

@@ -98,7 +98,7 @@ async function drive(browser,kind){
     assert.equal(state.lap,'1');
   }
   await step(50);
-  await click('Race','Race setup','Time trial');
+  await click('Race','Port Azur','Race setup','Time trial');
   assert.ok((await hold('down',500)).lights);
   const grid=await step(4000);
   assert.ok(!grid.lights);

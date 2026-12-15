@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 4.9.0 | Offline
+Windows x64 | 4.9.1 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -7,8 +7,8 @@ the extracted folder. Keep the other files beside the executable.
 No installation or internet connection is needed. This build has no
 publisher signature. Only run a download from a source you trust.
 
-For a first race, press Enter twice to choose Race > Start. With a new
-save you'll be seventh on the grid at Port Azur. Press Enter or A to
+For a first race, choose Race > Port Azur > Start Grand Prix with
+Enter or A. You'll start seventh on a new save. Press Enter or A to
 skip the flyover. Hold W or RT as the five lights come on. The race
 clock starts at lights out and the lap clock at the first gantry.
 Red arrows at the edges of the screen warn about nearby cars.
@@ -43,11 +43,11 @@ Automatic follows the last pad used in a menu. Racing locks the active
 pad. Manual device selection lasts for the session.
 
 RACE
-Choose Race to see all seven circuits. Start is already selected.
-Press Up to return to the selected circuit. Browse with Up / Down or
-hover with your mouse. Click a name or press Enter / A to select it.
-Moving the pointer out of the list restores the circuit you chose.
-Left / Right moves between Start and Race setup. Choose Start to drive.
+Choose Race to browse all seven circuits. Use Up / Down or hover with
+your mouse. Click a circuit or press Enter / A to confirm it. A green
+check marks your choice and the cursor jumps to Start. Press again to
+drive or open Race setup. Esc, B or Back returns to the same circuit
+in the list. Press Back again to go Home.
 
 Format switches between Grand Prix, Time trial and Race weekend on
 the road. Use Conditions to change the preview before you drive. The
@@ -66,8 +66,8 @@ The red mark is the start line. Colour marks DRS zones on road circuits
 and the gate sector on the other four. Check the card for conditions,
 field and best time. Use Race setup to change the event on this circuit.
 
-Race > Start takes you back to your last standalone circuit with the
-current settings. On roads, it remembers Grand Prix, Time trial or the
+Race highlights your last standalone circuit. Confirm and choose Start
+to run it again. On roads, it remembers Grand Prix, Time trial or the
 race itself from a Race weekend. Choose a different road circuit for a
 three-lap Grand Prix with six rivals. Browsing, practice, qualifying,
 series and performance tests leave the shortcut alone. After a flight,
@@ -76,7 +76,7 @@ The banner identifies the road you see. In Choose circuit, look for
 Grand Prix beside your previous road to return to it.
 
 GARAGE
-Open Garage from the main menu or choose Race > Garage. Use Chassis and
+Open Garage from Home or after confirming a circuit. Use Chassis and
 Livery to change the car and Car setup to tune it. Done takes you back
 to where you came from, keeping your selected circuit.
 
@@ -398,19 +398,23 @@ vertical speed and drift. Pressure difference rises in the airlock and
 falls on return. Side bars show jet activity and then magnetic capture.
 
 In Direct, reach at least 160 km/h at launch. The white chevron marks
-your nose and the mint circle shows your direction of travel. A / D
-steers the nose. Use throttle to bend your path. Release it to coast.
-E / Q thrusts up or down. Short opposite pulses stop a climb or descent.
-Use the left stick or calibrated wheel paddles for vertical thrust.
+your nose and the mint circle shows your direction of travel. Steer
+with the left stick, A / D or the wheel to fire the side jets. You
+can turn with both triggers released. Centre the stick to coast or
+tap the other way to cancel drift. Throttle and brake control speed.
+Use the left stick vertically, E / Q or the wheel paddles to climb
+and descend. Short opposite pulses stop a climb or descent.
 
-Follow the three gates. Hold right under power through the orbital turn.
-Use S or LT to brake for a straight, centred approach at 187 km/h.
-After the last ring, white markers show your current forward speed
-and offset. The diamonds mark target speed and where you will cross
-the deck if you coast. Aim for the middle of the deck and keep speed
-in the green band (roughly 72 to 238 km/h). Arrest sideways drift.
-Match the deck and hold level until the magnetic lock takes over.
-A close approach can still lock in the first 10 m past the dock line.
+Clear all three rings. After the last ring the white marker shows your
+offset. The diamond shows where you'll cross the deck if you coast.
+Aim inside the green strip. Keep your nose straight, level out close
+to the surface and cancel sideways drift. Carry as much forward speed
+as you like in Manual or Cues. Keep at least 72 km/h. A close approach
+can still lock in the first 10 m past the dock line.
+
+The magnets settle the car onto its tyres. Faster arrivals use more
+of the straight. Watch for the brake marker for the banked right turn
+once you're back on the road. Use S or LT to slow down as needed.
 
 BOREALIS SOUND
 Choose Race > Borealis Sound > Start. The car seals automatically.

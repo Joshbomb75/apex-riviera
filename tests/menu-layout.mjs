@@ -49,6 +49,12 @@ try{
  const active=async name=>assert.ok((await page.locator('#choices button.active').textContent()).startsWith(name),'focus '+name)
  const option=async(name,value)=>assert.equal((await button(name).locator('i').textContent()).trim(),value,name)
  const key=k=>page.keyboard.press(k)
+ const hold=async k=>{
+   await page.keyboard.down(k)
+   await page.keyboard.down(k)
+   await page.keyboard.up(k)
+   assert.ok(await page.locator('#choices button.active:focus').count(),'keyboard focus after '+k)
+ }
  const panel=page.locator('#panel')
  async function scene(id,condition,loaded){
    const live=id===loaded
@@ -64,9 +70,15 @@ try{
    assert.deepEqual(actual,{id,condition,live,jpeg:live?null:poster(id,condition)},'preview '+id+' '+condition)
    if(live)assert.equal(await page.getAttribute('#world','data-sky'),condition==='changing'?'dry':condition)
  }
- const preview=async(name,chosen=name)=>{
+ const preview=async(name,ready=true)=>{
    assert.equal(await page.textContent('#survey strong'),name)
-   assert.ok((await page.locator('#choices button[aria-pressed=true]').textContent()).startsWith(chosen),'selection '+chosen)
+   const choice=page.locator('#choices button[aria-pressed=true]')
+   assert.equal(await choice.count(),Number(ready))
+   if(ready)assert.ok((await choice.textContent()).startsWith(name),'selection '+name)
+   assert.equal(await button('Start').isEnabled(),ready)
+   assert.equal(await button('Race setup').isEnabled(),ready)
+   assert.equal(await button('Garage').isEnabled(),ready)
+   assert.equal(await button('Back').isEnabled(),true)
  }
  // Start the 1440p pass on another road to exercise Port Azur's stills too.
  await page.addInitScript(()=>{
@@ -81,6 +93,7 @@ try{
    await page.mouse.move(0,0)
    const shot=async name=>{
      await page.evaluate(()=>document.fonts.ready)
+     await page.evaluate(()=>Promise.all(document.querySelector('#choices').getAnimations({subtree:true}).map(a=>a.finished)))
      const mistakes=await page.evaluate(()=>{
        const rect=x=>{
          // The text rows share a card with an absolutely positioned map.
@@ -120,44 +133,58 @@ try{
    await key('ArrowLeft');await option('Conditions','Night rain')
    assert.equal(await page.getAttribute('#world','data-sky'),'wet')
    await click('Race')
-   await active('Start')
+   await active(loaded==='summit'?'Col du Vent':'Port Azur')
    assert.equal(await page.locator('#choices button[aria-pressed]').count(),7)
+   await shot('browse')
    if(width===1280){
-     // Arrows on the actions move spatially. Browsing a row with the
-     // keyboard or the mouse must not commit the preview until selection.
-     await key('ArrowRight');await active('Race setup');await preview('Port Azur')
-     await key('ArrowLeft');await active('Start');await preview('Port Azur')
-     await key('ArrowUp');await active('Port Azur')
-     await key('ArrowDown');await active('Col du Vent');await preview('Col du Vent','Port Azur')
+     // No shortcut crosses between the course list and the actions.
+     await key('ArrowRight');await active('Port Azur');await preview('Port Azur',false)
+     await key('ArrowUp');await active('Borealis Sound')
+     await key('ArrowDown');await active('Port Azur')
+     await key('Shift+Tab');await active('Back')
+     await key('Tab');await active('Port Azur')
+     await key('ArrowDown');await active('Col du Vent');await preview('Col du Vent',false)
      await scene('summit','wet',loaded)
-     await key('Enter');await active('Start');await preview('Col du Vent')
-     await key('ArrowRight');await key('ArrowUp');await active('Col du Vent')
-     await key('ArrowUp');await preview('Port Azur','Col du Vent')
-     await scene('azur','wet',loaded)
-     await button('Start').hover();await preview('Col du Vent');await scene('summit','wet',loaded)
+     await hold('Enter');await active('Start');await preview('Col du Vent')
+     await key('ArrowRight');await active('Race setup')
+     await key('ArrowLeft');await active('Start')
+     await key('ArrowUp');await active('Garage')
+     await key('ArrowUp');await active('Conditions')
+     await key('ArrowUp');await active('Format')
+     await key('ArrowUp');await active('Start')
+     await key('End');await active('Back')
+     await key('Tab');await active('Start')
+     await key('Shift+Tab');await active('Back')
+     await key('Home');await active('Start')
      // Cross Earthrise on the way to Start, then stop in the open space
      // between them. The road preview, format and selection must agree.
      const memory=()=>page.evaluate(()=>JSON.stringify({...localStorage}))
      const prior=await memory()
-     await button('Earthrise').hover();await preview('Earthrise','Col du Vent')
+     await button('Earthrise').hover();await preview('Col du Vent')
      await page.mouse.move(570,375);await preview('Col du Vent')
      await active('Start Grand Prix');await scene('summit','wet',loaded)
      assert.equal(await memory(),prior)
+     await hold('Escape');await active('Col du Vent');await preview('Col du Vent',false)
      // A key takes over the preview, even with a stale mouse on a route.
-     await button('Frostfjord').hover();await key('ArrowDown');await preview('Earthrise','Col du Vent')
-     await page.mouse.move(570,375);await preview('Earthrise','Col du Vent')
-     await key('ArrowRight');await active('Start');await preview('Col du Vent')
-     await button('Borealis Sound').hover();await preview('Borealis Sound','Col du Vent')
+     await button('Frostfjord').hover();await key('ArrowDown');await preview('Earthrise',false)
+     await page.mouse.move(570,375);await preview('Earthrise',false)
+     await key('ArrowRight');await active('Earthrise');await preview('Earthrise',false)
+     await button('Borealis Sound').hover();await preview('Borealis Sound',false)
      await scene('dive','day',loaded)
-     await button('Garage').hover();await preview('Col du Vent');await scene('summit','wet',loaded)
+     await page.mouse.move(570,375);await active('Col du Vent');await preview('Col du Vent',false)
+     await scene('summit','wet',loaded)
+     assert.equal(await memory(),prior)
+     await key('Enter');await preview('Col du Vent')
      await click('Garage');await click('Car setup')
      assert.equal(await page.textContent('#sheet strong'),'Col du Vent')
      assert.match(await page.textContent('#sheet'),/Night rain/)
      await shot('car-setup')
      await key('Escape');await active('Car setup')
      await key('Escape');await active('Garage');await preview('Col du Vent')
+     await click('Back');await active('Col du Vent')
    }
    for(const [i,[id,name,conditions]] of courses.entries()){
+     if(i)await key('Escape')
      await click(name)
      await active('Start');await preview(name)
      const road=conditions===roads
@@ -208,6 +235,9 @@ try{
        await conditionsRow.focus();await key('ArrowRight');await key('ArrowRight')
        await option('Conditions','Changing')
        await scene(id,'changing',loaded)
+       await key('Escape');await active(name);await preview(name,false)
+       await key('Enter');await active('Start race');await preview(name)
+       await option('Format','Race weekend');await option('Conditions','Changing')
        assert.match(await page.textContent('#survey header'),/Sun.*Rain.*Sun/i)
        await click('Race setup');await scene(id,'changing',loaded);await key('Escape')
        await conditionsRow.focus()
@@ -221,6 +251,7 @@ try{
    assert.equal(await page.textContent('#sheet strong'),'Borealis Sound')
    assert.match(await page.textContent('#sheet'),/Polar day/)
    await key('Escape');await key('Escape');await key('Escape')
+   await active('Borealis Sound');await key('Escape')
    await active('Race')
    await click('Settings')
    await shot('settings')

@@ -6,6 +6,7 @@ import {
 } from '../src/orbit/course.js'
 import {OrbitRace,dockSpeed,launchSpeed} from '../src/orbit/race.js'
 import {burnCue} from '../src/orbit/hud.js'
+import {brakeDistance} from '../src/orbit/guidance.js'
 import {flightInput} from '../src/flight/event.js'
 
 const dt=1/120,full={throttle:1}
@@ -124,19 +125,19 @@ function inertial(c,t){
   return {x:cs*x-sn*z,z:sn*x+cs*z,vx:cs*u-sn*v,vz:sn*u+cs*v}
 }
 
-test('direct control preserves inertial velocity while coasting and turning the nose',()=>{
+test('Direct preserves inertial velocity while coasting with neutral controls',()=>{
   const r=new OrbitRace({solo:true,assist:false}),p=r.player
   until(r,c=>c.air)
   for(let i=0;i<40;i++)r.tick(dt,{throttle:1,pitch:1})
   const a=inertial(p,0),y=p.y,vy=p.vertical
-  for(let i=0;i<120;i++)r.tick(dt,{steer:1})
+  for(let i=0;i<120;i++)r.tick(dt,{})
   const b=inertial(p,1)
   near(a.vx,b.vx)
   near(a.vz,b.vz)
   near(a.x+a.vx,b.x)
   near(a.z+a.vz,b.z)
   near(p.y,y+vy)
-  assert.ok(p.heading>.18&&p.drift<-.18&&!p.thrust&&!p.reverse)
+  assert.ok(!p.jetX&&!p.jetY&&!p.thrust&&!p.reverse)
   const v=p.speed
   for(let i=0;i<30;i++)r.tick(dt,{brake:1})
   assert.ok(p.speed<v-5&&p.reverse>.9)
@@ -148,16 +149,21 @@ test('direct control preserves inertial velocity while coasting and turning the 
 for(const device of ['keyboard','wheel','gamepad']){
   test('direct flight from instrument cues and simulated '+device+' controls',()=>{
     const r=new OrbitRace({solo:true,assist:false}),queue=[]
-    let input=full,usedBrake=false
+    let input=full,brakedForBend=false,landedFast=false
     until(r,()=>r.finishTime!==null,(p,i)=>{
+      if(p.capture&&p.speed>100)landedFast=true
       if(i%18===0){
         const {steer,pitch,brake,coast}=p.air?burnCue(p):
-          {steer:+(p.s>=ring),pitch:0,brake:false,coast:false}
+          {steer:+(p.s>=ring),pitch:0,
+            brake:p.s<ring&&ring-p.s<=brakeDistance(p.speed),coast:false}
         const keys=new Set(),digital=device==='keyboard'
         if(digital&&pitch)keys.add(pitch>0?'KeyE':'KeyQ')
         const pad=device==='gamepad'?{axes:[steer,pitch]}:null
         const wheel=device==='wheel'?{upshift:pitch>0,downshift:pitch<0}:null
-        usedBrake||=brake
+        if(brake){
+          assert.ok(!p.air&&p.s>touchdown&&p.s<ring)
+          brakedForBend=true
+        }
         input=flightInput({steer,throttle:+(!coast&&!brake),brake:+brake,digital},pad,wheel,keys,.1)
       }
       queue.push({...input})
@@ -170,17 +176,17 @@ for(const device of ['keyboard','wheel','gamepad']){
       }
       return applied
     })
-    assert.ok(usedBrake)
+    assert.ok(landedFast&&brakedForBend)
     assert.equal(r.player.resets,0)
     assert.equal(r.player.gates,3)
     assert.ok(r.finishTime<51)
   })
 }
 
-test('a missed gate, excessive dock speed and off-centre arrival all return to a safe retry',()=>{
+test('a missed gate, excess drift and off-centre arrival all return to a safe retry',()=>{
   for(const [where,change,reason] of [
     [gates[0].s-5,{x:32},/gate 1/],
-    [dock-3,{vz:80},/Too fast/],
+    [dock-3,{vz:90,vx:16},/Drifting left/],
     [dock-3,{x:10},/Right of deck/],
     [dock-3,{y:9},/Too high/]
   ]){

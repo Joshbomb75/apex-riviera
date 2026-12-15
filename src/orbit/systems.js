@@ -23,8 +23,8 @@ export function orient(c,rates,yaw,pitch,roll,dt){
 }
 
 // The split manifold feeds both fore and aft chambers. A translation
-// command fires a parallel pair. A yaw correction fires a diagonal pair,
-// so turning on an unpowered coast cannot generate net lateral thrust.
+// command fires a parallel pair. A yaw correction fires a diagonal pair
+// so the nose can settle after stick release without further side thrust.
 export function ports(c,side){
   if(!c.air||c.capture)return [0,0,0,0,0,0]
   const yaw=.68*c.alpha

@@ -54,10 +54,9 @@
 }
 #orbitDock>div {display:flex;justify-content:space-between;align-items:center;gap:.32rem;margin-top:.19rem}
 #orbitDock strong {font-weight:700;color:#fff;text-align:right;white-space:nowrap}
-#orbitDock>div:first-child strong {color:var(--a)}
 #orbitDock .dockScale {
   position:relative;height:.42rem;margin:.47rem .28rem .62rem;
-  background:linear-gradient(to right,#4e5b6d var(--low,25%),#147f6d var(--low,25%) var(--high,75%),#4e5b6d var(--high,75%))
+  background:linear-gradient(to right,#4e5b6d 25%,#147f6d 25% 75%,#4e5b6d 75%)
 }
 #orbitDock .dockScale :is(i,u) {
   position:absolute;top:50%;transform:translate(-50%,-50%);
@@ -67,6 +66,6 @@
   width:.63rem;height:.63rem;transform:translate(-50%,-50%) rotate(45deg);
   border:.14rem solid var(--a);background:#072232
 }
-#orbitDock .outside strong,#orbitHUD #orbitSpeed.braking span{color:#ffbf72}
+#orbitDock .outside strong,#orbitHUD #orbitSpeed.risk span{color:#ffbf72}
 #orbitDock .outside i {background:#ffbf72}
 #orbitDock .outside+.dockScale u{border-color:#ffbf72}

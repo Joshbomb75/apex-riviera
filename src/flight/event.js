@@ -100,11 +100,11 @@ export function flightEvent({settings,key,panel,home,onStart,swap,activate,keys,
     'After the last gate, centre the stick to line up with the '+finalName+'. Push firmly to override. Separate best time.':
     config.approach==='cues'?'Final approach prompts only. You control the car and keep your Manual record.':
     dive?'Control the fins yourself. Choose Cues for alerts or Assist for steering and pitch correction.':
-    orbital?'Fly the approach yourself. Watch the drift and speed band, then line up with the magnetic dock.':
+    orbital?'Line up over the deck at racing speed. Keep the nose straight and cancel sideways drift.':
     'Fly the approach yourself. The distance counts down to the end of the landing zone.';
   const hint=()=>landingAssist()?finalHint():dive?(config.assist?'Hold '+key('KeyW')+' or RT. Stay shallow or tap '+key('KeyQ')+' underwater to pass in the deep current.':
     'Follow the depth cues. Use '+key('KeyE')+' to rise, '+key('KeyQ')+' to dive. Brake early after the ramp.'):config.assist?'Hold '+key('KeyW')+' or RT. Keep steering and pitch neutral for a guided first lap.':
-    orbital?'Use thrust to steer. After the last ring, line up over the deck and brake towards 187 km/h.':
+    orbital?'Steer even while coasting. Fly through all three rings and line up over the deck at racing speed.':
     'Clear each ring. Aim for the touchdown marks and land before the end stripe.';
   let round=null,trace=null;
   function startRound(request,award,done){
@@ -221,21 +221,21 @@ export function flightEvent({settings,key,panel,home,onStart,swap,activate,keys,
       ['Hide HUD / pause',key('KeyH')+' / Esc   ·   D-pad left / Start']
     ];
     const finalInstructions=landingAssist()?
-      (dive?'Let the fins guide you up to the slipway.':orbital?'The jets correct drift and match deck speed.':'Keep speed up while the wings level for touchdown.'):
-      (dive?'Follow the depth cues up to the ramp.':orbital?'Slow to 187 km/h and centre over the deck for magnetic capture.':'Level the wings and touch down before the end stripe.');
+      (dive?'Let the fins guide you up to the slipway.':orbital?'The jets line you up over the deck.':'Keep speed up while the wings level for touchdown.'):
+      (dive?'Follow the depth cues up to the ramp.':orbital?'Line up over the deck, stop sideways drift and land at racing speed.':'Level the wings and touch down before the end stripe.');
     panel('flightHelp',dive?'Dive controls':'Flight controls',route().name+(dive?'   /   Briefing':'   /   Pilot briefing'),[
       ['Back',briefing,'back']
     ],lines.map(([l,r])=>row(l,r)).join('')+
       (dive?'<p>Hold throttle down the slipway. The canopy seals and the wheels retract. Take the first gate at 18 m.</p>'+
       '<p>Stay at 18 m for the mint Ice Slot. For the amber Current Channel, tap Dive before gate one in Assisted. In Direct, dive at gate one to 50 m, then climb to 18 m for the merge. '+finalInstructions+' Brake before the wet hairpin.</p>':
-      orbital?'<p>Reach 160 km/h on the launch deck. The canopy seals and the jets extend automatically. The white chevron shows your nose. The mint circle shows your direction of travel.</p>'+
-      '<p>In Direct, hold thrust to steer and release to coast. Use short vertical bursts. Follow the three gates. '+finalInstructions+'</p>':
+      orbital?'<p>Launch at 160 km/h or more. The jets extend automatically. The white chevron marks your nose. The mint circle shows where you’re going.</p>'+
+      '<p>In Direct, steer to fire the side jets, even while coasting. Clear all three gates. '+finalInstructions+' Watch for the Turn 1 brake marker on the road.</p>':
       fjord()?'<p>Reach 188 km/h. Follow the gates left, right, then left. Keep both wing tips inside each ring. Watch the crosswind and allow room behind another car.</p>'+
       '<p>'+finalInstructions+' Brake for the left sweeper, follow the viaduct through the double bend and slow down for the last hairpin.</p>':
       '<p>Stay straight and reach 188 km/h before the ramp. The wings extend automatically. Clear both rings with both wing tips.</p>'+
       '<p>In Direct, tap climb as you leave the ramp, then aim right and left. '+finalInstructions+'</p>'),
       dive?(config.assist?'Recovery keeps the clock running. Only clean events set records.':finalHint()):
-        'After the first ring, '+key('KeyR')+' or X retries from the last ring cleared in flight. The clock runs on. Only clean events set records.');
+        key('KeyR')+' or X retries from your last ring in flight. The clock runs on. Only clean events set records.');
     decorate();
   }
   function start(test){

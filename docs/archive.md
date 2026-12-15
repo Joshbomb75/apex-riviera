@@ -4,6 +4,12 @@
 
 The controls, menu names and images below describe the builds in which they appeared. For the current controls, see [PLAY.txt](../PLAY.txt).
 
+## [4.9.1 · Back on the grid](../releases/4.9.1.md)
+
+Steer in zero-g while coasting, carry racing speed onto the Earthrise deck and return to the same circuit with Back. The stable build also includes the [4.8 landing and recovery work](../releases/4.8.0.md), [4.8.1 driving preferences](../releases/4.8.1.md) and [4.9 contact physics and right-stick look](../releases/4.9.0.md).
+
+[Windows release and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.9.1)
+
 ## [4.7 · Quiet menus and reverse](../releases/4.7.0.md)
 
 Stop in first and downshift to reverse. In automatic, stop, release the brake and press it again. Menu navigation is silent, and hovering over a circuit previews it without changing your selection.

@@ -29,7 +29,7 @@ const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bi
 // Record the initial hit rectangles once. Re-reading the target position to
 // steer the pointer on every move would let buttons escape unnoticed.
 function watch(){
-  const buttons=[...document.querySelectorAll('#choices button')]
+  const buttons=[...document.querySelectorAll('#choices button:not([hidden])')]
   const bounds=b=>b.getBoundingClientRect()
   const boxes=buttons.map(bounds)
   const note=document.getElementById('note'),footer=document.getElementById('footer')
@@ -40,12 +40,15 @@ function watch(){
     const target=buttons[pass%2?buttons.length-1-index:index]
     const issue=reason=>{failure=target.textContent+' at '+e.clientX+','+e.clientY+' · '+reason}
     if(!e.isTrusted||!target.contains(e.target))return issue('pointer missed')
-    if(!target.classList.contains('active'))return issue('incorrect focus')
+    if(target.classList.contains('active')===target.disabled)return issue('incorrect focus')
     // Inspect the first frame. The dark label used to arrive 120 ms before
     // the mint highlight, making a newly focused circuit look blank.
     if(target.getAnimations().some(a=>a.transitionProperty==='background-color'))
       return issue('highlight lags behind label')
     for(const [i,b] of buttons.entries()){
+      // Format is omitted on flight courses, weather on Earthrise. Every
+      // visible control must keep its original rectangle across all seven.
+      if(b.hidden)continue
       const now=bounds(b),start=boxes[i]
       if(['x','y','width','height'].some(k=>Math.abs(now[k]-start[k])>.05))return issue('moved '+b.textContent)
     }
@@ -128,8 +131,26 @@ async function play(width,height){
   await choose('Car setup');await sweep('garage')
   await back();await choose('Done',true)
   await choose('Race');await sweep('venues')
-  await choose('Earthrise');await choose('Race setup');await sweep('hangar')
-  await back();await choose('Port Azur');await choose('Race setup');await sweep('raceSetup')
+  async function clickDisabled(name){
+    const target=button(name)
+    assert.ok(await target.isDisabled())
+    const {x,y,width,height}=await target.boundingBox()
+    // Bypass Playwright's click guard and exercise native disabled controls.
+    await page.mouse.click(x+width/2,y+height/2)
+  }
+  await key('Home')
+  for(const name of ['Start','Race setup','Format','Conditions','Garage']){
+    await clickDisabled(name);await focused('Port Azur')
+  }
+  await choose('Earthrise',true);await focused('Start')
+  await clickDisabled('Canyon Flight');await focused('Start')
+  assert.equal(await page.textContent('#survey strong'),'Earthrise')
+  await sweep('venues[data-ready]')
+  await choose('Race setup');await sweep('hangar')
+  await back();await focused('Race setup')
+  await choose('Back');await focused('Earthrise')
+  await choose('Port Azur');await sweep('venues[data-ready]')
+  await choose('Race setup');await sweep('raceSetup')
   await choose('Race weekend');await sweep('weekend');await back()
   await choose('Grand Prix',true);await page.waitForSelector('#hud')
   await back();await sweep('pause')

@@ -6,9 +6,14 @@ const atRedline = [0, 31, 44, 55, 65, 74, 82, 89, 97]
 export const reverseLimit = 8
 const {abs, cos, max, min, exp, sign} = Math
 
-export function resetTransmission(c) {
+export function resetTransmission(c, rolling = false) {
   c.gear = 1
   c.rpm = max(.26, c.speed / atRedline[1])
+  // A flying start can already be above the top gear's redline.
+  if (rolling) {
+    while (c.gear < 8 && c.speed > atRedline[c.gear]) c.gear++
+    c.rpm = min(1, max(.26, c.speed / atRedline[c.gear]))
+  }
   c.cut = c.shiftTime = c.shiftDirection = c.shiftDenied = c.engineBrake = 0
   c.manual = c.limiter = false
   c.reverseReady = c.reverseHeld = false

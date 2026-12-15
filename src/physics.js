@@ -440,7 +440,7 @@ export class Race {
     return drag
   }
 
-  integrate(car, dt, drag) {
+  integrate(car, dt, drag, speedCeiling = 97) {
     const v = car.speed
     const reverse = car.gear < 0
     const edge = abs(car.x) - this.track.width * .5
@@ -456,7 +456,7 @@ export class Race {
     const braced = car.roadSpec && v<4 && abs(car.x)>=this.wall-wallClearance(car)-.001
     const accel = force - drag - runoff * v * .36 + grade * clamp(v) - (braced ? barrierDrag(car) : 0)
     if (!reverse) car.lateral += car.bank * clamp(v / 6)
-    car.speed = clamp(v + dt * accel, 0, reverse ? reverseLimit : 97)
+    car.speed = clamp(v + dt * accel, 0, reverse ? reverseLimit : speedCeiling)
     const direction = reverse ? -1 : 1
     car.latG = direction * car.lateral / 9.81
     car.longG = direction * (car.speed - v) / (9.81 * dt)

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {OrbitRace} from '../src/orbit/race.js'
-import {dockLimits} from '../src/orbit/dock.js'
+import {dockLimits,captureEnd} from '../src/orbit/dock.js'
 import {dock,gates,launch,length,sample,touchdown} from '../src/orbit/course.js'
 import {burnCue} from '../src/orbit/hud.js'
 import {FlightReplay} from '../src/flight/replay.js'
@@ -137,9 +137,9 @@ function inbound(change={},approach='manual'){
 
 test('only the pilot can correct a marginal arrival in Manual or Cues',()=>{
   for(const [state,correction] of [
-    [{vz:69},{brake:1}],
+    [{vz:18},{throttle:1}],
     [{vertical:-8,y:6},{pitch:1}],
-    [{vx:9},{throttle:1,steer:1}]
+    [{vx:9},{steer:1}]
   ]){
     const manual=inbound(state),cues=inbound(state,'cues')
     for(const r of [manual,cues]){
@@ -152,14 +152,14 @@ test('only the pilot can correct a marginal arrival in Manual or Cues',()=>{
     }
     assert.deepEqual(manual.player,cues.player)
     const coast=inbound(state)
-    until(coast,c=>c.resets===1,{},.3)
+    until(coast,c=>c.resets===1,{},.65)
     assert.ok(!coast.player.capture)
   }
 })
 
 test('one specific reason per miss, and no docking after a skipped final hoop',()=>{
   for(const [state,message] of [
-    [{vz:80},'Too fast'],[{vz:14},'Too slow'],[{vx:12},'Drifting left'],
+    [{vz:105,vx:12},'Drifting left'],[{vz:14},'Too slow'],[{vx:12},'Drifting left'],
     [{vx:-12},'Drifting right'],[{x:10},'Right of deck'],[{x:-10},'Left of deck'],
     [{y:10},'Too high'],[{y:-2},'Too low'],[{vertical:-11},'Descending too fast'],
     [{vertical:11},'Climbing too fast'],[{heading:.5},'Nose right'],
@@ -172,33 +172,103 @@ test('one specific reason per miss, and no docking after a skipped final hoop',(
   }
 })
 
-test('braking meets the speed limit one centimetre either side of the cutoff, within the same tick',()=>{
+test('a full-speed climb is corrected one centimetre either side of the cutoff in one tick',()=>{
   const end=dock+dockLimits.window
-  const vz=66.11,braking=(vz**2-dockLimits.maxSpeed**2)/(2*27)
+  const vz=105,vertical=7.06,correction=vz*(vertical-dockLimits.maxVertical)/15
   for(const side of [-1,1]){
-    const r=inbound({s:end-braking+side*.01,vz})
-    r.tick(dt,{brake:1})
+    const r=inbound({s:end-correction+side*.01,vz,vertical})
+    r.tick(dt,{pitch:-1})
     assert.equal(r.player.capture,side<0)
-    if(side>0)assert.equal(r.message,'Too fast')
+    if(side>0)assert.equal(r.message,'Climbing too fast')
     else{
+      const end=captureEnd(r.player)
       until(r,c=>!c.air)
-      near(r.player.s,touchdown,.5)
-      near(r.player.speed,52,.25)
+      near(r.player.s,end,1)
+      near(r.player.speed,vz,.01)
     }
   }
 })
 
 test('late capture still leaves room to arrest outward drift and settle on the deck',()=>{
-  for(const vz of [20.1,65.9]){
+  for(const vz of [20.1,52,65.9,83.33,105]){
     const r=inbound({s:dock+dockLimits.window-.6,vz,vx:-7.9,x:7.9,y:6.9,vertical:6.9})
     r.tick(dt)
     assert.ok(r.player.capture)
+    const end=captureEnd(r.player),entry=r.player.vz
+    let height
     until(r,p=>{
       assert.ok(p.x<9&&p.x>4&&p.y>=0)
+      if(p.air)height=p.y
       return !p.air
-    },{},2)
-    near(r.player.s,touchdown,.5)
-    near(r.player.speed,52,.4)
+    },{},3)
+    assert.ok(height<.02)
+    near(r.player.s,end,1)
+    near(r.player.speed,entry)
     assert.ok(r.player.impact<.3&&!r.player.resets)
   }
+})
+
+test('both ends of the capture window carry race speed through wheel contact and replay',()=>{
+  for(const mode of ['manual','cues']){
+    for(const position of [-.02,dockLimits.window-.02]){
+      let previous=Infinity
+      for(const kmh of [187,237,238,300,378]){
+        const vz=kmh/3.6
+        const r=inbound({s:dock+position,vz,speed:vz},mode)
+        const p=r.player,tape=new FlightReplay()
+        r.tick(dt)
+        assert.ok(p.capture&&!p.resets)
+        const forward=p.vz,end=captureEnd(p)
+        until(r,c=>{
+          tape.record(r)
+          if(c.capture){
+            near(c.vz,forward)
+            near(c.longG,0)
+          }
+          return !c.air
+        },full,2)
+        const contact=r.time
+        near(p.speed,forward)
+        near(p.s,end,1)
+        assert.ok(!p.resets&&p.s<dock+133)
+        if(kmh===378)assert.equal(p.gear,8)
+        // Check the whole transition. The road speed limiter must not
+        // discard flight speed, and the engine should be in a valid gear.
+        for(let tick=0;tick<10;tick++){
+          const speed=p.speed
+          r.tick(dt,full)
+          tape.record(r)
+          assert.ok(Math.abs(speed-p.speed)<.35&&p.rpm<=1)
+        }
+        const last=tape.at(contact-dt*.25).player
+        assert.ok(last.capture&&last.air&&last.y<.02)
+        near(last.vz,forward)
+        near(captureEnd(last),end)
+        assert.equal(tape.at(contact).player.vz,0)
+        until(r,c=>c.s>=dock+260,full,6)
+        // Compare interpolated times at a common point before Turn 1.
+        const time=r.time-(p.s-dock-260)/p.speed
+        assert.ok(time<previous,kmh+' km/h should improve arrival time')
+        previous=time
+      }
+    }
+  }
+})
+
+test('parallel pilots lock onto separate rails with the same forward speed',()=>{
+  const r=new OrbitRace({assist:false})
+  r.countdown=0
+  const [a,b]=r.cars
+  for(const [car,x] of [[a,-4.2],[b,4.2]]){
+    Object.assign(car,{s:dock-.02,x,y:4,air:true,gates:3,speed:105,vz:105,canopy:1,jets:1})
+  }
+  r.tick(dt)
+  assert.ok(a.capture&&b.capture)
+  until(r,()=>{
+    assert.ok(b.x-a.x>8)
+    return !a.air&&!b.air
+  },{},2)
+  near(a.speed,105,.01)
+  near(b.speed,105,.3)
+  assert.ok(!a.resets&&!b.resets)
 })

@@ -166,7 +166,12 @@ export class FlightReplay {
         const folded = time>contact ? (time-contact)/(this.times[b]-contact) : 0
         c.y = data[from+height]*descent
         c.deploy = 1+(data[to+deploy]-1)*folded
-        if (this.format===orbit) c.jets = c.deploy
+        if (this.format===orbit) {
+          c.jets = c.deploy
+          // Forward speed determines the wheel-lock marker. The ground
+          // model clears it at contact, never during the final descent.
+          c.vz = c.air ? data[from+motion.indexOf('vz')] : 0
+        }
       }
       if (this.format===orbit && !data[from+air] && data[to+air] && jump<=this.times[a]) {
         // The deck drives the car right up to release. Do not fade the

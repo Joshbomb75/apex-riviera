@@ -1,6 +1,7 @@
 // Direct controls remain unchanged through the last hoop. Cues shares
 // Manual's controls and records. Assist has its own event times.
-import {dockIssue,dockLimits} from '../orbit/dock.js'
+import {dockIssue} from '../orbit/dock.js'
+import {dockCorrection} from '../orbit/guidance.js'
 
 export const approaches=['manual','cues','assist']
 export const approachMode=({assist,approach})=>
@@ -57,9 +58,10 @@ export function approachCue(race,s,gates,end,normalCue){
   let target,guide=normalCue,warn=false
   if(race.course==='orbit'){
     target='Dock'
-    warn=remaining<90&&!!dockIssue(p)
-    if(warn&&p.vz<dockLimits.minSpeed)guide='Add thrust'
-    else if(assist)guide=warn?(p.vz>dockLimits.maxSpeed?'Brake':'Align with dock'):p.reverse>.1?'Matching speed':'Aligning jets'
+    const issue=dockIssue(p)
+    warn=remaining<90&&!!issue
+    if(warn)guide=dockCorrection[issue]??issue
+    else if(assist)guide='Aligning jets'
   }else if(race.course==='dive'){
     target='Slipway'
     warn=remaining<110&&(abs(p.x)>7||abs(p.y+p.targetDepth)>5)

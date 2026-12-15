@@ -19,7 +19,9 @@ try{
   await page.screenshot({path:'/tmp/apex-desktop.jpg',quality:95,timeout:90000});
   await page.keyboard.press('F11');
   await page.keyboard.press('Enter');
-  await page.waitForSelector('#panel.venues');
+  await page.waitForSelector('#panel.venues:not([data-ready])');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#panel.venues[data-ready]');
   await page.keyboard.press('Enter');
   await page.waitForSelector('#film.intro',{timeout:50000});
   await page.keyboard.press('Enter');

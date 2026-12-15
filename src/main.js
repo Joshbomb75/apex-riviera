@@ -104,7 +104,7 @@ let lastHome=0,defaultNote='',lastTests=0;
 // focus must survive the pointer being parked over a different row.
 let hoveredRoute=false;
 function restoreCourse(){
-  if(hoveredRoute&&mode==='venues')focus(primary);
+  if(hoveredRoute&&mode==='venues')focus(venueIndex);
 }
 commands.addEventListener('pointerleave',restoreCourse);
 commands.addEventListener('pointermove',e=>{
@@ -119,7 +119,7 @@ function focus(index){
   selected=(index+list.length)%list.length;
   if(mode==='home')lastHome=selected;
   else if(mode==='tests')lastTests=selected;
-  else if(mode==='venues'&&selected!==before&&(selected<primary||before<primary)){
+  else if(mode==='venues'&&!circuitReady&&selected!==before){
     previewCircuit(selected<primary?selected:venueIndex);
   }
   if(list.some(item=>item[4]))el('note').textContent=list[selected]?.[4]??defaultNote;
@@ -133,9 +133,10 @@ function focus(index){
 function footer(){
   if(mode==='film')updateFilmHints();
   if(['home','series','venues','raceSetup','car','focusTest','settings','help','wheel','gamepad','keyboard'].includes(mode)||groups.includes(mode)){
-    const extra=list.some(item=>item[3]!==undefined)?[['Adjust','←','→']]:[];
-    el('footer').innerHTML=padUsed?hint(['Navigate','LS / D-pad'],...extra,['Select','A'],['Back','B']):
-      hint(['Navigate','↑','↓'],...extra,['Select','Enter'],['Back','Esc']);
+    const extra=commands.querySelector('button.option:enabled:not([hidden])')?[['Adjust','←','→']]:[];
+    const action=mode==='venues'&&!circuitReady?'Confirm':'Select';
+    el('footer').innerHTML=padUsed?hint(['Navigate','LS / D-pad'],...extra,[action,'A'],['Back','B']):
+      hint(['Navigate','↑','↓'],...extra,[action,'Enter'],['Back','Esc']);
     return;
   }
   if(mode==='tests'||mode==='skyReport'||mode==='guidance'||mode==='confirmReset'||el('panel').classList.contains('benchmark')){
@@ -153,6 +154,9 @@ function footer(){
     ?hint(['Navigate','LS / D-pad'],['Throttle','RT'],['Brake','LT'],['Camera','Y'],['Select','A'],['Back','B'])
     :hint(['Steer',key('KeyA'),key('KeyD')],['Throttle',key('KeyW')],['Brake',key('KeyS')],['Camera',key('KeyC')],['Select','Enter'],['Back','Esc']);
 }
+function buttonLabel(name,art,value){
+  return (art?icon(art):'')+name+'<i>'+(value!==undefined?icon('next')+value:'')+icon('next')+'</i>';
+}
 function panel(id,title,sub,options,extra='',note='',which=0){
   shift=0;
   mode=id;
@@ -165,7 +169,7 @@ function panel(id,title,sub,options,extra='',note='',which=0){
   document.body.classList.remove('driving');
   el('film').hidden=true;
   el('panel').hidden=false;el('panel').className=id;
-  for(const attr of ['course','condition','live','preview'])delete el('panel').dataset[attr];
+  for(const attr of ['course','condition','live','preview','ready'])delete el('panel').dataset[attr];
   el('hud').hidden=true;
   el('brand').hidden=id!=='home';
   el('event').hidden=id!=='home';
@@ -180,12 +184,13 @@ function panel(id,title,sub,options,extra='',note='',which=0){
   options.forEach(([name,action,art,value],i)=>{
     const b=document.createElement('button');
     if(value!==undefined)b.className='option';
-    b.innerHTML=(art?icon(art):'')+name+'<i>'+(value!==undefined?icon('next')+value:'')+icon('next')+'</i>';
+    b.innerHTML=buttonLabel(name,art,value);
     b.onpointermove=()=>{
+      if(b.disabled)return;
       if(i!==selected)focus(i);
       hoveredRoute=mode==='venues'&&i<primary;
     };
-    b.onpointerdown=e=>{if(e.button===0&&i!==selected)focus(i)};
+    b.onpointerdown=e=>{if(!b.disabled&&e.button===0&&i!==selected)focus(i)};
     b.onfocus=()=>{if(i!==selected)focus(i)};
     b.onclick=e=>{
       if(i!==selected)focus(i);
@@ -284,8 +289,9 @@ function visit(venue,ready){
 // The committed course drives Start and Garage. Browsing only changes the
 // preview. A full renderer is allocated only when a driver enters a course.
 const primary=courses.length,setupRow=primary+1,garageRow=primary+2,backRow=primary+3;
+const formatRow=backRow+1,weatherRow=backRow+2;
 const specialEvent=id=>({canyon:airEvent,fjord:airEvent,orbit:orbitEvent,dive:diveEvent})[id];
-let raceFormat=formats[0];
+let raceFormat=formats[0],circuitReady=false;
 function rememberedFormat(id){
   const last=recent.last;
   if(last.course!==id)return formats[0];
@@ -326,44 +332,72 @@ function showCourse(id,info){
   panel.toggleAttribute('data-live',id===g.track.id);
 }
 function previewCircuit(i){
-  const id=courses[i],preview=i!==venueIndex;
-  const info=raceDetails(id,preview?rememberedFormat(id):raceFormat);
+  const id=courses[i],special=specialEvent(id);
+  const format=i===venueIndex?raceFormat:rememberedFormat(id);
+  const info=raceDetails(id,format);
   showCourse(id,info);
-  el('panel').toggleAttribute('data-preview',preview);
-  el('extra').innerHTML=describeCircuit(i,info,preview);
-  el('note').textContent=preview?'Select to race here. '+courseCard(id).description:
+  el('extra').innerHTML=describeCircuit(i,info,!circuitReady);
+  el('note').textContent=!circuitReady?courseCard(id).description:
     info.lighting==='changing'?'Dry qualifying. A shower and a drying line during the race.':info.controls||courseCard(id).description;
+  // Keep even the dimmed actions consistent with the course in view.
+  const start=commands.children[primary],type=commands.children[formatRow],weather=commands.children[weatherRow];
+  start.innerHTML=buttonLabel('Start '+(special?'event':info.weekend?'race':format),'race');
+  start.querySelector('i').prepend(info.distance);
+  type.hidden=!!special;
+  type.innerHTML=type.hidden?'':buttonLabel('Format','time',format);
+  weather.hidden=id==='orbit';
+  weather.innerHTML=weather.hidden?'':buttonLabel('Conditions',info.lighting==='wet'?'rain':'sun',info.conditions);
 }
-function paddock(index=primary,which){
-  prev='home';
-  const target=which??courses.indexOf(recent.last.course);
-  if(which===undefined||target!==venueIndex)raceFormat=rememberedFormat(courses[target]);
-  venueIndex=target;
-  const id=courses[venueIndex],special=specialEvent(id),info=raceDetails(id);
-  const items=courses.map((id,i)=>[courseCard(id).name,()=>paddock(primary,i)]);
-  items.push(['Start '+(special?'event':info.weekend?'race':info.format),()=>enterCircuit(true),'race'],
-    ['Race setup',()=>enterCircuit(false),'tune'],['Garage',()=>garage(true),'garage'],['Back',()=>home(0),'back']);
-  if(!special)items.push(['Format',dir=>{
-    raceFormat=formats[(formats.indexOf(raceFormat)+dir+formats.length)%formats.length];
-    paddock(selected,venueIndex);
-  },'time',raceFormat]);
-  if(id!=='orbit')items.push(['Conditions',dir=>{
-    if(special)special.cycleWeather();
-    else changeWeather(dir,info.weekend);
-    paddock(selected,venueIndex);
-  },info.lighting==='wet'?'rain':'sun',info.conditions]);
-  panel('venues','Choose circuit','Race',items,'','',index);
-  for(let i=0;i<courses.length;i++){
-    const button=commands.children[i];
-    button.classList.add('route');
-    button.setAttribute('aria-pressed',String(i===venueIndex));
+// Retain the buttons through confirmation and Back. Their opacity can then
+// transition in place, and an unmoved pointer can't steal the new focus.
+function pickerState(ready,index){
+  const focused=commands.contains(document.activeElement);
+  circuitReady=ready;
+  el('panel').toggleAttribute('data-ready',ready);
+  el('panel').toggleAttribute('data-preview',!ready);
+  Array.from(commands.children).forEach((button,i)=>{
+    button.disabled=i!==backRow&&(i<primary?ready:!ready);
+    if(i>=primary)return;
+    button.setAttribute('aria-pressed',String(ready&&i===venueIndex));
     // Keep a clear route back to the most recent road after a special event.
-    const returnRoad=special&&courses[i]===recent.road&&!venues.includes(recent.last.course);
+    const returnRoad=courses[i]===recent.road&&!venues.includes(recent.last.course);
     button.querySelector('i').textContent=returnRoad?'Grand Prix':discipline[i];
-  }
-  ['launch','configure','customize','close'].forEach((name,i)=>commands.children[primary+i].classList.add(name));
-  commands.children[primary].querySelector('i').prepend(info.distance);
+  });
+  focus(index);
+  // Chrome blurs a focused button when it becomes disabled.
+  if(focused)commands.children[index].focus({preventScroll:true});
   previewCircuit(venueIndex);
+  footer();
+}
+function paddock(index){
+  prev='home';
+  // Home opens Browse on the last actual start. Returning from setup or
+  // the garage keeps the current selection, including an unstarted format.
+  if(index===undefined){
+    venueIndex=courses.indexOf(recent.last.course);
+    raceFormat=rememberedFormat(courses[venueIndex]);
+  }
+  const items=courses.map((id,i)=>[courseCard(id).name,()=>{
+    if(i!==venueIndex)raceFormat=rememberedFormat(id);
+    venueIndex=i;
+    pickerState(true,primary);
+  }]);
+  items.push(['Start',()=>enterCircuit(true),'race'],['Race setup',()=>enterCircuit(false),'tune'],
+    ['Garage',()=>garage(true),'garage'],['Back',back,'back'],
+    ['Format',dir=>{
+      raceFormat=formats[(formats.indexOf(raceFormat)+dir+formats.length)%formats.length];
+      previewCircuit(venueIndex);
+    },'time',''],
+    ['Conditions',dir=>{
+      const special=specialEvent(courses[venueIndex]);
+      if(special)special.cycleWeather();
+      else changeWeather(dir,raceFormat===formats[2]);
+      previewCircuit(venueIndex);
+    },'sun','']);
+  panel('venues','Choose circuit','Race',items,'','',index??venueIndex);
+  for(let i=0;i<primary;i++)commands.children[i].classList.add('route');
+  ['launch','configure','customize','close'].forEach((name,i)=>commands.children[primary+i].classList.add(name));
+  pickerState(index!==undefined,index??venueIndex);
 }
 function enterCircuit(launch){
   const id=courses[venueIndex],special=specialEvent(id);
@@ -410,7 +444,7 @@ function garage(fromRace){
   customize();
 }
 function closeGarage(){
-  if(garageFromRace)paddock(garageRow,venueIndex);
+  if(garageFromRace)paddock(garageRow);
   else home('Garage');
 }
 function customize(index=0){
@@ -757,7 +791,7 @@ function back(){
   else if(mode==='focusTest')testMenu(3);
   else if(mode==='advanced')setup('display',1);
   else if(mode==='series')home('Series');
-  else if(mode==='raceSetup')paddock(setupRow,venueIndex);
+  else if(mode==='raceSetup')paddock(setupRow);
   else if(mode==='garage'&&prev==='car')customize(2);
   else if(mode==='confirmReset')list[0][1]();
   else if(mode==='guidance')list.at(-1)[1]();
@@ -773,7 +807,7 @@ function back(){
   else if(mode==='wheel')settingsMenu(6);
   else if(mode==='calibrate')wheelUI.menu(1);
   else if(mode==='motor')wheelUI.menu(3);
-  else if(mode==='venues')home(0);
+  else if(mode==='venues')circuitReady?pickerState(false,venueIndex):home(0);
   else if(mode==='car')closeGarage();
   else if(['championship','round','standings','archive','replaceSeason'].includes(mode))championship.back(mode);
   else if(mode==='worldTour')series(2);
@@ -1041,6 +1075,7 @@ function press(code){
     }
     return;
   }
+  if(mode==='venues'){pickerInput(code);return}
   if(code==='Home')focus(0);
   if(code==='End')focus(list.length-1);
   if(code==='Tab')focus(selected+1);
@@ -1048,33 +1083,41 @@ function press(code){
   const up=code==='ArrowUp'||code==='KeyW',down=code==='ArrowDown'||code==='KeyS';
   if(up||down){
     const direction=up?-1:1;
-    if(mode==='venues')focus(pickerVertical(direction));
-    else focus(selected+direction*(el('panel').classList.contains('single')?3:1));
+    focus(selected+direction*(el('panel').classList.contains('single')?3:1));
   }
   if(code==='ArrowLeft'||code==='ArrowRight'){
     const dir=code==='ArrowLeft'?-1:1;
     if(list[selected]?.[3]!==undefined)list[selected][1](dir);
-    else if(mode==='venues'){
-      if(selected<primary){if(dir>0)focus(primary)}
-      else focus((selected<=setupRow?primary:garageRow)+Number(dir>0));
-    }else if(el('panel').classList.contains('benchmark'))focus(selected+dir);
+    else if(el('panel').classList.contains('benchmark'))focus(selected+dir);
   }
   if(code==='Enter'||code==='Space')list[selected]?.[1](1);
 }
-// The circuit list and inline options share a column. Both button pairs
-// retain their column when moving between actions with the D-pad.
-function pickerVertical(dir){
-  const options=backRow+1;
-  if(selected===primary||selected===setupRow)return dir<0?venueIndex:selected+2;
-  if(selected===garageRow||selected===backRow){
-    if(dir>0)return selected-2;
-    return list.length>options?list.length-1:primary-1;
+function pickerInput(code){
+  if(code==='Enter'||code==='Space'){list[selected][1](1);return}
+  // Tab includes the on-screen Back button in both states. Arrows and
+  // the D-pad wrap through circuits alone while browsing.
+  const rows=circuitReady
+    ?[primary,setupRow,formatRow,weatherRow,garageRow,backRow].filter(i=>!commands.children[i].hidden)
+    :[...courses.keys(),backRow];
+  const step=(rows,dir)=>rows[(rows.indexOf(selected)+dir+rows.length)%rows.length];
+  if(code==='Tab'||code==='BackTab')focus(step(rows,code==='Tab'?1:-1));
+  if(code==='Home')focus(rows[0]);
+  if(code==='End')focus(circuitReady?backRow:primary-1);
+  const up=code==='ArrowUp'||code==='KeyW',down=code==='ArrowDown'||code==='KeyS';
+  if(up||down){
+    const dir=up?-1:1;
+    if(!circuitReady)focus(selected===backRow?(up?primary-1:0):step(rows.slice(0,-1),dir));
+    else{
+      // Keep the same column when moving between Start / Setup and Garage / Back.
+      const right=selected===setupRow||selected===backRow;
+      focus(step(rows.filter(i=>right?i!==primary&&i!==garageRow:i!==setupRow&&i!==backRow),dir));
+    }
   }
-  if(selected===0&&dir<0)return primary;
-  if(selected===primary-1&&dir>0)return list.length>options?options:garageRow;
-  if(selected===options&&dir<0)return primary-1;
-  if(selected===list.length-1&&dir>0)return garageRow;
-  return selected+dir;
+  if(circuitReady&&(code==='ArrowLeft'||code==='ArrowRight')){
+    const right=code==='ArrowRight';
+    if(list[selected][3]!==undefined)list[selected][1](right?1:-1);
+    else focus((selected<=setupRow?primary:garageRow)+Number(right));
+  }
 }
 addEventListener('keydown',e=>{
   if(e.altKey||e.metaKey||e.ctrlKey)return;
@@ -1365,7 +1408,7 @@ function loop(now){
 // road save, calibration and the single input/animation loop alive.
 const flightOptions={settings,key,panel,keys,
   onStart:id=>recent.remember(id),
-  home:(quick=false)=>paddock(quick?primary:setupRow,venueIndex),
+  home:(quick=false)=>paddock(quick?primary:setupRow),
   activate(id){
     mode=id;dirty=true;
     el('panel').hidden=el('hud').hidden=el('film').hidden=true;

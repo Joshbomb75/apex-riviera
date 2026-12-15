@@ -30,7 +30,21 @@ try {
   await page.keyboard.press('Enter');
   await page.waitForSelector('#panel.venues');
   const active=()=>page.locator('#choices button.active').textContent();
+  assert.match(await active(),/^Port Azur/);
+  assert.ok(await page.locator('button.launch').isDisabled());
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
   assert.match(await active(),/^Start/);
+  assert.match(await page.textContent('.route[aria-pressed=true]'),/^Col du Vent/);
+  await page.keyboard.press('Escape');
+  assert.match(await active(),/^Col du Vent/);
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#panel.home');
+  await page.keyboard.press('Enter');
+  assert.match(await active(),/^Port Azur/);
+  await page.keyboard.press('Enter');
+  assert.match(await active(),/^Start/);
+  console.log('Confirmed circuit, returned to the same row, then Home without altering the last race.');
   await page.keyboard.press('ArrowRight');
   assert.match(await active(),/^Race setup/);
   await page.keyboard.press('Enter');
@@ -47,7 +61,7 @@ try {
   async function click(name){
     await page.evaluate(value=>{
       const button=Array.from(document.querySelectorAll('#choices button')).find(node=>node.textContent.startsWith(value));
-      if(!button)throw Error('Missing '+value);
+      if(!button||button.disabled||button.hidden)throw Error('Unavailable '+value);
       button.click();
     },name);
   }
@@ -73,7 +87,7 @@ try {
   await click('Input source');
   await click('Back');
   await click('Back');
-  await click('Race');await click('Race setup');await click('Race weekend');
+  await click('Race');await click('Port Azur');await click('Race setup');await click('Race weekend');
   await click('Race distance');
   await click('Start race');
   if(await page.locator('#film.intro').count())await page.keyboard.press('Enter');
@@ -133,6 +147,7 @@ try {
   await click('Done');
   await page.waitForSelector('#panel.venues');
   assert.equal(await page.locator('#survey strong').textContent(),'Col du Vent');
+  assert.match(await active(),/^Garage/);
   await click('Race setup');
   await click('Time trial');
   await page.waitForSelector('#hud');
@@ -165,6 +180,9 @@ try {
     await page.waitForSelector('#panel.hangar');
     await click('Back');await page.waitForSelector('#panel.venues');
     assert.equal(await page.locator('#survey strong').textContent(),course);
+    assert.match(await active(),/^Race setup/);
+    await click('Back');
+    assert.ok((await active()).startsWith(course));
     console.log('Windows started and exited the '+course+' grid.');
   }
   await click('Back');
@@ -180,7 +198,7 @@ try {
   await page.keyboard.press('Escape');
   await click('Leave event');
   await page.locator('#choices button').filter({hasText:/^Start event/}).waitFor();
-  await click('Back');await click('Back');
+  await click('Back');await click('Back');await click('Back');
   await page.waitForSelector('#panel.home');
   assert.equal(await page.locator('#panel.home #choices button:first-child i').textContent(),'Last race · Earthrise');
   const road=await page.evaluate(()=>JSON.parse(localStorage.getItem('riviera-08')).settings.venue);
@@ -206,7 +224,7 @@ try {
   assert.match(await page.locator('#extra').textContent(),/GuidanceDirect · Manual/);
   await click('Leave event');
   await page.waitForSelector('#panel.hangar');
-  await click('Back');await click('Back');
+  await click('Back');await click('Back');await click('Back');
   await page.waitForSelector('#panel.home');
   assert.equal(await page.locator('#panel.home #choices button:first-child i').textContent(),'Last race · Borealis Sound');
   const prefs=await page.evaluate(()=>JSON.parse(localStorage.getItem('riviera-08')).settings);

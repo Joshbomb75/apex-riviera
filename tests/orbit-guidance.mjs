@@ -2,9 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {dock,gates,length,distance} from '../src/orbit/course.js'
 import {OrbitRace} from '../src/orbit/race.js'
-import {dockSpeed,dockLimits} from '../src/orbit/dock.js'
+import {captureEnd,dockSpeed,dockLimits} from '../src/orbit/dock.js'
 import {approachCue} from '../src/flight/approach.js'
-import {onFinal,dockForecast} from '../src/orbit/guidance.js'
+import {onFinal,dockForecast,brakeDistance} from '../src/orbit/guidance.js'
 import {burnCue} from '../src/orbit/hud.js'
 import {orbitalPanel} from '../src/orbit/instruments.js'
 import {step} from '../src/session.js'
@@ -39,25 +39,32 @@ test('coasting to the rotating deck predicts the simulated crossing on either si
   }
 })
 
-test('the speed scale, brake marker and cutoff use deck-relative motion and shared limits',()=>{
-  const {minSpeed,maxSpeed,maxDrift,maxOffset,window}=dockLimits
-  for(const vz of [minSpeed,dockSpeed,maxSpeed])assert.equal(dockForecast({...car,vz}).issue,'')
-  assert.equal(dockForecast({...car,vz:maxSpeed+.01}).issue,'Too fast')
+test('the deck accepts racing speed without a brake or lift instruction',()=>{
+  const {minSpeed,maxDrift,maxOffset,window}=dockLimits
+  for(const vz of [minSpeed,dockSpeed,66,66.01,300/3.6,105]){
+    for(const s of [gates.at(-1).s,dock-185,dock-.5,dock+window]){
+      const p={...car,vz,speed:vz,s}
+      assert.equal(dockForecast(p).issue,'')
+      const {brake,coast}=burnCue(p)
+      assert.ok(!brake&&!coast)
+    }
+  }
   assert.equal(dockForecast({...car,vz:minSpeed-.01}).issue,'Too slow')
   assert.equal(dockForecast({...car,vx:-maxDrift-.01}).issue,'Drifting right')
   assert.equal(dockForecast({...car,vx:maxDrift+.01}).issue,'Drifting left')
   assert.equal(dockForecast({...car,x:-maxOffset-.01}).issue,'Left of deck')
-  const fast={...car,vz:105,speed:106,s:gates.at(-1).s}
-  const early=dockForecast(fast)
-  assert.ok(early.brakeIn>100&&!early.brake&&!burnCue(fast).brake)
-  fast.s+=early.brakeIn+1
-  assert.ok(dockForecast(fast).brake&&burnCue(fast).brake)
-  const late=dockForecast({...fast,s:dock+3})
+  const late=dockForecast({...car,vz:105,s:dock+3})
   assert.ok(late.inside&&late.available===window-3)
-  assert.ok(!burnCue({...car,s:dock-5,vz:19}).coast)
+  const clean={...car,vz:105,s:dock-20,y:4.4,vertical:-2.75}
+  assert.ok(dockForecast(clean).hold)
+  assert.ok(!dockForecast({...clean,y:0,vertical:-6}).hold)
+  assert.ok(!dockForecast({...clean,vx:5,x:-7.8}).hold)
+  assert.equal(brakeDistance(90),0)
+  assert.ok(brakeDistance(95)>0&&brakeDistance(105)>brakeDistance(95))
+  assert.ok(Math.abs(brakeDistance(105)-117.8)<.1)
 })
 
-test('speed warnings agree with the actual lower capture limit, including after a retry',()=>{
+test('one corrective cue for drift, attitude or low speed on a fast docking retry',()=>{
   for(const approach of ['cues','assist']){
     const race=new OrbitRace({approach,assist:false,solo:true})
     const p=Object.assign(race.player,car,{s:dock-45,ghost:2,resets:1})
@@ -68,16 +75,35 @@ test('speed warnings agree with the actual lower capture limit, including after 
     assert.equal(cue().guide,'Add thrust')
     p.vz=dockLimits.minSpeed
     assert.equal(cue().warn,false)
+    for(const [change,guide] of [
+      [{vx:9},'Pulse right'],[{vx:-9},'Pulse left'],[{x:9},'Move left'],[{x:-9},'Move right'],
+      [{heading:-.27},'Aim right'],[{heading:.27},'Aim left'],[{y:9},'Descend'],[{y:-1},'Climb'],
+      [{vertical:-8},'Pulse up'],[{vertical:8},'Pulse down']
+    ]){
+      Object.assign(p,car,{s:dock-45,vz:105},change)
+      assert.ok(cue().warn)
+      assert.equal(cue().guide,guide)
+    }
   }
 })
 
-test('wheel shows closing speed and forecast even with the overlay hidden',()=>{
+test('wheel shows closing speed, dock distance, forecast and speed-dependent touchdown',()=>{
   const labels=[]
   const ctx={save(){},restore(){},fillRect(){},fillText(text){labels.push(text)}}
   const p=Object.assign(new OrbitRace({solo:true}).player,car,{vx:2,vz:60,s:dock-100})
   assert.ok(orbitalPanel(ctx,p,265,1))
   assert.ok(labels.includes(216)&&!labels.includes(265))
-  assert.ok(labels.some(t=>/^DOCK \d+ M L$/.test(t)))
+  assert.ok(labels.includes(100)&&labels.includes('DOCK M')&&!labels.includes(187))
+  assert.ok(labels.some(t=>/^OFFSET \d+ M L$/.test(t)))
+  labels.length=0
+  Object.assign(p,{vz:105,vx:-9,s:dock-55})
+  assert.ok(orbitalPanel(ctx,p,378,1))
+  assert.ok(labels.includes('PULSE LEFT')&&labels.includes(378))
+  labels.length=0
+  Object.assign(p,{capture:true,vz:105,s:length+dock+64})
+  assert.ok(orbitalPanel(ctx,p,378,2))
+  assert.ok(labels.includes(378)&&labels.includes('LAND M'))
+  assert.ok(labels.includes(Math.ceil(captureEnd(p)-distance(p.s))))
 })
 
 // ORBIT_LAYOUT=1 node --test tests/orbit-guidance.mjs
@@ -89,7 +115,8 @@ if(process.env.ORBIT_LAYOUT)test('cockpit, chase and T-cam keep approach and ret
     stdin:{resolveDir:process.cwd(),contents:`
       export {OrbitRace} from './src/orbit/race.js'
       export {orbitHud} from './src/orbit/hud.js'
-      export {dock,gates} from './src/orbit/course.js'
+      export {dock,gates,ring} from './src/orbit/course.js'
+      export {captureEnd} from './src/orbit/dock.js'
       export {step} from './src/session.js'
       export {PerspectiveCamera} from 'three'`}})
   const css=['style','flight/event','orbit/hud','raceHud'].map(id=>read('src/'+id+'.css','utf8'))
@@ -128,12 +155,7 @@ if(process.env.ORBIT_LAYOUT)test('cockpit, chase and T-cam keep approach and ret
           check(speed.textContent.toLowerCase().includes(approach),'approach label')
           check(speed.querySelector('b').getClientRects().length===Number(view!==0),'duplicate speed')
           check(node('orbitDock').textContent.includes('right'),'drift direction')
-          if(approach==='manual'||approach==='cues'){
-            check(speed.textContent.includes('Brake in'),'braking preview')
-            p.s=Orbit.dock-170
-            draw()
-            check(speed.textContent.includes('Brake now'),'braking prompt')
-          }
+          check(speed.nextElementSibling===node('orbitDock'),'dock follows speed')
           if(approach==='assist'){
             r.overriding=true
             draw()
@@ -147,9 +169,24 @@ if(process.env.ORBIT_LAYOUT)test('cockpit, chase and T-cam keep approach and ret
               check(item.scrollWidth<=item.clientWidth+1,item.outerHTML+' overflows')
           }
           layout()
+          for(const s of [Orbit.dock-170,Orbit.dock-45,Orbit.dock-2,Orbit.dock+2]){
+            Object.assign(p,{s,vz:105,speed:105,vx:0,x:0})
+            draw()
+            check(!/Brake|187|Too fast|speed band/i.test(readout.textContent+cue.textContent),'speed cap')
+            check(speed.textContent.includes('Aligned')&&!speed.classList.contains('risk'),'high speed warning')
+            if(s===Orbit.dock-2&&(approach==='manual'||approach==='cues'))
+              check(cue.textContent.includes('Hold line'),'late correction on clean approach')
+            layout()
+          }
+          Object.assign(p,{s:Orbit.dock-45,vz:19})
+          draw()
+          check(speed.textContent.includes('Add thrust')&&speed.classList.contains('risk'),'low speed warning')
+          layout()
           Object.assign(p,{vz:52,s:Orbit.dock+2,vertical:-8})
           draw()
-          check(cue.textContent.includes('Descending too fast')&&cue.textContent.includes('8 m'),'cutoff cue')
+          const closing=approach==='cues'||approach==='assist'?'Pulse up':'Descending too fast'
+          check(cue.textContent.includes(closing)&&cue.textContent.includes('8 m'),'cutoff cue')
+          check(speed.textContent.includes('Descending too fast'),'missing vertical speed warning')
           layout()
           Object.assign(p,{ghost:2,s:Orbit.dock-400,resets:1})
           r.message='Drifting right'
@@ -182,9 +219,24 @@ if(process.env.ORBIT_LAYOUT)test('cockpit, chase and T-cam keep approach and ret
           draw()
           draw(true)
           check(!cameraView(),'HUD toggle')
-          Object.assign(p,{capture:true,ghost:0,s:Orbit.dock,gates:3})
+          Object.assign(p,{capture:true,ghost:0,s:Orbit.dock+70,gates:3,vz:105})
           draw()
           check(!cameraView()&&cue.textContent.includes('Magnetic lock'),'capture')
+          check(cue.textContent.includes(Math.ceil(Orbit.captureEnd(p)-p.s)+' m'),'early wheel contact')
+          check(!/Brake|187/.test(cue.textContent+speed.textContent),'speed target on capture')
+          Object.assign(p,{capture:false,air:false,s:Orbit.ring-240,speed:105})
+          r.message=''
+          draw()
+          check(cue.textContent.includes('Turn 1 right'),'missing turn reference')
+          check(cue.textContent.includes('Brake point · 123 m')===!r.assist,'braking preview on deck')
+          layout()
+          p.s=Orbit.ring-112
+          draw()
+          check((cue.querySelector('b').textContent==='Brake point')===!r.assist,'turn marker')
+          check(!cue.classList.contains('warn'),'optional brake reference')
+          p.speed=89
+          draw()
+          check(!cue.textContent.includes('Brake'),'brake after reaching turn speed')
         }
       },car)
     }

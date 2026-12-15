@@ -102,9 +102,17 @@ try{
     await click(name);await click('Race setup');await mode('hangar');
     assert.equal(await text('#heading'),name);
   };
+  const reselect=async()=>{
+    await key('Escape');await mode('venues');
+    const course=await text('#survey strong');
+    await key('Escape');
+    assert.ok((await text('#choices button.active')).startsWith(course));
+  };
+  const backHome=async()=>{
+    await reselect();await key('Escape');await mode('home');
+  };
   const leaveSetup=async()=>{
-    await click('Back');await mode('venues');
-    await key('Escape');await mode('home');await checkRoad();
+    await backHome();await checkRoad();
   };
   const openTest=async name=>{
     await leaveSetup();
@@ -323,7 +331,7 @@ try{
   await setupEvent('Canyon Flight');
   assert.deepEqual(await save(),wet);
   assert.match(await text('#choices'),/Solo.*3 laps.*Night rain.*Assisted/);
-  await key('Escape');await mode('venues');
+  await reselect();
   await click('Frostfjord');await click('Race setup');await mode('hangar');
   assert.equal(await option('Guidance'),'Assisted','Both wing courses share the override');
   await click('Distance');
@@ -341,10 +349,10 @@ try{
   await click('Watch replay');await advance(18);
   assert.ok((await advance()).p.air);
   await key('Escape');await click('Leave event');await mode('hangar');
-  await key('Escape');await mode('venues');
+  await reselect();
   await click('Canyon Flight');
   assert.equal((await save()).records['0101'],dry.records['0101']);
-  await key('Escape');await mode('home');
+  await key('Escape');await key('Escape');await mode('home');
   await click('Race');await mode('venues');
   assert.equal(await text('#survey strong'),'Frostfjord','A preview must not replace the last race');
   await click('Col du Vent');await click('Race setup');await mode('raceSetup');
@@ -357,10 +365,29 @@ try{
   await setupEvent('Earthrise');
   assert.match(await text('#heading'),/Earthrise/);
   await followRoad();
+  await click('Flight controls');
+  assert.match(await text('#extra'),/side jets, even while coasting/);
+  assert.match(await text('#extra'),/land at racing speed/);
+  assert.doesNotMatch(await text('#extra'),/187 km/);
+  await key('Escape');
+  // Test the actual stick and trigger mapping before the first ring.
+  await click('Start event');await mode('sky');
+  const launch=await pad([7],12);
+  assert.ok(launch.p.air&&!launch.p.aided&&launch.approach==='manual');
+  const right=await pad([],.25,[1,0]);
+  assert.ok(right.p.jetX>0&&right.p.vx>launch.p.vx+3);
+  const coast=await pad([]);
+  assert.ok(!coast.p.jetX&&coast.p.vx>0);
+  const left=await pad([],.375,[-1,0]);
+  assert.ok(left.p.jetX<0&&left.p.vx<0);
+  for(const {p} of [right,coast,left]){
+    assert.ok(!p.throttle&&!p.brake&&Math.abs(p.speed-launch.p.speed)<.1);
+  }
+  await pad([]);await key('Escape');await click('Leave event');await mode('hangar');
   await guidance('Assisted');
   assert.match(await text('#choices'),/5 cars.*1 lap.*Assisted.*Cockpit/);
   await click('Flight controls');
-  assert.match(await text('#extra'),/187 km/);
+  assert.doesNotMatch(await text('#extra'),/187 km/);
   await key('Escape');
   await click('Start event');await mode('sky');
   await page.keyboard.down('j');
@@ -524,12 +551,14 @@ try{
   assert.match(await text('#note'),/Unable to load/);
   assert.deepEqual(await shortcut(),lastRace);
   assert.deepEqual(await save(),lastFlight);
-  await key('Escape');await key('Escape');await mode('home');
+  await backHome();
   assert.match(await text('#choices'),/Col du Vent.*Conditions.*Changing/);
   await page.reload();await mode('home');
   await key('Enter');await mode('venues');
   assert.equal(await text('#survey strong'),'Col du Vent');
   assert.match(await text('#survey header'),/Sun.*Rain.*Sun/);
+  await key('Enter');
+  assert.match(await text('#choices button.active'),/^Start race/);
   await key('Enter');await checkWeekend();
   console.log('A failed first draw preserves the changing nine-lap weekend across reload and repeat.');
 
@@ -583,7 +612,7 @@ try{
   assert.equal((await diveSave()).config.followRoad,true);
   assert.deepEqual((await diveSave()).records,legacy.records);
   await click('Leave event');await mode('hangar');await followRoad();
-  await key('Escape');await key('Escape');await mode('home');
+  await backHome();
   assert.deepEqual(await roadSave(),beforeMigration);
   // Changing the gearbox alone must have no effect. A live change to
   // braking and steering assist must update the shortcut and actual race.
@@ -592,15 +621,16 @@ try{
     await key('Escape');await key('Escape');await mode('home');
   }
   await changeRoad('Gearbox');await setupEvent('Borealis Sound');await followRoad();
-  await key('Escape');await key('Escape');await mode('home');
+  await backHome();
   await changeRoad('Braking');await click('Race');
+  await key('Enter');
   assert.match(await text('#survey header'),/Assisted/);
   await key('Enter');await mode('sky');
   assert.equal((await advance(4)).p.aided,true);
   await key('Escape');await mode('skyPause');
   assert.match(await text('#extra'),/GuidanceAssisted/);
   await click('Leave event');await mode('hangar');
-  await key('Escape');await key('Escape');await mode('home');
+  await backHome();
   await changeRoad('Braking');await changeRoad('Gearbox');
 
   await loadLegacy();await click('Race setup');await click('Start event');await mode('guidance');
@@ -608,7 +638,7 @@ try{
   assert.equal((await advance(4)).p.aided,true);
   assert.equal((await diveSave()).config.followRoad,false);
   await page.reload();await mode('home');
-  await click('Race');await key('Enter');await mode('sky');
+  await click('Race');await key('Enter');await key('Enter');await mode('sky');
   assert.equal((await advance(4)).p.aided,true,'Keeping Assisted resolves the conflict across reloads');
   assert.deepEqual((await diveSave()).records,legacy.records);
   console.log('Legacy choices, cancellation, mixed saves and immediate road changes passed.');

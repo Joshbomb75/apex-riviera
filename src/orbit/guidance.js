@@ -1,7 +1,7 @@
 // On the inbound straight the station travels along +Z. Positive local
 // offset is to the driver's right, opposite world X.
 import {distance,dock,gates,launch,radius,spinRate} from './course.js'
-import {dockIssue,dockLimits,dockSpeed} from './dock.js'
+import {dockIssue,dockLimits} from './dock.js'
 
 export function onFinal(c){
   return c.air&&!c.capture&&c.gates===gates.length&&distance(c.s)+1e-7>=gates.at(-1).s
@@ -24,10 +24,21 @@ function coastOffset(c,remaining,target){
   return radius-(x+u*t)*Math.cos(spinRate*t)-(z+v*t)*Math.sin(spinRate*t)
 }
 
-// Leave reaction room and some coast before the first capture coil.
-// The earlier of the normal brake marker and the high-speed marker wins.
+// Turn 1 is on the road. Allow 450 ms to react and brake at 22 m/s²
+// towards the banked bend's 89 m/s entry pace. Ignore small variations.
 export function brakeDistance(v){
-  return Math.max(185,27+(v*v-dockSpeed*dockSpeed)/48)
+  return v>90 ? .45*v+(v*v-89*89)/44 : 0
+}
+
+// Show the corrective input above the track and on the wheel, leaving
+// the instruments free to report the measured drift and attitude.
+export const dockCorrection={
+  'Too slow':'Add thrust',
+  'Drifting left':'Pulse right','Drifting right':'Pulse left',
+  'Left of deck':'Move right','Right of deck':'Move left',
+  'Too high':'Descend','Too low':'Climb',
+  'Descending too fast':'Pulse up','Climbing too fast':'Pulse down',
+  'Nose left':'Aim right','Nose right':'Aim left'
 }
 
 export function dockForecast(c){
@@ -36,11 +47,16 @@ export function dockForecast(c){
   const extra=inside?dockLimits.window:0
   const available=remaining+extra
   const projected=coastOffset(c,available,-launch+extra)
-  const brakeIn=remaining-brakeDistance(c.vz)
   const issue=dockIssue(c)
+  const wide=Math.abs(projected)>dockLimits.maxOffset
+  // Avoid a last-second correction towards the centreline when the
+  // current trajectory already clears the deck with room to settle.
+  const seconds=remaining/Math.max(1,c.vz)
+  const height=c.y+c.vertical*seconds
+  const hold=!inside&&!issue&&!wide&&seconds<=.25&&
+    height>=dockLimits.minHeight&&height<=dockLimits.maxHeight
   return {
-    remaining,inside,available,projected,issue,brakeIn,
-    brake:brakeIn<=0&&c.vz>dockSpeed+2,
-    wide:Math.abs(projected)>dockLimits.maxOffset
+    remaining,inside,available,projected,issue,wide,hold,
+    warning:remaining<90||c.vz<dockLimits.minSpeed?issue:''
   }
 }

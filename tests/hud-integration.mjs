@@ -105,6 +105,8 @@ try{
       await click('Leave event');await mode('hangar');
       await key('Escape');await mode('venues');
       await key('Escape');
+      assert.ok((await text('#choices button.active')).startsWith(name));
+      await key('Escape');
     }
     await mode('home');
     assert.deepEqual(await layout(),[]);
@@ -125,6 +127,8 @@ try{
       await page.reload();await mode('home');
       assert.equal(await text('#panel.home #choices button:first-child i'),name);
       await click('Race');await mode('venues');
+      assert.ok((await text('#choices button.active')).startsWith(name));
+      await key('Enter');
       assert.match(await text('#choices button.active'),/^Start Time trialUnlimited/);
     }
     await key('Enter');await enter(i<3,name,host,i<3);
@@ -136,6 +140,8 @@ try{
       assert.match(await text('#choices button.route:nth-child(3)'),/^Sirocco ParkGrand Prix$/);
       await click('Sirocco Park');
       assert.match(await text('#choices button.active'),/^Start Grand Prix3 laps/);
+      await key('Escape');
+      assert.match(await text('#choices button.active'),/^Sirocco Park/);
       await key('Escape');await mode('home');
       assert.equal(await text('#panel.home #choices button:first-child i'),'Last race · Earthrise');
     }

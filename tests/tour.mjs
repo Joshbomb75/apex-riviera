@@ -128,7 +128,7 @@ try{
   await click('Corner guide');
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
-  await click('Race');await click('Race setup');await click('Time trial');
+  await click('Race');await key('Enter');await click('Race setup');await click('Time trial');
   await page.waitForSelector('#hud');
   assert.equal(await page.locator('#hint').textContent(),'Hold J to launch');
   await page.keyboard.down('j');
@@ -137,6 +137,8 @@ try{
   await key('Escape');await click('Main menu');
   await click('Race');
   assert.equal(await page.textContent('#survey strong'),'Col du Vent');
+  assert.match(await page.locator('button.active').textContent(),/^Col du Vent/);
+  await key('Enter');
   assert.match(await page.locator('button.active').textContent(),/^Start Time trialUnlimited/);
   await key('Enter');await page.waitForSelector('#hud');
   await page.waitForFunction(()=>document.getElementById('laps').hidden);

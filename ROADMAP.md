@@ -1,14 +1,15 @@
 # APEX Riviera roadmap
 
-## Release plan after the 4.7 playtest
+## Release plan
 
-[4.7 is public](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.7.0). The [4.8 build](releases/4.8.0.md) is in playtest. Keep 4.8 available for its uncoached landing checks. [4.8.1](releases/4.8.1.md) is a separate playtest build. [4.9](releases/4.9.0.md) is the contact and visibility playtest. Milestones from 4.10 onward are proposals.
+[4.9.1](releases/4.9.1.md) brings the [4.8 landing changes](releases/4.8.0.md), [4.8.1 preferences](releases/4.8.1.md) and [4.9 contact and visibility work](releases/4.9.0.md) into one Windows release. Keep those playtests for comparison. The 4.10 and later milestones are proposals.
 
 | Version | Driver experience | What to verify |
 | --- | --- | --- |
 | **4.8.1** | Follow road assist preferences in unconfigured special events. Keep explicit overrides. Fade the engine and rivals at the flag and remove the automatic finish music. | Drive Col du Vent with manual gears and aids off, enter Borealis Sound, relaunch and return. Check a fresh and upgraded save. Record the final straight through standings, then replay and race again. |
 | **4.9** | Angle-dependent wall and car contact, a speed cost for wall riding and right-stick look. | Clean braking beats wall riding before penalties on all three roads. Both cars react and recover. Looking around leaves steering, shifting and flight inputs unchanged. |
-| **4.10** | Two states in Choose circuit with a continuous live preview. | A confirms the highlighted course in green and focuses Start. B returns to that row. Check held inputs and mixed devices. Cycle through all seven courses and 16 lighting variants without stale scenery or camera resets. |
+| **4.9.1** | Return to the chosen circuit with B. Turn in zero-g with the left stick alone and carry speed through a clean Earthrise landing. | Test A → B → B on all seven courses, steering with both triggers released and aligned approaches at up to full racing speed. Preserve manual landings in Canyon Flight and Frostfjord. |
+| **4.10** | Add continuous live previews and refine the transitions between Browse and Ready. | Retest 4.9.1 navigation with held inputs and mixed devices. Cycle through all seven courses and 16 lighting variants without stale scenery or camera resets. |
 | **4.11** | Select Solo through five cars for standalone special events and two through seven for standalone road Grands Prix, including the player. | Test every count from setup through results and replay. Preserve solo sessions, series grids, benchmarks, older records and ghosts. |
 | **4.12** | Short, skippable intros on all seven circuits and a trackside Grand Prix finish. | Compare 3.5 and 4 seconds at Port Azur against the current 6.6. Blend into the chosen view. Check skips, Films off, clock and lights, instant retries, close finishes and quiet standings. |
 | **4.13** | Optional racing line in road Practice and Time Trial, moved out of 4.10 for dedicated lap testing. | Test Off, Corners and Full lap in rain and dry conditions. Compare with fast legal laps. Verify identical timing and physics with the overlay on and off. |
@@ -33,6 +34,18 @@ Compare clean braking with shallow wall riding at matched entry speeds through t
 Film a rear tap, rear-quarter hit, squeeze and pile-up from both cars. Check that both rotate and move appropriately, recover without wedging against a wall and avoid repeated impacts. Review braking and stability separately with a novice driving a clean lap. Use right-stick look on all seven courses while shifting and flying where applicable. Identical inputs with and without free look must produce the same trajectory.
 
 **4.9 evidence.** [Repeat the tests](docs/development.md#49-contact-and-visibility). The 24 timed comparisons cover Port Azur T1, Col du Vent T2 and Sirocco Park T5. The first-turn throttle-only check includes both keyboard and controller in dry and wet races with six opponents. Keep human impressions of braking and stability separate from simulated steering. The [two-client trial](prototype/lan/README.md) runs outside the game. Two physical PCs and a real network remain outstanding.
+
+#### 4.9.1 · Circuit selection and Earthrise
+
+**Choose circuit.** In 4.9, B after confirmation went straight Home on all seven courses. The controller test used D-pad Up to return to the list. The two navigation states originally planned for 4.10 are now in 4.9.1. Test A → B → B and picking a different circuit after B on every course. Check that holding a button or switching devices cannot start a race, skip a screen or steal focus. Setup and Garage should return to the right action in Ready. Keep the chosen format, conditions and actual last race.
+
+**Steer while coasting.** Compare neutral, half and full steering with both triggers released. Measure the flight path as well as nose angle. Centre the stick, countersteer, apply and release each trigger mid-turn, then fly the bend on controller, keyboard and wheel. Compare visible jets, instruments, sound and replay. Check Direct with Manual and Cues, Assist override and fully Assisted flight.
+
+**Carry speed onto the deck.** A centred 4.9 approach at 237 km/h landed at 187 km/h. At 238 km/h the same approach triggered a retry. Bypassing the cutoff alone left a late arrival at 378 km/h, 7 m high and climbing at 7 m/s, still 4.36 m above the road one step before contact. The longer bank of coils now takes up to 132 m of the straight. The original three rings stay in place.
+
+Test both ends of the 10 m capture window at 187, 237, 238, 300 and 378 km/h. Check the last few frames before wheel contact, speed on the first road tick and room to brake before the banked right. Repeat side by side and in replay. Miss the last ring, approach off-centre and try excess drift, height and vertical speed. Look for one specific correction and the right retry position. Repeat in assisted three-lap races.
+
+**Preserve handling.** Keep 4.9 road impacts and the manual landings in Canyon Flight and Frostfjord as reference runs. Repeat the [uncoached approach checks](#48--landings-and-checkpoints) on all three courses, using the new Earthrise speed criteria. See the [automated comparisons](docs/development.md#491-circuit-selection-and-earthrise).
 
 #### 4.10 · Live circuit selection
 

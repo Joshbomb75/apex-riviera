@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {dock,launch,length,touchdown} from '../src/orbit/course.js'
-import {OrbitRace,dockSpeed} from '../src/orbit/race.js'
+import {OrbitRace} from '../src/orbit/race.js'
+import {captureEnd} from '../src/orbit/dock.js'
 import {differential,orient,ports,magnet} from '../src/orbit/systems.js'
 import {sunlight} from '../src/orbit/space.js'
 import {relief} from '../src/orbit/atlas.js'
@@ -91,6 +92,7 @@ test('both outside magnetic rails settle a side-slip without crossing the centre
       speed:65,vz:65,y:5,vertical:4,canopy:1,jets:1})
     r.tick(dt)
     assert.ok(c.capture)
+    const end=captureEnd(c),forward=c.vz
     near(r.attitude[0].rail,side*4.5)
     for(let i=0;i<220&&c.air;i++){
       r.tick(dt)
@@ -98,8 +100,8 @@ test('both outside magnetic rails settle a side-slip without crossing the centre
       assert.ok(Math.abs(c.latG)<3.8&&Math.abs(c.longG)<3.4)
     }
     assert.ok(!c.air&&c.impact>0)
-    near(c.s,touchdown,1)
+    near(c.s,end,1)
     near(c.x,side*4.5,.4)
-    near(c.speed,dockSpeed,.22)
+    near(c.speed,forward)
   }
 })

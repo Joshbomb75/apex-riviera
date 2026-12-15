@@ -31,7 +31,7 @@ try {
   await choose('Graphics');
   await key('ArrowLeft'); await key('ArrowLeft');
   await key('Escape'); await key('Escape');
-  await choose('Race');await choose('Start');
+  await choose('Race');await choose('Port Azur');await choose('Start');
   await page.waitForSelector('#film.intro');
   await shot('apex-intro');
   await key('Enter');
@@ -112,7 +112,7 @@ try {
   await shot('apex-helmet04');
   await key('Escape');
   await choose('Main menu');
-  await choose('Race');await choose('Race setup');await choose('Conditions');
+  await choose('Race');await choose('Port Azur');await choose('Race setup');await choose('Conditions');
   await shot('apex-dry');
   assert.match(await page.locator('button.active').textContent(),/Sunny day/);
   await key('ArrowLeft');

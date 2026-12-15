@@ -1,7 +1,7 @@
 import {differential,magnet,ports} from './systems.js'
-import {gates} from './course.js'
-import {dockSpeed,dockLimits} from './dock.js'
-import {onFinal,dockForecast} from './guidance.js'
+import {distance,gates} from './course.js'
+import {captureEnd,dockLimits} from './dock.js'
+import {onFinal,dockForecast,dockCorrection} from './guidance.js'
 
 // All values come from the same tape as the driver camera. Keep the gate,
 // closing speed and flight vector readable with the external HUD disabled.
@@ -12,7 +12,8 @@ export function orbitalPanel(ctx,c,speed,lap){
   const load=side=>Math.max(c.thrust,c.reverse,...ports(c,side))
   const left=load(-1),right=load(1)
   const final=onFinal(c)?dockForecast(c):null
-  const alert=c.reverse>.08||target&&c.vertical < -dockLimits.maxVertical||final?.wide
+  const alert=c.reverse>.08||final?.wide||final?.warning
+  const correction=dockCorrection[final?.warning]
   const accent=alert?'#ff983f':'#65f8ed'
   const mode=!c.air?(target?'VENT':'SEALED'):c.capture?'LOCK':
     c.reverse>.03?'RETRO':c.thrust>.03?'THRUST':Math.max(left,right)>.035?'VECTOR':'COAST'
@@ -31,10 +32,17 @@ export function orbitalPanel(ctx,c,speed,lap){
   rect(0,0,512,360,ink)
   rect(5,7,502,6,accent)
   label(115,58,mode,41,accent)
-  label(365,58,armed?'Δ '+pressure+' kPa':'VENT',40,muted)
+  if(correction)label(365,58,correction.toUpperCase(),32,accent)
+  else label(365,58,armed?'Δ '+pressure+' kPa':'VENT',40,muted)
   rect(51,72,143,139,accent)
-  label(123,163,target?Math.round(dockSpeed*3.6):c.gates+1,target?71:101,ink)
-  label(123,201,target?'DOCK':'GATE',34,ink)
+  if(final||c.capture){
+    const remaining=final?final.available:captureEnd(c)-distance(c.s)
+    label(123,158,Math.max(0,Math.ceil(remaining)),71,ink)
+    label(123,199,c.capture?'LAND M':final.inside?'LIMIT M':'DOCK M',29,ink)
+  }else{
+    label(123,163,target?'✓':c.gates+1,101,ink)
+    label(123,201,target?'DECK':'GATE',34,ink)
+  }
   label(331,176,final?Math.round(c.vz*3.6):speed,132)
   label(331,209,'KM/H',31,muted)
   for(const side of [-1,1]){
@@ -44,12 +52,14 @@ export function orbitalPanel(ctx,c,speed,lap){
   }
   const signed=n=>(Math.round(n)>0?'+':'')+Math.round(n)
   rect(5,224,502,59,'#153044')
-  label(121,267,'ALT '+Math.max(0,Math.round(c.y))+' M',38)
-  label(386,267,signed(c.vertical)+' M/S',39,alert?accent:'#fff')
+  const heightRisk=final?.warning&&(c.y>dockLimits.maxHeight||c.y<dockLimits.minHeight)
+  const rateRisk=final?.warning&&Math.abs(c.vertical)>dockLimits.maxVertical
+  label(121,267,'ALT '+Math.round(c.y)+' M',38,heightRisk?accent:'#fff')
+  label(386,267,signed(c.vertical)+' M/S',39,rateRisk?accent:'#fff')
   label(85,337,'LAP '+lap,37,muted)
   if(final){
     const d=final.projected
-    label(338,337,'DOCK '+Math.round(Math.abs(d))+' M'+(Math.abs(d)<.5?'':d<0?' L':' R'),37,accent)
+    label(338,337,'OFFSET '+Math.round(Math.abs(d))+' M'+(Math.abs(d)<.5?'':d<0?' L':' R'),37,accent)
   }else label(338,337,'DRIFT '+signed(c.drift*180/Math.PI)+'°',37,accent)
   ctx.restore()
   return true

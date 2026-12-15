@@ -40,16 +40,23 @@
 #panel.venues #subtitle:before,#panel.venues #survey header:before{content:"";height:.16rem;width:2.5rem;background:currentColor}
 #panel.venues #survey header:before{width:1.48rem}
 #panel.venues #extra{margin:0}
-#panel.venues #choices{grid-template-columns:1fr 1fr;gap:.3rem;min-height:26.4rem;align-content:start}
+/* Reserve both option rows even when a circuit has no weather or format
+   choice. Browsing across Earthrise mustn't move Back under the pointer. */
+#panel.venues #choices{grid-template-columns:1fr 1fr;grid-template-rows:repeat(7,auto) 2.1rem 2.1rem 2.53rem;gap:.3rem}
 #panel.venues :is(.route,.option){grid-column:1/-1;height:2.36rem;font:italic 700 1.28rem/1 var(--cond);text-transform:uppercase;letter-spacing:.04em}
 #panel.venues .option{height:2.1rem}
+#panel.venues .option:last-child{grid-row:9}
 #panel.venues .route i,#panel.venues .option i{font:700 .78rem/1 var(--reg);letter-spacing:.075em;opacity:1;gap:.48rem}
 #panel.venues .route:not(.active) i{color:#b7c8d7}
 #panel.venues .route[aria-pressed=true]:not(.active){background:#103e43eb;color:var(--a);border-color:var(--a)}
 #panel.venues .route[aria-pressed=true]:not(.active) i{color:inherit}
+#panel.venues .route[aria-pressed=true] i::after{
+  content:"";width:.72rem;height:.38rem;margin-left:.22rem;transform:translateY(-.1rem) rotate(-45deg);
+  border:solid currentColor;border-width:0 0 .16rem .16rem
+}
 #panel.venues .option:not(.active) i{color:var(--a)}
 #panel.venues .route:has(+ .launch){margin-bottom:.55rem}
-#panel.venues :is(.customize,.close){order:1;font-size:1.14rem;gap:.56rem;height:2.15rem;padding:0 .85rem;margin-top:.38rem}
+#panel.venues :is(.customize,.close){grid-row:10;font-size:1.14rem;gap:.56rem;height:2.15rem;padding:0 .85rem;margin-top:.38rem}
 #panel.venues :is(.customize,.close) i{display:none}
 #panel.venues #survey{
   position:absolute;top:6%;right:var(--right);width:var(--card);height:9.35rem;
@@ -67,7 +74,11 @@
 #panel.venues .configure{width:calc(var(--card)*.4 - .27rem);right:var(--right)}
 #panel.venues :is(.launch,.configure):not(.active){background:#12273de8}
 #panel #choices button.active{transform:none}
-#panel.venues[data-preview] :is(.launch,.configure,.option){opacity:.54}
+#panel.venues button:disabled{cursor:default}
+#panel.venues button:disabled:not([aria-pressed=true]){opacity:.48;filter:saturate(.35)}
+@media(prefers-reduced-motion:no-preference){
+  #panel.venues button{transition:opacity .16s ease-out,filter .16s ease-out}
+}
 #panel.venues #note{min-height:4.2em;font-size:.95rem;color:#cfdfeb}
 #panel:is(.series,.raceSetup,.focusTest) .sheet{width:min(40vw,28rem)}
 #panel:is(.series,.raceSetup,.focusTest) h1{font:italic 700 3.5rem/1 var(--cond);letter-spacing:.005em}

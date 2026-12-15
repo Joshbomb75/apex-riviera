@@ -2,6 +2,7 @@ import {spaceport,portPosition} from './spaceport.js';
 import {salvage} from './salvage.js';
 import * as T from 'three';
 import {guidanceRails,guideSection} from './guides.js';
+import {coilLength} from './dock.js';
 import {photovoltaicWing,instrumentBus,trackingDish,relays,relayPose} from './hardware.js';
 import {bank,distance,launch,dock,length,ring,sample,gates,width} from './course.js';
 
@@ -218,7 +219,7 @@ function decks(scene,structure,sign,quality){
   for(let s=dock,i=0;s<end;s+=8,i++){
     const n=Math.min(end,s+8);
     const f=frame(s),g=frame(n),m=frame(s+4);
-    const open=s<dock+72||s>end-72;
+    const open=s<dock+coilLength||s>end-72;
     const doorSlot=s<=length+portPosition&&n>length+portPosition;
     const enclosed=s>ring-96&&s<length-165;
     beam(f(0,-1.43),g(0,-1.43),30,2.08,i%5===0?steel:ink,false,bank(s+4));
@@ -329,8 +330,8 @@ function decks(scene,structure,sign,quality){
     if(label)sign(label,f(0,11.84,-1.96),yaw,16,2.66,accent?'#ff872a':'#64eafc',-bank(s));
   }
   for(let s=ring-96;s<length-165;s+=24)arch(s);
-  arch(dock+67,'CAPTURE',true);
-  arch(dock+190,'EARTHRISE');
+  arch(dock+coilLength+7,'CAPTURE',true);
+  arch(dock+225,'EARTHRISE');
   arch(dock+312,'TURN  01',true);
   arch(length,'APEX  /  01');
   arch(length+89,'SEAL');
@@ -393,7 +394,7 @@ function approach(scene,structure,sign){
           beam(point(15.88,y,-3.53),point(17.94,y+delta*1.36,-3.53),.42,.63,gold,true);
         }
       }
-      for(let d=0;d<60;d+=4){
+      for(let d=0;d<(inbound?coilLength:60);d+=4){
         rows.push({p:point(12.97,.43,d),phase:d*dir,color:hot});
       }
     }
@@ -653,8 +654,7 @@ function coils(scene,structure){
   piston.finish(false);
   for(const side of [-1,1]){
     const p=(x,y,z)=>f(x*side,y,z);
-    for(let i=0;i<5;i++){
-      const z=5+i*12;
+    for(let z=5;z<coilLength;z+=12){
       beam(p(19,-3.2,z),p(19,5.3,z),3.3,5,blue);
       beam(p(19,5.3,z),p(19,5.83,z),3.16,4.86,amber);
       beam(p(18,5.68,z),p(18,5.97,z),.51,4.1,ice,true);

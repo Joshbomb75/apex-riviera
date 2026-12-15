@@ -4,9 +4,9 @@ import {approachCue} from '../flight/approach.js'
 import {reverseCue} from '../flight/ground.js'
 import {eventHud} from '../eventHud.js'
 import {Vector3} from 'three'
-import {length,launch,turnIn,turnOut,dock,touchdown,ring,gates,distance,reference,sample} from './course.js'
+import {length,launch,turnIn,turnOut,dock,ring,gates,distance,reference,sample} from './course.js'
 import {launchSpeed} from './race.js'
-import {dockSpeed,dockLimits} from './dock.js'
+import {captureEnd,dockLimits} from './dock.js'
 import {onFinal,dockForecast,brakeDistance} from './guidance.js'
 
 const m=v=>Math.max(0,Math.ceil(v))+' m'
@@ -36,49 +36,37 @@ export function burnCue(p){
   const lateral=-p.x-.95*right
   const vertical=reference(s+.95*p.speed).y-p.y-.95*p.vertical
   const lead=s+.18*p.speed,bend=lead>=turnIn&&lead<turnOut
-  const steer=bend?Number(lateral>=-1.1):Math.abs(lateral)>1.6?Math.sign(lateral):0
+  // At racing speed a short jet pulse can change drift by 8 m/s.
+  // Allow half the dock margin to avoid alternating left and right cues.
+  const margin=onFinal(p)?dockLimits.maxOffset*.5:1.6
+  const steer=bend?Number(lateral>=-1.1):Math.abs(lateral)>margin?Math.sign(lateral):0
   const pitch=Math.abs(vertical)>.55?Math.sign(vertical):0
-  const approach=onFinal(p)
-  const brake=approach&&p.vz>dockSpeed+2&&dock-s<=brakeDistance(p.vz)
-  const coast=approach&&p.vz<=dockSpeed+2&&p.vz>=dockLimits.minSpeed&&!steer
-  return {steer,pitch,brake,coast}
+  // The side jets can correct the line at any throttle position.
+  return {steer,pitch,brake:false,coast:false}
 }
 
 const kmh=v=>Math.round(v*3.6)
 const side=(value,unit)=>Math.abs(value)<.1?'Centre':Math.abs(value).toFixed(1)+' '+unit+(value<0?' left':' right')
 const pct=n=>Math.max(4,Math.min(96,n))+'%'
 
-// A white cursor is the live reading. The hollow diamond shows the
-// projected crossing and the green strips mark the accepted intervals.
-function dockReadout(speed,vector){
+// The white cursor shows lateral position. The hollow diamond predicts
+// the crossing if the driver coasts. The green strip spans the dock.
+function dockReadout(vector){
   const el=document.createElement('div')
-  const {minSpeed,maxSpeed,maxOffset,maxDrift}=dockLimits
+  const {maxOffset,maxDrift}=dockLimits
   el.id='orbitDock'
   el.hidden=true
   el.innerHTML=`
-    <div>${kmh(minSpeed)}–${kmh(maxSpeed)} km/h<strong>Aim ${kmh(dockSpeed)}</strong></div>
-    <div class="dockScale"><i></i><u></u></div>
     <div>Offset ±${maxOffset} m<strong></strong></div>
     <div>If coasting<strong></strong></div>
     <div class="dockScale"><i></i><u></u></div>
     <div>Drift<strong></strong></div>`
   vector.before(el)
-  const [,band,offset,coast,line,drift]=el.children
-  const speedMark=v=>pct(100*v/115)
+  const [offset,coast,line,drift]=el.children
   const offsetMark=x=>pct(50+25*x/maxOffset)
-  band.style.setProperty('--low',speedMark(minSpeed))
-  band.style.setProperty('--high',speedMark(maxSpeed))
-  band.lastElementChild.style.left=speedMark(dockSpeed)
-  function update(c,d,auto){
+  function update(c,d){
     el.hidden=!d
-    speed.classList.toggle('braking',!!d?.brake&&!auto)
     if(!d)return
-    const slow=c.vz<minSpeed,fast=c.vz>maxSpeed
-    const status=slow?'Too slow':auto?(fast?'Matching speed':'In speed band'):
-      d.brake?'Brake now':c.vz>dockSpeed+2?'Brake in '+m(d.brakeIn):'In speed band'
-    set(speed.lastElementChild,status)
-    band.firstElementChild.style.left=speedMark(c.vz)
-    band.classList.toggle('outside',slow||fast)
     set(offset.lastElementChild,side(c.x,'m'))
     set(coast.firstChild,d.inside?'At cutoff':'If coasting')
     set(coast.lastElementChild,side(d.projected,'m'))
@@ -98,7 +86,7 @@ export function orbitHud(){
       <svg viewBox="-20 -10 40 20" id="orbitNose"><path d="M-19 1h10L0 5L9 1h10"/></svg>
       <svg viewBox="-20 -15 40 30" id="orbitTravel"><circle r="7"/><path d="M-19 0h12M0-7v-7M7 0h12"/></svg>
     </div>`)
-  const readDock=dockReadout(speed,vector)
+  const readDock=dockReadout(vector)
   const retry=document.createElement('div')
   retry.id='orbitRecovery'
   retry.className='raceRecovery'
@@ -112,9 +100,8 @@ export function orbitHud(){
     const gate=gates[p.gates],air=p.air,approach=air&&!gate
     const mode=r.assist?'Guided':'Direct'
     const final=onFinal(p)?dockForecast(p):null
-    const auto=r.assist||r.approach==='assist'
     const recovery=p.ghost>0&&r.message
-    readDock(p,view<=2?final:null,auto)
+    readDock(p,view<=2?final:null)
     aim.hidden=!air||p.capture||!camera?.isCamera||view>2
     if(!aim.hidden){
       const yaw=p.heading-f.yaw
@@ -139,7 +126,7 @@ export function orbitHud(){
       guide=r.message
       warn=p.ghost>0
     }else if(p.capture){
-      label='Touchdown   /   '+m(touchdown-s)
+      label='Touchdown   /   '+m(captureEnd(p)-s)
       guide='Magnetic lock'
     }else if(air){
       label=gate?'Gate 0'+(p.gates+1)+'   /   '+m(gate.s-s):(recovery?'Dock retry':'Dock')+'   /   '+m(dock-s)
@@ -152,11 +139,9 @@ export function orbitHud(){
           lastCue=burnCue(p)
           cueTime=r.time
         }
-        const {steer,pitch,brake,coast}=lastCue
-        const axis=steer>0?'Right':steer<0?'Left':brake?'':'Straight'
-        const burn=coast?'Coast':brake?'Brake '+axis:axis
-        guide=burn+'   /   '+(pitch>0?'Climb':pitch<0?'Descend':'Level')
-        warn=brake
+        const {steer,pitch}=lastCue
+        const burn=steer>0?'Right':steer<0?'Left':'Straight'
+        guide=final?.hold?'Hold line':burn+'   /   '+(pitch>0?'Climb':pitch<0?'Descend':'Level')
       }
     }else if(s<launch){
       label='Launch   /   '+m(launch-s)
@@ -164,8 +149,10 @@ export function orbitHud(){
       guide=warn?'Accelerate   /   160 km/h':p.jets===1?'Ready for release':
         p.jets>0?'Jets extending':p.canopy>0?seal:'Full throttle'
     }else if(s<ring){
-      label='Right turn   /   '+m(ring-s)
-      guide='Station ring'
+      const brake=r.assist?0:brakeDistance(p.speed)
+      const remaining=ring-s
+      label='Turn 1 right   /   '+m(remaining)
+      guide=!brake?'Station ring':remaining<=brake?'Brake point':'Brake point · '+m(remaining-brake)
     }else{
       label=(r.lap===r.totalLaps?'Finish':'Next lap')+'   /   '+m(length-s)
       guide=r.assist?'Station ring':'Hold right'
@@ -173,25 +160,24 @@ export function orbitHud(){
     const prompt=approachCue(r,s,gates,dock,guide)
     cue.classList.toggle('final',!!prompt)
     if(prompt){label=prompt.label;guide=prompt.guide;warn=prompt.warn}
-    if(final){
-      if(final.inside){
-        label='Capture closes   /   '+m(final.available)
-        guide=final.issue||'Aligned'
-        warn=!!final.issue
-      }else if(!r.assist&&r.approach==='cues'&&final.remaining<90&&final.issue&&!final.brake){
-        guide=p.vz<dockLimits.minSpeed?'Add thrust':final.issue
-        warn=true
-      }
+    if(final?.inside){
+      label='Capture closes   /   '+m(final.available)
+      guide=prompt?.warn?prompt.guide:final.issue||'Aligned'
+      warn=!!final.issue
     }
     cue.classList.toggle('warn',warn)
     set(cue.firstElementChild,label)
     set(cue.children[1],guide)
 
     const pilot=r.assist?'Guided':r.approach==='assist'?'Assist':r.approach==='cues'?'Cues':'Manual'
-    set(speed.firstElementChild,final?'Dock speed   /   '+pilot:air?mode+'   /   Zero-g':mode+'   /   Gear '+(p.gear===-1?'R':p.gear))
+    set(speed.firstElementChild,final?'Dock   /   '+pilot:air?mode+'   /   Zero-g':mode+'   /   Gear '+(p.gear===-1?'R':p.gear))
     set(speed.children[1],String(kmh(final?p.vz:p.speed)))
     const vectoring=Math.abs(p.jetX)>.02||Math.abs(p.jetY)>.02
-    if(!final||view>2)set(speed.lastElementChild,approach?'Target   '+kmh(dockSpeed)+' km/h':
+    const slow=final&&p.vz<dockLimits.minSpeed
+    speed.classList.toggle('risk',!!(final?.warning||final?.wide))
+    if(final)set(speed.lastElementChild,slow?'Add thrust · '+kmh(dockLimits.minSpeed)+' km/h min':
+      final.warning||(final.wide?'Wide of deck':final.issue?'Line up':'Aligned'))
+    else set(speed.lastElementChild,p.capture?'Magnetic lock':
       air?(p.reverse>.04?'Retro thrust':p.thrust>.04?'Thrust':vectoring?'Vectoring':'Coasting'):views[view])
     const elevated=air||p.canopy>0
     set(vector.firstElementChild,air?'Height above deck':elevated?'Canopy':'Sector')

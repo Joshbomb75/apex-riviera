@@ -3,7 +3,7 @@
 // mass in an inertial frame before projecting it back onto the course map.
 import {groundReverse} from '../flight/ground.js'
 import {approachMode,approachBlend} from '../flight/approach.js'
-import {dockIssue,dockLimits,dockSpeed,borderline} from './dock.js'
+import {dockIssue,dockLimits,dockSpeed,borderline,captureEnd} from './dock.js'
 import {orient,magnet} from './systems.js'
 import {Race} from '../physics.js'
 import {transmission,resetTransmission} from '../transmission.js'
@@ -126,27 +126,35 @@ function thrust(c,input,f,limit,trim){
     up=correction(a.y,b.y,d.y,c.y-pitch*15,c.vertical)
   }
   if(!bot&&!c.aided){
-    // Manual jets preserve drift. Steering with the jets off can rotate
-    // the nose without changing the trajectory.
-    // With power, vector the horizontal burn relative to the velocity.
+    // In Direct the pedals act along the flight path and the stick fires
+    // the side jets across it. Keep 20% in reserve for late turn-in.
     const burn=throttle*clamp(3*(105-v),0,18)*(1-brake)-brake*27
-    const authority=max(throttle,brake)
-    // Reserve 20% turning authority to recover a late turn-in.
-    const lateral=steer*authority*1.2*max(12,v*v/radius+2*spinRate*v)
-    const along=burn*cos(drift)-lateral*sin(drift)
-    const side=burn*sin(drift)+lateral*cos(drift)
-    forward=trim?along+trim.blend*(forward-along):along
-    right=trim?side+trim.x*(right-side):side
+    const lateral=steer*min(44,1.2*max(12,v*v/radius+2*spinRate*v))
+    if(trim){
+      // Project approach corrections onto the same axes before blending.
+      // A full steering override still leaves the speed controller active.
+      const along=forward*cos(drift)+right*sin(drift)
+      const side=right*cos(drift)-forward*sin(drift)
+      forward=burn+trim.blend*(along-burn)
+      right=lateral+trim.x*(side-lateral)
+    }else{
+      forward=burn
+      right=lateral
+    }
     up=trim?15*pitch+trim.y*(up-15*pitch):15*pitch
   }
-  return {forward:clamp(forward,-30,20),right:clamp(right,-44,44),up:clamp(up,-21,21),drift}
+  return {forward:clamp(forward,-30,20),right:clamp(right,-44,44),up:clamp(up,-21,21),drift,v}
 }
 
 function fly(c,rates,dt,input,limit,trim){
   const f=sample(c.s)
-  const {forward,right,up,drift}=thrust(c,input,f,limit,trim)
+  const {forward,right,up,drift,v}=thrust(c,input,f,limit,trim)
   const direct=!c.id&&!c.aided
-  const yaw=direct?input.steer*clamp(c.speed*.0032,.12,.32):clamp(right*.006,-.25,.25)
+  // A short drift correction at racing speed used to swing the nose 18°
+  // past the flight path. Ease the high-speed lead down to 8° on final.
+  // Only the attitude changes, never the pilot's lateral thrust or drift.
+  const final=direct&&c.gates===gates.length?ease(1-(dock-distance(c.s))/(dock-gates.at(-1).s)):0
+  const yaw=direct?input.steer*clamp(c.speed*.0032,.12,.32-.18*final):clamp(right*.006,-.25,.25)
   const pitch=direct?input.pitch*.22:clamp(up*.008,-.18,.18)
   orient(c,rates,drift+yaw,clamp(c.climb+pitch,-.48,.48),-right*.011,dt)
   c.jetX=right/44
@@ -164,7 +172,14 @@ function fly(c,rates,dt,input,limit,trim){
   c.shock*=exp(-dt*12)
   c.impact*=exp(-dt*6)
   c.spin=(c.spin+c.speed*dt/.36)%(2*PI)
-  integrate(c,f,dt,forward,right,up)
+  if(direct){
+    // Rotate the actual jet commands into the course frame only for
+    // integration. Aim halfway through the turn so holding the stick
+    // alone changes direction without accumulating speed every tick.
+    const angle=drift+.5*right*dt/max(1,v)
+    const sn=sin(angle),cs=cos(angle)
+    integrate(c,f,dt,forward*cs-right*sn,forward*sn+right*cs,up)
+  }else integrate(c,f,dt,forward,right,up)
 }
 
 export class OrbitRace {
@@ -247,7 +262,7 @@ export class OrbitRace {
     Object.assign(d,{s:c.s,x:c.x,speed:c.speed,spin:c.spin,
       heading:0,yaw:0,impact:c.impact,wallTimer:0})
     resetTyres(d)
-    resetTransmission(d)
+    resetTransmission(d,true)
     prepareRide(d)
   }
 
@@ -312,7 +327,9 @@ export class OrbitRace {
       d.brake=smooth(c.brake,brake,29,dt)
       d.steer=smooth(c.steer,atan(wheelbase*lock*steer),guide?20:input.digital?6:14,dt)
       transmission(d,dt,false,0)
-      this.road.integrate(d,dt,drag)
+      // Flight can exceed the road limiter. Let drag and the driver's
+      // brakes shed that speed instead of clipping it on the first tick.
+      this.road.integrate(d,dt,drag,max(97,v))
     }
     suspension(d,track,dt)
     for(const k of roadFields)c[k]=d[k]
@@ -363,8 +380,8 @@ export class OrbitRace {
       if(c.gates!==gates.length)return this.reset(c,'Missed gate '+(1+c.gates))
       const end=dock+dockLimits.window
       if(p>=end){
-        // A braking car may become eligible between samples, just before
-        // or just after the final coil. Judge it at the actual cutoff.
+        // A correction may take effect between samples, just before
+        // or just after the window closes. Judge it at the actual cutoff.
         const t=clamp((end-before)/max(.001,p-before))
         const issue=dockIssue({
           x:x+t*(c.x-x),y:y+t*(c.y-y),vx:vx+t*(c.vx-vx),vz:vz+t*(c.vz-vz),
@@ -387,19 +404,23 @@ export class OrbitRace {
   }
 
   captureDeck(c,dt){
-    // Bounded electromagnetic braking. Cross-track springs steer each
-    // chassis toward its own rail, not toward a shared point in traffic.
+    // The magnets act across the deck and vertically. Leave forward
+    // momentum to the driver and carry it straight onto the tyres.
     const p=distance(c.s),force=magnet(c.s),rates=this.attitude[c.id]
-    const v0=c.vz,x0=c.vx
-    c.vz+=dt*force*clamp(6.2*(dockSpeed-c.vz),-32,32)
-    c.vx+=dt*force*clamp(27*(c.x-rates.rail)-10.6*c.vx,-37,37)
-    c.s+=dt*(v0+c.vz)*.5
+    const end=captureEnd(c),x0=c.vx
+    const remaining=max(.032,(end-p)/c.vz)
+    // The first coils arrest drift. As the wheels approach the rail,
+    // blend into a cubic that finishes with no lateral velocity.
+    const offset=c.x-rates.rail
+    const spring=27*offset-10.6*c.vx
+    const align=(6*offset/remaining-4*c.vx)/remaining
+    c.vx+=dt*force*clamp(spring+(align-spring)*ease(1-remaining),-37,37)
+    c.s+=dt*c.vz
     c.x-=dt*(x0+c.vx)*.5
     c.speed=hypot(c.vx,c.vz)
     // Re-solve the cubic descent from the current height and sink rate
     // to a gentle closing speed at the wheel locks, even after a fast
     // approach. Bound acceleration on a marginally accepted arrival.
-    const remaining=Math.max(.032,(touchdown-p)/c.vz)
     const accel=(-6*c.y/remaining-4*c.vertical+.84)/remaining
     const dv=dt*clamp(accel,-48,48)
     c.y=max(0,c.y+dt*(c.vertical+.5*dv))
@@ -409,21 +430,25 @@ export class OrbitRace {
     orient(c,rates,0,0,0,dt)
     c.drift=atan2(-c.vx,c.vz)-c.heading
     c.latG=(x0-c.vx)/(dt*g)
-    c.longG=(c.vz-v0)/(dt*g)
+    c.longG=0
     c.impact*=exp(-dt*6)
     c.jetX=c.jetY=c.reverse=c.thrust=c.brake=c.throttle=0
     c.rpm=smooth(c.rpm,.18,7,dt)
     c.spin=(c.spin+c.speed*dt/.36)%(2*PI)
-    if(distance(c.s)<touchdown)return
+    if(distance(c.s)<end)return
     c.capture=c.air=false
     this.checkpoints[c.id]=null
     rates.yaw=rates.pitch=rates.roll=c.alpha=0
+    c.speed=c.vz
     c.y=c.heading=c.bank=c.pitch=c.drift=c.climb=c.vx=c.vz=0
     c.impact=.18+.6*clamp(-c.vertical/8)
     this.attach(c)
-    this.road.cars[c.id].dampers.fill(-.32-max(0,-c.vertical)*.25,4)
+    const d=this.road.cars[c.id]
+    c.gear=d.gear
+    c.rpm=d.rpm
+    d.dampers.fill(-.32-max(0,-c.vertical)*.25,4)
     c.vertical=0
-    this.notify(c,'Deck contact')
+    this.notify(c,'Deck contact',.55)
   }
 
   contacts(){

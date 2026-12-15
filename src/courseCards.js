@@ -7,7 +7,7 @@ export const courses=[...venues,'canyon','fjord','orbit','dive'];
 const special={
   canyon:[flightCourse('canyon'),'Canyon Flight','Flight','#ffb365','Clear two rings above the ravine and cross the suspension bridge on the way back.'],
   fjord:[flightCourse('fjord'),'Frostfjord','Flight','#96eaff','Climb past the glacier, pass through three gates and brake before the viaduct.'],
-  orbit:[orbit,'Earthrise','Zero G','#83afff','Seal the cockpit, fire the jets and match your speed to the magnetic dock.'],
+  orbit:[orbit,'Earthrise','Zero G','#83afff','Fire the side jets through the orbital turn and hit the deck at racing speed.'],
   dive:[dive,'Borealis Sound','Dive','#41f6d8','Enter the sound and choose a channel under the ice. Line up for the exit ramp.']
 };
 const cache=new Map();

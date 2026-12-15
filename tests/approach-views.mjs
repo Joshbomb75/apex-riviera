@@ -43,8 +43,8 @@ function controls(){
   if(orbit){
     const d=route.dock-s
     return {steer:s<route.turnIn?.015:s<route.turnOut?.833:.006,
-      pitch:t<.5?1:t>=7.5&&t<8?-1:t>=16&&t<16.7?-1:d<49&&d>10?1:0,
-      throttle:+(d>=180),brake:+(d<180&&d>24)}
+      pitch:t<.5?1:t>=7.5&&t<8?-1:t>=16&&t<16.75?-1:d<70&&d>10?1:0,
+      throttle:1}
   }
   return course==='canyon'?{
     steer:s<400?1:s>540&&s<640?-1:s>776&&s<819?1:0,

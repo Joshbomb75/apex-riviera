@@ -40,7 +40,7 @@ try{
   await page.goto('http://localhost/analysis');
   await page.waitForSelector('#panel.home');
   const click=name=>page.evaluate(name=>[...document.querySelectorAll('#choices button')].find(b=>b.textContent.startsWith(name)).click(),name);
-  await click('Race');await click('Race setup');await click('Conditions');
+  await click('Race');await click('Port Azur');await click('Race setup');await click('Conditions');
   await click('Time trial');
   await page.waitForSelector('#hud');
   for(let count=1;count<=2;count++){
@@ -69,7 +69,9 @@ try{
   // The last race should still be the same time trial after restarting.
   await page.keyboard.press('Enter');
   await page.waitForSelector('#panel.venues');
-  assert.match(await page.locator('#choices button.active').textContent(),/^Start/);
+  assert.match(await page.locator('#choices button.active').textContent(),/^Port Azur/);
+  await page.keyboard.press('Enter');
+  assert.match(await page.locator('#choices button.active').textContent(),/^Start Time trial/);
   await page.keyboard.press('Enter');
   await page.waitForSelector('#hud');
   assert.ok(await page.locator('#laps').isHidden());

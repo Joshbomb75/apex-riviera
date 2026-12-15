@@ -12,6 +12,13 @@ npm test
 npm run build
 ```
 
+## 4.9.1 circuit selection and Earthrise
+
+- Run `npm run test:menu` after a build. The simulated gamepad traverses all seven circuits, confirms, backs out to the same row and exits on a separate press. The live test checks the shipped HTML. Keep the packaged Windows checks in sync with both states.
+- Run `node --test tests/orbit-steering.mjs tests/orbit-retry.mjs tests/orbit.mjs` for jet direction, coasting, recovery, landing speed, the transition to road physics and replay. Add `ORBIT_LAYOUT=1 node --test tests/orbit-guidance.mjs` for the approach display. The airborne cues and the Turn 1 braking reference have separate tests.
+- Compare both ends of the capture window. Manual and Cues preserve forward speed from 187 through 378 km/h in the test cases. The flight path still has the same three rings. In the scripted 378 km/h approach, wheel contact left about 299 m to the bend.
+- In a paired simulation against 4.9 commit `f351446`, 27,042 samples of motion, controls and contact state matched at 120 Hz. This covered manual Canyon Flight and Frostfjord landings in dry and wet conditions and 20 Port Azur incidents. Repeat the tap, rear quarter, squeeze, pileup and wall brush with damage on and off in each weather condition. Retest feel separately on physical devices.
+
 ## 4.9 contact and visibility
 
 - `npm test` covers the barrier response, shared car impulses, replay, recovery, free look and 24 pairs of sector runs. Run `node --test tests/handling.mjs` for the comparison alone. Both drivers start 95 m before turn-in at 71 m/s dry or 57 m/s wet in the same lane and gear. One brakes normally. The other holds the throttle and aims for the outside wall until two or more glances, then uses the same steering and pedal controller as the clean driver. Both must cross the mark 10 m before the next corner. Compare interpolated elapsed time without penalties.

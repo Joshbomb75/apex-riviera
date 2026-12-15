@@ -114,19 +114,51 @@ try{
   await click('Race');
   const names=['Port Azur','Col du Vent','Sirocco Park','Canyon Flight','Frostfjord','Earthrise','Borealis Sound'];
   const buttons=await choices();
-  assert.match(await active(),/^Start/);
-  await press(15);assert.match(await active(),/^Race setup/);
-  await press(14);assert.match(await active(),/^Start/);
-  await press(12);
+  const checkPhase=async(name,ready=false)=>{
+    assert.equal(await page.textContent('#survey strong'),name);
+    assert.equal(await page.locator('#panel.venues[data-ready]').count(),Number(ready));
+    assert.equal(await page.locator('button.route:enabled').count(),ready?0:names.length);
+    assert.equal(await page.locator('button[aria-pressed=true]').count(),Number(ready));
+    if(ready)assert.ok((await page.textContent('button[aria-pressed=true]')).startsWith(name));
+    else assert.ok((await active()).startsWith(name));
+    assert.equal(await page.locator('button:enabled:is(.launch,.configure,.customize)').count(),ready?3:0);
+  };
+  const hold=async button=>{
+    // Hold the button and stick over more than one poll of the new screen.
+    await input([0,1],[button]);
+    await input([0,1],[button]);
+    await input([0,1]);
+    await input();
+  };
+  const lastRace=()=>page.evaluate(()=>localStorage.getItem('riviera-last-race'));
+  const original=await lastRace();
   for(const [i,name] of names.entries()){
     assert.ok(buttons[i].startsWith(name));
-    if(i)await press(13);
-    assert.ok((await active()).startsWith(name));
-    assert.equal(await page.textContent('#survey strong'),name);
+    await checkPhase('Port Azur');
+    for(let step=0;step<i;step++)await press(13);
+    await checkPhase(name);
     assert.equal(await page.locator('#panel.venues[data-live]').count(),i===0?1:0);
     if(i)assert.ok(await page.locator('#panel').evaluate(el=>getComputedStyle(el,'::before').backgroundImage.includes('data:image/jpeg')));
-    await press(0);
+    await hold(0);
+    await checkPhase(name,true);
     assert.match(await active(),/^Start/);
+    await hold(1);await checkPhase(name);
+    await press(1);await page.waitForSelector('#panel.home');
+    assert.match(await active(),/^Race/);
+    assert.equal(await lastRace(),original);
+    await press(0);await page.waitForSelector('#panel.venues');
+  }
+  // Select a different circuit after backing out. Check setup, garage
+  // and real pointer movement across disabled controls in each phase.
+  for(const [i,name] of names.entries()){
+    if(i)await press(13);
+    await checkPhase(name);
+    await press(15);await checkPhase(name);
+    await press(0);await checkPhase(name,true);
+    await press(15);assert.match(await active(),/^Race setup/);
+    await press(14);assert.match(await active(),/^Start/);
+    await press(12);assert.match(await active(),/^Garage/);
+    await press(13);assert.match(await active(),/^Start/);
     if(name==='Frostfjord'||name==='Borealis Sound'){
       await page.evaluate(()=>document.fonts.ready);
       await shot(name==='Frostfjord'?'fjord-menu':'dive-menu');
@@ -140,26 +172,33 @@ try{
       assert.equal(await page.textContent('#survey strong'),name);
       assert.match(await active(),/^Race setup/);
     }
-    await press(12);
-    assert.ok((await active()).startsWith(name));
+    await press(1);await checkPhase(name);
   }
-  // Browsing a different venue and pressing Back must leave the last race intact.
-  assert.equal(await page.textContent('#survey strong'),'Borealis Sound');
+  // A parked cursor over the wrong route cannot steal controller focus.
+  await page.locator('button.route').nth(1).hover();
+  await press(13);await checkPhase('Sirocco Park');
+  await page.keyboard.press('Enter');await checkPhase('Sirocco Park',true);
+  await page.locator('button.route').nth(4).hover();
+  await checkPhase('Sirocco Park',true);assert.match(await active(),/^Start/);
+  await press(1);await input();await checkPhase('Sirocco Park');
+  await press(0);await click('Back');await checkPhase('Sirocco Park');
+  assert.equal(await lastRace(),original);
   await press(1);await page.waitForSelector('#panel.home');
   assert.match(await active(),/^Race/);
   await press(0);await page.waitForSelector('#panel.venues');
-  assert.match(await active(),/^Start/);
-  assert.equal(await page.textContent('#survey strong'),'Port Azur');
+  await checkPhase('Port Azur');
   await click('Col du Vent');await click('Garage');await click('Chassis');
   await press(1);await page.waitForSelector('#panel.venues');
-  assert.equal(await page.textContent('#survey strong'),'Col du Vent');
-  await press(1);await click('Garage');await click('Done');
+  await checkPhase('Col du Vent',true);assert.match(await active(),/^Garage/);
+  await press(1);await checkPhase('Col du Vent');
+  await click('Back');await click('Garage');await click('Done');
   await page.waitForSelector('#panel.home');
   assert.match(await active(),/^Garage/);
   assert.equal(await starts(),0,'Browsing all seven circuits and changing settings starts no sounds');
 
   // Check the same controls with live audio contexts after the flyover.
   await click('Race');
+  await press(0);await checkPhase('Port Azur',true);
   await press(0);
   await page.waitForFunction(()=>window.mix().scene==='intro'&&window.mix().volume>.5);
   await page.keyboard.press('Enter');
