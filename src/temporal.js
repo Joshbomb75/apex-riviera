@@ -22,6 +22,7 @@ export const motionShader=`
   uniform mat4 reproject, eyeToBody[7], oldProjection[7];
   uniform vec4 carEye[7];
   uniform bool pods[7];
+  uniform vec4 shoulder[7];
   uniform vec4 kit[84]; // current and previous 6 vec4 poses, up to 7 cars
   // Project a point into a hinge's rotating frame. The opposite wing is a
   // mirror image, so both sides share the same six uniforms per pose.
@@ -30,11 +31,21 @@ export const motionShader=`
     return vec3(dot(d,axis.zw),dot(d,vec2(-axis.w,axis.z)),point.z-z);
   }
   bool wingMotion(int i,inout vec4 local){
-    if(abs(local.x)<.50||abs(local.x)>4.82||local.y<.13||local.y>3.5||
+    if(abs(local.x)<.415||abs(local.x)>4.82||local.y<.13||local.y>3.5||
        local.z<-.59||local.z>2.3)return false;
     int k=i*12;
     float side=sign(local.x);
     vec3 p=vec3(abs(local.x),local.yz);
+    // The radiator crown rolls over its own spindle, independently of
+    // the drawer and outer panels. Reconstruct the old pose of its skin.
+    vec4 joint=shoulder[i];
+    vec2 arm=p.xy-vec2(1.03,.697);
+    vec2 aligned=vec2(dot(arm,joint.xy),dot(arm,vec2(-joint.y,joint.x)));
+    if(aligned.x<-.02&&aligned.x>-.598&&abs(aligned.y)<.053&&p.z>-.081&&p.z<.94){
+      local.xy=vec2(1.03,.697)+mat2(joint.zw,-joint.w,joint.z)*aligned;
+      local.x*=side;
+      return true;
+    }
     vec4 z=kit[k+3],reach=kit[k+5];
     vec3 inner=panelPoint(p,kit[k],z.x);
     vec3 outer=panelPoint(p,kit[k+1],z.y);
@@ -54,8 +65,8 @@ export const motionShader=`
       // Sleeves telescope along the swept spar. Use the overlap stops to
       // assign the point to the exposed skin, then undo its slide.
       vec4 offsets=kit[k+4],change=kit[k+10]-offsets;
-      float slide=part==0?(q.x>.715?(q.x>offsets.x+.691?change.y:change.x):0.):
-        (q.x>.658?(q.x>offsets.z+.632?change.w:change.z):0.);
+      float slide=part==0?(q.x>.445?(q.x>offsets.x+.460?change.y:change.x):0.):
+        (q.x>.458?(q.x>offsets.z+.450?change.w:change.z):0.);
       q.x+=slide;
       q.z+=slide*(part==0?reach.z:reach.w);
     }
@@ -175,6 +186,7 @@ export function createTemporal(src,pass){
     bodies:{value:0},reproject:{value:new T.Matrix4()},eyeToBody:{value:matrices()},
     oldProjection:{value:matrices()},carEye:{value:centres()},
     pods:{value:new Int32Array(maxCars)},
+    shoulder:{value:centres()},
     kit:{value:new Float32Array(maxCars*wingStride*2)}
   };
   const resolve=pass({
@@ -185,7 +197,7 @@ export function createTemporal(src,pass){
   const previousPose=matrices();
   const visible=Array(maxCars).fill(false);
   const priorWing=Array.from({length:maxCars},()=>new Float32Array(wingStride));
-  const deployed=Array(maxCars).fill(false);
+  const deployed=Array(maxCars).fill(false),priorShoulder=new Float32Array(maxCars);
   const prevCamera=new T.Matrix4(),viewProjection=new T.Matrix4(),bodyWorld=new T.Matrix4();
   const prevPos=new T.Vector3(),prevRot=new T.Quaternion(),savedProjection=new T.Matrix4();
   let phase=0,index=0,lastRace=null,lastTag=null,lastTime=0,accumulating=false;
@@ -218,6 +230,9 @@ export function createTemporal(src,pass){
         eye.w=wing?29:10.4;
         motion.pods.value[n]=model.userData.thrusters?1:0;
         if(wing){
+          const angle=model.userData.rootPanelAngle??0;
+          const prev=deployed[i]&&!cut?priorShoulder[i]:angle;
+          motion.shoulder.value[n].set(Math.cos(angle),Math.sin(angle),Math.cos(prev),Math.sin(prev));
           const base=2*wingStride*n;
           motion.kit.value.set(wing,base);
           motion.kit.value.set(deployed[i]&&!cut?priorWing[i]:wing,base+wingStride);
@@ -228,7 +243,7 @@ export function createTemporal(src,pass){
         n++;
       }
       visible[i]=true;
-      if(wing)priorWing[i].set(wing);
+      if(wing){priorWing[i].set(wing);priorShoulder[i]=model.userData.rootPanelAngle??0}
       deployed[i]=!!wing;
       previousPose[i].multiplyMatrices(viewProjection,bodyWorld);
     }

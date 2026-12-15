@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 3.6.0 | Offline
+Windows x64 | 3.7.0 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -389,8 +389,11 @@ Try Settings > Camera & seat > Perspective > Helmet. Press H to hide the
 HUD and rely on your steering wheel. V pulls a visor tear-off on Medium
 and above. In Night rain, water beads will return. Settings > Sound & radio
 controls the master level, engineer, music volume and replay music.
-Night Ferry plays in menus, the race introduction and results. Set Music
-volume to 0% for silence between races. Replay music is off by default.
+Use Menu track to hear all four songs in order or repeat one on the
+main menu. Night Ferry, Coastline Radio, Polar Signal and Redline Relay
+all play offline. Races have no music. Other menus have their own cues.
+Set Music volume to 0% for silence between races. Replay music is off
+by default.
 Vehicle, traffic and environmental sounds follow the replay speed.
 
 INSTANT REPLAY

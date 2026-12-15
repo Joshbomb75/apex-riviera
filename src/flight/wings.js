@@ -6,23 +6,27 @@ import * as T from 'three';
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const ink=0x111722, graphite=0x303d4e, papaya=0xff5d0a, white=0xfff6da;
 const metal=0xa0acb7, rod=0xdde7fa, bronze=0xc47426;
-const sweep=.258, outerSweep=.375, fold=1.945, pin=.082;
-const tipStart=1.792, span=fold+tipStart+.425;
-// Sleeve length, root chord, end chord, thickness ratio, deployed station.
+// Dimensions of the actual slide cartridges, in metres. The open mouths
+// and the common sweep of each stack let each smaller section nest inside
+// its neighbour. The hinge and the lamp rail stop outside those mouths.
+const sweep=.142,outerSweep=.236,fold=1.356,pin=.096;
+const tipStart=1.326,span=fold+tipStart+.418;
+// Sleeve length, root chord, end chord, half-thickness, deployed station.
 const sleeves=[
-  [.715,1.38,1.293,.108,0],
-  [.691,1.27,1.198,.091,.649],
-  [.669,1.177,1.089,.077,1.276],
-  [.658,1.055,.98,.096,0],
-  [.632,.955,.828,.079,.607],
-  [.613,.813,.593,.061,1.179],
-  [.418,.557,.196,.059,tipStart],
+  [.445,.992,.992,.072,0],
+  [.460,.903,.903,.057,.423],
+  [.495,.826,.826,.043,.861],
+  [.458,.778,.778,.046,0],
+  [.450,.696,.696,.033,.436],
+  [.462,.608,.608,.023,.864],
+  [.418,.291,.144,.013,tipStart],
 ];
-// Retraction stop on each preceding sleeve, not the wing root.
-const sleeveOffsets=[0,.025,.024,0,.026,.021,.157];
+const sleeveOffsets=[0,.017,.019,0,.041,.014,.052];
 const {smoothstep,smootherstep,clamp,lerp}=T.MathUtils;
-const lugs=[-.291,.243],boltOffset=.158;
-
+const lugs=[-.206,.174];
+const home=.425,reach=1.643,rootZ=.365,rootY=.323;
+const railZ=[-.172,.997],deck=.415,axle=.198;
+const knuckleDrive=.488;
 // One atlas over the whole planform, with independent stencils for each
 // side. Each sleeve carries its own piece of the artwork as it slides.
 function paint({color,number,model,scale}){
@@ -151,6 +155,14 @@ function batch(){
     geo.applyQuaternion(new T.Quaternion().setFromUnitVectors(V(0,1),axis.normalize()));
     solid(geo.translate(...start.lerp(end,.5).toArray()),tint);
   }
+  // Closed annulus, leaving a true bore for the pin through a bearing.
+  function bush(a,b,inner,outer,tint){
+    const start=V(...a),end=V(...b),axis=end.clone().sub(start),d=axis.length()*.5;
+    const profile=[[inner,-d],[outer,-d],[outer,d],[inner,d],[inner,-d]];
+    const geo=new T.LatheGeometry(profile.map(([x,y])=>new T.Vector2(x,y)),12);
+    geo.applyQuaternion(new T.Quaternion().setFromUnitVectors(V(0,1),axis.normalize()));
+    solid(geo.translate(...start.lerp(end,.5).toArray()),tint);
+  }
   function box(x,y,z,w,h,d,tint,angle=0){
     solid(new T.BoxGeometry(w,h,d).rotateZ(angle).translate(x,y,z),tint);
   }
@@ -166,28 +178,29 @@ function batch(){
     parent.add(part);
     return part;
   }
-  return {vertex,quad,bar,box,mesh};
+  return {vertex,quad,bar,bush,box,mesh};
 }
 
-// Closed trailing edge NACA thickness law, with a cambered mean line and
-// slight nose-up incidence. The outermost sleeve carries a curved winglet.
+// The shells share an incidence line so a narrower section cannot
+// puncture the taper of a larger one at any point in its travel.
 function profile(i,r,f,face=0){
-  const [length,root,tip,tc]=sleeves[i];
-  const chord=lerp(root,tip,r);
-  const half=5*tc*(.2969*Math.sqrt(f)-.126*f-.3516*f*f+.2843*f**3-.1036*f**4);
-  const rise=.019*4*f*(1-f)-.033*(f-.30);
-  const z=(i<3?sweep:outerSweep)*length*r+chord*(f-.5)+(i===6 ? .107*r*r : 0);
-  return [length*r,chord*(rise+face*half),z];
+  const [length,root,tip,thick]=sleeves[i];
+  const chord=lerp(root,tip,r),along=chord*(f-.5);
+  const half=thick*(1-.73*f)*Math.sqrt(4*f*(1-f));
+  const rise=-.021*along;
+  const z=(i<3?sweep:outerSweep)*length*r+along+(i===6?.062*r*r:0);
+  return [length*r,rise+face*half,z];
 }
 
 function foil(b,i,side,flap=false){
-  const f0=flap ? .77 : 0, f1=(i===4||i===5)&&!flap ? .759 : 1;
+  const f0=flap?.782:0,f1=(i===4||i===5)&&!flap?.747:1;
   const xs=(i<3?0:fold)+sleeves[i][4];
   const rows=i===6?8:3;
   const chord=[f0,...[.001,.005,.014,.029,.055,.106,.18,.27,.38,.52,.64,.72,.79,.92].filter(f=>f>f0&&f<f1),f1];
   const pivot=flap?profile(i,0,.765):[0,0,0];
   function point(r,f,face,tint,skin){
-    const p=profile(i,r,f,face);
+    const left=i===3?.012:0,right=i===2?.988:1;
+    const p=profile(i,lerp(left,right,r),f,face);
     const u=.5+side*(xs+p[0])/(2*span);
     const local=p.map((x,k)=>x-pivot[k]);
     return skin?b.vertex(local,tint,u,1-f*768/896):b.vertex(local,tint);
@@ -195,14 +208,18 @@ function foil(b,i,side,flap=false){
   for(const face of [-1,1]){
     const size=chord.length;
     for(let row=0;row<=rows;row++)for(let a=0;a<size;a++){
-      const id=point(row/rows,chord[a],face,face>0?0xffffff:0xcbc8c2,true);
+      const r=flap?lerp(.09,.958,row/rows):row/rows;
+      const id=point(r,chord[a],face,face>0?0xffffff:0xcbc8c2,true);
       if(row&&a){
         if(face>0)b.quad(id-size-1,id-size,id,id-1);
         else b.quad(id-1,id,id-size,id-size-1);
       }
     }
   }
-  for(const end of [0,1]){
+  // Never cap the exit of a telescoping tube. Only its inboard heel
+  // and the outer tips are solid. Raised seams on the painted atlas
+  // describe the lip without introducing geometry in the sliding path.
+  for(const end of flap?[.09]:i===2||i===6?[0,1]:[0]){
     for(let j=1;j<chord.length;j++){
       const a=chord[j-1],z=chord[j];
       const color=j<4?metal:graphite;
@@ -210,10 +227,7 @@ function foil(b,i,side,flap=false){
         point(end,z,-1,color),point(end,a,-1,color));
     }
   }
-  if(f0>0||f1<1){
-    const f=f0>0?f0:f1;
-    b.quad(point(0,f,1,ink),point(0,f,-1,ink),point(1,f,-1,ink),point(1,f,1,ink));
-  }
+
   return pivot;
 }
 
@@ -224,86 +238,217 @@ function mount(parent,name){
   return node;
 }
 
-// The sidepod cassette travels on a short transverse rail. Two independent
-// lids break the seam, slide aft along the bright longitudinal axles, then
-// return around the lift rams. The folded wing clears the lips before lift.
-function bay(root,skin,label,side,rest){
+// This empty-sided radiator housing replaces the road car's solid pod.
+// Local origin is on the door seam. Rail slots at either end stay open
+// when both leaves return flush over the extended drawer.
+function bay(root,skin,label,side,color){
   const b=batch();
-  b.box(-.043,0,0,.052,.348,1.593,ink);
+  b.box(.374,0,0,.025,.387,1.427,ink);
   for(const sign of [-1,1]){
-    const y=sign*.177;
-    b.box(-.026,y,0,.064,.022,1.636,graphite);
-    b.bar([.008,y,-.806],[.008,y,.898],.011,rod);
-    b.box(-.027,0,sign*.812,.073,.352,.03,graphite);
-    for(const z of [-.686,-.239,.237,.689]){
-      b.bar([.008,y,z-.041],[.008,y,z+.041],.018,bronze);
-      b.bar([.008,y,z-.015],[.008,y,z+.015],.019,graphite);
+    const y=sign*axle;
+    b.box(.679,y,0,.599,.022,1.418,graphite);
+    b.box(.684,y+sign*.014,0,.548,.01,1.401,color);
+    b.box(.67,0,sign*.711,.593,.415,.024,graphite);
+    b.box(.659,0,sign*.726,.495,.308,.012,ink);
+    for(let j=0;j<8;j++)b.box(.452+j*.058,0,sign*.736,.012,.305,.018,graphite,-.12);
+    b.box(.964,0,sign*.715,.047,.413,.047,color);
+    // The hinge shaft is continuous. The moving knuckles ride its
+    // centreline and never pass over the fixed bearing collars.
+    b.bar([.989,y,-.722],[.989,y,.722],.009,rod);
+    for(const z of [-.675,-.229,.238,.673]){
+      b.bar([.989,y,z-.026],[.989,y,z+.026],.016,bronze);
+      b.bar([.989,y,z-.015],[.989,y,z+.015],.017,graphite);
     }
+    for(let i=0;i<4;i++)b.box(.384,0,sign*(.18+.156*i),.011,.35,.026,graphite);
   }
-  const bay=b.mesh(root,skin,label+' sidepod well');
-  function lid(dir){
-    const panel=batch();
-    // Local y points toward the split. The crown blends into bevels
-    // on either edge, with a rolled metal lip and inset hex fasteners.
-    for(const [i,[f,x]] of [[0,0],[.08,.015],[.54,.024],[.92,.019],[1,.008]].entries()){
-      for(const end of [-1,1]){
-        const v=dir>0?f:1-f;
-        const u=dir>0?.75:.25;
-        const z=end*(.8-.029*Math.abs(2*f-1)**4);
-        const id=panel.vertex([x,-dir*.171*f,z],0xffffff,u-end*side*.247, (125-122*v)/896);
-        if(i&&end===1){
-          if(dir>0)panel.quad(id-3,id-1,id,id-2);
-          else panel.quad(id-3,id-2,id,id-1);
-        }
+  // Recessed seal, chassis rail and mirror support boss.
+  b.box(.617,.22,-.57,.084,.018,.088,graphite);
+  b.box(.684,.22,-.011,.491,.006,.911,ink);
+  for(let i=0;i<6;i++){
+    const z=-.274+i*.099;
+    b.box(.699,.224,z,.335,.007,.023,graphite);
+    b.box(.699,.228,z+.01,.335,.004,.004,metal);
+  }
+  // Swept, rounded cheeks transition from the shoulders to the intake.
+  for(const sign of [-1,1]){
+    const path=[];
+    for(let i=0;i<=16;i++){
+      const a=i*Math.PI/32;
+      path.push([.435+.211*Math.cos(a),sign*(.699+.127*Math.sin(a))]);
+    }
+    for(const [x0,x1,tint] of [[.397,.431,ink],[.431,.814,color],[.814,.831,white],[.831,.947,graphite],[.947,.966,color]]){
+      for(const [y,z] of path){
+        const left=b.vertex([x0,y-deck,z],tint),right=b.vertex([x1,y-deck,z],tint);
+        if(z!==path[0][1])b.quad(left-2,right-2,right,left);
       }
     }
-    panel.box(.005,-dir*.091,0,.01,.15,1.552,ink);
-    panel.box(.011,-dir*.165,0,.014,.009,1.546,metal);
-    for(const z of [-.731,-.34,.34,.731]){
-      panel.bar([.001,-dir*.082,z],[.026,-dir*.082,z],.016,ink);
-      panel.bar([.022,-dir*.082,z],[.028,-dir*.082,z],.01,rod,6);
+    for(const x of [.398,.962]){
+      const cap=b.vertex([x,.011,sign*.7],graphite);
+      for(const [y,z] of path){
+        const id=b.vertex([x,y-deck,z],color);
+        if(id>cap+1)b.quad(cap,id-1,id,cap);
+      }
     }
-    for(const z of [-.564,.552]){
-      panel.bar([0,0,z-.06],[0,0,z+.06],.021,graphite);
-      panel.bar([0,0,z-.043],[0,0,z+.043],.022,metal);
+  }
+  b.box(.675,-.265,0,.399,.092,1.342,ink);
+  b.box(.849,-.239,.024,.045,.042,1.383,color);
+  for(const z of [-.376,.318]){
+    b.box(1.03,.246,z-.013,.019,.044,.068,graphite);
+    b.box(.994,.236,z-.013,.089,.017,.067,graphite);
+    b.box(.959,.221,z-.013,.019,.034,.066,graphite);
+    b.bush([1.03,.282,z-.051],[1.03,.282,z+.025],.011,.021,metal);
+  }
+  // Split bearing shoes line the relief slots, leaving the slide channels
+  // unobstructed inboard and outboard of the lid.
+  for(const sign of [-1,1]){
+    const z=sign*.608;
+    b.box(.958,.043,z,.046,.013,.133,metal);
+    b.box(.958,-.043,z+sign*.049,.046,.013,.036,metal);
+    b.box(.958,0,z+sign*.078,.044,.086,.012,graphite);
+  }
+  const well=b.mesh(root,skin,label+' sidepod well');
+  well.position.set(0,deck,.438);
+  function lid(dir){
+    const panel=batch();
+    // Each leaf has two relief cuts for the stationary drawer guides.
+    // Preserve UVs through the cutouts and give the visible edge a return.
+    const rows=[[0,0],[.075,.012],[.5,.019],[.718,.017],[.922,.013],[1,.005]];
+    for(const [lo,hi] of [[-.673,-.518],[-.518,.518],[.518,.673]]){
+      const n=Math.abs(lo)>.52||hi>.52?4:rows.length;
+      for(let i=0;i<n;i++){
+        const [f,x]=rows[i];
+        for(const z of [lo,hi]){
+          const v=dir>0?f:1-f;
+          const id=panel.vertex([x,-dir*.192*f,z],0xffffff,
+            (dir>0?.75:.25)-side*.361*z,(125-122*v)/896);
+          if(i){
+            const k=id-(z===hi?1:0);
+            if(z===hi){
+              if(dir>0)panel.quad(k-2,k-1,k+1,k);
+              else panel.quad(k-2,k,k+1,k-1);
+            }
+          }
+        }
+      }
+      const h=rows[n-1][0]*.192;
+      panel.box(.003,-dir*(h*.5+.003),(hi+lo)*.5,.008,h-.014,hi-lo,ink);
+      panel.box(.009,-dir*(h-.006),(hi+lo)*.5,.011,.009,hi-lo,metal);
     }
-    return panel.mesh(bay,skin,label+(dir>0?' upper hatch':' lower hatch'));
+    for(const z of [-.628,-.401,.401,.628]){
+      panel.bar([.001,-dir*.093,z],[.021,-dir*.093,z],.014,ink);
+      panel.bar([.019,-dir*.093,z],[.024,-dir*.093,z],.009,rod,6);
+    }
+    for(const z of [-.51,.49]){
+      panel.bar([0,0,z-.047],[0,0,z+.047],.017,graphite);
+      panel.bar([0,0,z-.034],[0,0,z+.034],.018,metal);
+    }
+    return panel.mesh(well,skin,label+(dir>0?' upper hatch':' lower hatch'));
   }
   const upper=lid(1),lower=lid(-1);
+  const cover=shoulder(root,skin,label,color);
   return p=>{
-    bay.position.set(lerp(rest,.888,smootherstep(p,0,.064)),.389,.379);
-    const split=smootherstep(p,.032,.146)-smootherstep(p,.397,.545);
-    const aft=smootherstep(p,.075,.2)-smootherstep(p,.377,.485);
-    upper.position.set(.008,.177+.021*split,.096*aft);
-    lower.position.set(.008,-.177-.014*split,.096*aft);
-    upper.rotation.z=1.65*split;
-    lower.rotation.z=-1.54*split;
+    cover.rotation.z=-Math.PI*smootherstep(p,.366,.699);
+    const split=smootherstep(p,.012,.116)-smootherstep(p,.401,.542);
+    const aft=.021*(smootherstep(p,.051,.147)-smootherstep(p,.369,.485));
+    upper.position.set(.989,axle,aft);
+    lower.position.set(.989,-axle,aft);
+    upper.rotation.z=1.63*split;
+    lower.rotation.z=-1.59*split;
+    return cover.rotation.z;
   };
 }
 
-// Sliding bolts bridge the two halves of the knuckle only after the
-// outboard panel has swung into line. Both bolts share one draw call.
+// An inverted root panel doubles as a fairing above the cooling duct.
+// Roll it over its high axle only once the lift carriage is outboard.
+function shoulder(root,skin,label,color){
+  const b=batch();
+  const zones=[[0,.068,graphite],[.068,.091,white],[.091,.14,color],[.14,.54,ink],
+    [.54,.564,white],[.564,.831,color],[.831,.86,graphite],[.86,1,color]];
+  for(const sign of [-1,1])for(const [lo,hi,tint] of zones){
+    for(let i=0;i<=7;i++){
+      const f=lerp(lo,hi,i/7),z=1.011*f-.502;
+      const y=sign*.046*Math.sqrt(4*f*(1-f))*(1-.58*f);
+      const start=b.vertex([-.595,y,z],tint),end=b.vertex([-.034,y,z],tint);
+      if(i)b.quad(start-2,end-2,end,start);
+    }
+  }
+  for(const x of [-.595,-.034]){
+    const centre=b.vertex([x,0,0],graphite);
+    for(let i=0;i<=64;i++){
+      const a=i*Math.PI/32,f=.5+.5*Math.cos(a);
+      const j=b.vertex([x,.046*Math.sin(a)*(1-.58*f),1.011*f-.502],metal);
+      if(i)b.quad(centre,j-1,j,centre);
+    }
+  }
+  for(const z of [-.376,.318]){
+    b.bar([0,0,z-.101],[0,0,z+.101],.009,rod);
+    for(const sign of [-1,1]){
+      b.bar([0,0,z+.047*sign],[0,0,z+.087*sign],.018,bronze);
+      b.box(-.026,0,z+.069*sign,.043,.027,.032,graphite);
+    }
+  }
+  for(let i=0;i<6;i++){
+    const z=-.267+.049*i;
+    b.box(-.31,.039,z,.356,.007,.022,graphite);
+    b.box(-.31,.043,z+.007,.356,.003,.006,metal);
+  }
+  const fairing=b.mesh(root,skin,label+' root panel');
+  fairing.position.set(1.03,.697,.425);
+  return fairing;
+}
+
+// Side-by-side drawer runners carry the wing through the open pocket.
+// The slides overlap even at full travel. A short crosshead joins them
+// to the vertical rams without leaving rail ends projecting outboard.
+function drawer(root,skin,label){
+  const stages=[];
+  for(let i=0;i<4;i++){
+    const b=batch();
+    for(const z of railZ){
+      const sign=z<0?-1:1;
+      const lane=z+sign*[.073,.050,.027,0][i];
+      const paint=[graphite,metal,ink,graphite][i];
+      const width=i===3?.104:.488;
+      b.box(.5*width,deck,lane,width,.048,.022,paint);
+      b.box(.5*width,deck+.026,lane,width-.020,.008,.017,i%2?bronze:rod);
+      b.box(.5*width,deck-.027,lane,width-.007,.007,.02,metal);
+      b.box(width-.015,deck,lane,.027,.061,.022,i%2?papaya:graphite);
+      if(i===3){
+        b.box(.015,deck-.046,z,.056,.043,.047,graphite);
+        b.bar([0,.275,z],[0,.343,z],.026,bronze);
+      }
+    }
+    stages.push(b.mesh(root,skin,label+(i===3?' crosshead':' transfer ram '+i)));
+  }
+  return q=>{
+    for(let i=0;i<stages.length;i++)stages[i].position.x=home+(reach-home)*i*q/3;
+  };
+}
+
+// Lock bolts travel along tracks beyond the chord. The unlatched heads
+// clear the sweep of the outboard keepers through the entire fold.
 function locks(station,skin,label){
   const b=batch(),x=sleeves[2][0];
-  for(const offset of lugs){
-    const z=x*sweep+offset+boltOffset;
-    b.bar([x-.119,pin+.017,z],[x+.114,pin+.017,z],.013,rod);
-    b.bar([x-.105,pin+.017,z],[x-.058,pin+.017,z],.024,bronze);
-    b.bar([x-.119,pin+.017,z],[x-.109,pin+.017,z],.021,metal,6);
-    b.bar([x-.073,pin+.017,z],[x-.059,pin+.017,z],.025,0x39f4cd);
+  for(const sign of [-1,1]){
+    const z=x*sweep+sign*.423;
+    b.bar([x-.093,.077,z],[x+.055,.077,z],.007,rod);
+    b.bar([x-.092,.077,z],[x-.054,.077,z],.013,bronze);
+    b.bar([x-.108,.077,z],[x-.095,.077,z],.011,metal,6);
+    b.bar([x-.067,.077,z],[x-.051,.077,z],.014,0x39f4cd);
   }
   return b.mesh(station,skin,label+' spar locks');
 }
 
-function mechanism(parent,skin,side,body){
+function mechanism(parent,skin,side,body,color){
   const label=side===1?'Starboard':'Port';
   const root=mount(parent,label+' rack');
   root.scale.x=side;
   // On a complete car the flush lids stay in view when the hidden
-  // flight kit stops updating. A standalone rack packs them inboard.
+  // flight kit stops updating. The bare test rig carries its own housing.
   const fairing=body?mount(body,label+' fairing'):root;
   fairing.scale.x=side;
-  const openBay=bay(fairing,skin,label,side,body?.874:.692);
+  const openBay=bay(fairing,skin,label,side,color);
+  const slideRack=drawer(root,skin,label);
   const carrier=mount(root,label+' carrier');
   const knuckle=mount(carrier,label+' fold hinge');
   const outer=mount(knuckle,label+' outer spar');
@@ -315,60 +460,53 @@ function mechanism(parent,skin,side,body){
     const b=batch();
     foil(b,i,side);
     if(i===0){
-      // Carbon socket, sliding rail and two lift ram clevises.
-      b.box(-.069,-.051,0,.196,.152,1.025,graphite);
-      b.box(-.083,-.023,0,.196,.132,.94,papaya);
-      b.box(-.066,.037,0,.097,.025,.926,ink);
-      b.box(-.066,.048,0,.031,.009,.882,white);
-      b.box(.049,.009,0,.092,.152,1.03,graphite);
-      b.box(.046,.086,0,.087,.012,1.011,papaya);
-      for(const z of [-.427,.471]){
-        b.box(.18,-.045,z,.205,.066,.088,ink);
-        b.bar([.215,-.071,z-.06],[.215,-.071,z+.06],.026,metal);
-        for(let j=0;j<3;j++){
-          const x=.024+j*.026;
-          b.bar([x,.091,z],[x,.096,z],.009,metal,6);
-        }
+      // A continuous heel rib sits inboard of all nested foils.
+      b.box(.003,-.002,0,.012,.083,1.019,graphite);
+      b.box(.004,.061,0,.013,.012,.922,papaya);
+      for(const z of railZ){
+        const k=z-rootZ,sign=Math.sign(k);
+        b.box(.003,.009,k*.5,.014,.077,Math.abs(k),graphite);
+        b.box(.003,.05,k*.5,.014,.013,Math.abs(k),metal);
+        b.bar([0,.012,k],[0,.048,k],.014,graphite);
+        b.bar([0,.029,k],[0,.04,k],.014,bronze);
+        b.bar([0,.027,k],[0,.027,k-sign*.057],.013,metal);
       }
     }
     if(i===2||i===3){
-      // Stand the actuator just behind the trailing edge so it clears
-      // the skin even at full fold. Its lugs ride the very same pin.
-      const lug=i===2?l-.40:.138;
-      const aft=(i===2?l*sweep:0)+.619;
-      b.box(lug,.004,aft-.121,.045,.038,.249,graphite);
-      b.box(lug,.018,aft-.102,.026,.021,.206,papaya);
-      b.bar([lug,.029,aft-.037],[lug,.029,aft+.037],.037,graphite);
-      b.bar([lug,.029,aft-.041],[lug,.029,aft+.041],.019,rod,6);
-      // Two interlocking pin pairs sit above the skins. In the stowed
-      // pose the ends of both sleeves sit on opposite sides of the pin.
-      const x=i===2?l:0,dir=i===2?-1:1,z0=i===2?l*sweep:0;
+      const x=i===2?l:0,dir=i===2?-1:1,z0=x*sweep;
+      const lug=i===2?l-.060:.103,aft=z0+knuckleDrive;
+      b.box(lug,.022,aft-.06,.018,.018,.142,graphite);
+      b.box(lug,.035,aft-.063,.016,.007,.126,papaya);
+      b.bar([lug,.024,aft-.024],[lug,.024,aft+.024],.022,graphite);
+      b.bar([lug,.024,aft-.028],[lug,.024,aft+.028],.011,rod,6);
+      for(const sign of [-1,1]){
+        const z=z0+sign*.423,keeper=x+dir*.034;
+        b.box(keeper,.034,z-sign*.032,.021,.056,.077,graphite);
+        b.bush([keeper-.014,.077,z],[keeper+.014,.077,z],.010,.013,metal);
+        b.bush([keeper-.006,.077,z],[keeper+.006,.077,z],.011,.015,graphite);
+      }
       for(const z of lugs){
         const k=z0+z;
-        b.box(x+dir*.083,.047,k,.147,.038,.097,graphite,-dir*.34);
-        b.box(x+dir*.064,.069,k,.114,.016,.071,metal,-dir*.34);
-        // Socket and keeper for the cross-bolt, on the two moving leaves.
-        const at=x+dir*.086;
-        const seat=k+boltOffset;
-        b.box(at,.061,k+.099,.045,.031,.16,graphite);
-        b.bar([at-.025,pin+.017,seat],[at+.025,pin+.017,seat],.031,graphite);
-        b.bar([at-.012,pin+.017,seat],[at+.012,pin+.017,seat],.032,metal);
+        // Fork and tongue occupy separate longitudinal lanes; their
+        // bearings share only the polished through-pin.
+        for(const j of i===2?[-1,1]:[0]){
+          const h=k+j*.044;
+          b.box(x+dir*.023,.057,h,.012,.081,.029,graphite,dir*.091);
+          b.box(x+dir*.023,pin-.006,h,.015,.022,.031,metal);
+          b.bush([x,pin,h-.017],[x,pin,h+.017],.011,.024,j?graphite:bronze);
+        }
         if(i===2){
-          b.bar([x,pin,k-.111],[x,pin,k+.111],.021,metal);
+          b.bar([x,pin,k-.068],[x,pin,k+.068],.009,rod);
           for(const d of [-1,1]){
-            b.bar([x,pin,k+d*.058],[x,pin,k+d*.097],.046,graphite,14);
-            b.bar([x,pin,k+d*.097],[x,pin,k+d*.104],.038,papaya);
-            b.bar([x,pin,k+d*.107],[x,pin,k+d*.117],.018,rod,6);
+            b.bar([x,pin,k+d*.061],[x,pin,k+d*.065],.021,papaya);
+            b.bar([x,pin,k+d*.065],[x,pin,k+d*.071],.013,rod,6);
           }
-        }else{
-          b.bar([x,pin,k-.051],[x,pin,k+.051],.044,bronze,14);
-          b.bar([x,pin,k-.012],[x,pin,k+.012],.045,ink,14);
         }
       }
     }
     if(i===5){
-      for(const z of [-.132,.125]){
-        b.bar([l,.015,l*outerSweep+z-.046],[l,.015,l*outerSweep+z+.046],.024,graphite);
+      for(const z of [-.106,.088]){
+        b.bar([l,.024,l*outerSweep+z-.029],[l,.024,l*outerSweep+z+.029],.011,graphite);
       }
     }
     const station=b.mesh(movable,skin,label+' sleeve '+(i+1));
@@ -385,18 +523,18 @@ function mechanism(parent,skin,side,body){
   // Protective navigation lamp rail, one lens facing each chase angle.
   const bulb=batch();
   const nav=side===1?0x20ffad:0xff2738;
-  bulb.bar([.411,.004,.178],[.411,.004,.366],.014,nav);
-  bulb.bar([.407,0,.181],[.419,0,.181],.022,0xfffced);
-  bulb.bar([.407,0,.362],[.418,0,.362],.022,0xfffced);
+  bulb.bar([.423,.004,.086],[.423,.004,.231],.008,nav);
+  bulb.bar([.416,0,.089],[.43,0,.089],.009,0xfffced);
+  bulb.bar([.416,0,.229],[.43,0,.229],.009,0xfffced);
   const lights=bulb.mesh(tip,new T.MeshBasicMaterial({vertexColors:true,toneMapped:false}),label+' position lights');
   lights.castShadow=lights.receiveShadow=false;
   const beacon=new T.Sprite(new T.SpriteMaterial({
     map:parent.userData.glow,color:nav,transparent:true,depthWrite:false,
     blending:T.AdditiveBlending,toneMapped:false
   }));
-  beacon.position.set(.42,.005,.282);
+  beacon.position.set(.42,.005,.161);
   tip.add(beacon);
-  return {root,carrier,knuckle,elbow,stations,flaps,beacon,side,openBay,bolts:locks(stations[2],skin,label)};
+  return {root,carrier,knuckle,elbow,stations,flaps,beacon,side,openBay,slideRack,bolts:locks(stations[2],skin,label)};
 }
 
 // All lifting jacks share one cylinder mesh. The piston slides into the
@@ -433,17 +571,23 @@ function hydraulics(parent){
     for(const {carrier,side,knuckle} of wings){
       const angle=carrier.rotation.z,x=carrier.position.x,y=carrier.position.y;
       const co=Math.cos(angle),si=Math.sin(angle);
-      for(const z of [-.427,.471]){
-        a.set(side*.54,.242,.39+z);
-        axis.set(side*(x+.215*co+.071*si),y+.215*si-.071*co,carrier.position.z+z).sub(a);
-        jack(.287,1);
+      // Each vertical tower rides the outboard drawer. Four equal-length
+      // plungers overlap at full travel. Their collars never pass through
+      // the lid because the towers rise only outside its swept volume.
+      for(const z of railZ){
+        a.set(side*x,.243,z);
+        axis.set(0,1,0);
+        q.identity();
+        const stroke=(y-rootY)/3;
+        for(let i=0;i<4;i++)cylinder(i*stroke,i*stroke+.13,.023-.004*i);
+        cylinder(3*stroke+.109,3*stroke+.126,.018);
       }
       const {x:h,z:offset}=knuckle.position;
       const axle=angle+knuckle.rotation.z;
-      a.set(side*(x+(h-.40)*co-.029*si),y+(h-.40)*si+.029*co,carrier.position.z+offset+.619);
-      axis.set(side*(x+h*co-pin*si+.138*Math.cos(axle)+(pin-.029)*Math.sin(axle)),
-        y+h*si+pin*co+.138*Math.sin(axle)-(pin-.029)*Math.cos(axle),a.z).sub(a);
-      jack(.252,.68);
+      a.set(side*(x+(h-.060)*co-.024*si),y+(h-.060)*si+.024*co,carrier.position.z+offset+knuckleDrive);
+      axis.set(side*(x+h*co-pin*si+.103*Math.cos(axle)+(pin-.024)*Math.sin(axle)),
+        y+h*si+pin*co+.103*Math.sin(axle)-(pin-.024)*Math.cos(axle),a.z).sub(a);
+      jack(.157,.47);
     }
     mesh.instanceMatrix.needsUpdate=true;
   };
@@ -471,7 +615,8 @@ export function createWings(car,{color='#ff6108',number='27',model='AX-27',scale
   group.userData.glow=glow();
   const skin=new T.MeshStandardMaterial({map:paint({color,number,model,scale}),vertexColors:true,
     roughness:.31,metalness:.27,side:T.DoubleSide});
-  const wings=[mechanism(group,skin,-1,body),mechanism(group,skin,1,body)];
+  const paintColor=new T.Color(color).getHex();
+  const wings=[mechanism(group,skin,-1,body,paintColor),mechanism(group,skin,1,body,paintColor)];
   const drive=hydraulics(group);
   // Pack one half of the symmetric mechanism for the velocity pass.
   // Each frame has three xy origins and unit axes, their z origins, the
@@ -506,41 +651,42 @@ export function createWings(car,{color='#ff6108',number='27',model='AX-27',scale
   function pose(progress,bank=0,t=0,state){
     const p=clamp(progress,0,1);
     group.visible=p>0;
-    const slide=smoothstep(p,.084,.305),lift=smoothstep(p,.25,.417);
-    // A short overtravel keeps the socket outboard until it has lifted
-    // past the top hatch. Reverse exactly this path on touchdown.
-    const reach=.413*(slide-smootherstep(p,.368,.546));
+    // Rail translation, lift and knuckle rotation are independent axes.
+    // The drawer does not move until the hinges clear the opening. The
+    // same geometric interlocks run backwards when the aircraft lands.
+    const slide=smoothstep(p,.099,.353),lift=smoothstep(p,.284,.454);
     const lock=smootherstep(p,.704,.785);
-    const unfold=smoothstep(p,.238,.704),rake=smoothstep(p,.728,.974);
+    const unfold=smoothstep(p,.305,.633),rake=smoothstep(p,.728,.974);
     const flex=.041*clamp(state?.flex??0,-.6,3.1);
     const camber=state?.air?clamp(.92*(state.alpha??0)+.18*(state.brake??0),-.04,.32):0;
     const strain=Math.abs(clamp(bank,-1.5,1.5));
-    for(const {carrier,knuckle,elbow,stations,flaps,beacon,side,openBay,bolts} of wings){
-      openBay(p);
+    for(const {carrier,knuckle,elbow,stations,flaps,beacon,side,openBay,slideRack,bolts} of wings){
+      car.userData.rootPanelAngle=openBay(p);
       bolts.position.x=-.135*(1-lock);
-      carrier.position.set(lerp(-.085,.785,slide)+reach,.323+.347*lift,.367-.119*slide);
-      carrier.rotation.z=lift*(.224-.158*unfold+rake*(.014*strain+.32*flex));
+      slideRack(slide);
+      carrier.position.set(lerp(home,reach,slide),rootY+.374*lift,rootZ);
+      carrier.rotation.z=lift*(.096+rake*(.026*strain+.84*flex));
       const extend=(i,from,to)=>lerp(sleeveOffsets[i],sleeves[i][4]-sleeves[i-1][4],smoothstep(p,from,to));
-      const pos1=extend(1,.232,.465),pos2=pos1+extend(2,.309,.577);
+      const pos1=extend(1,.326,.541),pos2=pos1+extend(2,.39,.632);
       stations[1].position.set(pos1,0,pos1*sweep);
       stations[2].position.set(pos2,0,pos2*sweep);
       const joint=pos2+sleeves[2][0];
       knuckle.position.set(joint,pin,joint*sweep);
-      knuckle.rotation.z=lerp(Math.PI,.062+rake*(.028*strain+flex),unfold);
-      const pos4=extend(4,.466,.769),pos5=pos4+extend(5,.563,.869);
+      knuckle.rotation.z=lerp(Math.PI,.034,unfold);
+      const pos4=extend(4,.538,.741),pos5=pos4+extend(5,.63,.83);
       stations[4].position.set(pos4,0,pos4*outerSweep);
       stations[5].position.set(pos5,0,pos5*outerSweep);
-      const end=pos5+extend(6,.698,.919);
-      elbow.position.set(end,.015,end*outerSweep);
-      elbow.rotation.z=1.182*smoothstep(p,.849,1);
-      stations[6].position.y=-.015;
+      const end=pos5+extend(6,.726,.899);
+      elbow.position.set(end,.024,end*outerSweep);
+      elbow.rotation.z=.917*smootherstep(p,.901,1);
+      stations[6].position.y=-.024;
       const correction=side*(.14*clamp(bank,-1.2,1.2)+.31*(state?.aileron??0));
       // Inboard flap carries more lift, outboard flap more roll authority.
       // Keep each flush until its leading sleeve has uncovered its pivot.
       for(const [i,{flap,axis}] of flaps.entries()){
-        const check=.24*smoothstep(p,.732+.068*i,.875+.04*i);
+        const check=.19*smoothstep(p,.835+.023*i,.945+.019*i);
         const response=camber*(i?.76:1)+correction*(i?1:.72);
-        const angle=check+smootherstep(p,.87,1)*(response-.205);
+        const angle=check+smootherstep(p,.94,1)*(response-.155);
         flap.quaternion.setFromAxisAngle(axis,clamp(angle,-.49,.55));
       }
       // A paired white-hot strobe over the steady red and green lamps.

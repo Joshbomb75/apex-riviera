@@ -1,6 +1,12 @@
 # APEX Riviera playtest
 
-[Windows x64 game](https://github.com/Joshbomb75/apex-riviera/releases/download/v3.6.0/Apex-Riviera-3.6.0-Windows-x64.zip) · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v3.6.0) · [Controls](PLAY.txt)
+[Windows x64 game](https://github.com/Joshbomb75/apex-riviera/releases/download/v3.7.0/Apex-Riviera-3.7.0-Windows-x64.zip) · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v3.7.0) · [Controls](PLAY.txt)
+
+## 3.7 in motion
+
+Try **Settings → Sound & radio → Menu track**. Leave **Playlist** selected to hear all four songs or switch to a favourite. Look for the title above the volume controls. Leave the menu for a race and come back to hear where you left off.
+
+For a close look at the mechanisms, start a special event, drive past the launch and choose **Pause → Instant replay**. Select quarter speed. Scrub back across the launch, then let it play. At Earthrise and Borealis Sound, follow the two light strips from the side rails to the centre of the roof. On the flight circuits, watch the wing doors clear the carriage before it extends.
 
 ## 3.6 on the starting grid
 

@@ -696,7 +696,10 @@ function fitFrontWing(car,wing){
   };
 }
 
-export function createCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0){
+export function createCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0,kit=null){
+  // The specialised cars have their own structural sidepods. Leave the
+  // space between the cockpit tub and the floor fences clear for the bay.
+  const serviceBay=kit==='flight'||kit==='orbit'||kit==='dive';
   shared??=materials();
   const frame=getChassis(isPlayer?chassisIndex:0);
   const plan=bodyPlan[frame.code];
@@ -808,7 +811,10 @@ export function createCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
       }
     }
   }
-  const updateWing=fitFrontWing(car,wing.finish());
+  const frontAssembly=wing.finish();
+  // Leave room for the forward wheel shutters on the Kestrel dive chassis.
+  if(kit==='dive'&&kestrel)for(const mesh of frontAssembly.children)mesh.geometry.translate(0,0,-.08);
+  const updateWing=fitFrontWing(car,frontAssembly);
   for(const s of sides){
     // Cockpit surrounds and bolsters.
     const side = (rows,mat,tint,exp=.53)=>add(shell(rows.map(([z,w,a,b,x])=>[z,w,a,b,s*x]),shellRes,exp,isPlayer&&mat===carbon),mat,tint);
@@ -870,26 +876,44 @@ export function createCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
       for(let i=0;i<71;i++)add(rod(stitch(i/71),stitch((i+.67)/71),.00068,.00068,5),
         m.matte,i%6===0?color:0x9daab9);
     }
+    if(serviceBay){
+      // Bridge the recessed nose bulkhead and the side of the tub under
+      // the mirrors. The casing stops ahead of the moving equipment.
+      side([[-.68,.003,.536,.541,.274],[-.575,.044,.246,.734,.285],
+        [-.485,.061,.162,.767,.286],[-.4,.067,.144,.757,.287],
+        [-.286,.024,.17,.732,.309],[-.19,.003,.49,.501,.329]],m.paint,color,.58);
+      if(kit!=='flight'){
+        // Faired saddle joining the windscreen rim to the cassette.
+        side([[-.802,.005,.759,.767,.208],[-.668,.053,.716,.802,.302],
+          [-.58,.093,.706,.838,.365],[-.537,.09,.723,.828,.372],
+          [-.405,.056,.723,.808,.379],[-.337,.001,.745,.752,.391]],carbon,weave);
+        side([[.276,.003,.758,.766,.397],[.432,.07,.723,.812,.393],
+          [.48,.066,.721,.833,.383],[.581,.05,.702,.822,.33],
+          [.728,.001,.715,.718,.271]],m.paint,color,.64);
+      }
+    }
     // Radiator side pods and recessed intakes.
-    if(plan.pod)coolingPod(plan,scheme,s,side,add,m);
-    else{
-      side([[-.246,.001,.5,.502,.558],[-.222,.194,.438,.565,.558],[-.17,.238,.387,.61,.574],[.12,.247,.245,.632,.617],[.47,.27,.147,.586,.589],[.88,.259,.126,.488,.533],[1.33,.214,.118,.344,.426],[1.67,.114,.126,.233,.31],[1.82,.001,.167,.17,.21]],m.paint,color);
-      side([[-.233,.001,.421,.44,.47],[-.17,.105,.352,.543,.428],[.12,.219,.098,.579,.539],[.47,.24,.081,.535,.555],[.88,.227,.077,.433,.48],[1.33,.201,.078,.297,.407],[1.69,.098,.079,.182,.29],[1.77,.001,.125,.126,.204]],m.metal,dark);
-      side([[-.258,.001,.498,.5,.57],[-.248,.182,.451,.551,.57],[-.191,.209,.413,.569,.57],[-.012,.002,.504,.506,.57]],m.matte,black);
-      add(surface([[-.112,.826,.488],[.12,.868,.446],[.47,.863,.391],[.88,.796,.318]],4,
-        ([z,x,y],v)=>[s*(x-.006*(2*v-1)**2),y+(v-.5)*.124,z,s<0?z+.112:.88-z,v],s<0),m.brand);
-      if(isPlayer){
-        for(let i=0;i<6;i++){
-          const y=i<2?.61-.011*i:.599-.024*(i-1);
-          add(block([s*(.58-.01*i),y,.313+i*.093],[.193,.012,.04],0,.176,-s*.23),m.metal,dark);
-          add(block([s*(.58-.01*i),y+.006,.326+i*.093],[.193,.006,.007],0,.176,-s*.23),m.metal,slate);
+    if(!serviceBay){
+      if(plan.pod)coolingPod(plan,scheme,s,side,add,m);
+      else{
+        side([[-.246,.001,.5,.502,.558],[-.222,.194,.438,.565,.558],[-.17,.238,.387,.61,.574],[.12,.247,.245,.632,.617],[.47,.27,.147,.586,.589],[.88,.259,.126,.488,.533],[1.33,.214,.118,.344,.426],[1.67,.114,.126,.233,.31],[1.82,.001,.167,.17,.21]],m.paint,color);
+        side([[-.233,.001,.421,.44,.47],[-.17,.105,.352,.543,.428],[.12,.219,.098,.579,.539],[.47,.24,.081,.535,.555],[.88,.227,.077,.433,.48],[1.33,.201,.078,.297,.407],[1.69,.098,.079,.182,.29],[1.77,.001,.125,.126,.204]],m.metal,dark);
+        side([[-.258,.001,.498,.5,.57],[-.248,.182,.451,.551,.57],[-.191,.209,.413,.569,.57],[-.012,.002,.504,.506,.57]],m.matte,black);
+        add(surface([[-.112,.826,.488],[.12,.868,.446],[.47,.863,.391],[.88,.796,.318]],4,
+          ([z,x,y],v)=>[s*(x-.006*(2*v-1)**2),y+(v-.5)*.124,z,s<0?z+.112:.88-z,v],s<0),m.brand);
+        if(isPlayer){
+          for(let i=0;i<6;i++){
+            const y=i<2?.61-.011*i:.599-.024*(i-1);
+            add(block([s*(.58-.01*i),y,.313+i*.093],[.193,.012,.04],0,.176,-s*.23),m.metal,dark);
+            add(block([s*(.58-.01*i),y+.006,.326+i*.093],[.193,.006,.007],0,.176,-s*.23),m.metal,slate);
+          }
         }
       }
     }
     add(block([s*.847,.117,.474],[.024,.063,1.52]),m.paint,color);
     add(block([s*.87,.138,.474],[.016,.105,1.533]),m.metal,dark);
     // An S-shaped undercut connects the inlet to the venturi floor.
-    side([[-.532,.003,.118,.127,.374],[-.455,.049,.073,.298,.365],
+    if(!serviceBay)side([[-.532,.003,.118,.127,.374],[-.455,.049,.073,.298,.365],
       [-.282,.097,.073,.512,.384],[.104,.098,.062,.508,.368],
       [.513,.068,.068,.267,.363]],m.metal,0x111a23);
     if(isPlayer){
@@ -903,12 +927,16 @@ export function createCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
         const z=-.195+i*.148;
         add(rod([s*.841,.15,z],[s*.845,.15,z],.006,.006,6),m.metal,silver);
       }
-      add(rod([s*.66,.253,1.31],[s*.846,.116,1.23],.008,.006),m.metal,silver);
-      add(rod([s*.722,.29,.9],[s*.846,.116,1.03],.007,.006),m.metal,silver);
+      if(!serviceBay)add(rod([s*.66,.253,1.31],[s*.846,.116,1.23],.008,.006),m.metal,silver);
+      if(!serviceBay)add(rod([s*.722,.29,.9],[s*.846,.116,1.03],.007,.006),m.metal,silver);
     }
     // Wing mirrors, mounting arms and thin retaining rim.
     add(rod([s*.318,.689,-.413],[s*.624,.805,-.52],.017,.012),m.metal,dark);
-    add(rod([s*.617,.604,-.132],[s*.637,.799,-.509],.014,.009),m.metal,dark);
+    add(rod([s*.617,serviceBay?.638:.604,-.132],[s*.637,.799,-.509],.014,.009),m.metal,dark);
+    if(kit==='orbit'){
+      add(block([s*.617,.659,-.168],[.065,.041,.103],.01,.35),carbon,weave);
+      add(rod([s*.617,.65,-.168],[s*.617,.684,-.168],.023,.017,12),m.metal,slate);
+    }
     if(kestrel){
       // Thin stabilising fins mounted flush to the mirror's trailing lip.
       side([[-.643,.002,.827,.828,.678],[-.58,.084,.805,.844,.65],

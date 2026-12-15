@@ -1,23 +1,33 @@
-# APEX · Riviera Grand Prix 3.6
+# APEX · Riviera Grand Prix 3.7
 
 Race through the streets of Port Azur, climb Col du Vent and slipstream down the long straight at Sirocco Park. Fly over a canyon or a glacier, then take a jet-powered car into orbit. Dive beneath Arctic ice at Borealis Sound. Seven original courses, playable offline.
 
-**[Download APEX Riviera 3.6.0 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v3.6.0/Apex-Riviera-3.6.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v3.6.0)
+**[Download APEX Riviera 3.7.0 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v3.7.0/Apex-Riviera-3.7.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v3.7.0)
 
 Extract the **entire ZIP** into a fresh folder, then open **Apex Riviera.exe**. The Windows build is unsigned. GitHub’s source archives omit the executable.
 
-[See the new circuits and controls](PLAYTEST.md) · [Watch the transformations](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/night-ferry/Transformations.mp4) · [Hear the score](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/night-ferry/Night-Ferry.mp3) · [Release guide](ROADMAP.md)
+[See the new circuits and controls](PLAYTEST.md) · [Watch the 3.6 transformations](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/night-ferry/Transformations.mp4) · [Hear the 3.6 medley](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/night-ferry/Night-Ferry.mp3) · [Release guide](ROADMAP.md)
 
 [![Driver’s view under the aurora at Borealis Sound](media/night-ferry/aurora.jpg)](PLAYTEST.md)
 
-## Try it in 3.6
+## Try it in 3.7
+
+- **Choose your soundtrack.** Go to **Settings → Sound & radio → Menu track**. Select **Playlist** to rotate through four original songs. Pick an individual track to hear it immediately and repeat it on the main menu. The choice is saved.
+- **Watch the roof close.** Switch to an external camera at Earthrise or Borealis Sound. The two seals roll up the sides of the cockpit and meet above the halo. They change from amber to blue on contact.
+- **Follow a wing into its bay.** Try Canyon Flight or Frostfjord. Start a replay just after landing and slow it down to see the panels nest before the doors close.
 
 - **Drive all seven circuits.** Open **Circuit & car**. Use the left stick or D-pad to browse the maps. Select **Load circuit** for a new road venue or **Open event** for either flight circuit, Earthrise or Borealis Sound.
 - **Use your preferred controller.** Press a button on that pad in a menu. Select **Settings → Gamepad** to lock a device, match Xbox or Nintendo labels, see the sticks and test the motors. **A** selects and **B** goes back.
 - **Keep control until final approach.** Set **Guidance** to **Direct**, then set **Approach** to **Assist**. Clear the last gate and ease the stick towards centre. The car helps you land, dock or resurface. A firm input overrides the correction on that axis. **Cues** leaves the whole manoeuvre to you. Assist has separate event times.
 - **Listen in slow motion.** Pause after a launch, select **Instant replay** and press **A** or **Enter** twice. At quarter speed you can hear the latches engage as the wings move into place. Under **Settings → Sound & radio**, adjust the original score or opt into music during replays.
 
-See the [3.2–3.6 release notes](ROADMAP.md#player-feedback-series) for what changed on the road, in the air, underwater and in orbit. The [Windows build checks](https://github.com/Joshbomb75/apex-riviera/actions/runs/49420900303) cover packaging and an extracted executable.
+See the [3.2–3.7 release notes](ROADMAP.md#player-feedback-series) for what changed on the road, in the air, underwater and in orbit. The [Windows build checks](https://github.com/Joshbomb75/apex-riviera/actions/workflows/windows.yml) cover packaging and an extracted executable.
+
+### Reproduce the checks and previews
+
+After installing the dependencies, set `CHROME` to a local Chromium executable if needed. Run `node tests/mechanical-clearance.mjs` to check the moving parts against the car meshes on an assisted run. The Windows workflow repeats this with `CHASSIS` set to 0, 1 and 2. Increase `SAMPLES` for a finer sweep. The check allows fixed joints and pin seats, and samples selected loads and control positions.
+
+Run `node scripts/studio.mjs` to render the three mechanical sequences in `dist/studio`. The studio uses the same parts and poses as the game, with a separate turntable, cameras and lighting. Run `node scripts/export-music.mjs` to render the four offline arrangements to stereo 24-bit WAV in `dist/soundtrack`.
 
 ## Earlier releases
 
@@ -226,7 +236,7 @@ Choose **Championship → Start season → Race weekend**. The default six-round
 - Practice freely, try a single flying qualifying lap or start at the back. A qualifying retry replaces the previous attempt, even if you invalidate the new lap.
 - **Live title** shows your projected championship rank and points from the current running order. Your result saves at the flag, before the finish film.
 - Review the grid, final order, times, pit stops and penalties in **Round results**. **Standings** tracks points, wins, podiums and poles. If you leave a race early you can restart that weekend's race from the saved grid.
-- **Riviera Cup** remains a separate sprint series. Versions 0.8 through 3.6 share road progress. First launch reads your previous preferences, wheel calibration, Cup results, standalone qualifying grids and lap records when available. Keep 0.7 in a separate folder if you want to return to it.
+- **Riviera Cup** remains a separate sprint series. Versions 0.8 through 3.7 share road progress. First launch reads your previous preferences, wheel calibration, Cup results, standalone qualifying grids and lap records when available. Keep 0.7 in a separate folder if you want to return to it.
 
 ![The six-round mixed-weather calendar](media/championship-08.jpg)
 
@@ -303,7 +313,7 @@ Place the official Electron 45.7.0 x64 runtime archive in runtime/ beside SHASUM
 ```sh
 curl -fL https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-win32-x64.zip -o runtime/electron-v45.7.0-win32-x64.zip
 npm run package
-unzip -tq Apex-Riviera-3.6.0-Windows-x64.zip
+unzip -tq Apex-Riviera-3.7.0-Windows-x64.zip
 ```
 
 The portable build uses an unmodified runtime executable with a new filename. The game itself is unsigned. The Linux desktop and benchmark smoke tests in tests/ are optional. They expect the matching Electron Linux x64 archive extracted under runtime/linux/ and the unpacked app directory from npm run package.

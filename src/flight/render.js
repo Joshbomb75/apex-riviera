@@ -28,7 +28,7 @@ const colors=[0xff5d0a,0x0fe2c7,0xffb815,0x2a75f0,0xfafcfc];
 
 function makeCar(scene,id,settings,{sample,rampAngle}){
   const player=id===0,primary=player?getLivery(settings.livery).primary:colors[id];
-  const model=createCar(primary,player,id,settings.chassis,settings.livery);
+  const model=createCar(primary,player,id,settings.chassis,settings.livery,'flight');
   model.userData.setWet(settings.wet);
   const pose=createWings(model,{body:model,
     color:'#'+new T.Color(primary).getHexString(),

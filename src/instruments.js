@@ -1,10 +1,10 @@
-// Original electronic instruments for Night Ferry. No samples, downloads or
+// Original electronic instruments for the Riviera soundtrack. No samples, downloads or
 // audio worklets. The small kit is synthesized once, then shared by all cues.
 const tau = 2*Math.PI
 const percussion = {
   kick:[.54,.58], tom:[.63,.32], snare:[.4,.34], rim:[.21,.24],
   clap:[.38,.24], hat:[.24,.14], tick:[.09,.13], metal:[.23,.15],
-  crash:[1.65,.14], sweep:[2,.15]
+  crash:[1.65,.14], sweep:[2,.15], shaker:[.15,.15], conga:[.42,.24], break:[.27,.38]
 }
 
 function noise(seed) {
@@ -56,6 +56,17 @@ function drum(ctx,voice) {
       case 'metal':
         x=(.4*Math.sin(tau*1124*t)+.27*Math.sin(tau*2981*t)+fizz)*Math.exp(-34*t)
         break
+      case 'shaker':
+        x=(fizz+.24*air)*Math.min(1,62*t)*Math.exp(-27*t)
+        break
+      case 'conga':
+        x=(.85*Math.sin(tau*(219*t+.43*(1-Math.exp(-116*t))))+
+          .34*Math.sin(tau*360*t))*Math.exp(-17*t)+.42*air*Math.exp(-154*t)
+        break
+      case 'break':
+        x=.78*Math.sin(tau*(212*t+.69*(1-Math.exp(-136*t))))*Math.exp(-37*t)
+          +1.18*(white-low)*Math.exp(-25*t)+.38*body*Math.exp(-19*t)
+        break
       case 'crash':
         x=(.73*fizz+.55*air)*Math.exp(-3.3*t)
         break
@@ -70,7 +81,7 @@ function drum(ctx,voice) {
 
 // A stereo chamber tail and two beat-synchronized, progressively darker
 // reflections. No feedback loops. Disconnecting the cue also cuts its tails.
-function space(ctx,out) {
+function space(ctx,out,bpm) {
   const send=ctx.createGain()
   const impulse=ctx.createBuffer(2,Math.floor(ctx.sampleRate*1.2),ctx.sampleRate)
   const random=noise(11623)
@@ -89,8 +100,8 @@ function space(ctx,out) {
   wet.gain.value=.34
   send.connect(chamber).connect(wet).connect(out)
   for(const [delay,frequency,level,pan] of [[.375,3800,.21,.67],[.75,2000,.125,-.67]]) {
-    const tap=ctx.createDelay(1), filter=ctx.createBiquadFilter(), image=ctx.createStereoPanner(), gain=ctx.createGain()
-    tap.delayTime.value=delay
+    const tap=ctx.createDelay(1.5), filter=ctx.createBiquadFilter(), image=ctx.createStereoPanner(), gain=ctx.createGain()
+    tap.delayTime.value=delay*120/bpm
     filter.frequency.value=frequency
     image.pan.value=pan
     gain.gain.value=level
@@ -107,7 +118,15 @@ const envelopes = {
   brass:[.096,.029,.23,.51,.18,.6],
   keys: [.19,.004,.41,.25,.43,.86],
   pluck:[.159,.007,.22,.08,.18,.95],
-  lead: [.187,.029,.25,.82,.33,.88]
+  lead: [.187,.029,.25,.82,.33,.88],
+  clav: [.19,.003,.12,.18,.072,.14],
+  fret: [.255,.006,.57,.44,.16,.37],
+  round:[.405,.008,.43,.54,.078,0],
+  felt: [.245,.012,.83,.22,.67,.64],
+  bell: [.152,.006,.53,.16,.96,.99],
+  bow:  [.151,.27,.55,.76,.89,.7],
+  reese:[.375,.014,.21,.86,.114,.025],
+  flare:[.21,.011,.24,.73,.21,.63]
 }
 
 export class Instruments {
@@ -117,6 +136,11 @@ export class Instruments {
     for(const name in percussion) this.kit[name]=drum(ctx,name)
     const wave = partials => ctx.createPeriodicWave(new Float32Array(partials.length+1),Float32Array.from([0,...partials]))
     this.waves={
+      clav:wave([1,.42,.13,.69,.1,.17,.29,.12,.03,.19,.04,.17,.11]),
+      fret:wave([1,.44,.56,.27,.055,.17,.19,.09,.05,.02,.071,.09,.034,.02]),
+      round:wave([1,.65,.24,.03,.23,.24,.04,.13,.07,.04]),
+      felt:wave([1,.46,.065,.14,.13,.016,.02,.014]),
+      bow:wave([1,.56,.39,.23,.21,.18,.22,.23,.14,.11,.07,.11,.08,.044,.02]),
       keys:wave([1,.19,.13,.004,.12,0,.061,.02,0,.024]),
       bass:wave([1,.59,.49,.37,.3,.24,.18,.18,.1,.1,.08,.06,.04]),
       sub:wave([1,.19,.12,.02]),
@@ -124,8 +148,8 @@ export class Instruments {
       pluck:wave([1,.49,.6,.31,.22,.3,.15,.18,.07,.13]),
     }
   }
-  cue(out) {
-    const ctx=this.ctx, tail=space(ctx,out)
+  cue(out,bpm=120) {
+    const ctx=this.ctx, tail=space(ctx,out,bpm)
     const live=new Set()
     const start=(source,at,end)=>{
       source.onended=()=>live.delete(source)
@@ -142,7 +166,7 @@ export class Instruments {
       if(sample) {
         const src=ctx.createBufferSource()
         src.buffer=sample
-        src.playbackRate.value=2**((key-60)/12)
+        src.playbackRate.value=voice==='sweep'?sample.duration/duration:2**((key-60)/12)
         amp.gain.value=level*percussion[voice][1]
         if (voice==='sweep') {
           const filter=ctx.createBiquadFilter()
@@ -191,6 +215,51 @@ export class Instruments {
         return src
       }
       switch(voice){
+        case 'clav':
+          tone(freq*12,freq*2.1,.105,3)
+          osc('clav',1.1)
+          break
+        case 'fret': {
+          tone(Math.min(8700,freq*16),freq*3,.32,1.3)
+          const wire=osc('fret',.98)
+          wire.detune.setValueAtTime(23,at)
+          wire.detune.exponentialRampToValueAtTime(1,at+.043)
+          osc('fret',.29,-6)
+          break
+        }
+        case 'round':
+          tone(freq*13,freq*3,.21,1.8)
+          osc('round',.95)
+          osc('sine',.34)
+          break
+        case 'felt':
+          tone(3700,860,.61)
+          osc('felt',.9)
+          osc('triangle',.18,-4)
+          break
+        case 'bell':
+          tone(7300,1300,.41)
+          osc('sine',.87)
+          osc('sine',.24,0,2.01)
+          osc('sine',.14,0,4.19)
+          break
+        case 'bow':
+          tone(380,2450,Math.min(1.8,duration))
+          osc('bow',.73,-6)
+          osc('bow',.66,8)
+          break
+        case 'reese':
+          tone(345,1120,Math.min(.43,duration),2.1)
+          osc('sine',.81)
+          osc('sawtooth',.47,-13,2)
+          osc('sawtooth',.46,13,2)
+          break
+        case 'flare':
+          tone(4900,1520,.23,1.54)
+          osc('sawtooth',.63,8)
+          osc('sawtooth',.57,-7)
+          osc('lead',.53)
+          break
         case 'pad':
           tone(560,1860,1.45)
           osc('sawtooth',.62,-7)

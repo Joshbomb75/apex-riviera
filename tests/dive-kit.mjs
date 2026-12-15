@@ -45,11 +45,13 @@ test('Borealis pressure shell, pumps and fins rewind independently with the car'
     if(s===264){
       assert.equal(p.canopy,1)
       assert.ok(p.covers>0&&p.covers<1)
-      assert.ok(!kit.getObjectByName('Port waterjet').visible)
+      // Hardware remains in the covered bay. No disappearing waterjets.
+      assert.ok(kit.getObjectByName('Port waterjet').visible)
+      assert.equal(Math.abs(model.getObjectByName('Pump bay hatch').rotation.z),0)
     }
     if(s===337){
       assert.ok(p.jets>0&&p.jets<1)
-      assert.ok(!kit.getObjectByName('Dive plane').visible)
+      assert.equal(Math.abs(kit.getObjectByName('Dive plane').rotation.z),Math.PI/2)
     }
     if(s===384)assert.ok(p.fins>0&&p.fins<1)
     if(p.air){
@@ -82,10 +84,10 @@ test('The wheel gives depth, signed rise rate and a route cue without a screen H
 })
 
 test('Rigid pump bay, skirt shutters and planes follow reversible linkages and trim',()=>{
-  const {kit,render}=fixture()
+  const {model,kit,render}=fixture()
   const c={...new DiveRace().player,canopy:1}
   const port=kit.getObjectByName('Port waterjet')
-  const hatch=kit.getObjectByName('Pump bay hatch')
+  const hatch=model.getObjectByName('Pump bay hatch')
   const shutter=kit.getObjectByName('FL skirt shutter')
   const fin=kit.getObjectByName('Dive plane')
   const nozzle=port.getObjectByName('Vector nozzle')
@@ -100,9 +102,10 @@ test('Rigid pump bay, skirt shutters and planes follow reversible linkages and t
     return state
   }
   sample(.13,0,0)
-  const tucked=shutter.position.clone()
+  const tucked=shutter.rotation.x
   sample(.8,.32,0)
-  assert.ok(shutter.position.distanceTo(tucked)>.08)
+  assert.ok(Math.abs(shutter.rotation.x-tucked)>.6)
+  assert.equal(shutter.position.length(),0,'shutter must pivot around the spindle')
   assert.ok(Math.abs(hatch.rotation.z)>1.35)
   const stowed=port.position.clone()
   const mid=sample(1,.77,.42),angle=fin.rotation.z
@@ -118,4 +121,111 @@ test('Rigid pump bay, skirt shutters and planes follow reversible linkages and t
   assert.equal(rotor.rotation.z,-2)
   c.jetX=c.jetY=c.impeller=0
   assert.deepEqual(sample(1,.77,.42),mid)
+})
+
+// Sample the actual skins in a moving reference frame, not just pivot
+// centres. This catches a skirt rotating inside the rubber even if the
+// entire assembly looks correctly aligned at the end of each stroke.
+function vertices(part,relativeTo,visit){
+  const local=relativeTo.matrixWorld.clone().invert(),m=new T.Matrix4(),p=new T.Vector3()
+  part.traverseVisible(mesh=>{
+    if(!mesh.isMesh)return
+    const position=mesh.geometry.attributes.position
+    m.multiplyMatrices(local,mesh.matrixWorld)
+    for(let i=0;i<position.count;i++)visit(p.fromBufferAttribute(position,i).applyMatrix4(m))
+  })
+}
+
+test('All four shutter packs clear the tyre, floor and front wing across steer, travel and spin',()=>{
+  const {model,kit,render}=fixture()
+  const c=new DiveRace().player
+  for(const key of ['FL','FR','RL','RR']){
+    const front=key[0]==='F',half=front?.154:.196
+    const side=key[1]==='L'?-1:1
+    const hub=model.getObjectByName(key+' upright')
+    const crown=model.getObjectByName(key+' cassette')
+    const carrier=kit.getObjectByName(key+' fairing')
+    const spindle=new T.Group()
+    hub.add(spindle)
+    let tyre=Infinity,wing=Infinity,ground=Infinity,floor=Infinity
+    const v=new T.Vector3()
+    for(let i=0;i<=100;i++){
+      c.covers=Math.min(i,100-i)/50
+      const travel=.062*Math.cos(.31*i)
+      spindle.rotation.x=-.43*i
+      hub.position.y=.352+travel
+      hub.rotation.set(0,front?.43*Math.sin(.59*i):0,side*((front?.029:.02)+.24*travel),'YXZ')
+      render(c,i/60)
+      const measure=p=>{
+        // A 360 mm tread and the offset 12 mm axle nut at the centre.
+        const radius=Math.hypot(p.y,p.z)
+        tyre=Math.min(tyre,Math.max(radius-.36,Math.abs(p.x)-half-(radius<.024?.012:0)))
+        v.copy(p).applyMatrix4(hub.matrixWorld)
+        ground=Math.min(ground,v.y)
+        if(front)wing=Math.min(wing,v.z+2.075)
+        if(!front&&v.z<1.69)floor=Math.min(floor,v.y-.097)
+      }
+      vertices(crown,hub,measure)
+      vertices(carrier,hub,measure)
+      if(c.covers)assert.ok(hub.quaternion.angleTo(carrier.quaternion)<1e-6)
+    }
+    assert.ok(tyre>.0025&&tyre<.02,key+' tyre gap '+tyre)
+    assert.ok(ground>.01&&wing>.004&&floor>.005,key+' road / wing / floor '+[ground,wing,floor])
+  }
+})
+
+test('The rigid folded pump passes through the actual door aperture and the linkage stays connected',()=>{
+  const {model,kit,render}=fixture()
+  const c={...new DiveRace().player,canopy:1}
+  const doors=model.getObjectsByProperty('name','Pump bay hatch')
+  const yokes=kit.getObjectsByProperty('name','Pump yoke')
+  let aperture=Infinity,door=Infinity,hinge=Infinity,arm=Infinity
+  for(let i=0;i<=160;i++){
+    const j=Math.min(i,160-i)/80
+    // Demand full trim near retraction to exercise the interlock as well.
+    Object.assign(c,{jets:j,fins:1,jetX:Math.cos(i*.7),jetY:Math.sin(i*.8),impeller:12*i})
+    render(c,i/60)
+    for(const [index,side] of [[0,-1],[1,1]]){
+      const pump=kit.getObjectByName((side<0?'Port':'Starboard')+' waterjet')
+      const hatch=doors[index],yoke=yokes[index]
+      const x=side*pump.position.x
+      if(x>.65&&x<1.4){
+        assert.ok(Math.abs(hatch.rotation.z)>1.55)
+        assert.ok(Math.abs(pump.getObjectByName('Dive plane').rotation.z)===Math.PI/2)
+      }
+      const braces=pump.getObjectsByProperty('name','Locking swing arm')
+      assert.equal(braces.length,2)
+      for(const brace of braces){
+        if(Math.abs(hatch.rotation.z)>1e-5)assert.equal(Math.abs(brace.rotation.y),0)
+        if(j===1){
+          const end=new T.Vector3(0,0,.235).applyMatrix4(brace.matrixWorld)
+          assert.ok(Math.abs(end.x-side*.988)<1e-6&&Math.abs(end.y-.406)<1e-6)
+        }
+      }
+      vertices(pump,model,p=>{
+        if(Math.abs(p.x)<.93)aperture=Math.min(aperture,p.y-.218,.601-p.y,p.z+.164,1.255-p.z)
+      })
+      vertices(pump,hatch,p=>{
+        // A conservative rectangular envelope includes the ribs, fastener
+        // heads and lip of the rotating door down to the lower gasket.
+        const u=side*p.x
+        door=Math.min(door,Math.max(-.014-u,u-.077,-.354-p.y,p.y+.022))
+        hinge=Math.min(hinge,Math.hypot(p.x,p.y)-.024)
+      })
+      vertices(yoke,model,p=>{
+        arm=Math.min(arm,p.z+.164,1.255-p.z,p.y-.195,.279-p.y)
+      })
+      for(let k=0;k<4;k+=2){
+        const [inner,outer]=yoke.children.slice(k,k+2)
+        const elbow=new T.Vector3(side*.482,0,0).applyMatrix4(inner.matrixWorld)
+        const end=new T.Vector3(side*.482,0,0).applyMatrix4(outer.matrixWorld)
+        assert.ok(elbow.distanceTo(outer.position)<1e-6)
+        assert.ok(Math.abs(end.x-pump.position.x)<1e-6&&Math.abs(end.z-inner.position.z)<1e-6)
+      }
+    }
+  }
+  assert.ok(aperture>.005&&aperture<.02,'housing clearance '+aperture)
+  assert.ok(door>.002&&door<.02,'door clearance '+door)
+  assert.ok(hinge>.005,'hinge clearance '+hinge)
+  assert.ok(arm>.005&&arm<.01,'arm channel '+arm)
 })

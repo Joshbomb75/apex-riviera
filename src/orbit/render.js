@@ -24,7 +24,7 @@ const colors=[0xff5d0a,0x0fe2c7,0xffb815,0x2a75f0,0xfafcfc];
 
 function makeCar(scene,id,settings){
   const player=id===0,primary=player?getLivery(settings.livery).primary:colors[id];
-  const model=createCar(primary,player,id,settings.chassis,settings.livery);
+  const model=createCar(primary,player,id,settings.chassis,settings.livery,'orbit');
 
   const pose=createOrbitalKit(model,primary);
   const helmet=createHelmet(player?settings.livery:0);

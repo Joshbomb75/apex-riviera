@@ -19,7 +19,7 @@ import {Feedback,gripDisplay} from './feedback.js';
 import {Recorder,introLength,finishLength} from './film.js';
 import {Benchmark} from './benchmark.js';
 import {createGraphics} from './graphics.js';
-import {Music} from './music.js';
+import {Music,songNames} from './music.js';
 import {RaceAudio} from './audio.js';
 import {Session,duration,drivers,step} from './session.js';
 import {createHud} from './hud.js';
@@ -37,7 +37,7 @@ const music=new Music();
 addEventListener('pagehide',()=>music.dispose(),{once:true});
 const feedback=new Feedback(),tyrePanel=gripDisplay(el('grip'));
 const defaults={...wheelDefaults,...baseline,venue:"azur",chassis:0,livery:0,distance:3,golden:false,dynamic:false,startingTyre:"Medium",manual:false,coach:false,radio:true,helmet:false,dirt:true,hud:true,
-  damage:false,preset:2,shadows:-1,mirrors:-1,reflections:-1,taa:true,goal:60,quality:2,profile5060:true,scale:1,seat:0,reach:0,apex:1,abs:true,tc:true,nintendo:false,rumble:.5,telemetry:false,deadzone:.08,view:0,motion:1,fov:63,assist:true,halo:0,volume:70,music:60,replayMusic:false,fps:false,wet:true,blur:.65,films:true};
+  damage:false,preset:2,shadows:-1,mirrors:-1,reflections:-1,taa:true,goal:60,quality:2,profile5060:true,scale:1,seat:0,reach:0,apex:1,abs:true,tc:true,nintendo:false,rumble:.5,telemetry:false,deadzone:.08,view:0,motion:1,fov:63,assist:true,halo:0,volume:70,music:60,song:0,replayMusic:false,fps:false,wet:true,blur:.65,films:true};
 const loaded=loadSave({getItem:k=>localStorage.getItem(k)},prefs,defaults);
 const {settings,records,qualifications}=loaded;
 let {cup:history,season}=loaded;
@@ -642,7 +642,7 @@ function settingsMenu(index=0){
     ['Restore defaults',()=>resetPrompt(false),'retry'],
     ['Back',back,'back']
   ];
-  panel('settings','Settings','Garage   /   3.6',items,'','Left / right to adjust   •   Autosaved',index);
+  panel('settings','Settings','Garage   /   3.7',items,'','Left / right to adjust   •   Autosaved',index);
 }
 function option(name,prop,values,labels,after,unit=''){
   const current=values.indexOf(settings[prop]);
@@ -674,11 +674,13 @@ function setup(id,index=0){
     change('Master volume','volume',Array.from({length:11},(_,i)=>10*i),null,'%');
     change('Engineer radio','radio');
     change('Music volume','music',Array.from({length:11},(_,i)=>10*i),null,'%');
+    change('Menu track','song',[0,...songNames.map((_,i)=>i+1)],['Playlist',...songNames]);
     change('Replay music','replayMusic');
     items[0][4]='Overall level for the car, environment, radio and soundtrack.';
     items[1][4]='Your engineer calls out race events. Radio is silent in replays and performance tests.';
-    items[2][4]='Night Ferry  /  Original score. Set to 0% to switch music off. Races are always music-free.';
-    items[3][4]='Add a quiet instrumental track to the recorded race sounds. Pausing stops both.';
+    items[2][4]='Set to 0% to switch the score off. Races are always music-free.';
+    items[3][4]='Playlist plays all four songs in order. Pick a song to hear it here and repeat it on the main menu.';
+    items[4][4]='Add a quiet instrumental track to the recorded race sounds. Pausing stops both.';
     note='Music and radio settings are saved on this device.';
   }else if(id==='driving'){
     title='Driving aids';
@@ -743,7 +745,8 @@ function setup(id,index=0){
   }
   items.push(['Back',back,'back',undefined,note]);
   const canvas=g.renderer.domElement;
-  const extra=id==='display'?row('Render size',canvas.width+' × '+canvas.height,true)+row('Display',screenSize()):id==='garage'?setupSheet(settings):'';
+  const extra=id==='display'?row('Render size',canvas.width+' × '+canvas.height,true)+row('Display',screenSize()):id==='garage'?setupSheet(settings):
+    id==='sound'?'<div id="player"><div><i></i><i></i><i></i><i></i></div><span>Now playing</span><b id="trackName" aria-live="polite"></b></div>':'';
   panel(id,title,'Garage   /   Settings',items,extra,note,index);
 }
 function screenSize(){return Math.round(innerWidth*devicePixelRatio)+' × '+Math.round(innerHeight*devicePixelRatio)}
@@ -1039,11 +1042,20 @@ function soundtrack(){
   if(mode==='skyResults'||mode==='standings'||mode==='worldResults')return 'results';
   if(mode==='venues'||mode==='hangar'||mode==='flightHelp'||mode==='weekend')return 'circuit';
   if(mode==='pause'||mode==='skyPause'||mode==='strategy'||mode==='lab')return 'off';
+  if(mode==='sound')return 'menu';
   if(mode==='car'||mode==='settings'||mode==='gamepad'||mode==='keyboard'||mode==='wheel'||groups.includes(mode))return 'garage';
   return 'menu';
 }
 function loop(now){
   music.update(soundtrack(),settings);
+  if(mode==='sound'){
+    const track=el('trackName'),name=music.currentName;
+    const title=name||(!settings.music||!settings.volume?'Muted':'Paused');
+    if(track.textContent!==title){
+      track.textContent=title;
+      track.parentNode.classList.toggle('playing',!!name);
+    }
+  }
   if(mode==='loading'||document.hidden){requestAnimationFrame(loop);return}
   readPad(now);
   wheel.poll(mode==='sky'||mode==='drive'&&!benchmark,press,()=>{

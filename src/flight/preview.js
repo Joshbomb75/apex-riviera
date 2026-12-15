@@ -77,7 +77,7 @@ export function createShot(canvas,width=1280,height=720){
   const light=sky(scene,renderer);
   const water=createCanyon(scene);
   buildRunway(scene);
-  const car=createCar(0xff5d0a,true,0,0,0);
+  const car=createCar(0xff5d0a,true,0,0,0,'flight');
   const helmet=createHelmet(0);
   car.add(helmet);
   const pose=createWings(car,{body:car});

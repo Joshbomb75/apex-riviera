@@ -94,13 +94,16 @@ test('Earthrise unfolds rigid hardware in order and restores the complete pose o
     return snapshot
   }
   const rolling=sample(.54,0)
-  assert.ok(parts('Pressure leaf').every(o=>Math.abs(o.rotation.z)>1))
+  assert.ok(parts('Pressure leaf').every(o=>o.position.y>1.3&&Math.abs(o.position.x)>.34))
   const hatch=sample(1,.18)
-  assert.ok(parts('Bay door').every(o=>Math.abs(o.rotation.z)>2))
-  assert.ok(parts('Orbital nacelle').every(o=>Math.abs(o.position.x)<.55))
+  assert.equal(parts('Upper bay door').length,2)
+  assert.equal(parts('Lower bay door').length,2)
+  assert.ok(parts('Upper bay door').every(o=>Math.abs(o.rotation.z)>2))
+  assert.ok(parts('Lower bay door').every(o=>Math.abs(o.rotation.z)>1.7))
+  assert.ok(parts('Orbital nacelle').every(o=>Math.abs(o.position.x)===.776))
   const travel=sample(1,.5)
   assert.ok(parts('Orbital nacelle').every(o=>Math.abs(o.position.x)>1))
-  assert.ok(parts('Thrust sleeve').every(o=>o.position.z<-.5))
+  assert.ok(parts('Thrust sleeve').every(o=>o.position.z===-.414))
   const extended=sample(1,.88)
   assert.ok(parts('Thrust sleeve').every(o=>o.position.z===0))
   assert.ok(parts('Bayonet lock').every(o=>Math.abs(o.rotation.z)<.7))
@@ -115,6 +118,9 @@ test('Earthrise unfolds rigid hardware in order and restores the complete pose o
   assert.deepEqual(sample(1,.5),travel)
   assert.deepEqual(sample(1,.18),hatch)
   assert.deepEqual(sample(.54,0),rolling)
+  sample(1,1,true)
+  sample(0,0)
+  for(const name of ['Upper bay door','Lower bay door'])assert.ok(parts(name).every(o=>o.rotation.z===0))
 })
 
 test('Earthrise survey relays keep their arrays clear of the flight envelope at any replay time',()=>{
@@ -161,5 +167,55 @@ test('both optical rail profiles meet the docking pylons and pass outside the ga
       assert.ok(Math.abs(uv.getY(i))>0)
     }
     geometry.dispose();material.dispose()
+  }
+})
+
+test('both drive packages clear the doors and rear tyres through a complete actuator sweep',()=>{
+  const car=new T.Group(),pose=createOrbitalKit(car,0xff6a15)
+  const parts=name=>car.getObjectsByProperty('name',name)
+  const point=new T.Vector3()
+  function bounds(node){
+    const result=new T.Box3()
+    node.traverseVisible(m=>{
+      if(!m.isMesh||m.material.isShaderMaterial)return
+      const p=m.geometry.attributes.position
+      for(let i=0;i<p.count;i++)result.expandByPoint(point.fromBufferAttribute(p,i).applyMatrix4(m.matrixWorld))
+    })
+    return result
+  }
+  const bays=parts('Engine bay')
+  assert.equal(bays.length,2)
+  for(let step=1;step<=44;step++){
+    const jets=Math.min(1,step/40),air=jets===1
+    pose({jets,air,canopy:1,jetX:step%2?1:-1,jetY:step%4<2?1:-1,
+      alpha:0,bank:0,pitch:0,climb:0,thrust:0,reverse:0},.01*step)
+    car.updateMatrixWorld()
+    bays.forEach((bay,i)=>{
+      const pod=bay.getObjectByName('Orbital nacelle')
+      const sign=Math.sign(pod.position.x)
+      const nose=bounds(pod.getObjectByName('Retro sleeve'))
+      const aft=bounds(pod.getObjectByName('Thrust sleeve'))
+      assert.ok(nose.max.z+.047<aft.min.z,'overlapping sleeve stops')
+      if(Math.abs(pod.position.x)<1.22){
+        assert.ok(nose.min.z>.005+.01&&aft.max.z<1.226-.01,'insufficient end-wall clearance')
+        const payload=bounds(pod)
+        if(Math.max(Math.abs(payload.min.x),Math.abs(payload.max.x))>.974){
+          const bottom=bounds(parts('Lower bay door')[i]),top=bounds(parts('Upper bay door')[i])
+          assert.ok(bottom.max.y+.004<payload.min.y&&top.min.y-.004>payload.max.y,'door clearance at stroke '+jets)
+        }
+      }
+      // Conservative rear upright envelope including the tyre shoulder.
+      if(aft.max.z>1.48)assert.ok(Math.min(Math.abs(aft.min.x),Math.abs(aft.max.x))>1.07)
+      const outer=bay.getObjectsByProperty('name','Outboard link')
+      const inner=bay.getObjectsByProperty('name','Inboard link')
+      assert.equal(inner.length,2)
+      inner.forEach((arm,j)=>{
+        const elbow=arm.localToWorld(new T.Vector3(sign*.414,0,0))
+        const tip=outer[j].localToWorld(new T.Vector3(sign*.414,0,0))
+        assert.ok(elbow.distanceTo(outer[j].position)<1e-9)
+        assert.ok(Math.abs(tip.x-bay.getObjectByName('Lift carriage').position.x)<1e-9)
+        assert.ok(Math.abs(tip.z-arm.position.z)<1e-9)
+      })
+    })
   }
 })

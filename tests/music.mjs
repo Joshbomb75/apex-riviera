@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {cueBars,barSeconds,score} from '../src/score.js'
-import {Music,cueVolume} from '../src/music.js'
+import {Music,cueVolume,songNames} from '../src/music.js'
+import {songs,songBar,songLength} from '../src/songs.js'
 
 test('five looped arrangements and one flyover',()=>{
   const openings=new Set()
@@ -44,4 +45,37 @@ test('music follows master, has an independent fader and is opt-in on replay',()
   music.update('off',settings)
   assert.equal(music.ctx,null)
   music.dispose()
+})
+
+
+test('playlist indices, tempos and original Night Ferry opening remain stable',()=>{
+  assert.deepEqual(songNames,['Night Ferry','Coastline Radio','Polar Signal','Redline Relay'])
+  assert.equal(new Set(songs.map(s=>s.bpm)).size,4)
+  for(let bar=0;bar<32;bar++)assert.deepEqual(songBar(0,bar),score('menu',bar))
+})
+
+test('all four complete scores have finite parts, a final tonic and no accidental restart',()=>{
+  for(const [i,{bpm,bars}] of songs.entries()){
+    assert.ok(songLength(i)>=120 && songLength(i)<=180)
+    const instruments=new Set()
+    for(let bar=0;bar<bars;bar++){
+      const notes=songBar(i,bar)
+      assert.ok(notes.length>0)
+      let last=0
+      for(const {voice,key,at,duration,pan,level} of notes){
+        assert.ok(key>=24 && key<=96 && Number.isInteger(key))
+        assert.ok(at>=last && at<240/bpm)
+        assert.ok(duration>0 && duration<=240/bpm)
+        assert.ok(level>0 && level<2 && Math.abs(pan)<=1)
+        last=at
+        instruments.add(voice)
+      }
+    }
+    assert.ok(instruments.size>=10)
+    const tonic=[30,33,36,33][i]
+    const ending=songBar(i,bars-1)
+    assert.ok(ending.some(n=>n.at===0 && n.key===tonic))
+    assert.ok(!ending.some(n=>n.voice==='sweep'))
+    assert.deepEqual(songBar(i,bars),[])
+  }
 })

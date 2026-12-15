@@ -14,7 +14,7 @@ const defaults = Object.freeze({
   manual:false, radio:true, helmet:false, dirt:true, hud:true, preset:2, shadows:-1, mirrors:-1,
   reflections:-1, taa:true, goal:60, quality:2, profile5060:true, scale:1, seat:0, reach:0, apex:1,
   abs:true, tc:true, rumble:.5, telemetry:false, deadzone:.08, view:0, motion:1, fov:63,
-  assist:true, halo:0, volume:70, music:60, replayMusic:false, nintendo:false, fps:false, wet:true, blur:.65, films:true
+  assist:true, halo:0, volume:70, music:60, song:0, replayMusic:false, nintendo:false, fps:false, wet:true, blur:.65, films:true
 })
 const empty = {settings:defaults, records:{}, qualifications:{}, cup:[], season:null}
 const storage = values => ({getItem:key => JSON.stringify(values[key]) ?? null})
@@ -27,7 +27,7 @@ test('all graphics profiles and valid setup options survive a round trip', () =>
     const settings = {...defaults, venue:'summit', chassis:2, livery:7, distance:9, startingTyre:'Hard',
       frontWing:9, rearWing:1, pressure:26, bias:54, springs:3, manual:true, helmet:true, radio:false,
       dirt:false, hud:false, seat:-3, reach:6, apex:0, abs:false, tc:false, rumble:1, telemetry:true,
-      deadzone:.2, view:3, motion:.5, fov:75, assist:false, halo:2, volume:0, music:30, replayMusic:true, nintendo:true, fps:true, wet:false,
+      deadzone:.2, view:3, motion:.5, fov:75, assist:false, halo:2, volume:0, music:30, song:4, replayMusic:true, nintendo:true, fps:true, wet:false,
       blur:1.25, films:false, wheelSource:'Gamepad API', wheelDead:0}
     applyProfile(settings, profile)
     Object.assign(settings, {reflections:0, shadows:4, mirrors:3, scale:.8, goal:120, taa:false})
@@ -122,4 +122,9 @@ test('cup scores keep their original rounds and season validation stays independ
   const reset = loadSave(storage({[prefs]:{season:null, cup:[]},
     'riviera-08':{cup:[order], season, settings:{manual:true}}}), prefs, defaults)
   assert.deepEqual(reset, {...empty, settings:{...defaults, manual:true}})
+})
+
+test('legacy and invalid song selections fall back to the full playlist', () => {
+  for(const song of [undefined, -1, 5, 1.5, '2', null])assert.equal(load({settings:{song}}).settings.song,0)
+  for(const song of [0,1,2,3,4])assert.equal(load({settings:{song}}).settings.song,song)
 })

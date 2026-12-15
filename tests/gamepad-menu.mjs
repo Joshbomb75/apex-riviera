@@ -46,7 +46,17 @@ try{
   await press(13);assert.match(await active(),/Conditions/);
   const before=await active();
   await press(1,[1,0]);assert.equal(await active(),before);
-  await click('Settings');await click('Gamepad');
+  await click('Settings');await click('Sound & radio');
+  await click('Menu track');
+  for(const song of ['Night Ferry','Coastline Radio','Polar Signal','Redline Relay']){
+    assert.ok((await active()).includes(song));
+    await page.waitForFunction(name=>document.querySelector('#trackName').textContent===name,song);
+    if(song==='Coastline Radio')await shot('music');
+    await input([1,0]);await input();
+  }
+  assert.match(await active(),/Playlist/);
+  await press(1);await page.waitForSelector('#panel.settings');
+  await click('Gamepad');
   await input([.38,-.3,.19,.44],[5,7]);
   assert.match(await page.textContent('#padPanel strong'),/Xbox 360 Controller <8BitDo>/);
   assert.equal(await page.locator('#padPanel .lit').count(),2);
