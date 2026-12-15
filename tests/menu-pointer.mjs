@@ -41,6 +41,10 @@ function watch(){
     const issue=reason=>{failure=target.textContent+' at '+e.clientX+','+e.clientY+' · '+reason}
     if(!e.isTrusted||!target.contains(e.target))return issue('pointer missed')
     if(!target.classList.contains('active'))return issue('incorrect focus')
+    // Inspect the first frame. The dark label used to arrive 120 ms before
+    // the mint highlight, making a newly focused circuit look blank.
+    if(target.getAnimations().some(a=>a.transitionProperty==='background-color'))
+      return issue('highlight lags behind label')
     for(const [i,b] of buttons.entries()){
       const now=bounds(b),start=boxes[i]
       if(['x','y','width','height'].some(k=>Math.abs(now[k]-start[k])>.05))return issue('moved '+b.textContent)
