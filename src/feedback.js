@@ -31,7 +31,7 @@ export class Feedback {
     // Individual kerb ridges are faster than the controller's motor refresh.
     // Modulate the envelope in metres, preserving a small low-speed buzz.
     const phase=Math.cos((car.s??0)*1.37);
-    const kerb=car.curb*Math.min(1,car.speed/17);
+    const kerb=(car.curb??0)*Math.min(1,Math.abs(car.speed??0)/17);
     const rear=.25*car.oversteer+.23*(car.rearWarning??0);
     const front=.35*car.understeer+.23*(car.frontWarning??0);
     this.strong=Math.max(this.strong,1.2*car.impact+.41*car.shock+rear+.27*spot+(shifted?(up?.42:.25):0)+kerb*(.10+.07*phase));
