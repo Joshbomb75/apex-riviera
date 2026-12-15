@@ -1,10 +1,49 @@
 # APEX Riviera roadmap
 
-## Future refinements
+## Proposed releases after 4.2
 
-- **Earthrise** — Open a giant spaceport door as the field approaches the exit into zero-g.
-- **Grand Prix** — Rework the engineer’s robotic voice or remove the spoken calls. Keep the race information available on screen.
-- **Sirocco Park** — Give the desert skyline more architectural detail, especially the skyscrapers.
+The goal is to learn the game once. Pick any of the seven circuits from the same screen, find the next turn or gate in the same place, and get back to the last race quickly. The versions below are proposals. Keep 3.7 and 4.2 available separately.
+
+### 4.3 · One way to start a race
+
+**Home** offers **Race**, **Series**, **Garage** and **Settings**. Keep Quit in the desktop footer. Show saved season progress on the Series row. Keep the four destinations stable as progress changes.
+
+| Destination | What the player finds |
+| --- | --- |
+| Race | One seven-circuit picker with the last race selected and Start in focus. Press Race, then Start to repeat it. Browse the cards without loading each circuit. |
+| Series | Riviera Cup, Championship and World Tour, including their saved progress. |
+| Garage | Chassis, livery and setup, with a shortcut back to the selected race. |
+| Settings | Controls, driving aids, camera, sound, graphics and performance tests. |
+
+- Reuse the existing **Circuit & car** picker. Keep Canyon Flight and Frostfjord separate in that list and remove the circuit-specific Home buttons. Replace the two different confirmation paths with one Start action. Show Grand Prix, Time trial and Race weekend on road circuits. On the other four, offer a race or solo run with the applicable field, distance, conditions, guidance and approach options. Keep each mode's records and rules intact.
+- Give the selected course one clear picture, its outline, distance, conditions and best time. Use a consistent type scale and text-safe area. Review all seven crops at small and ultrawide sizes. Recapture outdated cars and scenery with the current builds. Back returns to the same row. Browsing never replaces the saved race.
+- Start with Low, Medium, High, Ultra and Ultra+. Put individual effects under Advanced. Map old preset IDs and individual overrides before retiring labels. Move **Quick sample**, **All seven**, focused retests, last results and CSV export into **Settings → Graphics → Performance test**. Keep the road comparison available there until its wet and dry coverage is accounted for. Audit old hints, shortcuts, screenshots and controls documentation too.
+- **Wing clarity is the first visual fix.** Film the underside of the wings at quarter, half and full extension on Canyon Flight and Frostfjord. Compare the same frames paused and moving, switching temporal AA and shutter blur independently. Inspect the exposed lift rams, rails and moving flaps for missing motion tracking. If still frames are soft, check filtering and lighting. Keep background motion intact.
+- Include the split-bubble canopy and shader preparation from the preview after the cockpit and transition checks. Try two short musical arrangements early so the menu design and soundtrack can develop together.
+
+**Ready when** a new player can launch any circuit without knowing its discipline, repeat the last race in two confirmations, and back out without losing a save or focus. Check keyboard, controller and wheel navigation, old graphics saves, wing close-ups and matched Ultra+ runs. Compare first and repeat launches at 1440p, including the worst frame and count over 33.3 ms at water entry and on the launch deck.
+
+### 4.4 · One race display on all seven circuits
+
+| Position | Always in the same place |
+| --- | --- |
+| Upper left | Position and lap, or solo status |
+| Beside the lap display | One priority cue for the next corner, gate, approach or flag. Keep the centre clear for the track. |
+| Upper right | Timing and relevant delta |
+| Lower left | Fixed-orientation mini-map, start line, player arrow and rival dots |
+| Lower right | Speed and gear, with compact altitude, drift or depth details when relevant. Avoid duplicating cockpit instruments. |
+
+Build one map renderer from the course samples already used for the picker. Cache the outline and update positions at the road HUD's existing 30 Hz. Highlight the airborne, orbital or underwater stretch and mark its gates. Show landing and docking points. Borealis Sound's channels overlap from above, so label **Shallow** or **Deep** and show depth through the split and merge. Keep steering cues clear of the driving line.
+
+**Ready when** all seven maps agree with the picker, lap line and car positions through recovery and replay seeks. Check both dive channels, solo and full grids, cockpit and chase views, HUD off and clean photo exports. Compare 800 × 540, 1080p, 1440p and ultrawide captures for clipping, legibility and frame pacing.
+
+### 4.5 · Music, radio and circuit character
+
+- Compare two equal-volume versions of the same hook against the new menu and a replay. One uses warm bass, live-sounding drums and wide synths. The other uses an upbeat arcade rhythm and a short, bright chip-synth melody. Choose by listening through several menu loops, then apply the chosen sound to the main theme, results and replay transitions. Preserve saved favourites, shuffle, volume and mute. Keep driving audio clear.
+- Default Grand Prix engineer messages to captions with an Off option. Only bring speech back if natural, well-timed recordings pass a listening test over engine noise. Verify that tyre, weather and damage information stays available without speech.
+- Open a large Earthrise spaceport door ahead of the fastest approaching car. Keep it clear for the field, recovery and replay. Give Sirocco Park towers depth with recessed windows, lit floors and detailed roofs, using simpler distant models.
+
+**Ready when** the theme loops without an obvious seam, race cues remain audible, the door never blocks a car or gate, and the skyline holds up in motion without new frame spikes. If scenery needs longer, ship the sound changes independently.
 
 ## Engineering & Atmosphere
 
