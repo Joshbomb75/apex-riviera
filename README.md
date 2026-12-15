@@ -4,7 +4,7 @@
 
 **Slipstream through Port Azur. Unfold your wings over a canyon. Overtake in orbit.**
 
-### [Download APEX Riviera 4.6.0 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.6.0/Apex-Riviera-4.6.0-Windows-x64.zip)
+### [Download APEX Riviera 4.7.0 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.7.0/Apex-Riviera-4.7.0-Windows-x64.zip)
 
 157 MB · Offline · Keyboard, gamepad or wheel
 
@@ -36,13 +36,13 @@ The game is unsigned, so Windows may show a publisher warning. Only run a copy y
 To verify the game ZIP, open PowerShell in the download folder and run
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\Apex-Riviera-4.6.0-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\Apex-Riviera-4.7.0-Windows-x64.zip
 ```
 
-The result should match the [published checksum](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.6.0/Apex-Riviera-4.6.0-Windows-x64.zip.sha256), ignoring letter case.
+The result should match the [published checksum](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.7.0/Apex-Riviera-4.7.0-Windows-x64.zip.sha256), ignoring letter case.
 
 ```text
-7cfb8c45de4585debd3c74ad47b28e199d1d962316140ef58e14fef4531d303f
+a9119ef894c0b836787217244601e91560c6fed573e86cb7fa5cda52d6197921
 ```
 
 </details>
@@ -50,6 +50,6 @@ The result should match the [published checksum](https://github.com/Joshbomb75/a
 <details>
 <summary>Release notes and development</summary>
 
-[4.6 release notes](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.6.0) · [Release archive](docs/archive.md) · [Build & test](docs/development.md) · [Cloud setup](CLOUD.md) · [Roadmap](ROADMAP.md)
+[4.7 release notes](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.7.0) · [Release archive](docs/archive.md) · [Build & test](docs/development.md) · [Cloud setup](CLOUD.md) · [Roadmap](ROADMAP.md)
 
 </details>

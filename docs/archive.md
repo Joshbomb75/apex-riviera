@@ -4,6 +4,12 @@
 
 The controls, menu names and images below describe the builds in which they appeared. For the current controls, see [PLAY.txt](../PLAY.txt).
 
+## [4.7 · Quiet menus and reverse](../releases/4.7.0.md)
+
+Stop in first and downshift to reverse. In automatic, stop, release the brake and press it again. Menu navigation is silent, and hovering over a circuit previews it without changing your selection.
+
+[Windows release and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.7.0)
+
 ## 4.3 to 4.6
 
 - **Home** shows your selected chassis and paint on the live grid. Use **Conditions** to see night rain, bright daylight or golden hour on a road circuit.
