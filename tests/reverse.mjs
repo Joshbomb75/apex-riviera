@@ -165,6 +165,20 @@ test('start lights block both selectors and pit control cannot engage or arm rev
   assert.equal(s.recover(),false)
 })
 
+test('reverse before the first timing gantry leaves the unstarted lap clean',()=>{
+  const {s,p,run} = session(true)
+  s.countdown=0
+  run(1,down)
+  run(120,{manual:true,throttle:1})
+  assert.ok(p.s<0 && p.gear===-1)
+  assert.equal(s.start,null)
+  assert.equal(p.invalidLap,false)
+  run(80,{manual:true,brake:1})
+  run(1,up)
+  run(600,{throttle:1})
+  assert.ok(s.start!==null && !p.invalidLap && s.lap===1)
+})
+
 test('reversing over a timing line cannot duplicate a lap or produce a best time',()=>{
   const {s,p,run} = session(true)
   s.countdown=0

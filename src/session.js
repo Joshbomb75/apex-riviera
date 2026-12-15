@@ -112,7 +112,7 @@ export class Session {
     // Reverse can clear an obstruction but cannot set a timed record, even
     // if a spun car happens to back across a line in the race direction.
     const backing=p.gear<0&&(p.speed>0||p.s!==old[p.id]);
-    if(backing)this.invalidateLap();
+    if(backing&&this.start!==null)this.invalidateLap();
     const cross=(c,line)=>crossedAt(this.race.time,step,old[c.id],c.s,line);
     if(this.start===null){
       this.start=cross(p,startLine);
