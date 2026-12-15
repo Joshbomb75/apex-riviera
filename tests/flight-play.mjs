@@ -17,6 +17,7 @@ window.advance=(seconds=0)=>{
   return {mode,track:g?.track.id,records,settings,roadSpeed:session?.player.speed,...window.flightFrame};
 };
 window.currentMode=()=>mode;
+window.roadRun=()=>[session.stage,session.totalLaps,session.race.wet,!!session.weather];
 `;
 const bundle=await build({
   stdin:{contents:main+clock,resolveDir:process.cwd()+'/src'},bundle:true,write:false,
@@ -32,6 +33,10 @@ const bundle=await build({
       export {createFlightGraphics as createOrbitGraphics,createFlightGraphics as createDiveGraphics};
       export function createFlightGraphics(canvas,settings){
         return {renderer:{getContext:()=>null,domElement:canvas},draw(dt,race,view){
+          if(window.failFirstDraw){
+            window.failFirstDraw=false;
+            throw new Error('Simulated flight draw failure');
+          }
           window.flightFrame={p:{...race.player},count:race.cars.length,laps:race.totalLaps,
             view,wet:settings.wet,time:race.time,replay:!!race.replay};
         },dispose(){window.flightFrame=null}};
@@ -47,10 +52,13 @@ try{
   page.setDefaultTimeout(10000);
   const errors=[];
   page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
-  page.on('console',m=>{if(m.type()==='error'){errors.push(m.text());console.error(m.text())}});
+  page.on('console',m=>{
+    if(m.type()!=='error'||m.text().startsWith('Error: Simulated flight draw failure'))return;
+    errors.push(m.text());console.error(m.text());
+  });
   await page.route('**/*',route=>route.fulfill({contentType:'text/html',body:html}));
   const road={
-    settings:{venue:'summit',wet:true,view:2,assist:false,manual:true,volume:0,
+    settings:{venue:'summit',wet:true,view:2,assist:false,manual:true,volume:0,films:false,distance:9,
       wheelSource:'Gamepad API',wheelProfile:{version:1,name:'Test rig',axes:3,buttons:2,
         steer:{axis:0,center:0,left:-1,right:1},throttle:{axis:1,rest:1,full:-1},
         brake:{axis:2,rest:1,full:-1},upshift:0,downshift:1}},
@@ -399,6 +407,45 @@ try{
   assert.equal(grandPrix.records['1111'],divePB.records['1111']);
   await key('Escape');await mode('hangar');await leaveSetup();
   console.log('Borealis Sound deep dive, replay, full lap, records and road return passed.');
+
+  // A changing weekend has dry qualifying, but only the race gets a shower.
+  const shortcut=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('riviera-last-race')));
+  const checkWeekend=async()=>{
+    await mode('drive');
+    assert.deepEqual(await page.evaluate(()=>window.roadRun()),['race',9,false,true]);
+  };
+  await click('Race');await click('Col du Vent');
+  await click('Format');await click('Format');
+  await click('Conditions');await click('Conditions');
+  assert.match(await text('#survey header'),/Sun.*Rain.*Sun/);
+  await click('Race setup');
+  assert.match(await text('#choices button.active'),/^Race weekend.*Changing/);
+  assert.deepEqual(await page.locator('#choices button i').allTextContents().then(rows=>rows.slice(0,2)),
+    ['Sunny day','Sunny day']);
+  await key('Enter');await mode('weekend');
+  assert.equal((await shortcut()).course,'dive');
+  await click('Start race');await checkWeekend();
+  await key('Escape');await click('Main menu');await mode('home');
+  const lastRace=await shortcut(),lastFlight=await save();
+  assert.equal(lastRace.course,'summit');
+  assert.equal(lastRace.weekend,true);
+
+  // Fail after the renderer has been allocated. The shortcut and the
+  // independent flight save must still describe the last playable starts.
+  await click('Race');await click('Canyon Flight');
+  await page.evaluate(()=>{window.failFirstDraw=true});
+  await click('Start event');await mode('hangar');
+  assert.match(await text('#note'),/Unable to load/);
+  assert.deepEqual(await shortcut(),lastRace);
+  assert.deepEqual(await save(),lastFlight);
+  await key('Escape');await key('Escape');await mode('home');
+  assert.match(await text('#choices'),/Col du Vent.*Conditions.*Changing/);
+  await page.reload();await mode('home');
+  await key('Enter');await mode('venues');
+  assert.equal(await text('#survey strong'),'Col du Vent');
+  assert.match(await text('#survey header'),/Sun.*Rain.*Sun/);
+  await key('Enter');await checkWeekend();
+  console.log('A failed first draw preserves the changing nine-lap weekend across reload and repeat.');
   assert.deepEqual(errors,[]);
   console.log('Frostfjord and Earthrise, transformation, docking, seeking and record isolation passed.');
   console.log('Canyon Flight UI, clock, replay, recovery, keyboard, gamepad, wheel, records, reboot and road return passed.');

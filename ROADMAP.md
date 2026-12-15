@@ -9,12 +9,14 @@ Each version has its own build. The [4.2](https://github.com/Joshbomb75/apex-riv
 | [4.3 · Paddock](releases/4.3.0.md) | Choose a circuit from Race, start it, then reopen Race. Check the saved selection and both new canopy photographs. Try a low tracking view of the moving lift gear. |
 | [4.4 · Race display](releases/4.4.0.md) | Follow the same map and cue layout through all seven events. Try the two channels at Borealis Sound, then scrub through the fork in replay. |
 | [4.5 · Coastal Run](releases/4.5.0.md) | Compare the opening track with its arcade arrangement, try the caption-only engineer, pass through the Earthrise launch doors and visit Sirocco Park at night. |
+| [4.6 · Menu restoration](releases/4.6.0.md) | Check the live grid and livery, preview every condition and use the controller to repeat a race. |
 
 ### Playtest priorities
 
 - Run **Settings → Graphics → Performance test → All seven** at the same resolution and preset as the earlier build. Compare first and repeated runs, especially frames over 33.3 ms at water entry and launch. Software rendering cannot predict frame times on a gaming GPU.
 - Check the curved pressure shells in cockpit and chase views. Watch for clipped sightlines and sudden changes where the glass meets the side rails.
-- Compare the two new themes at equal volume over several loops. Check race cues, traffic and replay transitions with the preferred speakers or headset.
+- Compare the 4.2 and 4.6 Home cameras with the same save. Change paint, cycle all road lighting options, switch quickly between events and verify the actual race matches the preview.
+- Listen for one quiet tick per new highlight, silence on automatic focus and no music in menus. Test the master mute, cinematic cues and replay music separately.
 - Check wheel calibration and force feedback on a physical device. Keep each build in its own folder. The normal desktop builds share progress.
 
 ## Engineering & Atmosphere

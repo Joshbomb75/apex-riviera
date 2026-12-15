@@ -9,10 +9,17 @@ const bundle=await build({entryPoints:['src/main.js'],bundle:true,format:'iife',
 const js=bundle.outputFiles[0].text;
 let style=['src/style.css','src/flight/event.css','src/lab/lab.css','src/orbit/hud.css','src/dive/hud.css','src/raceMenu.css','src/raceHud.css']
   .map(path=>fs.readFileSync(path,'utf8')).join('\n');
-const cards={azur:'port-azur',summit:'col-du-vent',dune:'sirocco-park',canyon:'canyon',fjord:'frostfjord',orbit:'earthrise',dive:'borealis'};
-for(const [id,name] of Object.entries(cards)){
+// One local photograph per course and lighting state. Changing weather
+// starts dry. Share that photograph, while the UI shows the whole forecast.
+const cards={
+  azur:['dry','golden','wet'],summit:['dry','golden','wet'],dune:['dry','golden','wet'],
+  canyon:['day','wet'],fjord:['day','wet'],orbit:['station'],dive:['day','aurora']
+};
+for(const [id,variants] of Object.entries(cards))for(const condition of variants){
+  const name=id==='orbit'?'earthrise':id==='dive'&&condition==='day'?'borealis':id+'-'+condition;
   const jpg=fs.readFileSync('media/venues/'+name+'.jpg','base64');
-  style+='\n#panel[data-course="'+id+'"]{--scene:url(data:image/jpeg;base64,'+jpg+')}';
+  const match=condition==='dry'?':is([data-condition="dry"],[data-condition="changing"])':'[data-condition="'+condition+'"]';
+  style+='\n#panel[data-course="'+id+'"]'+match+':not([data-live]){--scene:url(data:image/jpeg;base64,'+jpg+')}';
 }
 const licenses=['three/LICENSE','@fontsource/barlow/LICENSE','@fontsource/barlow-condensed/LICENSE'].map(path=>path+'\n'+fs.readFileSync('node_modules/'+path,'utf8')).join('\n\n');
 const font=(name,weight,type='normal')=>{

@@ -1,63 +1,74 @@
-/* Paddock. Backgrounds use the same seven local images as circuit selection.
-   The scene is decorative, the selected race and its settings are live text. */
-#panel:is(.home,.venues,.raceSetup,.focusTest){backdrop-filter:none;padding-left:6%;isolation:isolate;background:#061320}
-#panel:is(.home,.venues,.raceSetup,.focusTest)::before,#panel:is(.home,.venues,.raceSetup,.focusTest)::after{
+/* Home keeps the road camera visible. Size and spacing match the 4.2 grid. */
+#panel.home .sheet{margin-bottom:6rem}
+#panel.home #brand{margin-bottom:1.16rem}
+#panel.home nav{gap:.27rem}
+#panel.home button,#panel.home button.option{
+  height:1.94rem;font:italic 700 1.25rem/1 var(--cond);letter-spacing:.05em;text-transform:uppercase
+}
+#panel.home button i{font:700 .76rem/1 var(--reg);gap:.42rem;letter-spacing:.06em;opacity:1}
+#panel.home button:not(.active) i{color:var(--a)}
+#panel.home button:not(.active,.option) i svg{opacity:.46;color:#c8d6df}
+#panel.home #note{margin-top:.86rem;min-height:2.5em;line-height:1.35}
+#panel.home #footer{gap:1.15rem;pointer-events:none}
+#panel.home .quit{
+  position:absolute;bottom:3.75%;left:53%;height:2rem;gap:.55rem;font-size:1.07rem;
+  padding:0 1.32rem 0 .85rem
+}
+#panel.home .quit i{display:none}
+#panel.home #event{text-shadow:0 .09rem .4rem #021723,0 .04rem .9rem #021723}
+#panel.home #event small{font-size:.72rem}
+/* Only the current road gets a live camera. Other views use rendered
+   photographs keyed by both circuit and lighting. */
+#panel:is(.venues,.raceSetup,.focusTest){backdrop-filter:none;padding-left:6.6%;isolation:isolate;background:#061320}
+#panel:is(.venues,.raceSetup,.focusTest)::before,#panel:is(.venues,.raceSetup,.focusTest)::after{
   content:"";position:absolute;inset:0;z-index:-1;pointer-events:none
 }
-#panel:is(.home,.venues,.raceSetup,.focusTest)::before{background:var(--scene) 56% center / cover no-repeat}
-#panel:is(.home,.venues,.raceSetup,.focusTest)::after{
-  background:linear-gradient(90deg,#040d18fc,#061421e8 23%,#09192880 41%,transparent 72%),linear-gradient(0deg,#021021fa,transparent 36%)
+#panel:is(.venues,.raceSetup,.focusTest)::before{background:var(--scene) 56% center / cover no-repeat}
+#panel:is(.venues,.raceSetup)[data-live]{background:transparent}
+#panel:is(.venues,.raceSetup)[data-live]::before{display:none}
+#panel:is(.venues,.raceSetup,.focusTest)::after{
+  background:linear-gradient(90deg,#040d18f7,#061421cf 23%,#09192875 37%,transparent 65%),linear-gradient(0deg,#021021eb,transparent 28%,transparent 76%,#03121f80)
 }
-#panel:is(.home,.venues) .sheet{width:min(31vw,27rem);transform:none;position:static}
-#panel.home #brand{width:min(22vw,20rem);margin:0 0 3rem}
-#panel.home #brand svg{margin-left:0}
-#panel.home #brand div{font:italic 700 min(1.6vw,1.45rem) var(--cond);letter-spacing:.175em;margin-top:.45rem;text-align:center}
-#panel.home nav,#panel.venues nav{gap:.32rem}
-#panel.home button,#panel.venues button{height:3.9rem;font:italic 700 1.94rem/1 var(--cond);border-left-width:.19rem;letter-spacing:.024em}
-#panel:is(.home,.venues) button:not(.active){background:#0b1d30db}
-#panel:is(.home,.venues) button i{font:700 .89rem/1 var(--reg);letter-spacing:.09em;gap:.85rem;opacity:1}
-#panel:is(.home,.venues) button:not(.active) i{color:#b7c8d7}
-#panel:is(.home,.venues,.series,.raceSetup,.focusTest) #note{
-  font:500 1.08rem/1.38 var(--reg);color:#e3ecf6;letter-spacing:.005em;min-height:4.2em;text-transform:none;margin-top:1rem
+#panel:is(.venues,.series,.raceSetup,.focusTest) #note{
+  font:500 1rem/1.38 var(--reg);color:#e3ecf6;letter-spacing:.005em;min-height:4.2em;text-transform:none;margin-top:1rem
 }
-#panel.home #event{display:block;text-align:right;top:auto;right:5%;bottom:12%;text-shadow:0 .18rem 1rem #001121}
-#panel.home #event strong{display:block;font:italic 700 3.65rem/1 var(--cond);letter-spacing:.002em;margin:.24rem 0 .6rem}
-#panel.home #event small{color:var(--a);font-size:.94rem;letter-spacing:.15em}
-#panel.home #event span{font-size:.93rem}
-#panel.home #version{right:5%;bottom:4.8%;font-size:.82rem}
-#panel:is(.home,.venues,.series,.raceSetup,.focusTest) #footer{left:6%;gap:1.6rem;pointer-events:none}
-#panel.home .quit{position:absolute;bottom:3.75%;left:50%;height:2.5rem;gap:.6rem;transform:translate(-50%,.3rem);font-size:1.15rem}
-#panel.home .quit i{display:none}
-#panel.venues{--card:min(54vw,49rem);--base:10%;--right:4.5%}
-#panel.venues::before{inset:0 0 auto auto;width:77%;height:78%;mask-image:linear-gradient(to right,transparent,#000 20%),linear-gradient(to bottom,#000 74%,transparent);mask-composite:intersect}
-#panel.venues::after{background:linear-gradient(90deg,#05101cfa 4%,#071521ea 14%,#061422a8 31%,transparent 55%)}
-#panel.venues h1{font:italic 700 3rem/1 var(--cond);margin:.34rem 0 1.4rem;letter-spacing:0}
-#panel.venues #subtitle,#panel.venues #survey header{display:flex;align-items:center;justify-content:flex-start;gap:.78rem;color:var(--a);font:700 .93rem/1.1 var(--reg);letter-spacing:.12em;text-transform:uppercase}
+#panel:is(.venues,.series,.raceSetup,.focusTest) #footer{gap:1.45rem;pointer-events:none}
+#panel.venues{--card:min(48vw,42rem);--right:5%}
+#panel.venues .sheet{width:min(33vw,25rem);transform:none;position:static}
+#panel.venues h1{font:italic 700 3rem/1 var(--cond);margin:.34rem 0 1.25rem;letter-spacing:0}
+#panel.venues #subtitle,#panel.venues #survey header{display:flex;align-items:center;gap:.78rem;color:var(--a);font:700 .89rem/1.1 var(--reg);letter-spacing:.12em;text-transform:uppercase}
 #panel.venues #subtitle:before,#panel.venues #survey header:before{content:"";height:.16rem;width:2.5rem;background:currentColor}
 #panel.venues #survey header:before{width:1.48rem}
 #panel.venues #extra{margin:0}
-#panel.venues #choices{grid-template-columns:1fr 1fr}
-#panel.venues .route{grid-column:1/-1;height:3.18rem;font-size:1.54rem;padding-left:1rem}
-#panel.venues .route[aria-pressed=true]:not(.active){background:#1b514f;color:var(--a);border-color:var(--a)}
-#panel.venues .route[aria-pressed=true] i{color:inherit}
-#panel.venues :is(.customize,.close){font-size:1.15rem;gap:.42rem;height:2.6rem;padding:0 .85rem;margin-top:.46rem}
+#panel.venues #choices{grid-template-columns:1fr 1fr;gap:.3rem;min-height:26.4rem;align-content:start}
+#panel.venues :is(.route,.option){grid-column:1/-1;height:2.36rem;font:italic 700 1.28rem/1 var(--cond);text-transform:uppercase;letter-spacing:.04em}
+#panel.venues .option{height:2.1rem}
+#panel.venues .route i,#panel.venues .option i{font:700 .78rem/1 var(--reg);letter-spacing:.075em;opacity:1;gap:.48rem}
+#panel.venues .route:not(.active) i{color:#b7c8d7}
+#panel.venues .route[aria-pressed=true]:not(.active){background:#103e43eb;color:var(--a);border-color:var(--a)}
+#panel.venues .route[aria-pressed=true]:not(.active) i{color:inherit}
+#panel.venues .option:not(.active) i{color:var(--a)}
+#panel.venues .route:has(+ .launch){margin-bottom:.55rem}
+#panel.venues :is(.customize,.close){order:1;font-size:1.14rem;gap:.56rem;height:2.15rem;padding:0 .85rem;margin-top:.38rem}
 #panel.venues :is(.customize,.close) i{display:none}
 #panel.venues #survey{
-  position:absolute;top:auto;bottom:var(--base);right:var(--right);width:var(--card);height:14.7rem;transform:none;
-  padding:1.28rem 1.55rem;border:0;border-top:.2rem solid var(--a);color:white;background:linear-gradient(108deg,#051529fa,#09182de8);
-  clip-path:polygon(0 0,100% 0,100% calc(100% - 1.2rem),calc(100% - 1.2rem) 100%,0 100%);box-shadow:none
+  position:absolute;top:6%;right:var(--right);width:var(--card);height:9.35rem;
+  padding:1rem 1.45rem;border-top:.16rem solid var(--a);color:white;background:linear-gradient(108deg,#051529f0,#09182da6);
+  clip-path:polygon(0 0,100% 0,100% calc(100% - 1.2rem),calc(100% - 1.2rem) 100%,0 100%)
 }
-#panel.venues #survey header{font-size:min(1vw,.88rem);width:66%;white-space:nowrap}
-#panel.venues #survey strong{display:block;text-transform:uppercase;width:66%;font:italic 700 min(3.5vw,2.98rem)/1 var(--cond);letter-spacing:.015em;margin:.56rem 0 .66rem}
-#panel.venues #survey div{font:700 min(1.15vw,.95rem)/1.2 var(--reg);letter-spacing:.06em;text-transform:uppercase;color:#d7e5f5}
-#panel.venues #survey .personal{margin-top:.53rem;font-variant-numeric:tabular-nums;color:var(--a);font-size:.92rem}
-#panel.venues #survey svg{display:block;position:absolute;right:1.1rem;top:.86rem;width:31%;height:9rem;background:none;color:var(--a);--ink:#89d4ff}
-#panel.venues :is(.launch,.configure){position:absolute;height:3.2rem;font-size:1.45rem;bottom:calc(var(--base) + 1.13rem)}
-#panel.venues .launch{width:calc(var(--card)*.56 - 1.65rem);right:calc(var(--right) + var(--card)*.44 + .1rem)}
-#panel.venues .configure{width:calc(var(--card)*.44 - 1.8rem);right:calc(var(--right) + 1.45rem);gap:.72rem}
-#panel.venues :is(.launch,.configure):not(.active){background:#233951}
+#panel.venues #survey header{font-size:min(1vw,.83rem);width:69%;white-space:nowrap}
+#panel.venues #survey strong{display:block;text-transform:uppercase;width:69%;font:italic 700 min(3.1vw,2.68rem)/1 var(--cond);letter-spacing:.01em;margin:.4rem 0 .55rem}
+#panel.venues #survey div{width:69%;font:700 min(1.06vw,.87rem)/1.2 var(--reg);letter-spacing:.06em;text-transform:uppercase;color:#d7e5f5}
+#panel.venues #survey .personal{margin-top:.4rem;font-variant-numeric:tabular-nums;color:var(--a);font-size:.86rem}
+#panel.venues #survey svg{display:block;position:absolute;right:1rem;top:.86rem;width:31%;height:7.5rem;background:none;color:var(--a);--ink:#89d4ff}
+#panel.venues :is(.launch,.configure){position:absolute;height:2.78rem;font-size:1.24rem;bottom:10%;gap:.7rem}
+#panel.venues .launch{width:calc(var(--card)*.6 - .27rem);right:calc(var(--right) + var(--card)*.4 + .27rem)}
+#panel.venues .launch i{font:700 .78rem/1 var(--reg);letter-spacing:.06em;gap:.55rem;opacity:1}
+#panel.venues .configure{width:calc(var(--card)*.4 - .27rem);right:var(--right)}
+#panel.venues :is(.launch,.configure):not(.active){background:#12273de8}
 #panel.venues :is(.launch,.configure).active{transform:none}
-#panel.venues #note{min-height:3.9em;font-size:1rem;color:#c5d2e1}
+#panel.venues[data-preview] :is(.launch,.configure,.option){opacity:.54}
+#panel.venues #note{min-height:4.2em;font-size:.95rem;color:#cfdfeb}
 #panel:is(.series,.raceSetup,.focusTest) .sheet{width:min(40vw,28rem)}
 #panel:is(.series,.raceSetup,.focusTest) h1{font:italic 700 3.5rem/1 var(--cond);letter-spacing:.005em}
 #panel.settings nav{gap:.3rem}
@@ -65,14 +76,17 @@
 #panel.settings h1{margin-bottom:1rem}
 #panel.settings #note{margin-top:.85rem}
 @media(max-aspect-ratio:3/2){
-  #panel:is(.home,.venues) .sheet{width:33vw}
-  #panel.home button{font-size:1.64rem}
-  #panel.home button i{font-size:.78rem;gap:.3rem}
-  #panel.home .quit{left:59%}
-  #panel.venues .configure i{display:none}
-  #panel.venues #survey div{font-size:.82rem}
+  #panel.home .quit{left:63%}
+  #panel.home #footer{gap:.72rem}
+  #panel.venues .configure i,#panel.venues .launch i svg{display:none}
+  #panel.venues :is(.launch,.configure){font-size:1.15rem;padding:0 .85rem;gap:.5rem}
+  #panel.venues .launch i{font-size:.7rem}
 }
 @media(min-aspect-ratio:2/1){
-  #panel.venues{--right:10%;--card:min(56vw,57rem)}
-  #panel.venues::before{background-position:50% 58%}
+  #panel.venues{--right:8%;--card:43rem}
+  #panel.venues::before{background-position:50% 52%}
+}
+
+#panel.raceSetup[data-condition="changing"] button:not(.option) i{
+  font:700 .77rem/1 var(--reg);gap:.3rem;opacity:1
 }

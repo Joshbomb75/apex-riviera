@@ -396,33 +396,8 @@ body.tuning #lens{display:none}
 #padPanel em.lit{background:var(--a);color:#051623}
 
 
-#player{display:flex;align-items:center;gap:.75rem;height:2.5rem;border-block:1px solid #fff2;font-size:.83rem;text-transform:uppercase;letter-spacing:.12em;color:var(--sub)}
-#player b{margin-left:auto;font-size:.98rem;letter-spacing:.055em}
-#player.playing b,#player.playing i{color:var(--a)}
-#player div{display:flex;align-items:end;gap:.16rem;height:1.1rem}
-#player i{width:.18rem;height:100%;background:currentColor;transform-origin:bottom;transform:scaleY(.25)}
-#player.playing i{animation:meter .58s ease-in-out infinite alternate}
-#player.playing i:nth-child(2){animation-delay:-.49s;animation-duration:.41s}
-#player.playing i:nth-child(3){animation-delay:-.22s;animation-duration:.74s}
-#player.playing i:nth-child(4){animation-delay:-.33s;animation-duration:.39s}
-@keyframes meter{to{transform:scaleY(1)}}
-@media(prefers-reduced-motion:reduce){#player.playing i{animation:none}#player.playing i:nth-child(even){transform:scaleY(.7)}}
-
-/* Keep the player and all eight controls on screen together at 720p. */
 #panel.sound .sheet{width:min(31.5rem,53vw)}
 #panel.sound nav{gap:.36rem}
 #panel.sound button{height:2.46rem}
 #panel.sound h1{margin-bottom:.84rem}
-#panel.sound #player{height:2.95rem;position:relative;gap:.62rem;border-bottom:0;white-space:nowrap}
-#player time{font:700 .72rem/1 var(--reg);font-variant-numeric:tabular-nums;color:#bdd3e2;letter-spacing:.01em}
-#player progress{position:absolute;bottom:0;width:100%;height:.14rem;border:0;appearance:none;accent-color:var(--a)}
-#player progress::-webkit-progress-bar{background:#fff2}
-#player progress::-webkit-progress-value{background:var(--a)}
-#player #playIndex{font-size:.73rem;letter-spacing:.05em;font-variant-numeric:tabular-nums}
-#player #trackName{margin:0 auto 0 .23rem;font:italic 700 1.1rem/1 var(--cond);letter-spacing:.04em}
-@media(max-aspect-ratio:4/3){
-  #player time{display:none}
-  #panel.sound .sheet{width:62vw}
-  #panel.sound #player{gap:.4rem}
-}
 #film.replay #filmHelp{gap:.85rem;flex-wrap:wrap;justify-content:flex-end;max-width:73%}

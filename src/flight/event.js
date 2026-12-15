@@ -82,7 +82,12 @@ export function flightEvent({settings,key,panel,home,onStart,swap,activate,keys,
   let race,graphics,clip,replay,acc=0,hidden=false,saved=true,record=false;
   const route=()=>dive?{...strait,name:'Borealis Sound'}:orbital?station:flightCourse(config.course);
   const fjord=()=>config.course==='fjord';
-  const decorate=()=>document.getElementById('panel').dataset.course=config.course;
+  const lighting=()=>orbital?'station':config.wet?(dive?'aurora':'wet'):'day';
+  function decorate(){
+    const {dataset}=document.getElementById('panel');
+    dataset.course=config.course;
+    dataset.condition=lighting();
+  }
   const category=(course=config.course)=>eventKey({...config,course});
   const personal=course=>duration(records[category(course)]);
   const conditions=()=>dive?(config.wet?'Aurora':'Polar day'):orbital?'Orbital station':config.wet?'Night rain':'Sunny day';
@@ -122,8 +127,13 @@ export function flightEvent({settings,key,panel,home,onStart,swap,activate,keys,
   // Previewing a circuit in the picker must not replace the saved choice.
   const courseId=id=>dive?'dive':orbital?'orbit':id==='fjord'?'fjord':'canyon';
   function summary(id){
-    return {conditions:conditions(),best:personal(courseId(id)),field:config.solo?'Solo':'5 cars',
+    return {conditions:conditions(),lighting:lighting(),best:personal(courseId(id)),field:config.solo?'Solo':'5 cars',
       format:config.assist?'Assisted':'Direct',distance:config.laps===1?'1 lap':'3 laps'};
+  }
+  function cycleWeather(){
+    if(orbital)return;
+    config.wet=!config.wet;
+    save();
   }
   function selectCourse(id,launch=false){
     config.course=courseId(id);
@@ -190,16 +200,17 @@ export function flightEvent({settings,key,panel,home,onStart,swap,activate,keys,
     decorate();
   }
   function start(test){
-    if(!test&&!round){
-      save();
-      onStart?.(config.course);
-    }
     sound.start();
     swap('Preparing '+route().name,async canvas=>{
       graphics=create(canvas,{...settings,golden:false,course:config.course,wet:config.wet,view:config.view,tear:0});
       await graphics.prepare?.();
       if(test)runTest(test);else restart();
       graphics.draw(0,race,config.view);
+      // A failed shader warmup or first draw must keep the last playable race.
+      if(!test&&!round){
+        save();
+        onStart?.(config.course);
+      }
     },failed);
   }
   function stopTest(){
@@ -403,5 +414,5 @@ export function flightEvent({settings,key,panel,home,onStart,swap,activate,keys,
     trace?.show(race);
     if(!sample&&race.finishTime!==null)finish();
   }
-  return {menu,selectCourse,measure,summary,briefing,surveyLap,startRound,home,press,exit,pause,resume,frame,failed,get course(){return config.course},get active(){return !!graphics},get replayRunning(){return !!replay&&!replay.paused}};
+  return {menu,selectCourse,cycleWeather,measure,summary,briefing,surveyLap,startRound,home,press,exit,pause,resume,frame,failed,get course(){return config.course},get active(){return !!graphics},get replayRunning(){return !!replay&&!replay.paused}};
 }

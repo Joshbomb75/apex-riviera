@@ -108,7 +108,7 @@ try{
     }
     await mode('home');
     assert.deepEqual(await layout(),[]);
-    assert.equal(await text('#event strong'),name);
+    assert.equal(await text('#panel.home #choices button:first-child i'),name);
     console.log('Checked '+name+' '+(solo?'trial':'grid')+' at '+page.viewportSize().width);
   };
   const names=['Port Azur','Col du Vent','Sirocco Park','Canyon Flight','Frostfjord','Earthrise','Borealis Sound'];
@@ -119,13 +119,13 @@ try{
     assert.equal(await text('#survey strong'),name);
     const host=['hud','hud','hud','flightHUD','flightHUD','orbitHUD','diveHUD'][i];
     if(i<3){
-      assert.match(await text('#choices button.active'),/^Start3 laps/);
+      assert.match(await text('#choices button.active'),/^Start Grand Prix3 laps/);
       await click('Race setup');await click('Time trial');
       await enter(true,name,host,true);
       await page.reload();await mode('home');
-      assert.equal(await text('#event strong'),name);
+      assert.equal(await text('#panel.home #choices button:first-child i'),name);
       await click('Race');await mode('venues');
-      assert.match(await text('#choices button.active'),/^StartTime trial/);
+      assert.match(await text('#choices button.active'),/^Start Time trialUnlimited/);
     }
     await key('Enter');await enter(i<3,name,host,i<3);
   }

@@ -31,7 +31,7 @@ try {
   await page.waitForSelector('#panel.venues');
   const active=()=>page.locator('#choices button.active').textContent();
   assert.match(await active(),/^Start/);
-  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
   assert.match(await active(),/^Race setup/);
   await page.keyboard.press('Enter');
   await page.waitForSelector('#panel.raceSetup');
@@ -139,7 +139,7 @@ try {
   console.log('Windows changed circuit, livery and chassis, then began an alpine time trial.');
   await page.keyboard.press('Escape');
   await click('Main menu');
-  assert.equal(await page.locator('#event strong').textContent(),'Col du Vent');
+  assert.equal(await page.locator('#panel.home #choices button:first-child i').textContent(),'Col du Vent');
   await click('Race');
   await click('Sirocco Park');
   await click('Race setup');
@@ -149,7 +149,7 @@ try {
   console.log('Windows loaded Sirocco Park in night rain.');
   await page.keyboard.press('Escape');
   await click('Main menu');
-  assert.equal(await page.locator('#event strong').textContent(),'Sirocco Park');
+  assert.equal(await page.locator('#panel.home #choices button:first-child i').textContent(),'Sirocco Park');
   await click('Race');
   // Use the live HUD after the first rendered frame, without waiting for a
   // countdown or a timed drive on a software GPU.
@@ -169,7 +169,7 @@ try {
   }
   await click('Back');
   await page.waitForSelector('#panel.home');
-  assert.equal(await page.locator('#event strong').textContent(),'Frostfjord');
+  assert.equal(await page.locator('#panel.home #choices button:first-child i').textContent(),'Frostfjord');
 
   await click('Race');await click('Earthrise');await click('Race setup');
   if(/Distance\s*1\s*lap/i.test(await page.locator('#choices').textContent()))await click('Distance');
@@ -182,7 +182,7 @@ try {
   await page.locator('#choices button').filter({hasText:/^Start event/}).waitFor();
   await click('Back');await click('Back');
   await page.waitForSelector('#panel.home');
-  assert.equal(await page.locator('#event strong').textContent(),'Earthrise');
+  assert.equal(await page.locator('#panel.home #choices button:first-child i').textContent(),'Earthrise');
   const road=await page.evaluate(()=>JSON.parse(localStorage.getItem('riviera-08')).settings.venue);
   assert.equal(road,'dune');
   console.log('Windows opened the three-lap Earthrise grid and restored the previous road circuit.');
@@ -199,7 +199,7 @@ try {
   await page.waitForSelector('#panel.hangar');
   await click('Back');await click('Back');
   await page.waitForSelector('#panel.home');
-  assert.equal(await page.locator('#event strong').textContent(),'Borealis Sound');
+  assert.equal(await page.locator('#panel.home #choices button:first-child i').textContent(),'Borealis Sound');
   console.log('Windows opened the Borealis Sound grid and returned to the main menu.');
   assert.deepEqual(errors,[]);
   console.log('Time trial, tyre telemetry and pause passed on Windows.');

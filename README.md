@@ -1,8 +1,8 @@
-# APEX · Riviera Grand Prix 4.5
+# APEX · Riviera Grand Prix 4.6
 
 Race through the streets of Port Azur, climb Col du Vent and slipstream down the long straight at Sirocco Park. Fly over a canyon or a glacier, then take a jet-powered car into orbit. Dive beneath Arctic ice at Borealis Sound. Seven original courses, playable offline.
 
-**[Published build · Download APEX Riviera 4.2.0 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.2.0/Apex-Riviera-4.2.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.2.0)
+**[Published build · Download APEX Riviera 4.5.0 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.5.0/Apex-Riviera-4.5.0-Windows-x64.zip)** · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.5.0)
 
 Extract the **entire ZIP** into a fresh folder, then open **Apex Riviera.exe**. The Windows build is unsigned. GitHub’s source archives omit the executable.
 
@@ -10,17 +10,18 @@ Extract the **entire ZIP** into a fresh folder, then open **Apex Riviera.exe**. 
 
 [![Earthrise jet assembly on the studio turntable. Watch the 3.7 film.](media/full-motion/burn.jpg)](https://raw.githubusercontent.com/Joshbomb75/apex-riviera/main/media/full-motion/Transformations.mp4)
 
-## Play the development build
+## Play the 4.6 development build
 
-- **Race** opens all seven circuits. Use left and right to browse, then press **Enter / A** on **Start**. The last standalone race is ready to repeat. **Race setup** offers conditions and event options.
+- **Home** shows your selected chassis and paint on the live grid. Use **Conditions** to see night rain, bright daylight or golden hour on a road circuit.
+- **Race → Start** repeats your last standalone event. Press **Up** to browse the seven circuits, then **Enter / A** to choose one. **Right** on Start moves to **Race setup**. Use **Format** and **Conditions** in the picker to change the event before starting.
 - **Series** holds Riviera Cup, Championship and World Tour. **Garage** holds chassis, livery and car setup.
 - **Settings → Graphics** has five presets from Low to Ultra+. Open **Advanced** to tune individual effects. **Performance test** contains Quick sample, All seven, Road comparison and Circuit test.
 - Try a low chase camera on the Canyon Flight ramp. Watch the lift gear beneath the wings, then switch to Earthrise or Borealis Sound and follow the two curved canopy shells up from the sides.
 - **Read the race** in the same place on all seven circuits. Position, lap and the next cue sit at the upper left, timing at the upper right. The lower-left map follows you through turns, gates, recovery and replay. At Borealis Sound it distinguishes the overlapping channels by name and depth.
-- **Coastal Run** opens the playlist. Select **Settings → Sound & radio → Menu track** to compare it with **Coastal Run Arcade**. The engineer now uses captions. Switch them off in the same menu.
+- **Sound & radio** controls the menu clicks through Master volume. Menus are music-free. Cinematics and optional replay music keep their own volume setting. Engineer updates appear as captions.
 - **Earthrise** opens a pair of launch doors for the approaching field. **Sirocco Park** has new recessed windows, lit lobby floors and rooftop details.
 
-[4.5 notes](releases/4.5.0.md) · [4.4 notes](releases/4.4.0.md) · [4.3 notes](releases/4.3.0.md) · [Build and test](#source-build)
+[4.6 notes](releases/4.6.0.md) · [4.5 notes](releases/4.5.0.md) · [4.4 notes](releases/4.4.0.md) · [4.3 notes](releases/4.3.0.md) · [Build and test](#source-build)
 
 ## Features introduced in 4.2
 
@@ -28,7 +29,6 @@ Extract the **entire ZIP** into a fresh folder, then open **Apex Riviera.exe**. 
 - **Watch the steering wheel.** Shift up and down with the cockpit camera active. Look for fingers following each paddle and the small shift in the wheel when you ride one kerb.
 - **Look beyond the road.** Watch for passing water taxis at Port Azur and the ice breaking off the glacier at Frostfjord.
 
-- **Choose your soundtrack.** Go to **Settings → Sound & radio → Menu track**. Select **Playlist** to rotate through ten original songs in this build. Use **Favourite** to bookmark a track. Choose **Favourites** or **Shuffle** under Menu track. Pick an individual track to hear it immediately and repeat it on the main menu. The choice is saved.
 - **Watch the roof close.** Switch to an external camera at Earthrise or Borealis Sound. The two seals roll up the sides of the cockpit and meet above the halo. They change from amber to blue on contact.
 - **Follow a wing into its bay.** Try Canyon Flight or Frostfjord. Start a replay just after landing and slow it down to see the panels nest before the doors close.
 
@@ -313,7 +313,7 @@ npm test
 npm run build
 ```
 
-After building, run `node tests/menu-layout.mjs` and `npm run test:hud` in Chromium. The checks cover all seven circuits, map geometry, repeat starts, timing, replay and photo mode at multiple viewport sizes.
+After building, run `npm run test:menu` and `npm run test:hud` in Chromium. The menu checks verify layout, weather images, saved selections and controller input. The live check uses the built HTML and WebGL to compare visible pixels around the car across time, conditions and Garage changes. Review the captures in `dist/menu-live`. The separate layout checks in `dist/menu` stub the road renderer so the live area there will be blank. For a matched 4.2 run, set `LEGACY=1 HTML=/path/to/4.2.html OUT=dist/menu-reference` when running `node tests/menu-live.mjs`.
 
 Open dist/index.html in a WebGL 2 browser to play locally. On systems with Chromium installed, set CHROME to the browser executable path and run npm run test:play for an optional headless software-rendering test. This can take several minutes. The default browser executable is /usr/bin/chromium. Run npm run test:render for deterministic race, camera and quality checks and JPEG output under /tmp/.
 
@@ -330,7 +330,7 @@ Place the official Electron 45.7.0 x64 runtime archive in runtime/ beside SHASUM
 ```sh
 curl -fL https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-win32-x64.zip -o runtime/electron-v45.7.0-win32-x64.zip
 npm run package
-unzip -tq Apex-Riviera-4.5.0-Windows-x64.zip
+unzip -tq Apex-Riviera-4.6.0-Windows-x64.zip
 ```
 
 The portable build uses an unmodified runtime executable with a new filename. The game itself is unsigned. The Linux desktop and benchmark smoke tests in tests/ are optional. They expect the matching Electron Linux x64 archive extracted under runtime/linux/ and the unpacked app directory from npm run package.

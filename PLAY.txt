@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 4.5.0 | Offline
+Windows x64 | 4.6.0 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -27,8 +27,10 @@ Space to select, click an item with the mouse or press Esc to go back.
 Esc also cancels a reset without losing keys or wheel calibration.
 
 Race       Choose a circuit, start driving or change the race setup.
-Series     Open Riviera Cup, Championship or World Tour. The Series row
-           shows the next championship round during an active season.
+Conditions Change road lighting and weather on the live grid. This row
+           appears when the quick start points to a road race.
+Series     Open Riviera Cup, Championship or World Tour. Highlight Series
+           to see the next championship round during an active season.
 Garage     Select a chassis and livery or tune the car.
 Settings   Adjust controls, aids, camera, sound or graphics. Open
            Graphics > Performance test here to measure frame rates.
@@ -42,9 +44,14 @@ pad. Manual device selection lasts for the session.
 
 RACE
 Choose Race to see all seven circuits. Start is already selected.
-Use Left / Right to change circuit while staying on Start. You can also
-click a circuit name or highlight it and press Enter or A. Choose Start
-to drive. Browsing the cards does not load each circuit in 3D.
+Press Up to return to the selected circuit. Browse with Up / Down or
+hover with your mouse. Click a name or press Enter / A to select it.
+Left / Right moves between Start and Race setup. Choose Start to drive.
+
+Format switches between Grand Prix, Time trial and Race weekend on
+the road. Use Conditions to change the preview before you drive. The
+current road is live. Other circuits use in-game photographs matched
+to the selected lighting. Earthrise has fixed orbital lighting.
 
 Port Azur         2.81 km   12 turns   Harbour, tight streets and hills
 Col du Vent       4.60 km   13 turns   Alpine switchbacks and descents
@@ -406,16 +413,9 @@ work even when muted and leave engine volume unchanged. Choose Off to
 hide them. Earlier Off settings carry over. Replays and performance
 tests hide the captions.
 
-Menu track offers Playlist, ten individual songs, Shuffle and Favourites.
-Playlist opens with Coastal Run, then Coastal Run Arcade and the eight
-earlier tracks. Pick Coastal Run for a rolling bass line and wide synth
-chords. Try Coastal Run Arcade for the same melody at a quicker pace
-with a bright, pulsing lead. A single title repeats.
-
-Use Left / Right on Skip track to move back or forward. Favourite saves
-or removes the current song. Your saved track choice and favourites
-carry over. An empty collection plays the full list. All music plays
-offline. Each circuit has its own musical introduction.
+Menus use one short click for each new highlight. Master volume sets
+the click level. The menu playlist is paused in 4.6 and your saved
+track choice and favourites carry over.
 
 Races are music-free. The Coastal Run melody returns at the finish.
 Switch Replay music on for a quieter half-time arrangement. Pausing

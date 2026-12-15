@@ -2,6 +2,7 @@
 // benchmark or visit to another circuit must never replace this shortcut.
 import {courses,courseCard} from './courseCards.js';
 import {venues} from './paddock.js';
+import {roadKey,roadLabel} from './golden.js';
 const slot='riviera-last-race';
 export const discipline=['Road','Road','Road','Flight','Flight','Zero-G','Dive'];
 
@@ -26,16 +27,28 @@ export function raceMemory(venue,storage){
     }
   };
 }
-export function homeCaption({course,played}){
-  const card=courseCard(course);
-  return '<div><small>'+(played?'Last circuit':'First race')+'</small><strong>'+card.name+'</strong><span>'+
-    (card.length/1000).toFixed(2)+' km　 /　 '+card.feature+'</span></div>';
+export function homeCaption(track){
+  return '<div class="tricolor '+track.id+'"></div><div>'+track.name+
+    '<small>'+(track.length/1000).toFixed(2)+' km　 /　 '+track.turns.length+' turns</small></div>';
 }
 
-export function describeCircuit(index,details){
+export const formats=['Grand Prix','Time trial','Race weekend'];
+export function roadDetails(format,settings){
+  const trial=format==='Time trial',weekend=format==='Race weekend';
+  const changing=weekend&&settings.dynamic&&!settings.wet;
+  return {
+    format,trial,weekend,field:trial?'Solo':'7 cars',
+    distance:trial?'Unlimited':weekend?settings.distance+' laps':'3 laps',
+    lighting:changing?'changing':roadKey(settings),
+    conditions:changing?'Changing':roadLabel(settings)
+  };
+}
+
+export function describeCircuit(index,details,preview=false){
   const id=courses[index],card=courseCard(id);
   const label=(card.length/1000).toFixed(2)+' km　 ·　 '+card.feature+'　 ·　 '+details.field;
-  return '<aside id="survey"><header>'+details.format+'　 /　 '+details.conditions+'</header>'+
+  return '<aside id="survey"><header>'+(preview?'Preview':details.format)+'　 /　 '+
+    (details.lighting==='changing'?'Sun → Rain → Sun':details.conditions)+'</header>'+
     '<strong>'+card.name+'</strong><div>'+label+'</div><div class="personal">'+
     (details.best?'Best　'+details.best:'')+'</div>'+card.outline+'</aside>';
 }

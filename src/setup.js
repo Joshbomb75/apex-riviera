@@ -12,13 +12,13 @@ export const tuning=[
   ['Cold tyre pressure','pressure',values(20,26),' psi','Lower pressures build heat faster. Start at 23 psi and watch tyre temperatures.']
 ];
 // A position on each adjustment range, not an estimate of lap time.
-export function setupSheet(s){
+export function setupSheet(s,context){
   const lines=tuning.map(([name,k,values,unit])=>{
     const i=values.indexOf(s[k]),neutral=values.indexOf(baseline[k]);
     const ticks=values.map((v,j)=>'<i class="'+(j===neutral?'neutral ':'')+(j===i?'chosen':'')+'"></i>').join('');
     return '<div class="setting"><span>'+name+'</span><b>'+s[k]+unit+'</b><div>'+ticks+'</div></div>';
   });
-  return '<aside id="sheet"><small>'+getChassis(s.chassis).code+'　 /　 SETUP SHEET</small><strong>'+(circuits.find(c=>c.id===s.venue)||circuits[0]).name+'</strong>'+
-    '<span>'+roadLabel(s)+(s.wet?'　 •　 Wet tyres':'　 •　 Slicks')+'</span>'+
+  return '<aside id="sheet"><small>'+getChassis(s.chassis).code+'　 /　 SETUP SHEET</small><strong>'+(context?.name??(circuits.find(c=>c.id===s.venue)||circuits[0]).name)+'</strong>'+
+    '<span>'+(context?.conditions??roadLabel(s))+(context?.special?'':s.wet?'　 •　 Wet tyres':'　 •　 Slicks')+'</span>'+
     lines.join('')+'<footer><i></i> Standard　　<i></i> Selected</footer></aside>';
 }

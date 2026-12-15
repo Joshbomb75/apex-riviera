@@ -12,6 +12,25 @@ export function cueVolume(scene,settings) {
   return levels[scene]*percent(settings.volume??70)*percent(settings.music??60)
 }
 
+// A switch contact and two short, damped housing resonances. Cache one
+// 38 ms strike so moving through a long list always has the same weight.
+function switchSound(ctx) {
+  const hz=48000
+  const buffer=ctx.createBuffer(1,Math.round(.038*hz),hz)
+  const samples=buffer.getChannelData(0)
+  let seed=126, noise=0
+  for(let i=0;i<samples.length;i++){
+    const t=i/hz, phase=2*Math.PI*t
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0
+    noise+=.45*(seed/2147483648-1-noise)
+    const contact=(.12*noise+.069*Math.sin(phase*2780))*Math.exp(-t/.002)
+    const body=.093*Math.sin(phase*860)*Math.exp(-t/.0046)+.045*Math.sin(phase*364)*Math.exp(-t/.0052)
+    const edge=Math.min(1,t/.00038,(samples.length-1-i)/(.002*hz))
+    samples[i]=(contact+body)*edge
+  }
+  return buffer
+}
+
 class Cue {
   constructor(scene,ctx,palette,now,level,songIndex=null,start=now+.032,course=null) {
     this.course=course
@@ -174,15 +193,48 @@ export class Music {
     this.unlock=()=>{
       if(this.ownsContext && this.ctx?.state==='suspended') this.ctx.resume().catch(()=>{})
     }
-    this.blur=()=>{ this.away=true; this.silence() }
+    this.blur=()=>{ this.away=true; this.silence(); this.muteTicks() }
     this.focus=()=>{ this.away=false; this.unlock() }
-    this.visibility=()=>{ if(document.hidden) this.silence() }
+    this.visibility=()=>{ if(document.hidden){ this.silence(); this.muteTicks() } }
     if(this.ownsContext) {
       for(const name of ['pointerdown','keydown']) globalThis.window?.addEventListener(name,this.unlock,true)
       globalThis.window?.addEventListener('blur',this.blur)
       globalThis.window?.addEventListener('focus',this.focus)
       globalThis.document?.addEventListener('visibilitychange',this.visibility)
     }
+  }
+  context() {
+    if(!this.ctx) {
+      try {
+        this.ctx=new AudioContext()
+        this.unlock()
+      } catch {
+        this.failed=true
+        return
+      }
+    }
+    // Never queue old highlights for the next gesture that unlocks audio.
+    if(this.ownsContext && this.ctx.state!=='running')return
+    return this.ctx
+  }
+  selectionTick(settings) {
+    const level=percent(settings.volume??70)
+    if(!level||this.failed||this.away||globalThis.document?.hidden)return
+    const ctx=this.context()
+    if(!ctx)return
+    if(!this.tickBuffer){
+      this.tickBuffer=switchSound(ctx)
+      this.tickGain=ctx.createGain()
+      this.tickGain.connect(ctx.destination)
+    }
+    this.tickGain.gain.value=level
+    const hit=ctx.createBufferSource()
+    hit.buffer=this.tickBuffer
+    hit.connect(this.tickGain)
+    hit.start()
+  }
+  muteTicks(){
+    if(this.tickGain?.gain.value)this.tickGain.gain.value=0
   }
   get activeCue(){
     if(this.current?.scene!=='menu')return null
@@ -227,6 +279,7 @@ export class Music {
   }
   update(scene,settings,course=settings.venue) {
     if(this.failed) return
+    if(settings.volume===0)this.muteTicks()
     const level=cueVolume(scene,settings)
     if(this.fading.length) {
       for(let i=this.fading.length-1;i>=0;i--) {
@@ -253,16 +306,7 @@ export class Music {
       }
     }
     if(!level || this.away || globalThis.document?.hidden) return this.silence()
-    if(!this.ctx) {
-      try {
-        this.ctx=new AudioContext()
-        this.unlock()
-      } catch {
-        this.failed=true
-        return
-      }
-    }
-    if(this.ownsContext && this.ctx.state!=='running') return
+    if(!this.context())return
     if(!this.palette) this.palette=new Instruments(this.ctx)
     const now=this.ctx.currentTime
     if((scene!=='intro'&&scene!=='circuit')||!hasFanfare(course))course=null
@@ -294,6 +338,8 @@ export class Music {
       globalThis.document?.removeEventListener('visibilitychange',this.visibility)
     }
     this.silence()
+    this.tickGain?.disconnect()
+    this.tickGain=this.tickBuffer=null
     for(const cue of this.fading) cue.dispose()
     this.fading=[]
     if(this.ownsContext && this.ctx && this.ctx.state!=='closed') this.ctx.close().catch(()=>{})

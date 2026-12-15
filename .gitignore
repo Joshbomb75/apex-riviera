@@ -4,3 +4,4 @@ out/
 runtime/
 *.zip
 *.jpg
+!media/venues/*.jpg

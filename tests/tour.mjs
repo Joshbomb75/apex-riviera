@@ -137,7 +137,7 @@ try{
   await key('Escape');await click('Main menu');
   await click('Race');
   assert.equal(await page.textContent('#survey strong'),'Col du Vent');
-  assert.match(await page.locator('button.active').textContent(),/^StartTime trial/);
+  assert.match(await page.locator('button.active').textContent(),/^Start Time trialUnlimited/);
   await key('Enter');await page.waitForSelector('#hud');
   await page.waitForFunction(()=>document.getElementById('laps').hidden);
   await key('Escape');await click('Main menu');await click('Settings');await click('Keyboard');

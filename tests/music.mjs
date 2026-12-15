@@ -47,6 +47,19 @@ test('music follows master, has an independent fader and is opt-in on replay',()
   music.dispose()
 })
 
+test('muted, unfocused and disposed menus never open audio for a tick',()=>{
+  const music=new Music()
+  music.selectionTick({volume:0})
+  music.blur()
+  music.selectionTick({volume:100})
+  music.focus()
+  assert.equal(music.ctx,null)
+  assert.ok(!music.failed)
+  music.dispose()
+  music.selectionTick({volume:100})
+  assert.equal(music.ctx,null)
+})
+
 
 test('playlist indices, tempos and original Night Ferry opening remain stable',()=>{
   assert.deepEqual(songNames,['Night Ferry','Coastline Radio','Polar Signal','Redline Relay',

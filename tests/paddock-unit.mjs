@@ -44,14 +44,14 @@ test('replays retain pit phases, compound change, hybrid state and wing activati
   assert.ok(b.drs&&b.deploying&&!b.pitting);
 });
 
-import {raceMemory,describeCircuit,homeCaption} from '../src/raceMenu.js';
+import {raceMemory,describeCircuit,homeCaption,roadDetails,formats} from '../src/raceMenu.js';
 import {courses} from '../src/courseCards.js';
 test('only starting a race updates the shortcut, and course-specific modes survive reload',()=>{
   let slot='bad data';
   const storage={getItem:()=>slot,setItem:(_,value)=>{slot=value}};
   const load=()=>raceMemory('summit',storage);
   const recent=load();
-  assert.match(homeCaption(recent.last),/First race.*Col du Vent/);
+  assert.equal(recent.last.course,'summit');
   recent.remember('dune',true);
   for(let i=0;i<courses.length;i++){
     const html=describeCircuit(i,{field:'Solo',conditions:'Sunny day',format:'Time trial',best:'1:23.456'});
@@ -64,10 +64,38 @@ test('only starting a race updates the shortcut, and course-specific modes survi
   recent.remember('orbit',true,true);
   assert.deepEqual(load().last,{course:'orbit',trial:false,weekend:false,played:true});
   recent.remember('unknown');
-  assert.match(homeCaption(load().last),/Last circuit.*Earthrise/);
+  assert.equal(load().last.course,'orbit');
   slot='{"course":"unknown"}';
   assert.equal(load().last.played,false);
   const local=raceMemory('azur',null);
   local.remember('dive');
   assert.equal(local.last.course,'dive');
+});
+
+test('the flag on Home describes the visible road even after a special event',()=>{
+  for(const id of venues){
+    const road=createTrack(null,id);
+    const caption=homeCaption(road);
+    assert.ok(caption.includes('tricolor '+id));
+    assert.ok(caption.includes(road.name));
+    assert.ok(caption.includes(road.turns.length+' turns'));
+    assert.ok(caption.includes((road.length/1000).toFixed(2)+' km'));
+  }
+});
+test('preview weather and distance reflect the actual road session',()=>{
+  for(const format of formats){
+    const state={distance:9,dynamic:true,wet:false};
+    const info=roadDetails(format,state);
+    assert.equal(info.conditions,info.weekend?'Changing':'Sunny day');
+    assert.equal(info.lighting,info.weekend?'changing':'dry');
+    assert.equal(info.distance,info.trial?'Unlimited':info.weekend?'9 laps':'3 laps');
+    assert.equal(info.field,info.trial?'Solo':'7 cars');
+    assert.equal(roadDetails(format,{...state,wet:true}).lighting,'wet');
+    assert.equal(roadDetails(format,{...state,dynamic:false,golden:true}).lighting,'golden');
+    if(info.weekend)assert.match(describeCircuit(0,info),/Sun → Rain → Sun/);
+  }
+  const sheet=setupSheet({...baseline,chassis:0,venue:'azur',wet:true},
+    {name:'Borealis Sound',conditions:'Aurora',special:true});
+  assert.match(sheet,/Borealis Sound.*Aurora/);
+  assert.doesNotMatch(sheet,/Port Azur|Wet tyres/);
 });

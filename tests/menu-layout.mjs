@@ -3,15 +3,37 @@
 import {build} from 'esbuild'
 import {chromium} from 'playwright-core'
 import {readFileSync as read,mkdirSync} from 'node:fs'
+import {createHash} from 'node:crypto'
 import assert from 'node:assert/strict'
 const out=process.env.DST??'dist/menu'
 mkdirSync(out,{recursive:true})
+const roads=['wet','dry','golden'],flight=['day','wet']
+const courses=[
+ ['azur','Port Azur',roads],['summit','Col du Vent',roads],['dune','Sirocco Park',roads],
+ ['canyon','Canyon Flight',flight],['fjord','Frostfjord',flight],
+ ['orbit','Earthrise',['station']],['dive','Borealis Sound',['day','aurora']]
+]
+const labels={wet:'Night rain',dry:'Sunny day',golden:'Golden hour',aurora:'Aurora',station:'Orbital station'}
+const weather=(id,key)=>key==='day'?(id==='dive'?'Polar day':'Sunny day'):labels[key]
+// Compare the JPEG actually painted by CSS with the source file. A correct
+// data-course alone can't detect a stale image after a condition change.
+const signatures=new Map()
+function poster(id,key){
+ const file=key==='station'?'earthrise':id==='dive'&&key==='day'?'borealis':id+'-'+(key==='changing'?'dry':key)
+ if(!signatures.has(file)){
+   const data=read('media/venues/'+file+'.jpg','base64')
+   signatures.set(file,createHash('sha256').update(data).digest('hex'))
+ }
+ return signatures.get(file)
+}
 const main=read('src/main.js','utf8').replace("import {createGraphics} from './graphics.js';", `
  import {createTrack} from './track.js'
  function createGraphics(el,settings){
    const track=createTrack(null,settings.venue)
    track.setLights=()=>{}
-   return {renderer:{domElement:el},track,draw(){},updateSettings(){},dispose(){},changeCar(){}}
+   function updateSettings(){el.dataset.sky=settings.wet?'wet':settings.golden?'golden':'dry'}
+   updateSettings()
+   return {renderer:{domElement:el},track,draw(){},updateSettings,dispose(){},changeCar(){}}
  }`)
 const js=(await build({stdin:{contents:main,resolveDir:process.cwd()+'/src'},bundle:true,write:false})).outputFiles[0].text
 const html=read('dist/index.html','utf8').replace(/<meta http-equiv=.*?>/,'').replace(/<script>[\s\S]*<\/script>/,()=>'<script>'+js+'</script>')
@@ -22,9 +44,37 @@ try{
  const errors=[]
  page.on('pageerror',e=>{errors.push(e.message);console.error(e)})
  await page.route('http://localhost/menu',r=>r.fulfill({contentType:'text/html',body:html}))
- const click=name=>page.locator('#choices button').filter({hasText:new RegExp('^'+name,'i')}).first().click()
+ const button=name=>page.locator('#choices button').filter({hasText:new RegExp('^'+name,'i')}).first()
+ const click=name=>button(name).click()
+ const active=async name=>assert.ok((await page.locator('#choices button.active').textContent()).startsWith(name),'focus '+name)
+ const option=async(name,value)=>assert.equal((await button(name).locator('i').textContent()).trim(),value,name)
  const key=k=>page.keyboard.press(k)
- for(const [width,height] of [[1280,720],[800,540],[1680,720],[1024,768]]){
+ const panel=page.locator('#panel')
+ async function scene(id,condition,loaded){
+   const live=id===loaded
+   const actual=await panel.evaluate(async el=>{
+     const pseudo=el.classList.contains('hangar')?null:'::before'
+     const style=getComputedStyle(el,pseudo)
+     const image=style.display==='none'||style.opacity==='0'||(pseudo&&style.content==='none')?null:
+       style.backgroundImage.match(/data:image\/jpeg;base64,([\w+/=]+)/)?.[1]
+     const bytes=image&&await crypto.subtle.digest('SHA-256',new TextEncoder().encode(image))
+     const jpeg=bytes?Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join(''):null
+     return {id:el.dataset.course,condition:el.dataset.condition,live:el.hasAttribute('data-live'),jpeg}
+   })
+   assert.deepEqual(actual,{id,condition,live,jpeg:live?null:poster(id,condition)},'preview '+id+' '+condition)
+   if(live)assert.equal(await page.getAttribute('#world','data-sky'),condition==='changing'?'dry':condition)
+ }
+ const preview=async(name,chosen=name)=>{
+   assert.equal(await page.textContent('#survey strong'),name)
+   assert.ok((await page.locator('#choices button[aria-pressed=true]').textContent()).startsWith(chosen),'selection '+chosen)
+ }
+ // Start the 1440p pass on another road to exercise Port Azur's stills too.
+ await page.addInitScript(()=>{
+   localStorage.clear()
+   localStorage.setItem('riviera-08',JSON.stringify({settings:{venue:innerWidth===2560?'summit':'azur',wet:true}}))
+ })
+ for(const [width,height] of [[1280,720],[800,540],[1680,720],[1024,768],[2560,1440]]){
+   const loaded=width===2560?'summit':'azur'
    await page.setViewportSize({width,height})
    await page.goto('http://localhost/menu')
    await page.waitForSelector('#panel.home')
@@ -32,38 +82,122 @@ try{
    const shot=async name=>{
      await page.evaluate(()=>document.fonts.ready)
      const mistakes=await page.evaluate(()=>{
-       const rect=x=>x.getBoundingClientRect()
-       const nodes=Array.from(document.querySelectorAll('#choices button,#footer,#note,#survey header,#survey strong,#survey svg,#event,#version,#brand')).filter(el=>rect(el).width>0)
+       const rect=x=>{
+         // The text rows share a card with an absolutely positioned map.
+         if(!x.matches('#survey>:is(div,header,strong)'))return x.getBoundingClientRect()
+         const range=document.createRange()
+         range.selectNodeContents(x)
+         return range.getBoundingClientRect()
+       }
+       const nodes=Array.from(document.querySelectorAll('#choices button,#footer>div,#heading,#subtitle,#note,#survey header,#survey strong,#survey svg,#survey>div,#event,#version,#brand,#sheet')).filter(el=>rect(el).width>0)
        const overlaps=(a,b)=>a.left+1<b.right&&a.right-1>b.left&&a.top+1<b.bottom&&a.bottom-1>b.top
-       const name=node=>node.id||node.textContent.slice(0,15)
+       const name=node=>node.id||node.textContent.slice(0,15)||node.tagName
        const issues=[]
        for(const [i,x] of nodes.entries()){
         const a=rect(x)
         if(a.top<0||a.bottom>innerHeight+.1||a.right>innerWidth||a.left<0||x.scrollWidth>x.clientWidth+5)issues.push([name(x),'out',Math.round(a.top),Math.round(a.bottom)])
         for(const y of nodes.slice(i+1)){
           if(x.contains(y)||y.contains(x))continue
-          if((x.id==='footer'||y.id==='footer')&&(x.id==='version'||y.id==='version'||x.classList.contains('quit')||y.classList.contains('quit')))continue
           if(overlaps(a,rect(y)))issues.push([name(x),name(y)])
         }
        }
        return issues
      })
+     if(mistakes.length||[800,1280,2560].includes(width)||['home','race'].includes(name))await page.screenshot({path:out+'/'+name+width+'.jpg',quality:90})
      assert.deepEqual(mistakes,[],width+' '+name)
-     if([800,1280].includes(width))await page.screenshot({path:out+'/'+name+width+'.jpg',quality:90})
    }
    await shot('home')
+   const heights=await page.locator('#choices button:not(.quit)').evaluateAll(nodes=>{
+     const rem=parseFloat(getComputedStyle(document.documentElement).fontSize)
+     return nodes.map(node=>node.getBoundingClientRect().height/rem)
+   })
+   assert.ok(heights.length&&heights.every(h=>Math.abs(h-1.94)<.05),'home row heights '+heights)
+   assert.equal(await button('Quit').count(),1)
+   await active('Race')
+   await key('ArrowDown');await active('Conditions');await option('Conditions','Night rain')
+   await key('ArrowRight');await option('Conditions','Sunny day')
+   assert.equal(await page.getAttribute('#world','data-sky'),'dry')
+   await key('ArrowLeft');await option('Conditions','Night rain')
+   assert.equal(await page.getAttribute('#world','data-sky'),'wet')
    await click('Race')
-   await shot('race')
-   for(let i=0;i<6;i++){
-     await key('ArrowRight')
-     await shot('race'+(i+1))
+   await active('Start')
+   assert.equal(await page.locator('#choices button[aria-pressed]').count(),7)
+   if(width===1280){
+     // Arrows on the actions move spatially. Browsing a row with the
+     // keyboard or the mouse must not commit the preview until selection.
+     await key('ArrowRight');await active('Race setup');await preview('Port Azur')
+     await key('ArrowLeft');await active('Start');await preview('Port Azur')
+     await key('ArrowUp');await active('Port Azur')
+     await key('ArrowDown');await active('Col du Vent');await preview('Col du Vent','Port Azur')
+     await scene('summit','wet',loaded)
+     await key('Enter');await active('Start');await preview('Col du Vent')
+     await key('ArrowRight');await key('ArrowUp');await active('Col du Vent')
+     await key('ArrowUp');await preview('Port Azur','Col du Vent')
+     await scene('azur','wet',loaded)
+     await button('Start').hover();await preview('Col du Vent');await scene('summit','wet',loaded)
+     await button('Borealis Sound').hover();await preview('Borealis Sound','Col du Vent')
+     await scene('dive','day',loaded)
+     await button('Garage').hover();await preview('Col du Vent');await scene('summit','wet',loaded)
+     await click('Garage');await click('Car setup')
+     assert.equal(await page.textContent('#sheet strong'),'Col du Vent')
+     assert.match(await page.textContent('#sheet'),/Night rain/)
+     await shot('car-setup')
+     await key('Escape');await active('Car setup')
+     await key('Escape');await active('Garage');await preview('Col du Vent')
    }
-   await click('Race setup')
-   await shot('setup')
-   await key('Escape')
+   for(const [i,[id,name,conditions]] of courses.entries()){
+     await click(name)
+     await active('Start');await preview(name)
+     const road=conditions===roads
+     const conditionsRow=button('Conditions')
+     assert.equal(await conditionsRow.count(),Number(id!=='orbit'),name+' conditions')
+     assert.equal(await button('Format').count(),Number(road),name+' format')
+     // Cover the complete weather matrix once, and repeat Port Azur
+     // with Col du Vent loaded to include all three static previews.
+     const exhaustive=width===1280||width===2560&&id==='azur'
+     for(const [n,condition] of conditions.entries()){
+       if(id!=='orbit')await option('Conditions',weather(id,condition))
+       await scene(id,condition,loaded)
+       if(n===0)await shot(i===0?'race':'race'+i)
+       if(exhaustive||i===courses.length-1){
+         await click('Race setup')
+         assert.equal(await page.textContent('#heading'),name)
+         await scene(id,condition,loaded)
+         if(id==='orbit')assert.equal(await conditionsRow.count(),0)
+         else await option('Conditions',weather(id,condition))
+         if(n===0)await shot(i===courses.length-1?'setup':'setup-'+id)
+         if(exhaustive&&n===0&&conditions.length>1){
+           await conditionsRow.focus();await key('ArrowRight')
+           await scene(id,conditions[1],loaded)
+           await key('ArrowLeft');await scene(id,condition,loaded)
+         }
+         await key('Escape');await active('Race setup');await preview(name)
+       }
+       if(!exhaustive||conditions.length===1)break
+       await conditionsRow.focus();await key('ArrowRight')
+     }
+     if(exhaustive&&road){
+       await option('Format','Grand Prix')
+       await button('Format').focus();await key('ArrowRight');await option('Format','Time trial')
+       assert.equal(await button('Start Time trial').count(),1)
+       await key('ArrowRight');await option('Format','Race weekend')
+       await conditionsRow.focus();await key('ArrowRight');await key('ArrowRight')
+       await option('Conditions','Changing')
+       await scene(id,'changing',loaded)
+       assert.match(await page.textContent('#survey header'),/Sun.*Rain.*Sun/i)
+       await click('Race setup');await scene(id,'changing',loaded);await key('Escape')
+       await conditionsRow.focus()
+       await key('ArrowLeft');await key('ArrowLeft')
+       await button('Format').focus();await key('ArrowRight');await option('Format','Grand Prix')
+     }
+   }
    await click('Garage')
    await shot('garage')
-   await key('Escape');await key('Escape')
+   await click('Car setup')
+   assert.equal(await page.textContent('#sheet strong'),'Borealis Sound')
+   assert.match(await page.textContent('#sheet'),/Polar day/)
+   await key('Escape');await key('Escape');await key('Escape')
+   await active('Race')
    await click('Settings')
    await shot('settings')
    await click('Sound & radio');await shot('sound')
