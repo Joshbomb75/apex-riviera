@@ -1,35 +1,18 @@
+import * as course from './course.js'
 import {cabinState} from '../cabin.js'
 import {approachCue} from '../flight/approach.js'
-import {specialHelp} from '../replayControls.js'
+import {eventHud} from '../eventHud.js'
 import {length,gates,launch,split,merge,landing,waterIn,waterOut,hairpin,distance} from './course.js'
 import {diveCue} from './race.js'
-import {duration} from '../session.js'
 
-const views=['Cockpit','Chase','T-cam','Flyby','Mechanism']
 const m=n=>Math.round(Math.max(0,n))+' m'
-const pct=n=>100*n/length+'%'
 const put=(el,text)=>{if(el.textContent!==text)el.textContent=text}
 const signed=n=>(n>.05?'+':'')+n.toFixed(1)
 
 export function diveHud(){
-  const hud=document.createElement('div')
-  hud.id='diveHUD'
-  hud.hidden=true
-  hud.innerHTML=`
-    <section id="divePlace"><small>Borealis Sound</small><b></b><span></span></section>
-    <section id="diveClock"><small>Event time</small><b></b></section>
-    <section id="diveCue"><small></small><b></b></section>
-    <section id="diveDepth"><small></small><b></b><span></span></section>
-    <section id="diveSpeed"><small></small><b></b><em> km/h</em><span></span></section>
-    <div id="diveProgress"><i style="left:${pct(waterIn)};width:${pct(waterOut-waterIn)}"></i>${gates.map(g=>'<em style="left:'+pct(g.s)+'"></em>').join('')}<b></b></div>
-    <div id="diveFilm"><span></span><b></b><div><i></i></div></div>`
-  document.body.insertBefore(hud,document.getElementById('film'))
-  const [place,timer,cue,depth,speed,progress,film]=hud.children
-
+  const {start,showReplay,hide,cue,speed,views,detail:depth,hud}=eventHud('dive',course)
   function drive(r,view,hidden,pad,key){
-    hud.hidden=hidden&&!r.countdown
-    if(hud.hidden)return
-    hud.className=''
+    if(!start(r,view,hidden))return
     const p=r.player,s=distance(p.s),deep=(p.route||p.selection)===2
     const seal=cabinState(p.canopy,s>=waterOut)
     depth.classList.toggle('locking',p.canopy>0&&p.canopy<.985)
@@ -41,11 +24,6 @@ export function diveHud(){
     // Show only rivals already committed ahead, never reveal AI intent.
     const traffic=r.cars.filter(c=>c!==p&&c.air&&c.s>p.s&&c.s-p.s<105)
     const mode=p.air&&s<merge?(deep?'Current Channel':'Ice Slot'):assist
-    put(place.children[1],r.cars.length===1?'Solo':'P'+r.position+' / '+r.cars.length)
-    put(place.children[2],'Lap '+r.lap+' / '+r.totalLaps)
-    put(timer.firstElementChild,p.resets&&!r.tourRound?'No record · Recovery':'Event time')
-    put(timer.lastElementChild,duration(r.time))
-    progress.lastElementChild.style.left=pct(s)
     hud.style.setProperty('--info',deep&&p.air?'#ffbb69':'#77ffed')
     let label=mode,text='',warn=false
     if(r.countdown>0){
@@ -100,14 +78,5 @@ export function diveHud(){
     put(speed.children[1],String(Math.round(p.speed*3.6)))
     put(speed.lastElementChild,inWater&&p.current>.1?'Current  '+signed(p.current)+' m/s':assist)
   }
-
-  function showReplay(replay,hidden,pad){
-    hud.hidden=hidden
-    hud.className='review'
-    const {time,view,paused,speed:rate,clip}=replay
-    put(film.children[0],'Replay    /    '+views[view]+'    /    '+(paused?'Paused  ':'')+rate+'×    /    '+duration(time-clip.start))
-    put(film.children[1],specialHelp(replay,pad))
-    film.lastElementChild.firstElementChild.style.width=100*(time-clip.start)/(clip.end-clip.start)+'%'
-  }
-  return {drive,showReplay,hide:()=>hud.hidden=true}
+  return {drive,showReplay,hide}
 }

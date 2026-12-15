@@ -1145,6 +1145,7 @@ function drawFilm(dt){
   film.lastDraw=film.time;film.lastView=film.view;film.lastRate=film.rate;film.lastPaused=film.paused;
   const time=replay?recording.start+film.time:recording.end-(film.length-film.time)*.54;
   const race=intro?session.race:recording.at(time);
+  if(replay)hud.replay(race);
   if(advance>0&&!film.paused)audio.update(advance,race.cars[0],race.cars,{race},false,film.view,film.rate);
   el('playhead').style.transform='scaleX('+film.time/film.length+')';
   if(replay)el('filmTime').textContent=duration(film.time).slice(0,6)+'  /  '+duration(film.length).slice(0,6)+'    '+film.rate+'×'+(film.paused?'    Paused':'');

@@ -1,0 +1,253 @@
+// Standalone DOM and canvas checks, with real fixed-step races and replay
+// frames over the game's venue stills. SHOTS=dist/hud writes the contact views.
+// Run node tests/race-hud.mjs from the repository root.
+import {readFileSync,mkdirSync} from 'node:fs'
+import assert from 'node:assert/strict'
+import {chromium} from 'playwright-core'
+import {build} from 'esbuild'
+import {courses} from '../src/courseCards.js'
+
+const {SHOTS,CHROME}=process.env
+if(SHOTS)mkdirSync(SHOTS,{recursive:true})
+const read=file=>readFileSync(file,'utf8')
+const url=file=>readFileSync(file,'base64')
+const css=['style','flight/event','lab/lab','orbit/hud','dive/hud','raceMenu','raceHud'].map(file=>read('src/'+file+'.css'))
+for(const [name,weight,style] of [['barlow',500],['barlow',700],['barlow',900,'italic'],['barlow-condensed',600],['barlow-condensed',700,'italic']]){
+  const face=style||'normal'
+  const data=url('node_modules/@fontsource/'+name+'/files/'+name+'-latin-'+weight+'-'+face+'.woff2')
+  css.push('@font-face{font-family:'+name+';font-weight:'+weight+';font-style:'+face+';src:url(data:font/woff2;base64,'+data+')}')
+}
+const html=read('src/index.html').replace(/<meta http-equiv="Content-Security-Policy".*>/,'')
+  .replace('<!--style-->',()=>'<style>'+css.join('\n')+'</style>')
+const {outputFiles}=await build({bundle:true,write:false,format:'iife',globalName:'Test',stdin:{resolveDir:process.cwd(),contents:`
+  export {createHud} from './src/hud.js'
+  export {gripDisplay} from './src/feedback.js'
+  export {lapLab} from './src/lab/lab.js'
+  export {Session,step} from './src/session.js'
+  export {Recorder} from './src/film.js'
+  export {createTrack} from './src/track.js'
+  export {instruments} from './src/flight/instruments.js'
+  export {CanyonRace} from './src/flight/race.js'
+  export {OrbitRace} from './src/orbit/race.js'
+  export {orbitHud} from './src/orbit/hud.js'
+  export {DiveRace} from './src/dive/race.js'
+  export {diveHud} from './src/dive/hud.js'
+  export {DiveGhost} from './src/tour/trace.js'
+  export {FlightReplay} from './src/flight/replay.js'
+  export * as orbit from './src/orbit/course.js'
+  export * as dive from './src/dive/course.js'
+  export {coursePlot} from './src/raceMap.js'
+  export {courseCard} from './src/courseCards.js'
+  export {photo} from './src/photo.js'`}})
+
+function prepare(){
+  const by=id=>document.getElementById(id)
+  by('loading').hidden=true
+  const settings={coach:true,hud:true,assist:true,key:k=>k.slice(-1),chassis:0}
+  const lab=Test.lapLab({settings}),tyres=Test.gripDisplay(by('grip'))
+  const events={flight:Test.instruments(),orbit:Test.orbitHud(),dive:Test.diveHud()}
+  const insist=(v,reason)=>{if(!v)throw Error(reason)}
+  const visible=node=>!!node.getClientRects().length
+  function layout(root){
+    const panels=[...root.children].filter(el=>visible(el)&&el.id!=='orbitAim')
+    for(const el of panels){
+      const a=el.getBoundingClientRect(),id=el.id||el.className
+      insist(a.x>=0&&a.y>=0&&a.bottom<=innerHeight+.1&&a.right<=innerWidth+.1,id+' outside viewport')
+      for(const other of panels){
+        if(other===el)continue
+        const b=other.getBoundingClientRect()
+        insist(a.right<=b.x+.1||a.x>=b.right-.1||a.y>=b.bottom-.1||a.bottom<=b.y+.1,id+' overlaps '+(other.id||other.className))
+      }
+    }
+    const cue=root.querySelector('.raceCue')??by('coach')
+    if(visible(cue))insist(cue.getBoundingClientRect().right<innerWidth*.49,'cue obscures track')
+    for(const el of root.querySelectorAll('small,b,strong,span,em,.raceSpeed,.raceLevel')){
+      if(!visible(el))continue
+      insist(el.scrollWidth<=el.clientWidth+2,el.outerHTML+' overflows')
+    }
+  }
+  window.prepareRace=(id,solo,deep)=>{
+    const kind=['fjord','canyon'].includes(id)?'flight':id
+    const event=events[kind]
+    const Race=kind==='orbit'?Test.OrbitRace:kind==='dive'?Test.DiveRace:Test.CanyonRace
+    const session=event?null:new Test.Session(Test.createTrack(null,id),solo)
+    const race=session?.race??new Race({course:id,solo,assist:true})
+    const route=session?.track??race.route??Test[id]
+    const root=by(event?kind+'HUD':'hud')
+    const road=session&&Test.createHud(route)
+    const trace=id==='dive'?new Test.DiveGhost(race):null
+    const clip=event?new Test.FlightReplay():new Test.Recorder(race)
+    const p=race.cars[0],input={assist:true,throttle:1,steer:0,brake:0,digital:true},sound={beep(){}}
+    const plot=Test.coursePlot(route)
+    const card=Test.courseCard(id)
+    insist(card.outline.includes('M'+plot.line.join(' ')+' Z'),'picker and map outlines differ')
+    const start=plot.point(event?0:85)
+    insist(start.x===plot.grid.x&&start.y===plot.grid.y,'line mismatch')
+    const map=root.querySelector('.raceMap canvas')
+    const context=map.getContext('2d')
+    let updates=0
+    context.drawImage=function(...args){updates++;return CanvasRenderingContext2D.prototype.drawImage.apply(this,args)}
+    function match(map,p){
+      const {x,y}=plot.point(p.s,p.x)
+      const [r,g,b,a]=map.getContext('2d').getImageData(Math.round(x*2),Math.round(y*2),1,1).data
+      insist(a===255&&r<85&&g>228&&b>180,'player off line at '+p.s+' '+[r,g,b,a])
+    }
+    function tick(){
+      if(session){
+        session.tick(input,sound)
+        lab.tick(session)
+      }else{
+        input.pitch=deep&&p.air&&p.s<route.split?-1:0
+        race.tick(Test.step,input)
+        trace?.tick(race)
+      }
+      if(race.time>0)clip.record(race)
+    }
+    window.live=(view=1,hidden=false)=>{
+      if(event){
+        event.drive(race,view,hidden,false,settings.key)
+        trace?.show(race)
+      }else{
+        by('film').hidden=true
+        root.hidden=hidden
+        road(session,{...settings,view},false,90.5)
+        lab.hud(session)
+        tyres(p,true,performance.now(),race.surface)
+      }
+    }
+    for(const hud of Object.values(events))hud.hide()
+    by('hud').hidden=by('film').hidden=true
+    by('radio').hidden=true
+    lab.start(session)
+    live()
+    layout(root)
+    const gridPixels=context.getImageData(0,0,map.width,map.height).data
+    let rivals=false
+    for(let j=0;j<gridPixels.length;j+=4){
+      if(gridPixels[j]===255&&gridPixels[j+1]===154&&gridPixels[j+2]===69){rivals=true;break}
+    }
+    insist(rivals===!solo,'incorrect rival markers')
+    const goal=session?Math.max(150,route.turns[0].start-82):route.gates[id==='dive'?1:0].s-162
+    let i=0
+    while(p.s<goal&&++i<5600)tick()
+    insist(i<5600,'failed to launch '+id)
+    updates=0
+    for(let i=0;i<120;i++){
+      tick()
+      live()
+    }
+    insist(updates===30,'expected 30 map draws in 120 ticks, saw '+updates)
+    live(0)
+    layout(root)
+    const speed=root.querySelector('.raceSpeed b')??by('speed')
+    insist(!visible(speed),'duplicate cockpit speed')
+    live(1,true)
+    insist(!visible(map),'HUD not hidden')
+    live()
+    insist(visible(speed)&&visible(map),'missing chase instruments')
+    match(map,p)
+    if(session&&solo)insist(visible(by('labDelta')),'missing trial delta')
+    if(trace){
+      const channel=map.nextElementSibling
+      insist(visible(channel)&&channel.textContent.includes(deep?'Deep':'Shallow'),'wrong dive branch')
+      insist(visible(by('diveDelta')),'missing ghost split')
+    }
+    window.check=()=>{
+      live(1)
+      layout(root)
+      // The three road venue stills use cockpit framing. Their steering
+      // wheels carry the speed so keep the overlay in cockpit mode there.
+      if(session){
+        live(0)
+        layout(root)
+      }
+    }
+    window.review=()=>{
+      if(trace){
+        let steps=0
+        while(p.s<route.merge+10&&++steps<2500)tick()
+        insist(steps<2500,'failed to reach the merge')
+        live()
+        insist(map.nextElementSibling.textContent.includes(deep?'Deep':'Shallow'),'route lost at merge')
+        insist(map.nextElementSibling.textContent.includes(p.depth.toFixed(1)),'depth lag at merge')
+        insist(by('diveDelta').textContent.includes('merge'),'missing merge split')
+        layout(root)
+      }
+      if(session){
+        session.weather={phase:'Shower',trackTemp:28,forecast:'Heavy rain in 2 laps',advice:'Box for wet tyres',drsOff:true}
+        p.wingDamage=.31
+        p.warnings=2
+        session.notify('Unsafe entry   /   Pit window closed')
+        by('radio').hidden=false
+        by('transcript').textContent='The rain is getting heavier. Box for wet tyres.'
+        live()
+        insist(!visible(by('coach'))&&visible(by('toast')),'two road priority cues')
+        layout(root)
+        session.recover()
+      }else race.recover()
+      live()
+      layout(root)
+      match(map,p)
+      const film=by('film')
+      const replay={clip,paused:true,speed:.25,view:1,frame:{}}
+      for(const time of [clip.end,clip.start,clip.end*.74,clip.start,clip.end]){
+        const state=clip.at(time)
+        if(event){
+          replay.time=time
+          Object.assign(replay.frame,state)
+          event.showReplay(replay,false,false)
+        }else{
+          root.hidden=true
+          film.hidden=false
+          film.className='replay'
+          road.replay(state)
+        }
+        const review=event?root:film
+        const mini=review.querySelector('.raceMap canvas')
+        insist(visible(mini),'missing replay map')
+        match(mini,state.cars[0])
+      }
+      Test.photo.open()
+      insist(!Array.from(document.querySelectorAll('.raceMap canvas')).some(visible),'photo contains map')
+      Test.photo.close()
+    }
+    return {updates,field:race.cars.length,s:p.s,branch:p.route}
+  }
+}
+
+const browser=await chromium.launch({executablePath:CHROME||'/usr/bin/chromium',args:['--no-sandbox']})
+try{
+  const page=await browser.newPage({viewport:{width:800,height:540}})
+  const errors=[]
+  page.on('pageerror',e=>errors.push(e.message))
+  await page.setContent(html)
+  await page.addScriptTag({content:outputFiles[0].text})
+  await page.evaluate(prepare)
+  for(const [i,id] of courses.entries()){
+    const img=['port-azur','col-du-vent','sirocco-park','canyon','frostfjord','earthrise','borealis'][i]
+    if(SHOTS){
+      const data=url('media/venues/'+img+'.jpg')
+      await page.evaluate(async d=>{
+        const image=new Image()
+        image.src='data:image/jpeg;base64,'+d
+        await image.decode()
+        document.getElementById('world').style.background='center / cover url('+image.src+')'
+      },data)
+    }
+    for(const solo of [false,true]){
+      const state=await page.evaluate(([id,solo])=>prepareRace(id,solo,id==='dive'&&!solo),[id,solo])
+      assert.equal(state.field,solo?1:i<3?7:5)
+      console.log(id,solo?'solo':'grid',state)
+      for(const [width,height] of [[800,540],[1920,1080],[2560,1440],[3440,1440]]){
+        await page.setViewportSize({width,height})
+        await page.evaluate(async()=>{await document.fonts.ready;check()})
+        if(SHOTS&&(!solo||width===800)){
+          await page.screenshot({path:SHOTS+'/'+id+'-'+(solo?'solo-':'')+width+'.jpg',quality:90})
+        }
+      }
+      await page.setViewportSize({width:800,height:540})
+      await page.evaluate(()=>review())
+    }
+  }
+  assert.deepEqual(errors,[])
+}finally{await browser.close()}

@@ -1,13 +1,11 @@
+import * as course from './course.js'
 import {cabinState} from '../cabin.js'
 import {approachCue} from '../flight/approach.js'
-import {specialHelp} from '../replayControls.js'
+import {eventHud} from '../eventHud.js'
 import {Vector3} from 'three'
 import {length,launch,turnIn,turnOut,dock,touchdown,ring,gates,distance,reference,sample} from './course.js'
 import {launchSpeed,dockSpeed} from './race.js'
-import {duration} from '../session.js'
 
-const mark=s=>'left:'+100*s/length+'%'
-const views=['Cockpit','Chase','T-cam','Flyby','Mechanism']
 const m=v=>Math.max(0,Math.ceil(v))+' m'
 const signed=v=>(Math.round(v)>0?'+':'')+Math.round(v)
 const set=(el,text)=>{if(el.textContent!==text)el.textContent=text}
@@ -45,40 +43,18 @@ export function burnCue(p){
 }
 
 export function orbitHud(){
-  const hud=document.createElement('div')
-  hud.id='orbitHUD'
-  hud.hidden=true
-  hud.innerHTML=`
-    <section id="orbitPlace"><small>Earthrise</small><b></b><span></span></section>
-    <section id="orbitClock"><small>Event time</small><b></b></section>
-    <section id="orbitCue"><small></small><b></b></section>
-    <section id="orbitVector"><small></small><b></b><span></span></section>
-    <section id="orbitSpeed"><small></small><b></b><em> km/h</em><span></span></section>
-    <div id="orbitProgress"><i style="${mark(launch)};width:${100*(touchdown-launch)/length}%"></i>${gates.map(g=>'<em style="'+mark(g.s)+'"></em>').join('')}<b></b></div>
-    <div id="orbitAim">
+  const {start,showReplay,hide,cue,speed,views,detail:vector,aim}=eventHud('orbit',course,`<div id="orbitAim">
       <svg viewBox="-20 -10 40 20" id="orbitNose"><path d="M-19 1h10L0 5L9 1h10"/></svg>
       <svg viewBox="-20 -15 40 30" id="orbitTravel"><circle r="7"/><path d="M-19 0h12M0-7v-7M7 0h12"/></svg>
-    </div>
-    <div id="orbitFilm"><span></span><b></b><div><i></i></div></div>`
-  document.body.insertBefore(hud,document.getElementById('film'))
-  const [place,timer,cue,vector,speed,progress,aim,film]=hud.children
-
+    </div>`)
   let lastCue=null,cueTime=0
   function drive(r,view,hidden,pad,key,camera){
-    hud.hidden=hidden&&!r.countdown
-    if(hud.hidden)return
-    hud.className=''
+    if(!start(r,view,hidden))return
     const p=r.player,s=distance(p.s),f=sample(s)
     const seal=cabinState(p.canopy,s>=dock)
     vector.classList.toggle('locking',p.canopy>0&&p.canopy<.985)
     const gate=gates[p.gates],air=p.air,approach=air&&!gate
     const mode=r.assist?'Guided':'Direct'
-    set(place.children[1],r.cars.length===1?'Solo':'P'+r.position+' / '+r.cars.length)
-    set(place.children[2],'Lap '+r.lap+' / '+r.totalLaps)
-    set(timer.firstElementChild,p.resets&&!r.tourRound?'No record · Recovery':'Event time')
-    set(timer.lastElementChild,duration(r.time))
-    progress.lastElementChild.style.left=100*s/length+'%'
-
     aim.hidden=!air||p.capture||!camera?.isCamera||view===3
     if(!aim.hidden){
       const yaw=p.heading-f.yaw
@@ -148,14 +124,5 @@ export function orbitHud(){
     set(vector.lastElementChild,air?signed(p.vertical)+' m/s   ·   '+axis:
       elevated?seal+'   /   Jets '+Math.round(100*p.jets)+'%':m(length-s)+'   to line')
   }
-
-  function showReplay(replay,hidden,pad){
-    hud.hidden=hidden
-    hud.className='review'
-    const {time,view,paused,speed:rate,clip}=replay
-    set(film.children[0],'Replay    /    '+views[view]+'    /    '+(paused?'Paused  ':'')+rate+'×    /    '+duration(time-clip.start))
-    set(film.children[1],specialHelp(replay,pad))
-    film.lastElementChild.firstElementChild.style.width=100*(time-clip.start)/(clip.end-clip.start)+'%'
-  }
-  return {drive,showReplay,hide:()=>hud.hidden=true}
+  return {drive,showReplay,hide}
 }

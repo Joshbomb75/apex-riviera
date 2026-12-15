@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 4.3.0 | Offline
+Windows x64 | 4.4.0 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -84,14 +84,32 @@ Use Conditions to choose Night rain, Sunny day or Golden hour. Each has
 separate records. Sunny day keeps a fixed sun. Golden hour runs from
 afternoon into sunset. Allow more room to brake in the rain.
 
+RACE DISPLAY
+The same layout follows you through all seven circuits. Check position
+and lap in the upper left and timing in the upper right. The next turn,
+gate or landing cue is beside your position. A flag or urgent message
+can take priority. Speed and other instruments sit in the lower right.
+In the cockpit, check the wheel for road speed and gear.
+
+The lower-left map keeps the orientation of the Race card. The mint
+arrow shows your heading. Orange dots mark rivals. An orange number
+counts the rivals close enough to be covered by your arrow. The
+chequered line is the start. Blue marks DRS zones or the flying,
+orbital or underwater stretch. Rings mark gates. Aim for the gold
+diamond to land, dock or leave the water.
+
+Borealis Sound shows Shallow or Deep and your depth beside the map
+where the channels overlap. Maps follow the recorded cars in replay.
+Hide the overlay with H or use Photo mode for a clean picture.
+
 ROAD CONTROLS
 Open Settings > Controls or Pause > Controls for a quick reference.
 Settings > Keyboard lets you change 14 driving keys. Select an action and
 press a free key. Esc cancels. Arrow keys always work. Menus and replays
 keep their original bindings. The table shows defaults for an Xbox pad.
 
-Settings > Driving aids > Corner guide shows the distance to turn-in, the
-direction and suggested apex speed. It uses the car's current grip. Brake
+A turn cue gives direction and distance. Settings > Driving aids >
+Corner guide adds braking advice and a suggested apex speed. It uses the car's current grip. Brake
 early in traffic. The guide is independent of the automatic assists.
 
 DRIVE

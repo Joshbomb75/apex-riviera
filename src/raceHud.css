@@ -1,0 +1,126 @@
+/* Shared layout. Rem dimensions follow the short side on ultrawide displays.
+   The cue column ends before the centre, even at 800 × 540. */
+:is(#hud,#flightHUD,#orbitHUD,#diveHUD,#film){
+  --off:3.1vw;--top:4.6vh;--panel:13.5rem;--gap:.75rem;
+  --next:calc(var(--off) + var(--panel) + var(--gap));
+  --face:linear-gradient(110deg,#061322f7,#091a31de);
+  --edge-cut:polygon(0 0,100% 0,100% calc(100% - .83rem),calc(100% - .83rem) 100%,0 100%);
+  font-variant-numeric:tabular-nums
+}
+:is(#hud,#flightHUD,#orbitHUD,#diveHUD) :is(#position,#clock,#coach,#toast,#signals,.racePlace,.raceClock,.raceCue),.raceReadout{
+  position:absolute;top:var(--top);bottom:auto;min-width:0;width:var(--panel);height:auto;min-height:4.9rem;
+  padding:.65rem .94rem;background:var(--face);border:0;border-top:.18rem solid var(--a);
+  font:italic 700 1.32rem/1.05 var(--cond);letter-spacing:0;clip-path:var(--edge-cut);
+  text-align:left;transform:none;color:white
+}
+:is(#hud,#flightHUD,#orbitHUD,#diveHUD) :is(#position,#clock,#coach,.racePlace,.raceClock,.raceCue,.raceReadout) small{
+  display:block;margin:0 0 .24rem;color:#d5e3f3;
+  font:700 max(9px,.83rem)/1.15 var(--reg);letter-spacing:.105em
+}
+:is(#hud,#flightHUD,#orbitHUD,#diveHUD) :is(#position,.racePlace){left:var(--off);gap:1.15rem}
+#position{justify-content:space-between}
+#position strong,.racePlace b{font:italic 700 2.14rem/1 var(--cond)}
+#position i,.racePlace span{color:var(--a);font-size:1.25rem}
+:is(#flightHUD,#orbitHUD,#diveHUD) .racePlace span{margin:0 0 0 .74rem;padding:0;white-space:nowrap;color:var(--a)}
+:is(#hud,#flightHUD,#orbitHUD,#diveHUD) :is(#clock,.raceClock){
+  left:auto;right:var(--off);text-align:right
+}
+:is(#flightHUD,#orbitHUD,#diveHUD) .raceClock b{font:italic 700 2.14rem/1 var(--cond)}
+:is(#flightHUD,#orbitHUD,#diveHUD) .raceClock small{letter-spacing:.06em}
+#clock div{font-size:1.75rem}
+#clock div+div{font-size:1.19rem}
+
+/* A single priority notice. Keep the approach, recovery and braking states
+   distinct from the cyan status instruments and the secondary radio text. */
+:is(#hud,#flightHUD,#orbitHUD,#diveHUD) :is(#coach,#toast,#signals,.raceCue){
+  left:var(--next);right:auto;width:max-content;min-width:12rem;max-width:min(23rem,26vw);
+  border-color:#ffae60;text-wrap:balance
+}
+:is(#hud,#flightHUD,#orbitHUD,#diveHUD) :is(#coach,.raceCue) small{color:#ffca84}
+:is(#flightHUD,#orbitHUD,#diveHUD) .raceCue b{font-size:1.65rem;line-height:1.11;letter-spacing:.015em}
+#hud #coach b{display:inline;font-size:2rem;color:white}
+#coach span{margin-left:.75rem;color:var(--a)}
+#hud #coach.braking,:is(#flightHUD,#orbitHUD,#diveHUD) :is(#coach,.raceCue).warn{
+  border-color:#ffad83;background:#922413f5
+}
+#hud #coach.braking :is(small,span),:is(#flightHUD,#orbitHUD,#diveHUD) :is(#coach,.raceCue).warn small{color:white}
+#hud #toast,#hud #signals{display:flex;flex-direction:column;justify-content:center;gap:.32rem}
+#hud #toast{font-size:1.54rem;line-height:1.13;color:#ffca84}
+#hud #signals{text-align:center}
+#hud #hint{margin:.2rem 0 0;font-size:max(9px,.78rem)}
+#hud #radio{
+  left:var(--next);top:calc(var(--top) + 7.3rem);max-width:min(23rem,26vw);transform:none;
+  align-items:start;flex-direction:column;gap:.24rem;padding:.5rem .75rem
+}
+#hud #transcript{font-size:max(10px,.9rem)}
+#hud:has(#toast:not([hidden])) #radio{top:calc(var(--top) + 8.7rem)}
+
+/* Time-trial sector and dive ghost stay under their respective clocks.
+   The tyre monitor can be on with either the clock alone or a lab delta. */
+#hud :is(#systems,#grip,#labDelta),#diveHUD #diveDelta{
+  top:calc(var(--top) + 5.44rem);width:var(--panel);background:var(--face);clip-path:var(--edge-cut)
+}
+#hud #labDelta,#diveHUD #diveDelta{left:auto;right:var(--off);text-align:right}
+#hud:has(#labDelta:not([hidden])) #grip{top:calc(var(--top) + 10.3rem)}
+#hud #systems,#hud #grip{font-size:max(9px,.78rem)}
+#hud #grip :is(#loadG,#loadAero,#roadReadout){font-size:max(9px,.69rem);white-space:normal}
+#hud #grip :is(em,i),#hud #radio small,#hud #pedals small,
+#diveHUD #diveDelta small{font-size:max(9px,.76rem)}
+#hud #grip #rotors{letter-spacing:0}
+#hud #grip{line-height:1.29}
+#hud #systems :is(#stint,#projection,#wingHealth){font-size:max(9px,.74rem)}
+#hud #stint{letter-spacing:.04em}
+
+/* Keep the secondary telemetry by the speed, away from the map. The wheel
+   in cockpit view carries speed and revs, but cannot replace the drift,
+   approach speed, wind, current, target depth or lock warnings. */
+:is(#flightHUD,#orbitHUD,#diveHUD) .raceReadout{
+  top:auto;bottom:var(--top);right:var(--off);width:15.5rem;text-align:right
+}
+:is(#flightHUD,#orbitHUD,#diveHUD) .raceReadout section{
+  position:static;background:none;border:0;clip-path:none;padding:0;min-width:0;box-shadow:none
+}
+:is(#flightHUD,#orbitHUD,#diveHUD) .raceSpeed b{font-size:2.95rem;line-height:1}
+.raceSpeed em{color:var(--a);font-size:1.27rem}
+:is(#flightHUD,#orbitHUD,#diveHUD) .raceReadout span{
+  display:block;margin:.25rem 0 0;padding:0;font:700 max(9px,.8rem)/1.2 var(--reg);
+  letter-spacing:.055em;color:var(--info,var(--a));white-space:normal
+}
+:is(#flightHUD,#orbitHUD,#diveHUD) .raceReadout .raceLevel{
+  display:grid;grid-template-columns:auto auto;align-items:baseline;
+  border-top:1px solid #a4bed75e;margin-top:.53rem;padding-top:.47rem
+}
+:is(#flightHUD,#orbitHUD,#diveHUD) .raceReadout .raceLevel small{
+  text-align:left;color:var(--info,var(--a));letter-spacing:.045em;margin:0
+}
+:is(#flightHUD,#orbitHUD,#diveHUD) .raceLevel b{font-size:1.43rem}
+.raceLevel span{grid-column:1/-1}
+:is(#flightHUD,#orbitHUD,#diveHUD) .raceReadout:has(.raceSpeed[hidden]) .raceLevel{margin-top:0;padding-top:0;border:0}
+#orbitHUD .raceReadout #orbitVector.risk{--info:#ffce82;border-color:#ffa54e}
+#orbitHUD .raceReadout #orbitVector.risk b{color:#ffce82}
+.raceReadout.cockpit .raceSpeed :is(b,em,div){display:none}
+#hud #dash,#hud #pedals{background:var(--face);width:var(--panel)}
+#hud #dash{bottom:calc(var(--top) + 3.6rem);border-top:.18rem solid var(--a)}
+#hud #pedals{clip-path:var(--edge-cut)}
+#flightProgress,#orbitProgress,#diveProgress{bottom:2.25vh;left:var(--off);right:var(--off)}
+
+/* The review map lives inside the replay overlay, leaving clean photos
+   and the intro / finish films free of instrument layers. */
+.raceMap{
+  position:absolute;left:calc(var(--off) - .65rem);bottom:var(--top);width:18.75rem;
+  filter:drop-shadow(0 .15rem .32rem #030e1f);pointer-events:none
+}
+.raceMap:before{content:'';position:absolute;inset:-12% -14%;background:radial-gradient(ellipse,#041125b8,transparent 70%);z-index:-1}
+.raceMap canvas,#hud #map{display:block;position:static;width:100%;height:auto;filter:none}
+.raceMap output{
+  position:absolute;bottom:93%;left:.7rem;padding:.43rem .72rem;
+  background:var(--face);border-left:.18rem solid currentColor;color:var(--a);
+  font:italic 700 1.29rem/1 var(--cond);letter-spacing:.04em
+}
+.raceMap output.deep{color:#ffbb69}
+:is(#flightHUD,#orbitHUD,#diveHUD).review>.raceMap{display:block!important;bottom:calc(6vh + 5rem)}
+#film:not(.replay) .raceMap{display:none}
+#film.replay .raceMap{bottom:calc(13vh + 5rem)}
+@media(max-aspect-ratio:4/3){
+  #film.replay .raceMap{bottom:calc(20vh + 5rem)}
+}

@@ -15,6 +15,7 @@ export function nextCorner(track,race,p){
   const target=Math.round(Math.min(94,speed(apex))*3.6);
   const early=speed(p.s+p.speed*.22);
   const brake=p.speed>early+.45&&p.speed*3.6>target+3;
-  const phase=brake?'Brake':distance>0?Math.ceil(distance/5)*5+' m':distance>-(t.end-t.start)/2?'Turn in':'Exit';
-  return {number:i+1,side:t.dir>0?'Right':'Left',target,brake,phase};
+  const range=distance>0?Math.ceil(distance/5)*5+' m':'In turn';
+  const phase=brake?'Brake':distance>0?range:distance>-(t.end-t.start)/2?'Turn in':'Exit';
+  return {number:i+1,range,side:t.dir>0?'Right':'Left',target,brake,phase};
 }

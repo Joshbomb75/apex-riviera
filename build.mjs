@@ -7,7 +7,7 @@ const out='dist';
 fs.mkdirSync(out,{recursive:true});
 const bundle=await build({entryPoints:['src/main.js'],bundle:true,format:'iife',target:'chrome120',minify:true,write:false,legalComments:'inline'});
 const js=bundle.outputFiles[0].text;
-let style=['src/style.css','src/flight/event.css','src/lab/lab.css','src/orbit/hud.css','src/dive/hud.css','src/raceMenu.css']
+let style=['src/style.css','src/flight/event.css','src/lab/lab.css','src/orbit/hud.css','src/dive/hud.css','src/raceMenu.css','src/raceHud.css']
   .map(path=>fs.readFileSync(path,'utf8')).join('\n');
 const cards={azur:'port-azur',summit:'col-du-vent',dune:'sirocco-park',canyon:'canyon',fjord:'frostfjord',orbit:'earthrise',dive:'borealis'};
 for(const [id,name] of Object.entries(cards)){

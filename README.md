@@ -1,4 +1,4 @@
-# APEX · Riviera Grand Prix 4.3
+# APEX · Riviera Grand Prix 4.4
 
 Race through the streets of Port Azur, climb Col du Vent and slipstream down the long straight at Sirocco Park. Fly over a canyon or a glacier, then take a jet-powered car into orbit. Dive beneath Arctic ice at Borealis Sound. Seven original courses, playable offline.
 
@@ -17,7 +17,9 @@ Extract the **entire ZIP** into a fresh folder, then open **Apex Riviera.exe**. 
 - **Settings → Graphics** has five presets from Low to Ultra+. Open **Advanced** to tune individual effects. **Performance test** contains Quick sample, All seven, Road comparison and Circuit test.
 - Try a low chase camera on the Canyon Flight ramp. Watch the lift gear beneath the wings, then switch to Earthrise or Borealis Sound and follow the two curved canopy shells up from the sides.
 
-[4.3 notes](releases/4.3.0.md) · [Build and test](#source-build)
+- **Read the race** in the same place on all seven circuits. Position, lap and the next cue sit at the upper left, timing at the upper right. The lower-left map follows you through turns, gates, recovery and replay. At Borealis Sound it distinguishes the overlapping channels by name and depth.
+
+[4.4 notes](releases/4.4.0.md) · [4.3 notes](releases/4.3.0.md) · [Build and test](#source-build)
 
 ## Features introduced in 4.2
 
@@ -310,6 +312,8 @@ npm test
 npm run build
 ```
 
+After building, run `node tests/menu-layout.mjs` and `npm run test:hud` in Chromium. The checks cover all seven circuits, map geometry, repeat starts, timing, replay and photo mode at multiple viewport sizes.
+
 Open dist/index.html in a WebGL 2 browser to play locally. On systems with Chromium installed, set CHROME to the browser executable path and run npm run test:play for an optional headless software-rendering test. This can take several minutes. The default browser executable is /usr/bin/chromium. Run npm run test:render for deterministic race, camera and quality checks and JPEG output under /tmp/.
 
 `npm test` covers driving physics, race timing, recording, suspension, head movement, visor simulation, gamepad feedback, profile scaling and benchmark measurements. Set WIDTH=1600 for larger render captures. Run `node tests/paddock.mjs` after building to check the selector, live car changes, session flow, pit stops and venue switching in Chromium. Run `npm run test:wheel` after building for simulated device, menu and disconnect tests. Run `npm run test:season` to drive the real season menus and sessions in Chromium with rendering stubbed out. Run `npm run test:landscapes` for WebGL captures under dist/views including both weather settings, motion and low quality. Use `npm run test:flight` for the full event and control flow with a simulated clock and `npm run test:canyon` for WebGL views including wet flight and replays. Set `COURSE=fjord` to repeat the camera tests on the ice course. Run `node tests/orbit-views.mjs` for the orbital camera sweep, `node tests/orbit-audio.mjs` for audio, and `node tests/driver-views.mjs` after building to play through the HUD and menus with real WebGL and a controlled clock. These tests do not measure RTX 5060 performance.
@@ -325,7 +329,7 @@ Place the official Electron 45.7.0 x64 runtime archive in runtime/ beside SHASUM
 ```sh
 curl -fL https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-win32-x64.zip -o runtime/electron-v45.7.0-win32-x64.zip
 npm run package
-unzip -tq Apex-Riviera-4.3.0-Windows-x64.zip
+unzip -tq Apex-Riviera-4.4.0-Windows-x64.zip
 ```
 
 The portable build uses an unmodified runtime executable with a new filename. The game itself is unsigned. The Linux desktop and benchmark smoke tests in tests/ are optional. They expect the matching Electron Linux x64 archive extracted under runtime/linux/ and the unpacked app directory from npm run package.

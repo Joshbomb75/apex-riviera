@@ -1,3 +1,4 @@
+import {raceMap} from './raceMap.js';
 import {nextCorner} from './coach.js';
 import {standings,racePoints} from './weekend.js';
 import {duration} from './session.js';
@@ -9,40 +10,14 @@ function print(id,msg){
 function bar(id,f){el(id).style.width=Math.max(0,Math.min(100,100*f))+'%'}
 
 export function createHud(track){
-  const circuit=new Path2D();
-  const map=el('map').getContext('2d');
-  const {minX,maxX,minZ,maxZ}=track.bounds;
-  const zoom=Math.min(392/(maxX-minX),380/(maxZ-minZ));
-  const point=s=>{
-    const p=track.sample(s).pos;
-    return [230+zoom*(p.x-(maxX+minX)*.5),220+zoom*(p.z-(maxZ+minZ)*.5)];
-  };
-  for(let i=0;i<track.length;i+=4)circuit.lineTo(...point(i));
-  circuit.closePath();
-  const grid=point(85);
+  const drawMap=raceMap(el('hud'),el('map'));
   const lamps=Array.from(el('lamps').children);
-  function drawMap(cars){
-    map.clearRect(0,0,460,440);
-    map.lineJoin='round';
-    map.lineWidth=19;
-    map.strokeStyle='#06202aab';map.stroke(circuit);
-    map.lineWidth=8;
-    map.strokeStyle='#fffffff2';map.stroke(circuit);
-    map.fillStyle='#172129';
-    map.fillRect(grid[0]-18,grid[1]-5,36,10);
-    for(let i=cars.length-1;i>=0;i--){
-      const c=cars[i],p=point(c.s);
-      map.beginPath();
-      map.arc(...p,i?9:15,0,2*Math.PI);
-      map.fillStyle=i?'#ff993d':'#32f7ce';map.fill();
-      map.lineWidth=i?3:5;map.strokeStyle='#091820';map.stroke();
-    }
-  }
-  let projectedSession,lastOrder,mapRace,mapTime=-1,guideTime=-1;
+  let drawReplay;
+  let projectedSession,lastOrder,guideTime=-1;
   const coach=el('coach');
   function guide(s,settings){
     const p=s.player;
-    if(!settings.coach||s.countdown>0||p.pitting||s.solo&&p.invalidLap&&p.speed<1){coach.hidden=true;return}
+    if(!el('toast').hidden||s.countdown>0||p.pitting||s.solo&&p.invalidLap&&p.speed<1){coach.hidden=true;return}
     const now=s.race.time;
     if(!coach.hidden&&now>=guideTime&&now-guideTime<.05)return;
     guideTime=now;
@@ -50,9 +25,10 @@ export function createHud(track){
     coach.hidden=!turn;
     if(!turn)return;
     coach.firstElementChild.textContent='T'+turn.number+'  /  '+turn.side;
-    coach.children[1].textContent=turn.phase;
+    coach.children[1].textContent=settings.coach?turn.phase:turn.range;
+    coach.lastElementChild.hidden=!settings.coach;
     coach.lastElementChild.textContent=turn.target+' km/h';
-    coach.classList.toggle('braking',turn.brake);
+    coach.classList.toggle('braking',settings.coach&&turn.brake);
   }
   function championship(s){
     const active=!!s.priorOrders;
@@ -73,9 +49,10 @@ export function createHud(track){
     const rank=standings(rounds,rounds.length).findIndex(r=>r.id===0)+1;
     print('liveRank','P'+rank+'  /  +'+racePoints[order.indexOf(0)]+' pts');
   }
-  return (s,settings,pad,best)=>{
+  function display(s,settings,pad,best){
     const {player:p,race,solo}=s;
-    el('position').firstElementChild.hidden=solo;
+    el('field').hidden=solo;
+    print('rankLabel',solo?'Session':'Position');
     el('laps').hidden=solo;
     print('field','/ '+race.cars.length);
     print('laps','/ '+s.totalLaps);
@@ -104,7 +81,7 @@ export function createHud(track){
     el('officials').hidden=!notice;
     print('officials',notice);
     championship(s);
-    print('rank',s.position); print('lap',s.lap);
+    print('rank',solo?'Solo':'P'+s.position); print('lap',s.lap);
     print('time',duration(s.elapsed));print('best',duration(best));
     el('dash').hidden=settings.view===0;
     print('speed',Math.round(p.speed*3.6));print('gear',p.gear);
@@ -115,7 +92,7 @@ export function createHud(track){
     const active=race.time<s.messageTime;
     const brake=!p.pitting&&!settings.assist&&p.speed>p.targetSpeed+.25&&p.brake<.36;
     const shift=p.shiftDenied>0?'Downshift blocked':p.limiter&&p.gear<8?(pad?'Shift up  ·  A':'Shift up  ·  '+settings.key('KeyE')):'';
-    el('toast').hidden=!active&&!brake&&!shift;
+    el('toast').hidden=s.countdown>0||!active&&!brake&&!shift;
     el('toast').style.color=active?'':'#ff795e';
     print('toast',shift||(active?s.message:'Brake'));
     let left=false,right=false;
@@ -128,12 +105,13 @@ export function createHud(track){
     }
     el('left').hidden=!left;el('right').hidden=!right;
     guide(s,settings);
-    // Repaint the map at most 30 times per simulation second while keeping
-    // the speed, controls, flags and proximity warnings at display rate.
-    if(mapRace!==race||race.time<mapTime||race.time-mapTime>=1/30-1e-6){
-      drawMap(race.cars);
-      mapRace=race;
-      mapTime=race.time;
-    }
+    drawMap(track,race);
+  }
+  // Keep the review map inside the film overlay. H, photo mode and menu
+  // transitions then hide it together with the other replay controls.
+  display.replay=race=>{
+    drawReplay??=raceMap(el('film'));
+    drawReplay(track,race);
   };
+  return display;
 }
