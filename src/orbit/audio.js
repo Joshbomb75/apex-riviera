@@ -1,3 +1,4 @@
+import {pinStrike,seatLoad} from '../cabin.js'
 // The station deck carries the regular car and its reflections. Only sounds
 // coupled to the cabin cross the airlock: feed pumps, steering jets through
 // the frame, navigation tones and magnetic capture.
@@ -94,7 +95,10 @@ export class OrbitAudio {
       if(reset&&!this.muted)this.cue(196,.105,.43)
     }else{
       this.travel=clamp((abs(p.canopy-this.canopy)+.74*abs(p.jets-this.jets))/dt)
-      if(this.canopy<1&&p.canopy===1){
+      const lock=pinStrike(this.canopy,p.canopy)
+      if(lock<0)this.mix.latch(.21,1.33*rate,true)
+      if(lock>0){
+        this.cue(0,.10,.09,.045)
         this.mix.latch(.35,1.02*rate)
         this.cue(880,.065,.32,.11)
       }
@@ -186,10 +190,10 @@ export class OrbitAudio {
     set(outside.gain,p.air?0:(1-.51*closed)*(1-pressure),p.air?.029:.067)
     set(slide.gain.gain,.24*this.travel)
     set(slide.source.playbackRate,(.27+.24*p.canopy+.13*p.jets)*this.playback)
-    set(vents.gain.gain,.086*p.canopy+.32*this.travel+.18*exchange)
+    set(vents.gain.gain,.086*p.canopy+.32*this.travel+.18*exchange+.26*seatLoad(p.canopy))
     // A pressurising seal whistles as the last gap closes, then
     // settles to the low cabin ventilation note as pressure equalises.
-    set(vents.filter.frequency,510+1080*this.travel+740*exchange,.074)
+    set(vents.filter.frequency,510+1080*this.travel+740*exchange+1410*seatLoad(p.canopy),.074)
     set(vents.filter.Q,.75+.92*exchange)
     set(vents.source.playbackRate,(.87+.14*pressure+.28*this.travel)*this.playback)
 

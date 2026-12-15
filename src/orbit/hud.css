@@ -43,3 +43,5 @@
 #orbitFilm b{font:700 .8rem/1.2 var(--reg);color:white;white-space:pre;letter-spacing:.06em}
 #orbitFilm div{width:100%;height:.18rem;background:#a7bed76e}
 #orbitFilm i{display:block;height:100%;background:var(--a)}
+
+#orbitVector.locking{--info:#ffd18c}

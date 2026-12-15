@@ -1,3 +1,4 @@
+import {pinStrike} from '../cabin.js'
 // Airborne sound is attenuated through the pressure canopy. Pump vibration
 // and turbulent water coupled into the hull bypass the exterior low-pass.
 import {pressure,cavitation,wakeAt} from './hydrodynamics.js'
@@ -198,7 +199,16 @@ export class DiveAudio{
     if(live){
       this.travel=clamp((abs(p.canopy-this.canopy)+.6*abs(p.covers-this.covers)+
         .81*abs(p.jets-this.jets)+.45*abs(p.fins-this.fins))/dt)
-      if(p.canopy===1&&this.canopy<1)this.mix.latch(.37,1.66)
+      const lock=pinStrike(this.canopy,p.canopy)
+      if(this.canopy<.90&&p.canopy>=.90)
+        this.pulse(this.mix.hiss,.87,.25,0,.034,.49,4200,460)
+      if(lock>0){
+        this.mix.latch(.32,1.66*this.playback)
+        this.pulse(this.mix.hit,1.35,.17,.48,.004,.11,2330,677,.042)
+      }else if(lock<0){
+        this.pulse(this.mix.hiss,.76,.25,0,.024,.55,980,4110)
+        this.mix.latch(.17,1.4*this.playback,true)
+      }
       if(p.covers===1&&this.covers<1)this.mix.latch(.22,1.22)
       if(p.canopy===0&&this.canopy>0)this.mix.latch(.19,1.4,true)
       if(p.jets===0&&this.jets>0)this.mix.latch(.17,.92,true)

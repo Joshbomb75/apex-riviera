@@ -1,3 +1,4 @@
+import {pressureCycle} from '../orbit/canopy.js';
 // Two pressure-shell leaves close over the existing halo. The nacelles
 // then extend on telescoping rails. Pose everything from the recorded car
 // state so the mechanism can also run backwards on a replay seek.
@@ -461,7 +462,7 @@ export function createOrbitalKit(model,color){
   const light=new T.MeshBasicMaterial({color:new T.Color(.07,2,4)});
   const paint=material(color,.27,.21),panels=[],jets=[];
   for(const side of [-1,1]){
-    panels.push(shell(kit,side,alloy,ceramic,light));
+    panels.push(pressureCycle(shell(kit,side,alloy,ceramic,light)));
     jets.push(pod(model,kit,side,paint,alloy,ceramic,light));
   }
   return (c,t)=>{

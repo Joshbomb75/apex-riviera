@@ -18,13 +18,13 @@ export function filmAt(s){
 export function canopyFilm(renderer,grain){
   const scene=new T.Scene(),camera=new T.Camera()
   const u={crossing:{value:0},screen:{value:null},grain:{value:grain},clock:{value:0},phase:{value:new T.Vector4()},
-    aspect:{value:1}}
+    runoff:{value:0},aspect:{value:1}}
   const mat=new T.ShaderMaterial({
     uniforms:u,depthTest:false,depthWrite:false,toneMapped:false,
     vertexShader:'varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}',
     fragmentShader:`
       uniform sampler2D screen,grain;
-      uniform float clock,aspect,crossing;
+      uniform float clock,aspect,crossing,runoff;
       uniform vec4 phase;
       varying vec2 st;
       // Randomly offset spherical caps in cells. Distort each normal
@@ -56,8 +56,12 @@ export function canopyFilm(renderer,grain){
         float front=1.-smoothstep(-.07,.21,meniscus-.09-.44*splash);
         float draining=smoothstep(.34,.67,sheet*.82+.47*edge+.35*wash.r-.29);
         float film=max(front*splash,draining*sheet);
-        vec2 bead=vec2(p.x,p.y-.19*p.x*p.x);
-        vec3 drops=cap(bead*19.,-t*1.84)+cap(bead*47.,-t*3.4)*.68;
+        // Drops on the hydrophobic top coat accelerate away from the
+        // sight line as we climb the ramp. Drive drift by metres travelled
+        // so backing up a replay restores each individual drop.
+        vec2 bead=vec2(p.x*exp(-runoff*.38),p.y-.19*p.x*p.x-.22*runoff);
+        float run=runoff*runoff;
+        vec3 drops=cap(bead*19.,-run*4.85)+cap(bead*47.,-run*7.1)*.68;
         vec3 air=cap(flow*20.,t*1.8)+cap(flow*51.,-t*.93)*.61;
         vec3 lens=drops*beads*(.37+.63*edge)+air*bubbles*(.48+.63*edge);
         // Keep instruments, gloves and the lower cockpit surround on
@@ -75,6 +79,8 @@ export function canopyFilm(renderer,grain){
         c=mix(c,froth,film*(.35*splash+.25+.21*white));
         // Shining upper rim and a narrow shadow at the base of each bead.
         c+=vec3(.66,.89,1.)*(lens.z*.44+.49*lens.y);
+        float glint=pow(max(0.,.8*drops.y-.6*drops.x),8.);
+        c+=vec3(.84,.94,1.)*min(glint,.9)*beads*glass*.41;
         c+=film*smoothstep(.58,.86,wash.g)*.25;
         c+=glass*vec3(.33,.51,.62)*line*(.36+.54*foam.g);
         gl_FragColor=vec4(c,1.);
@@ -95,6 +101,7 @@ export function canopyFilm(renderer,grain){
       frame.magFilter=frame.minFilter=T.LinearFilter
     }
     u.crossing.value=eye*.71
+    u.runoff.value=smooth(distance(car.s)-waterOut,-8,151)
     u.clock.value=t
     u.aspect.value=size.x/size.y
     u.phase.value.set(spray,bubbles,sheet,beads)

@@ -39,3 +39,5 @@
 
 /* Keep the jets and tail in the frame when the hangar uses a 16:9 still. */
 #panel:is(.hangar,.flightHelp)[data-course="dive"]{background-position:center,center,right center,center}
+
+#diveDepth.locking{--info:#ffd18c}

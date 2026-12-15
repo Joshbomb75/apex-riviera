@@ -1,3 +1,4 @@
+import {cabinState} from '../cabin.js'
 import {approachCue} from '../flight/approach.js'
 import {specialHelp} from '../replayControls.js'
 import {Vector3} from 'three'
@@ -68,6 +69,8 @@ export function orbitHud(){
     if(hud.hidden)return
     hud.className=''
     const p=r.player,s=distance(p.s),f=sample(s)
+    const seal=cabinState(p.canopy,s>=dock)
+    vector.classList.toggle('locking',p.canopy>0&&p.canopy<.985)
     const gate=gates[p.gates],air=p.air,approach=air&&!gate
     const mode=r.assist?'Guided':'Direct'
     set(place.children[1],r.cars.length===1?'Solo':'P'+r.position+' / '+r.cars.length)
@@ -115,7 +118,7 @@ export function orbitHud(){
       label='Launch   /   '+m(launch-s)
       warn=s>220&&p.speed<launchSpeed
       guide=warn?'Accelerate   /   160 km/h':p.jets===1?'Ready for release':
-        p.jets>0?'Jets extending':p.canopy>0?'Sealing cockpit':'Full throttle'
+        p.jets>0?'Jets extending':p.canopy>0?seal:'Full throttle'
     }else if(s<ring){
       label='Right turn   /   '+m(ring-s)
       guide='Station ring'
@@ -143,7 +146,7 @@ export function orbitHud(){
     vector.classList.toggle('risk',approach&&!p.capture&&dock-s<65&&
       (Math.abs(p.x)>8||Math.abs(p.vertical)>7||p.y<-.7))
     set(vector.lastElementChild,air?signed(p.vertical)+' m/s   ·   '+axis:
-      elevated?'Jets   '+Math.round(100*p.jets)+'%':m(length-s)+'   to line')
+      elevated?seal+'   /   Jets '+Math.round(100*p.jets)+'%':m(length-s)+'   to line')
   }
 
   function showReplay(replay,hidden,pad){

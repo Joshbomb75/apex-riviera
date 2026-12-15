@@ -1,3 +1,4 @@
+import {pressureCycle} from '../orbit/canopy.js';
 // Pressure shell, wheel skirts and twin pump jets. Each pose comes from the
 // sampled car, never from a running tween, so replay can seek through a dive.
 import * as T from 'three';
@@ -506,7 +507,7 @@ export function createDiveKit(model,color){
   const light=new T.MeshBasicMaterial({color:strip});
   const canopy=[],skirts=[],pumps=[];
   for(const side of [-1,1]){
-    canopy.push(shell(kit,side,rim,collar,light));
+    canopy.push(pressureCycle(shell(kit,side,rim,collar,light)));
     skirts.push(fairing(kit,mounts,model,side,true,color),fairing(kit,mounts,model,side,false,color));
     pumps.push(waterjet(kit,mounts,side,color));
   }

@@ -1,3 +1,4 @@
+import {cabinState} from '../cabin.js'
 import {approachCue} from '../flight/approach.js'
 import {specialHelp} from '../replayControls.js'
 import {length,gates,launch,split,merge,landing,waterIn,waterOut,hairpin,distance} from './course.js'
@@ -30,6 +31,8 @@ export function diveHud(){
     if(hud.hidden)return
     hud.className=''
     const p=r.player,s=distance(p.s),deep=(p.route||p.selection)===2
+    const seal=cabinState(p.canopy,s>=waterOut)
+    depth.classList.toggle('locking',p.canopy>0&&p.canopy<.985)
     const inWater=s>=waterIn&&s<waterOut
     const target=diveCue(p)
     const down=pad?'Stick ↑':key('KeyQ'),up=pad?'Stick ↓':key('KeyE')
@@ -54,7 +57,7 @@ export function diveHud(){
       warn=true
     }else if(s<launch){
       label='Slipway   /   '+m(launch-s)
-      text=p.jets>.92?'Fins deploying':p.covers>.9?'Waterjets':p.canopy>=.99?'Wheel fairings':p.canopy>0?'Sealing canopy':'Approach'
+      text=p.jets>.92?'Fins deploying':p.covers>.9?'Waterjets':p.canopy>=.99?'Wheel fairings':p.canopy>0?seal:'Approach'
     }else if(p.air){
       const guide=target.pitch>0?up+'  Rise':target.pitch<0?down+'  Dive':'Hold depth'
       if(!r.assist&&!p.capture){
@@ -92,7 +95,7 @@ export function diveHud(){
     put(depth.firstElementChild,inWater?'Depth':p.canopy>0?'Cockpit seal':'Surface')
     put(depth.children[1],inWater?p.depth.toFixed(1)+' m':p.canopy>0?Math.round(100*p.canopy)+'%':p.wetTyres>0?'Wet':'Dry')
     put(depth.lastElementChild,inWater?signed(p.vertical)+' m/s  ·  '+m(p.targetDepth)+' target':
-      p.canopy>0?'Jets   '+Math.round(100*p.jets)+'%':views[view])
+      p.canopy>0?seal+'   /   Jets '+Math.round(100*p.jets)+'%':views[view])
     put(speed.firstElementChild,inWater?'Waterjets':'Gear   '+p.gear)
     put(speed.children[1],String(Math.round(p.speed*3.6)))
     put(speed.lastElementChild,inWater&&p.current>.1?'Current  '+signed(p.current)+' m/s':assist)
