@@ -1,4 +1,5 @@
 import {photo} from './photo.js';
+import {FreeLook} from './freeLook.js';
 import {frameCamera,renderFrame} from './photoLens.js';
 import {releaseScene} from './sceneResources.js';
 import {cloudVolume,cloudShader,configureAir} from './daylight.js';
@@ -378,6 +379,7 @@ export function createGraphics(canvas,settings){
   car.add(helmet);
   const cascades=sunCascades(scene,sun);
   const driver=new HelmetMotion();
+  const glance=new FreeLook();
   let wet=null,golden=false,avoidance=0,profile,lastRace=null;
   renderer.info.autoReset=false;
   const updateSettings=()=>{
@@ -418,7 +420,7 @@ export function createGraphics(canvas,settings){
   updateSettings();
   addEventListener('resize',updateSettings);
   let lastRecovery=-1,lastFrameTime=-1;
-  function draw(dt,t,race,lap,menu,behind,film=null){
+  function draw(dt,t,race,lap,menu,behind,film=null,pad=null){
     renderer.info.reset();
     wind.value=t;
     track.setTime?.(t);
@@ -432,6 +434,7 @@ export function createGraphics(canvas,settings){
     celebration(film);
     const movingCam=!photo.active&&film?.view===-1;
     const view=photo.active?1:film?.view??settings.view;
+    glance.update(photo.active||film||menu||behind?null:pad,dt,settings.deadzone,race);
     const {quality}=settings;
     track.updatePit?.(race.cars,t);
     const p=race.cars[0],speed=p.speed;
@@ -542,7 +545,7 @@ export function createGraphics(canvas,settings){
       signal=damp(signal,p.impact,24,dt);
       const head=driver.update(p,dt);
       const yawLag=helmetCam?clamp(-p.yawRate*.021,-.05,.05)*settings.motion:0;
-      const bob=settings.motion*(cockpit ? headMotion(p,t,helmetCam) : (.0003+.0014*p.rpm)*Math.sin(t*102)+.006*p.shock*Math.sin(t*51)+.029*signal*Math.sin(t*81));
+      const bob=settings.motion*(cockpit ? headMotion(p,t,helmetCam) : (.0003+.0014*p.rpm)*Math.sin(t*102)+.006*p.shock*Math.sin(t*51)+.009*signal*Math.sin(t*51));
       const zoom=settings.motion*clamp((speed-18)*.048,0,4);
       if(behind){
         world(camera.position,0,1.18,2.82);
@@ -571,6 +574,7 @@ export function createGraphics(canvas,settings){
           camera.rotateX(-.013+settings.motion*(.004*longG-.35*p.pitch));
           camera.rotateZ(settings.motion*(.008*latG-.25*p.roll));
         }
+        glance.turn(camera,true);
         fov(settings.fov+(helmetCam?3:.0)+zoom);
       } else if(view===1||view===3){
         const low=view===1;
@@ -579,10 +583,12 @@ export function createGraphics(canvas,settings){
         // Chase view lags behind the turn without swinging into the barriers.
         const gap=low?4.67+speed*.003+.09*fore:6.5+.005*speed;
         world(camera.position,clamp(-load*.19,-.72,.72),low?1.42+.055*fore+2*bob:2.12+.08*fore+2*bob,gap);
-        const ref=track.sample(p.s-gap);
+        world(look,0,low?.77:.79,low?-.55:-3.7);
+        const distance=glance.orbit(car.position,camera.position,look,camera.up,gap);
+        const ref=track.sample(p.s-distance);
         const offset=ref.right.dot(pos.subVectors(camera.position,ref.pos));
         camera.position.addScaledVector(ref.right,safeOffset(offset,8.25)-offset);
-        world(look,0,low?.77:.79,low?-.55:-3.7);
+        glance.clear(car.position,camera.position,look,camera.up,gap);
         camera.lookAt(look);
         camera.rotateZ(-.006*load);
         fov((low?54:57)+zoom*1.6);
@@ -590,6 +596,7 @@ export function createGraphics(canvas,settings){
         world(camera.position,0,1.50+bob,.77);
         camera.quaternion.copy(car.quaternion);
         camera.rotateX(-.135);
+        glance.turn(camera,false);
         fov(68+zoom);
       }
     }

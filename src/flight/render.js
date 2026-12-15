@@ -1,4 +1,5 @@
 import {photo} from '../photo.js';
+import {FreeLook} from '../freeLook.js';
 import {frameCamera,renderFrame} from '../photoLens.js';
 import {prepareCar} from '../flight/prepare.js';
 import {releaseScene} from '../sceneResources.js';
@@ -64,7 +65,7 @@ function makeCar(scene,id,settings,{sample,rampAngle}){
   return {model,update};
 }
 
-function setCamera(camera,car,p,view,t,s,{sample,curvature}){
+function setCamera(camera,car,p,view,t,s,{sample,curvature},glance){
   const world=(out,x,y,z)=>out.set(x,y,z).applyQuaternion(car.quaternion).add(car.position);
   const motion=s.motion??1,zoom=motion*clamp((p.speed-18)*.049,0,4.1);
   const bob=motion*(view===0 ? headMotion(p,t,s.helmet) : .0013*p.rpm*sin(t*102)+.006*p.shock*sin(t*51)+.026*p.impact*sin(t*81));
@@ -85,6 +86,7 @@ function setCamera(camera,car,p,view,t,s,{sample,curvature}){
       +.005*p.longG*motion-(p.air?.55*p.alpha:.37*p.pitch));
     // Stabilise the driver's horizon, keeping enough roll to read the bank.
     camera.rotateZ(-p.bank*(cockpit?.57:.25)+.005*p.latG*motion);
+    glance.turn(camera,cockpit);
     camera.fov=(cockpit?s.fov+(helmet?3:0):68)+zoom;
   }else{
     const director=view===3;
@@ -100,12 +102,16 @@ function setCamera(camera,car,p,view,t,s,{sample,curvature}){
       lerp(6.28,max(10.59+1.77*abs(p.bank),13.1/camera.aspect),inFlight)+p.speed*.003;
     camera.position.copy(car.position).addScaledVector(side,lateral).addScaledVector(forward,-gap);
     camera.position.y+=height;
+    const look=car.position.clone().addScaledVector(forward,director?.16:lerp(2.7,3.46,inFlight));
+    look.y+=director?.56:.89+air*(.28+1.5*p.climb);
+    const distance=glance.orbit(car.position,camera.position,look,up,gap);
     if(!air){
-      const f=sample(p.s-gap);
+      const f=sample(p.s-distance);
       const cross=(camera.position.x-f.x)*cos(f.yaw)-(camera.position.z-f.z)*sin(f.yaw);
       const edge=director?8.4:9.27;
       camera.position.addScaledVector(V(cos(f.yaw),0,-sin(f.yaw)),clamp(cross,-edge,edge)-cross);
       camera.position.y=max(camera.position.y,1.85);
+      glance.clear(car.position,camera.position,look,up,gap);
       if(director){
         // If the orbit runs out of lateral clearance at a wall, lift the
         // lens into a high pass instead of looking through the cockpit.
@@ -114,8 +120,6 @@ function setCamera(camera,car,p,view,t,s,{sample,curvature}){
       }
     }
     camera.up.copy(up);
-    const look=car.position.clone().addScaledVector(forward,director?.16:lerp(2.7,3.46,inFlight));
-    look.y+=director?.56:.89+air*(.28+1.5*p.climb);
     camera.lookAt(look);
     camera.rotateZ(p.bank*(director?.13:.24));
     camera.fov=director?45+11*inFlight:lerp(54,49,inFlight)+zoom;
@@ -238,6 +242,7 @@ export function createFlightGraphics(canvas,settings){
   const car=models[0],wheel=createWheel(settings.livery),rear=rearView(car);
   car.add(wheel);
   rear.rt.setSize(budget.mirrorWidth,budget.mirrorWidth/5);
+  const glance=new FreeLook();
   let mirror=0,lastView,lastCut;
   const shadow=V(),aim=V(),inverse=new T.Quaternion();
   const frame={camera,models,quality,menu:false,behind:false,post:!!optics};
@@ -252,7 +257,8 @@ export function createFlightGraphics(canvas,settings){
   }
   resize();
   addEventListener('resize',resize);
-  function draw(dt,race,view=1){
+  function draw(dt,race,view=1,pad=null){
+    glance.update(photo.active||view>=3?null:pad,dt,settings.deadzone,race);
     if(photo.active){dt=0;view=1}
     const p=race.cars[0],t=race.time-(race.countdown||0),cockpit=view===0;
     renderer.info.reset();
@@ -274,7 +280,7 @@ export function createFlightGraphics(canvas,settings){
     if(car.userData.haloPost)car.userData.haloPost.opacity=cockpit?[.17,1,0][settings.halo]:1;
     if(cockpit)wheel.userData.update(p.steer,Math.round(p.speed*3.6),p.gear,p.rpm,race.lap,p,t,wet,route.gates.length,settings.motion);
     if(photo.active||view===4)frameCamera(camera,models,p,'flight');
-    else setCamera(camera,car,p,view,t,settings,route);
+    else setCamera(camera,car,p,view,t,settings,route,glance);
     clouds(t,car);
     if(terrain.mist){
       const cover=terrain.mist(camera.position);

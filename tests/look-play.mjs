@@ -1,0 +1,208 @@
+// CHROME=/path/to/chromium node tests/look-play.mjs after npm run build.
+// Optional SHOTS=dir writes paired views. COURSE=azur selects one circuit.
+// Exercise the real controller, session, vehicles, cameras, HUD and menus.
+// Control the frame clock and skip GPU painting except for requested captures.
+import assert from 'node:assert/strict'
+import {mkdirSync,readFileSync} from 'node:fs'
+import {build} from 'esbuild'
+import {chromium} from 'playwright-core'
+
+const {CHROME='/usr/bin/chromium',COURSE,SHOTS,WIDTH=960}=process.env
+const courses={canyon:'Canyon Flight',fjord:'Frostfjord',orbit:'Earthrise',dive:'Borealis Sound',
+  azur:'Port Azur',summit:'Col du Vent',dune:'Sirocco Park'}
+const road=['azur','summit','dune']
+const read=path=>readFileSync(path,'utf8')
+const main=read('src/main.js').replaceAll('requestAnimationFrame(loop)','window.nextFrame=loop')
+  .replace("import {createGraphics} from './graphics.js';",`
+    import {createGraphics as roadGraphics} from './graphics.js'
+    import {createTrack} from './track.js'
+    // In special events only the home menu uses the road scene.
+    const createGraphics=(canvas,settings)=>window.special?
+      {renderer:{domElement:canvas},track:Object.assign(createTrack(null,settings.venue),{setLights(){}}),draw(){},dispose(){}}:
+      roadGraphics(canvas,settings)
+  `)
+  .replace('lab.tick(session);','sampleStep(session.player,input);lab.tick(session);')
+// The trajectory-only pass never needs a GPU reflection map or shader warmup.
+const probe=`
+import {PMREMGenerator} from 'three'
+if(!window.captures)PMREMGenerator.prototype.fromScene=()=>({texture:null,dispose(){}})
+window.currentMode=()=>mode
+window.pan=()=>photo.state?.x
+window.advance=millis=>window.nextFrame(last+millis)
+`
+const bundle=await build({
+  bundle:true,write:false,stdin:{contents:main+probe,resolveDir:process.cwd()+'/src'},
+  plugins:[{name:'observe-drive',setup(b){
+    b.onLoad({filter:/[\\/]src[\\/]flight[\\/]event\.js$/},({path})=>({
+      contents:read(path).replace('await graphics.prepare?.();','if(window.captures)await graphics.prepare?.();')
+        .replace('race.tick(step,input);','race.tick(step,input);sampleStep(race.player,input);')
+    }))
+    b.onLoad({filter:/[\\/]src[\\/](graphics|(?:flight|orbit|dive)[\\/]render)\.js$/},({path})=>({
+      contents:read(path).replace('renderFrame(renderer,scene,camera,',`
+        window.shot={view,pose:camera.matrixWorld.toArray()}
+        if(!window.paint)return
+        renderFrame(renderer,scene,camera,`)
+    }))
+  }}]
+})
+const html=read('src/index.html').replace(/<meta http-equiv=.*?>/,'')
+  .replace('<!--style-->',()=>read('dist/index.html').match(/<style>.*?<\/style>/s)[0])
+  .replace('<!--bundle-->',()=>'<script>'+bundle.outputFiles[0].text+'</script>')
+
+function controller({course,asphalt,captures}){
+  // The clock advances by integer milliseconds, even on a restart.
+  const time=performance.now.bind(performance)
+  performance.now=()=>Math.round(time())
+  window.captures=captures
+  window.special=!asphalt
+  const settings={venue:asphalt?course:'azur',manual:true,assist:false,wet:course==='summit',
+    preset:0,view:0,volume:0,films:false,rumble:0}
+  localStorage.setItem('riviera-08',JSON.stringify({settings}))
+  for(const key of ['riviera-flight-11','riviera-earthrise-16','riviera-borealis-19']){
+    const config={course,solo:true,hasField:true,view:0,assist:false,approach:'manual'}
+    localStorage.setItem(key,JSON.stringify({config}))
+  }
+  const pad={id:'Test controller',connected:true,index:0,mapping:'standard',axes:[0,0,0,0],buttons:[]}
+  navigator.getGamepads=()=>[pad]
+  window.trace=[]
+  window.sampleStep=(p,input)=>{
+    const {s,x,y,speed,gear,bank,pitch,heading,steer,air,aided,resets}=p
+    window.driver={s,x,y,speed,gear,bank,pitch,heading,steer,air,aided,resets,
+      steering:input.steer,climb:input.pitch}
+    const values=[s,x,y??0,speed,gear,bank,pitch,heading,steer,p.yaw??0,p.vertical??0,
+      input.steer,input.pitch??0,input.throttle,input.brake,input.shift??0]
+    if(!values.every(Number.isFinite))throw Error('Invalid telemetry '+values)
+    trace.push(values)
+  }
+  window.run=({ms,step=50,buttons=[],left=[0,0],right=[0,0],capture,disconnect})=>{
+    pad.connected=!disconnect
+    pad.axes=[...left,...right]
+    pad.buttons=Array.from({length:17},(_,i)=>({pressed:buttons.includes(i),value:+buttons.includes(i)}))
+    for(let t=0;t<ms;t+=step){
+      window.paint=capture&&t>=ms-2*step
+      advance(step)
+    }
+    return {mode:currentMode(),...window.shot,...window.driver}
+  }
+}
+
+// Project the new forward vector onto the old camera's right and up axes.
+// Comparing the same frame twice cancels steering, track banking and G loads.
+function compare(base,test,label){
+  const [a,b]=[base.pose,test.pose]
+  assert.equal(test.view,base.view,label)
+  assert.ok([...a,...b].every(Number.isFinite),label)
+  const dot=i=>-a[i]*b[8]-a[i+1]*b[9]-a[i+2]*b[10]
+  const [x,y,z]=[dot(0),dot(4),-dot(8)]
+  const note=label+' '+JSON.stringify({x,y,z})
+  if(label==='cockpit')assert.ok(x>.4&&y>.01,note)
+  else if(label==='chase')assert.ok(x<-.25,note)
+  else if(label==='tcam')assert.ok(y<-.08,note)
+  else if(label==='high')assert.ok(x>.25,note)
+  else assert.ok(z>.999,note)
+}
+
+async function drive(browser,course){
+  const asphalt=road.includes(course)
+  const page=await browser.newPage({viewport:{width:+WIDTH,height:Math.round(WIDTH*9/16)}})
+  const errors=[]
+  page.on('pageerror',e=>{errors.push(e.message);console.error(e)})
+  page.on('console',m=>{if(m.type()==='error'){errors.push(m.text());console.error(m.text().slice(0,400))}})
+  page.setDefaultTimeout(240000)
+  await page.route('**/*',r=>r.fulfill({contentType:'text/html',body:html}))
+  await page.addInitScript(controller,{course,asphalt,captures:!!SHOTS})
+  await page.goto('http://localhost/look')
+  const mode=id=>page.waitForFunction(id=>window.currentMode?.()===id,id)
+  const click=name=>page.locator('#choices button').filter({hasText:new RegExp('^'+name)}).first().click()
+  const run=options=>page.evaluate(options=>window.run(options),options)
+  async function staticMenu(id){
+    await mode(id)
+    const active=()=>page.locator('#choices button.active').textContent()
+    const initial=await active()
+    for(const right of [[1,0],[0,-1],[0,1],[0,0]]){
+      assert.equal((await run({ms:250,right})).mode,id)
+      assert.equal(await active(),initial)
+    }
+  }
+  await staticMenu('home')
+  await click('Race')
+  await click(courses[course])
+  await staticMenu('venues')
+  if(asphalt){await click('Race setup');await click('Time trial')}
+  else await click('Start event')
+  const live=asphalt?'drive':'sky',paused=asphalt?'pause':'skyPause'
+  await mode(live)
+  const baseline={}
+  let ticks
+  for(const look of [false,true]){
+    const sample=async(label,view,ms,right,buttons=[7],left=[0,0])=>{
+      const capture=!!SHOTS&&['cockpit','chase','tcam','high'].includes(label)
+      const state=await run({ms,right:look?right:[0,0],left,buttons,capture})
+      assert.equal(state.mode,live)
+      assert.equal(state.view,view)
+      if(!asphalt)assert.ok(state.air&&!state.resets&&!state.aided,JSON.stringify(state))
+      if(capture)await page.screenshot({path:SHOTS+'/'+course+'-'+label+(look?'-look':'-neutral')+'.jpg',quality:94})
+      if(look)compare(baseline[label],state,label)
+      else baseline[label]=state
+      return state
+    }
+    // No teleport or injected race state. Drive off the grid using RT.
+    const delay={canyon:11000,fjord:12500,orbit:11750,dive:11875}
+    const launch=await run({ms:delay[course]??5750,step:125,buttons:[7]})
+    assert.ok(launch.speed>10&&launch.s>0,JSON.stringify(launch))
+    if(asphalt)assert.equal(launch.gear,1)
+    const first=await sample('cockpit',0,400,[.85,-.45],[7,0],[.23,-.36])
+    const second=await sample('chase',1,350,[-.95,0],[7,3],[-.23,.33])
+    assert.ok(first.steering>.1&&second.steering<-.1)
+    if(asphalt)assert.equal(first.gear,2)
+    else assert.ok(first.climb<-.2&&second.climb>.2,'Pull left stick back to climb')
+    await run({ms:50,buttons:[7]})
+    await sample('tcam',2,350,[0,.9],[3,asphalt?6:7])
+    await run({ms:50,buttons:[7]})
+    if(asphalt){
+      await sample('high',3,350,[.9,0],[3,6])
+      const behind=await sample('behind',3,150,[-1,0],[4,1])
+      assert.equal(behind.gear,1)
+    }
+    await sample('centre',0,700,[.02,.01],[3,7])
+    ticks=await page.evaluate(look=>{
+      if(look){
+        if(trace.length!==reference.length)throw Error('Different step count')
+        const j=trace.findIndex((row,i)=>row.some((v,k)=>v!==reference[i][k]))
+        if(j!==-1)throw Error('Trajectory diverged at step '+j+' '+JSON.stringify([reference[j],trace[j]]))
+      }else window.reference=trace
+      const n=trace.length
+      window.trace=[]
+      return n
+    },look)
+    assert.ok(ticks>800)
+    await run({ms:50,buttons:[9],right:[1,0]})
+    await staticMenu(paused)
+    if(!look)await click('Restart')
+  }
+  await click('Instant replay')
+  await mode(asphalt?'film':'skyReplay')
+  await run({ms:200,right:[1,0]})
+  assert.equal(await page.evaluate(()=>pan()),undefined)
+  await run({ms:200,buttons:[5],right:[1,0]})
+  assert.ok(await page.evaluate(()=>pan()>0),'Photo mode keeps its independent right-stick pan')
+  await run({ms:50,buttons:[1]})
+  await run({ms:50})
+  await run({ms:50,buttons:[1]})
+  await mode(paused)
+  await click('Resume')
+  await run({ms:150,right:[1,0]})
+  assert.equal((await run({ms:50,disconnect:true})).mode,paused)
+  assert.deepEqual(errors,[])
+  console.log(courses[course],ticks,'identical physics steps,',asphalt?'four cameras and rear view':'three cameras in Direct')
+  await page.close()
+}
+
+const browser=await chromium.launch({executablePath:CHROME,args:[
+  '--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-dev-shm-usage','--disable-accelerated-2d-canvas'
+]})
+try{
+  if(SHOTS)mkdirSync(SHOTS,{recursive:true})
+  if(COURSE)assert.ok(Object.hasOwn(courses,COURSE))
+  for(const course of COURSE?[COURSE]:Object.keys(courses))await drive(browser,course)
+}finally{await browser.close()}

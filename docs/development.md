@@ -12,6 +12,30 @@ npm test
 npm run build
 ```
 
+## 4.9 contact and visibility
+
+- `npm test` covers the barrier response, shared car impulses, replay, recovery, free look and 24 pairs of sector runs. Run `node --test tests/handling.mjs` for the comparison alone. Both drivers start 95 m before turn-in at 71 m/s dry or 57 m/s wet in the same lane and gear. One brakes normally. The other holds the throttle and aims for the outside wall until two or more glances, then uses the same steering and pedal controller as the clean driver. Both must cross the mark 10 m before the next corner. Compare interpolated elapsed time without penalties.
+- `npm run test:handling` repeats the original Port Azur throttle-only exploit for ten simulated minutes per condition. It also measures assisted braking, sideslip and steering recovery and repeats the manual run with the left stick held 65% to the right from 219 m.
+- After building, `npm run test:look` runs paired controller inputs from the grid on all seven courses. It compares every sampled physics step with free look active and idle. Set `COURSE=canyon SHOTS=dist/glances` to render matching views for a single course. For interactive feel, retest a physical controller at low and high frame rates.
+- `npm run test:contact-views` renders the Port Azur incident fixtures. For the two-second sequences use `REEL=1 FPS=10 WIDTH=512 npm run test:contact-views`. The files under `dist/contact/` include both views, telemetry and stereo sound. See the script header for replaying the same inputs against earlier builds.
+- `npm run test:lan` exercises two clients on one host. See the [private LAN prototype](../prototype/lan/README.md) for separate browser inputs and two-PC verification. The offline build excludes this prototype.
+
+### 4.9.0 playtest results
+
+The following runs used fixed inputs and the 120 Hz simulation. Treat controller feel, braking confidence and comfort during head movement as separate driver checks.
+
+| Check | Observation |
+| --- | --- |
+| Port Azur Grand Prix, throttle held, default assists | 4.8.1 completed three invalid laps in the dry in 312.41 s before penalties. In 4.9.0 the four keyboard and gamepad runs stopped within Turn 1, 344–360 m from the grid in ten minutes. All six opponents finished each time. |
+| Steer clear after four seconds against the wall | Back inside 5.5 m from the centreline in 1.27–1.47 s. The steered keyboard trials at four decisions per second completed three valid laps in the dry and in night rain. |
+| Clean line against repeated shallow contact | The clean car reached the next braking zone 1.18–4.00 s earlier in the 24 scripted pairs across Port Azur T1, Col du Vent T2 and Sirocco Park T5. |
+| Port Azur straight, 58 m/s, 0.18 rad entry | At impact the old body angle jumped from +10.3° to −1.8° in one step. The new angle stayed at +10.3° on that step and reached −4.5° half a second later. |
+| Rear tap, rear quarter, squeeze and pileup | Both cars reacted. An off-centre hit can require opposite lock, especially on wet tyres with the aids off. With corrective steering the cars were clear of the walls after three seconds. |
+| Right stick | All 9,501 paired step samples matched between idle and active look. Repeated Canyon Flight on a steep bank after correcting screen-relative pitch and moving unsupported sandstone back onto the plateau. |
+| Two drivers | Two local HTTP clients finished in each order with matching times. Two browser contexts showed separate controls, cameras and HUDs. A second physical PC and a private network are still required for the LAN check. |
+
+Retest with physical controls and a novice driver. On the target PC check audio at the flag, force feedback, rumble and frame pacing. Keep multiplayer contact disabled during the two-PC test.
+
 ## Browser checks
 
 Build first, then set `CHROME` to the Chromium executable if it differs from `/usr/bin/chromium`. Software rendering can take several minutes and cannot predict performance on a gaming GPU.

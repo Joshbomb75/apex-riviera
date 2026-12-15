@@ -879,7 +879,7 @@ function setup(id,index=0){
       'Check temperatures, wear and grip. Press '+key('KeyT')+' to show the panel.',
       'Press '+key('KeyH')+' to hide the screen overlay. The steering wheel stays active.',
       'For gamepads with dual rumble. Reacts to kerbs, slip and contact.',
-      'Raise this if the car steers with the stick at rest.',
+      'Raise this if steering or the camera drifts with both sticks at rest.',
       'Shows the next turn and suggested speed based on grip. The guide never steers or brakes for you.',
       'Road race contact can bend the wing and suspension. Tyre stops reset alignment.',
       'Driving aids are saved on this device.'];
@@ -959,7 +959,7 @@ function help(fromSettings){
   helpFromSettings=fromSettings;
   const items=[
     ['Steer',key('KeyA')+' / '+key('KeyD')+' or ← / →','Left stick'],['Accelerate',key('KeyW')+' or ↑','RT'],['Brake',key('KeyS')+' or ↓','LT'],
-    ['Change camera',key('KeyC'),'Y'],['Look back',key('Space'),'LB'],['Recover car',key('KeyR'),'X'],
+    ['Change camera',key('KeyC'),'Y'],['Look around','Right stick'],['Look back',key('Space'),'LB'],['Recover car',key('KeyR'),'X'],
     ['Shift down / up',key('KeyQ')+' / '+key('KeyE'),'B / A'],['Deploy energy',key('ShiftLeft'),'RB'],['Call / cancel pit',key('KeyX'),'D-pad right'],['Tear-off',key('KeyV'),'D-pad up'],['Skip intro','Enter','A'],['Toggle HUD / tyres',key('KeyH')+' / '+key('KeyT'),''],['Pause','Esc','Start'],['Navigate','Arrows','LS / D-pad'],['Confirm / Back','Enter / Esc','A / B']
   ];
   if(app)items.push(['Full screen','F11','']);
@@ -1355,7 +1355,7 @@ function loop(now){
     if(preview)el('liveView').textContent=(view===0&&settings.helmet?'Helmet':cameras[view])+(view===0?'    /    '+(settings.fov+(settings.helmet?3:0))+'°':'');
     benchmark?.beginFrame();
     g.draw(dt,clock,session.race,session.lap,menu,running&&!benchmark&&(keys.has('Space')||padState[4]),
-      preview?{view,kind:'setup'}:null);
+      preview?{view,kind:'setup'}:null,mode==='drive'&&!benchmark?pad:null);
     benchmark?.endFrame();
     dirty=false;
   }

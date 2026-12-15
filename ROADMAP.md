@@ -2,7 +2,7 @@
 
 ## Release plan after the 4.7 playtest
 
-[4.7 is public](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.7.0). The [4.8 build](releases/4.8.0.md) is in playtest. Keep 4.8 available for its uncoached landing checks. [4.8.1](releases/4.8.1.md) is a separate playtest build. Milestones from 4.9 onward are proposals.
+[4.7 is public](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.7.0). The [4.8 build](releases/4.8.0.md) is in playtest. Keep 4.8 available for its uncoached landing checks. [4.8.1](releases/4.8.1.md) is a separate playtest build. [4.9](releases/4.9.0.md) is the contact and visibility playtest. Milestones from 4.10 onward are proposals.
 
 | Version | Driver experience | What to verify |
 | --- | --- | --- |
@@ -31,6 +31,8 @@
 Compare clean braking with shallow wall riding at matched entry speeds through the next straight on all three roads. Clean runs must win on elapsed time before penalties, dry and wet, with assists and damage on and off. **A throttle-only run must no longer complete the Port Azur Grand Prix.** Repeat the original test with default assists. Finishing with three invalid laps still fails this check.
 
 Film a rear tap, rear-quarter hit, squeeze and pile-up from both cars. Check that both rotate and move appropriately, recover without wedging against a wall and avoid repeated impacts. Review braking and stability separately with a novice driving a clean lap. Use right-stick look on all seven courses while shifting and flying where applicable. Identical inputs with and without free look must produce the same trajectory.
+
+**4.9 evidence.** [Repeat the tests](docs/development.md#49-contact-and-visibility). The 24 timed comparisons cover Port Azur T1, Col du Vent T2 and Sirocco Park T5. The first-turn throttle-only check includes both keyboard and controller in dry and wet races with six opponents. Keep human impressions of braking and stability separate from simulated steering. The [two-client trial](prototype/lan/README.md) runs outside the game. Two physical PCs and a real network remain outstanding.
 
 #### 4.10 · Live circuit selection
 

@@ -11,7 +11,8 @@ const clamp = (x, lo = 0, hi = 1) => min(hi, max(lo, x))
 const ease = (from, to, dt, rate) => from + (to-from)*(1-exp(-dt*rate))
 const mass = 800, g = 9.81, front = .45, cg = .29, width = 1.66, radius = .36
 export const wheelbase = 3.56
-const frontArm = (1-front)*wheelbase, inertia = 1.57**2
+const frontArm = (1-front)*wheelbase
+export const inertia = 1.57**2 // Yaw moment of inertia per unit mass, m².
 export const rearArm = front*wheelbase
 const revolution = 2*Math.PI
 export const wrap = x => x-revolution*Math.floor((x+Math.PI)/revolution)

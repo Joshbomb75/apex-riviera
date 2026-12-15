@@ -38,7 +38,7 @@ export function headMotion(c,t,helmet=false){
     vertical+=.0025*shock*sin(43*t)+.0016*(c.bottoming||0)*sin(82*t)
       +.003*tanh(travel*37)+speed*(thump*.002+.00036*sin(29*t+sin(t*2)))
   }
-  vertical+=hit*(.008*sin(35*t)+.003*sin(72*t))
+  vertical+=hit*(.004*sin(35*t)+.0015*sin(72*t))
   return .015*tanh(vertical*response/.015)
 }
 

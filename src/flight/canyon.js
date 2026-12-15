@@ -291,6 +291,16 @@ function buttes(stone,rand,course,quality){
         d=min(36,d)
       }else x=max(x,245+w*1.74)
     }
+    if(course&&base>-100){
+      // A side view can see under a mesa whose flared foot hangs over
+      // the gorge. The rim recedes up to 21 m and the lowest ring can
+      // reach 1.7 times the rock depth. Narrow the broadest outcrops
+      // near the lip so they stay distinct from the next row inland.
+      const side=z< -310?-1:1
+      const inland=max(z,-620-z)
+      d=min(d,max(80,(inland-21)/1.7))
+      z+=side*max(0,21+1.7*d-inland)
+    }
     const rings=lod===0?profile:(lod===1?middle:far).map(i=>profile[i])
     const n=[19,13,8][lod],start=rand()*TAU
     const lean=(rand()-.5)*(lod===2?.39:.17)

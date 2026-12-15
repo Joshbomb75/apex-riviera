@@ -213,9 +213,10 @@ export function flightEvent({settings,key,panel,home,onStart,swap,activate,keys,
     const lines=[
       ['Throttle / brake',key('KeyW')+' / '+key('KeyS')+'   ·   RT / LT'],
       ['Reverse on road','Stop, release brake, brake again'],
-      [dive?'Steer / fins':orbital?'Steer / jets':'Steer / bank',key('KeyA')+' / '+key('KeyD')+'   ·   Stick or wheel'],
-      [dive?'Rise':'Climb',key('KeyE')+'   ·   Pull stick or upshift'],
-      [dive?'Dive':'Descend',key('KeyQ')+'   ·   Push stick or downshift'],
+      [dive?'Steer / fins':orbital?'Steer / jets':'Steer / bank',key('KeyA')+' / '+key('KeyD')+'   ·   Left stick or wheel'],
+      [dive?'Rise':'Climb',key('KeyE')+'   ·   Pull left stick or upshift'],
+      [dive?'Dive':'Descend',key('KeyQ')+'   ·   Push left stick or downshift'],
+      ['Look around','Right stick'],
       ['View / recover',key('KeyC')+' / '+key('KeyR')+'   ·   Y / X'],
       ['Hide HUD / pause',key('KeyH')+' / Esc   ·   D-pad left / Start']
     ];
@@ -225,8 +226,8 @@ export function flightEvent({settings,key,panel,home,onStart,swap,activate,keys,
     panel('flightHelp',dive?'Dive controls':'Flight controls',route().name+(dive?'   /   Briefing':'   /   Pilot briefing'),[
       ['Back',briefing,'back']
     ],lines.map(([l,r])=>row(l,r)).join('')+
-      (dive?'<p>Hold throttle down the slipway. The canopy seals and the wheels retract behind fairings. Pass through the first gate at 18 m.</p>'+
-      '<p>Defend the narrow mint Ice Slot at 18 m. In Assisted, tap Dive before the first gate for the amber Current Channel. In Direct, tap Dive at gate one, descend to 50 m, then climb for the merge at 18 m. '+finalInstructions+' Brake before the wet hairpin.</p>':
+      (dive?'<p>Hold throttle down the slipway. The canopy seals and the wheels retract. Take the first gate at 18 m.</p>'+
+      '<p>Stay at 18 m for the mint Ice Slot. For the amber Current Channel, tap Dive before gate one in Assisted. In Direct, dive at gate one to 50 m, then climb to 18 m for the merge. '+finalInstructions+' Brake before the wet hairpin.</p>':
       orbital?'<p>Reach 160 km/h on the launch deck. The canopy seals and the jets extend automatically. The white chevron shows your nose. The mint circle shows your direction of travel.</p>'+
       '<p>In Direct, hold thrust to steer and release to coast. Use short vertical bursts. Follow the three gates. '+finalInstructions+'</p>':
       fjord()?'<p>Reach 188 km/h. Follow the gates left, right, then left. Keep both wing tips inside each ring. Watch the crosswind and allow room behind another car.</p>'+
@@ -448,7 +449,7 @@ export function flightEvent({settings,key,panel,home,onStart,swap,activate,keys,
     if(!sample)rumble.update(pad,race.player,performance.now(),settings.rumble);
     sound.update(dt,race,config.view,settings.volume/100);
     sample?.beginFrame(race);
-    graphics.draw(dt,race,config.view);
+    graphics.draw(dt,race,config.view,sample?null:pad);
     sample?.endFrame();
     hud.drive(race,config.view,hidden,padUsed,key,graphics.camera);
     trace?.show(race);

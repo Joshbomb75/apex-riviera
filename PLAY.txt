@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 4.8.1 | Offline
+Windows x64 | 4.9.0 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -129,6 +129,7 @@ Throttle               W / Up                      RT
 Brake                  S / Down                    LT
 Steer                  A D / Left Right            Left stick
 Change camera          C                           Y
+Look around                                        Right stick
 Look behind            Hold Space                  Hold LB
 Recover to track       R                           X
 Shift down / up        Q / E                       B / A
@@ -144,6 +145,11 @@ high chase, and back to the cockpit. Adjust Settings > Camera & seat for
 a live preview. The seat controls always show the cockpit. Select Cockpit
 on the Camera row to drive from it. Settings > Race cinematics lets you
 turn the flyover and finish sequence on or off.
+
+Use the right stick to glance across the cockpit or swing a chase view
+around the car on all seven courses. Release to look ahead. On roads,
+hold LB for a direct rear view. In flight or underwater, the left stick
+keeps control of steering and altitude or depth while you look around.
 
 LAP ANALYSIS
 In Time trial, cross the line and complete a clean lap to record a ghost.
@@ -184,6 +190,12 @@ Running too far beyond the track edge invalidates a timed lap. Every third
 track warning in a race adds three seconds. Using recovery after the start
 adds five seconds in a race. A pit visit also invalidates a lap for records.
 
+CONTACT
+Brake before the corner. A light scrape takes a little speed. Pushing
+along the barrier keeps slowing the car even with damage off. Steer away
+to pull free. For a nose-first stop use reverse. Leave a car width when
+passing. Hitting another car off centre can turn both cars.
+
 FRONT-WING DAMAGE
 Enable Collision damage in Race weekend or Settings > Driving aids.
 Contact can fold a wingtip and reduce front grip. After a hit, pause
@@ -203,7 +215,7 @@ Shifting defaults to automatic. Braking & steering assist, anti-lock
 brakes (ABS) and traction control (TC) start on. You still choose the
 line. Tap the keys for small corrections. Switch off each aid separately
 in Settings > Driving aids. Gamepads with dual rumble can signal kerbs,
-contact and lost grip. Raise the stick dead zone if the steering drifts.
+contact and lost grip. Raise the stick dead zone for steering or camera drift.
 
 To learn the handling, try a gamepad and Sunny day in Time trial.
 Turn off Braking & steering assist first. Watch the 150, 100 and 50 metre

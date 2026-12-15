@@ -166,6 +166,7 @@ body.tuning #lens{display:none}
 #panel:is(.display,.advanced) #extra{display:flex;gap:1.8rem;margin-bottom:.8rem}
 :is(.display,.advanced) .row{gap:.55rem;font-size:.83rem}
 #panel.help .sheet{width:29rem}
+#panel:is(.help,.flightHelp) .sheet{margin-bottom:2.3rem}
 .help .row{line-height:1.9}
 .help .row b{color:#bde6e3}
 #sheet{position:absolute;right:9%;width:min(37vw,31rem);top:49%;transform:translateY(-50%);background:linear-gradient(130deg,#102533fa,#07121df0);border-top:.19rem solid var(--a);padding:2.1rem;box-shadow:0 2rem 5rem #020a1240}

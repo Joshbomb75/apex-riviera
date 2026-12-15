@@ -291,7 +291,7 @@ function pitStep(s,c,dt){
   c.longG=clamp((v-old)/dt/9.81,-3,2)
   c.throttle=v?clamp(.08+c.longG*.92):0
   c.brake=v?clamp(-c.longG*.65):1
-  c.curb=c.impact=c.wallTimer=c.draft=0
+  c.curb=c.impact=c.wallTimer=c.scrape=c.draft=0
   c.downforce=v*v*2.3
   // Feed the springs with the approach braking load and lateral transfer
   // as the car turns across the apron. Keep a small load on inside wheels.

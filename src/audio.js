@@ -178,12 +178,16 @@ export function contacts(p, water=0) {
   const speed=clip(p.speed/96), moving=clip(p.speed/12)
   const intensity=clip(p.curb||0)*moving
   const impact=clip(p.shock||0)*moving
+  // A sliding tyre along concrete is a continuous rasp on the side
+  // of contact. Blend out of the joint noise without retriggering knocks.
+  const scrape=clip(p.scrape||0)*moving
   return {
-    pan:.72*side,
+    pan:.72*(side+(fallback-side)*scrape),
+    scrape,
     kerb:(.36+.13*clip(total))*intensity,
     rate:Math.max(.08,p.speed/160),
     cutoff:1130+700*speed+550*clip(front)-260*clip(rear)-310*water,
-    joint:(.17*impact+.19*intensity*clip(front))*(1-.35*water),
+    joint:(.17*impact+.19*intensity*clip(front))*(1-.35*water)+.21*scrape,
     gravel:(.041*impact+.083*intensity+.061*Math.sqrt(speed))*(1-.73*water)
   }
 }
@@ -554,7 +558,7 @@ export class RaceAudio {
     const road=contacts(player,film)
     set(this.kerbPan.pan,road.pan,.013)
     drive(this.kerb,road.kerb,road.rate,road.cutoff,.012)
-    drive(this.joint,road.joint,.67+.27*v,470+320*v,.009)
+    drive(this.joint,road.joint,.67+.27*v,470+320*v+920*road.scrape,.009)
     drive(this.tread,road.gravel,.69+.65*v,690+870*v,.06)
     drive(this.floor, .46 * (player.bottoming || 0) * moving, .7 + v, 460 + 940 * v, .01)
 

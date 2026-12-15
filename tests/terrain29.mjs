@@ -7,6 +7,25 @@ import {createCanyon} from '../src/flight/canyon.js'
 import {createFjord} from '../src/flight/fjord.js'
 import {ridgeMist} from '../src/flight/clouds.js'
 
+test('Canyon side views keep the mesa feet behind both cliff edges',()=>{
+  const {launch,landing}=flightCourse('canyon')
+  for(const quality of [0,3]){
+    const scene=new Scene()
+    createCanyon(scene,{course:true,quality})
+    const points=scene.getObjectByName('Wind-carved sandstone').geometry.attributes.position
+    const sides=new Set()
+    for(let i=0;i<points.count;i++){
+      // Only the two plateau formations have flat base rings at these
+      // heights. The river spires instead rise from below the water.
+      if(points.getY(i)!==-9&&points.getY(i)!==-22)continue
+      const z=points.getZ(i)
+      assert.ok(z>=21||z<=launch-landing-21,'Unsupported rock at z='+z)
+      sides.add(Math.sign(z))
+    }
+    assert.equal(sides.size,2)
+  }
+})
+
 test('Canyon tributaries split at the lip, clear the gates and reach the river on both banks',()=>{
   const scene=new Scene()
   const update=createCanyon(scene,{course:true,quality:3})

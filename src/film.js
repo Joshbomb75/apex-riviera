@@ -4,7 +4,7 @@ import {step} from './session.js';
 
 const rate=30, stride=Math.round(1/(step*rate)), capacity=rate*30+2;
 const fields=['s','x','speed','spin','steer','yaw','rpm','gear','latG','longG',
-  'curb','slip','impact','throttle','brake','draft','cut','heading','lateral',
+  'curb','slip','impact','scrape','throttle','brake','draft','cut','heading','lateral',
   'omegaFL','omegaFR','omegaRL','omegaRR','spinFL','spinFR','spinRL','spinRR',
   'lockup','wheelspin','understeer','oversteer','beta','yawRate','downforce',
   'absActive','tcActive','ride','roll','pitch','shock','dirtyAir','manual','shiftTime',

@@ -35,7 +35,7 @@ export class Feedback {
     const rear=.25*car.oversteer+.23*(car.rearWarning??0);
     const front=.35*car.understeer+.23*(car.frontWarning??0);
     this.strong=Math.max(this.strong,1.2*car.impact+.41*car.shock+rear+.27*spot+(shifted?(up?.42:.25):0)+kerb*(.10+.07*phase));
-    this.weak=Math.max(this.weak,car.lockup*.7+.45*car.wheelspin+front+
+    this.weak=Math.max(this.weak,car.lockup*.7+.45*car.wheelspin+front+.28*(car.scrape||0)+
       kerb*(.32-.13*phase)+(shifted?(up?.16:.34):0)+(car.absActive?.43:0)+(car.tcActive?.15:0));
     if(now<this.next)return;
     const gain=Math.min(strength,1);
