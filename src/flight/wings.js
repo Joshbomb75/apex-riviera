@@ -2,6 +2,7 @@
 // Both port and starboard use the same right-handed mechanism. Only the
 // mounting group and the lettering are mirrored.
 import * as T from 'three';
+import {serviceLine} from '../service-lines.js';
 
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const ink=0x111722, graphite=0x303d4e, papaya=0xff5d0a, white=0xfff6da;
@@ -117,6 +118,12 @@ function paint({color,number,model,scale}){
       const x=1400+42*i;
       polygon(i===0?pearl:orange,x,58,x+17,58,x+50,104,x+33,104);
     }
+    // Flush quarter-turn fasteners leave the painted centre uninterrupted.
+    // Follow the panel return with a fine pinstripe and a hinge index.
+    rect(orange,0,116,2048,5);
+    rect(night,0,121,2048,7);
+    for(let i=0;i<12;i++)rect(pearl,1772+i*13,51,5,i%3?12:25);
+    rect(pearl,1768,82,163,4);
     text(upper?model+'   //   LIFT':'KEEP CLEAR',1015,94,43,pearl,1,.12);
     c.restore();
   }
@@ -178,7 +185,7 @@ function batch(){
     parent.add(part);
     return part;
   }
-  return {vertex,quad,bar,bush,box,mesh};
+  return {vertex,quad,bar,bush,box,mesh,get count(){return pos.length/3}};
 }
 
 // The shells share an incidence line so a narrower section cannot
@@ -236,6 +243,27 @@ function mount(parent,name){
   node.name=name;
   parent.add(node);
   return node;
+}
+
+// Four slotted locks share the hatch draw. Rotate only the captive heads
+// within their sockets, always from the rest pose for reversible playback.
+function latchHeads(lid,heads){
+  const {position,normal}=lid.geometry.attributes;
+  const saved=heads.map(({first,last,y,z})=>({
+    first,y,z,p:position.array.slice(first*3,last*3),n:normal.array.slice(first*3,last*3)
+  }));
+  let previous=0;
+  return travel=>{
+    if(previous===travel)return;
+    previous=travel;
+    const a=travel*Math.PI*.5,c=Math.cos(a),s=Math.sin(a);
+    for(const {first,y,z,p,n} of saved)for(let j=0;j<p.length;j+=3){
+      const i=first+j/3,h=p[j+1]-y,d=p[j+2]-z;
+      position.setXYZ(i,p[j]-.001*Math.abs(travel),y+h*c-d*s,z+d*c+h*s);
+      normal.setXYZ(i,n[j],n[j+1]*c-n[j+2]*s,n[j+2]*c+n[j+1]*s);
+    }
+    position.needsUpdate=normal.needsUpdate=true;
+  };
 }
 
 // This empty-sided radiator housing replaces the road car's solid pod.
@@ -334,19 +362,29 @@ function bay(root,skin,label,side,color){
       panel.box(.003,-dir*(h*.5+.003),(hi+lo)*.5,.008,h-.014,hi-lo,ink);
       panel.box(.009,-dir*(h-.006),(hi+lo)*.5,.011,.009,hi-lo,metal);
     }
+    const heads=[];
     for(const z of [-.628,-.401,.401,.628]){
-      panel.bar([.001,-dir*.093,z],[.021,-dir*.093,z],.014,ink);
-      panel.bar([.019,-dir*.093,z],[.024,-dir*.093,z],.009,rod,6);
+      const y=-dir*.093;
+      panel.bar([.001,y,z],[.021,y,z],.014,ink);
+      panel.bush([.021,y,z],[.022,y,z],.010,.013,bronze);
+      const first=panel.count;
+      panel.bar([.019,y,z],[.0235,y,z],.009,rod,8);
+      panel.box(.02375,y,z,.0005,.004,.014,ink);
+      heads.push({first,last:panel.count,y,z});
     }
     for(const z of [-.51,.49]){
       panel.bar([0,0,z-.047],[0,0,z+.047],.017,graphite);
       panel.bar([0,0,z-.034],[0,0,z+.034],.018,metal);
     }
-    return panel.mesh(well,skin,label+(dir>0?' upper hatch':' lower hatch'));
+    const part=panel.mesh(well,skin,label+(dir>0?' upper hatch':' lower hatch'));
+    return [part,latchHeads(part,heads)];
   }
-  const upper=lid(1),lower=lid(-1);
+  const [upper,topLocks]=lid(1),[lower,bottomLocks]=lid(-1);
   const cover=shoulder(root,skin,label,color);
   return p=>{
+    const release=smootherstep(p,0,.023)-smootherstep(p,.542,.579);
+    topLocks(release);
+    bottomLocks(-release);
     cover.rotation.z=-Math.PI*smootherstep(p,.366,.699);
     const split=smootherstep(p,.012,.116)-smootherstep(p,.401,.542);
     const aft=.021*(smootherstep(p,.051,.147)-smootherstep(p,.369,.485));
@@ -401,7 +439,7 @@ function shoulder(root,skin,label,color){
 // The slides overlap even at full travel. A short crosshead joins them
 // to the vertical rams without leaving rail ends projecting outboard.
 function drawer(root,skin,label){
-  const stages=[];
+  const stages=[],lines=[];
   for(let i=0;i<4;i++){
     const b=batch();
     for(const z of railZ){
@@ -409,8 +447,17 @@ function drawer(root,skin,label){
       const lane=z+sign*[.073,.050,.027,0][i];
       const paint=[graphite,metal,ink,graphite][i];
       const width=i===3?.104:.488;
-      b.box(.5*width,deck,lane,width,.048,.022,paint);
-      b.box(.5*width,deck+.026,lane,width-.020,.008,.017,i%2?bronze:rod);
+      if(i===2){
+        b.box(.5*width,deck-.002,lane,width,.044,.022,paint);
+        for(const d of [-1,1]){
+          b.box(.5*width,deck+.025,lane+d*.00975,width-.020,.01,.0025,metal);
+        }
+        b.box(.017,deck+.025,lane,.024,.01,.017,bronze);
+        b.box(width-.036,deck+.025,lane,.014,.01,.017,bronze);
+      }else{
+        b.box(.5*width,deck,lane,width,.048,.022,paint);
+        b.box(.5*width,deck+.026,lane,width-.020,.008,.017,i%2?bronze:rod);
+      }
       b.box(.5*width,deck-.027,lane,width-.007,.007,.02,metal);
       b.box(width-.015,deck,lane,.027,.061,.022,i%2?papaya:graphite);
       if(i===3){
@@ -419,8 +466,13 @@ function drawer(root,skin,label){
       }
     }
     stages.push(b.mesh(root,skin,label+(i===3?' crosshead':' transfer ram '+i)));
+    if(i===2)for(const z of railZ){
+      const lane=z+Math.sign(z)*.027;
+      lines.push(serviceLine(stages[i],.029,.445,deck+.025,lane,.0044,papaya));
+    }
   }
   return q=>{
+    for(let i=0;i<lines.length;i++)lines[i](q*2.5+i*Math.PI);
     for(let i=0;i<stages.length;i++)stages[i].position.x=home+(reach-home)*i*q/3;
   };
 }
@@ -686,7 +738,8 @@ export function createWings(car,{color='#ff6108',number='27',model='AX-27',scale
       for(const [i,{flap,axis}] of flaps.entries()){
         const check=.19*smoothstep(p,.835+.023*i,.945+.019*i);
         const response=camber*(i?.76:1)+correction*(i?1:.72);
-        const angle=check+smootherstep(p,.94,1)*(response-.155);
+        const buffet=state?.air ? .003*strain*Math.sin(t*(73+i*16)+side+i):0;
+        const angle=check+smootherstep(p,.94,1)*(response-.155+buffet);
         flap.quaternion.setFromAxisAngle(axis,clamp(angle,-.49,.55));
       }
       // A paired white-hot strobe over the steady red and green lamps.

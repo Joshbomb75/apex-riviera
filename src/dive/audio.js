@@ -209,6 +209,13 @@ export class DiveAudio{
         this.pulse(this.mix.hiss,.76,.25,0,.024,.55,980,4110)
         this.mix.latch(.17,1.4*this.playback,true)
       }
+      // Two detents as the nested shutters take up their rails, followed
+      // by the separate plane lock at the end of the pump stroke.
+      for(const step of [.34,.68]){
+        if(this.covers<step&&p.covers>=step || this.covers>=step&&p.covers<step)
+          this.pulse(this.mix.hit,.85+.8*step,.10,.5-step,.003,.072,1660,380)
+      }
+      if(p.fins>=.985&&this.fins<.985)this.mix.latch(.105,1.85*this.playback)
       if(p.covers===1&&this.covers<1)this.mix.latch(.22,1.22)
       if(p.canopy===0&&this.canopy>0)this.mix.latch(.19,1.4,true)
       if(p.jets===0&&this.jets>0)this.mix.latch(.17,.92,true)

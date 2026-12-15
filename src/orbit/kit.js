@@ -1,9 +1,9 @@
-import {pressureCycle} from '../orbit/canopy.js';
 // Two pressure-shell leaves close over the existing halo. The nacelles
 // then extend on telescoping rails. Pose everything from the recorded car
 // state so the mechanism can also run backwards on a replay seek.
 import * as T from 'three';
-import {shell} from './canopy.js';
+import {shell,pressureCycle} from './canopy.js';
+import {serviceLine} from '../service-lines.js';
 export {shell};
 import {liveries} from '../constructor.js';
 import {ports as manifold} from './systems.js';
@@ -118,6 +118,7 @@ function pod(model,kit,side,paint,alloy,ceramic,light){
     const batch=assembly(node);
     return {finish:batch.finish,add(mat,geo){
       if(!panels.has(mat))return batch.add(mat,geo);
+      if(geo.hasAttribute('color'))return batch.add(enamel,geo);
       const n=geo.attributes.position.count,color=new Float32Array(n*3);
       for(let i=0;i<n;i++)mat.color.toArray(color,i*3);
       geo.setAttribute('color',new T.BufferAttribute(color,3));
@@ -244,6 +245,20 @@ function pod(model,kit,side,paint,alloy,ceramic,light){
       skin.add(alloy,new T.BoxGeometry(.014,.063,.017).rotateX(.45*sign)
         .translate(side*.016,-sign*.083,.28+j*.052));
     }
+    // The two stowed doors share a painted shoulder and a contrasting
+    // service label. The fittings sit below the height of the vent louvres.
+    skin.add(accent,block(.003,.009,.801,.016,-sign*.047,-.083));
+    skin.add(alloy,block(.004,.053,.28,.017,-sign*.097,-.3));
+    for(let i=0;i<7;i++){
+      skin.add(i<3?accent:ceramic,new T.BoxGeometry(.003,.038,.011)
+        .rotateX(-sign*.52).translate(side*.020,-sign*.098,-.412+i*.037));
+    }
+    for(const z of [-.53,-.075,.155,.544]){
+      skin.add(steel,new T.CylinderGeometry(.011,.011,.005,12).rotateZ(PI/2)
+        .translate(side*.018,-sign*.087,z));
+      skin.add(carbon,new T.CylinderGeometry(.005,.005,.003,6).rotateZ(PI/2)
+        .translate(side*.021,-sign*.087,z));
+    }
     skin.finish();
     return door;
   });
@@ -258,8 +273,19 @@ function pod(model,kit,side,paint,alloy,ceramic,light){
     const z=end*.441;
     for(const [node,dy,mat] of [[inner,-.019,alloy],[outer,.019,steel]]){
       const link=hardware(node);
-      link.add(mat,block(reach-.033,.03,.039,reach/2,dy,0,.009));
-      link.add(brass,block(reach-.11,.004,.013,reach/2,dy+.016,0));
+      if(node===outer){
+        // Open channel in the upper link. Guide rails protect the braided
+        // supply as the elbow folds into the 40 mm gap behind the doors.
+        link.add(alloy,block(reach-.033,.02,.039,reach/2,.014,0));
+        for(const r of [-1,1]){
+          link.add(mat,block(reach-.033,.01,.007,reach/2,.029,r*.016));
+          link.add(brass,block(.059,.002,.006,reach/2,.035,r*.016));
+          link.add(alloy,block(.024,.011,.026,reach/2+r*(reach/2-.029),.0295,0));
+        }
+      }else{
+        link.add(mat,block(reach-.033,.03,.039,reach/2,dy,0,.009));
+        link.add(brass,block(reach-.11,.004,.013,reach/2,dy+.016,0));
+      }
       for(const x of [0,reach]){
         link.add(alloy,raceway(.022,.022,dy-.017,dy+.017,.011,12).translate(side*x,0,0));
         link.add(ceramic,raceway(.016,.016,dy+.017,dy+.0185,.011,12).translate(side*x,0,0));
@@ -275,7 +301,8 @@ function pod(model,kit,side,paint,alloy,ceramic,light){
     bracket.add(alloy,raceway(.021,.021,-.165,.112,.013).translate(side*.052,0,z));
     bracket.add(steel,raceway(.023,.023,.081,.118,.013).translate(side*.052,0,z));
     bracket.add(brass,raceway(.023,.023,-.133,-.111,.013).translate(side*.052,0,z));
-    return {end,inner,outer,z};
+    const feed=serviceLine(outer,side*.041,side*(reach-.041),.030,0,.007);
+    return {end,inner,outer,z,feed};
   });
   bracket.finish();
   const {add,finish}=hardware(root);
@@ -352,11 +379,23 @@ function pod(model,kit,side,paint,alloy,ceramic,light){
   const signal=new T.MeshBasicMaterial();
   tube(lock.add,steel,.182,.182,-.032,.032,.176);
   tube(lock.add,signal,.184,.184,-.014,.014,.182);
+  // After the ring turns, eight keys slide into split keepers. A thin
+  // witness line on either side makes a partially seated key visible.
+  const keys=new T.Group();
+  keys.userData.lockKeys=true;
+  ring.add(keys);
+  const sliders=hardware(keys);
   for(let i=0;i<8;i++){
     const a=i*PI/4;
-    lock.add(alloy,new T.BoxGeometry(.066,.012,.058).translate(0,.187,0).rotateZ(a));
-    lock.add(ceramic,new T.BoxGeometry(.021,.008,.042).translate(0,.1915,.007).rotateZ(a));
+    lock.add(carbon,new T.BoxGeometry(.066,.006,.058).translate(0,.184,0).rotateZ(a));
+    for(const d of [-1,1]){
+      lock.add(alloy,new T.BoxGeometry(.019,.006,.058).translate(d*.0235,.19,0).rotateZ(a));
+      lock.add(brass,new T.BoxGeometry(.011,.002,.007).translate(d*.019,.194,-.016).rotateZ(a));
+    }
+    sliders.add(steel,new T.BoxGeometry(.024,.007,.024).translate(0,.1905,0).rotateZ(a));
+    sliders.add(ceramic,new T.BoxGeometry(.019,.001,.007).translate(0,.1945,0).rotateZ(a));
   }
+  sliders.finish();
   lock.finish();
   // The sphere turns in a socket. At full diagonal trim the flared
   // bell and its retaining blades still clear the stationary throat.
@@ -368,12 +407,25 @@ function pod(model,kit,side,paint,alloy,ceramic,light){
   for(const [mat,r,t] of [[plasma,.111,.009],[plasma,.048,.004],[collar,.089,.006]]){
     exhaust.add(mat,new T.TorusGeometry(r,t,6,32).translate(0,0,.215));
   }
+  // Heat disrupts the oxide layer from the lip towards the cooler ball
+  // joint. Bake temper colours into the petals, independent of throttle.
+  const patina=[0xb6c6cf,0xc99a64,0x985e44,0x765785,0x405484,0x53728d,0x405878];
+  const oxide=new T.Color();
   for(let i=0;i<16;i++){
     const a=i*PI/8;
     exhaust.add(steel,new T.BoxGeometry(.018,.026,.01).translate(0,.132,.212).rotateZ(a));
     exhaust.add(collar,new T.BoxGeometry(.012,.02,.012).translate(0,.133,.215).rotateZ(a));
-    exhaust.add(i%2?ceramic:paint,new T.BoxGeometry(.026,.014,.136)
-      .rotateX(-.143).translate(0,.137,.108).rotateZ(a));
+    const blade=new T.BoxGeometry(.026,.014,.136,1,1,6);
+    const p=blade.attributes.position,shade=new T.BufferAttribute(new Float32Array(p.count*3),3);
+    for(let k=0;k<p.count;k++){
+      const band=Math.round((p.getZ(k)/.136+.5)*6);
+      oxide.setHex(patina[band]);
+      if(band===0&&i%2===0)oxide.copy(paint.color);
+      oxide.multiplyScalar(i%2?.98:.75);
+      shade.setXYZ(k,oxide.r,oxide.g,oxide.b);
+    }
+    blade.setAttribute('color',shade);
+    exhaust.add(steel,blade.rotateX(-.143).translate(0,.137,.108).rotateZ(a));
   }
   exhaust.finish();
 
@@ -428,20 +480,27 @@ function pod(model,kit,side,paint,alloy,ceramic,light){
     // the link length, so no singularity occurs at either end stop.
     const half=(x-offset-base)*.5;
     const angle=Math.acos(half/reach),fold=Math.sqrt(reach*reach-half*half);
-    for(const {inner,outer,end,z} of links){
+    for(const {inner,outer,end,z,feed} of links){
+      feed(end*(angle*1.65+.08*raise));
       outer.position.set(side*(base+half),level,mid+z-end*fold);
       inner.rotation.y=side*end*angle;
       outer.rotation.y=-side*end*angle;
     }
-    const seated=smoothstep(phase,.83,.99),ready=smoothstep(phase,.84,1);
+    const seated=smoothstep(phase,.83,.955),ready=smoothstep(phase,.84,1);
     forward.position.z=.398*(1-smoothstep(phase,.534,.818));
     aft.position.z=-.414*(1-smoothstep(phase,.565,.879));
     ring.position.z=.328+.049*seated;
     ring.rotation.z=side*seated*PI/2;
-    signal.color.setRGB(2.5-2.43*seated,.35+1.65*seated,.025+3.97*seated);
+    keys.position.z=.016-.032*smoothstep(phase,.955,1);
+    const locked=smoothstep(phase,.855,1);
+    signal.color.setRGB(2.5-2.43*locked,.35+1.65*locked,.025+3.97*locked);
     const trim=c.air&&!c.capture?ready:0;
-    bell.rotation.set(.195*trim*(c.jetY??0),-.195*trim*(c.jetX??0),0);
     const burn=c.air?c.thrust:0;
+    // Two harmonics of the mounting flexure. Keep the gimbal inside
+    // its normal trim limit at the control stops.
+    const ripple=.012*burn*(.69*sin(t*83+side)+.31*sin(t*121));
+    bell.rotation.set(.195*trim*T.MathUtils.clamp((c.jetY??0)+ripple,-1,1),
+      -.195*trim*T.MathUtils.clamp((c.jetX??0)-side*ripple,-1,1),0);
     const power=Math.sqrt(burn)*(.92+.08*sin(t*111));
     core.color.setRGB(.008+power,.067+3*power,.18+6*power);
     plasma.color.setRGB(.038+.49*power,.47+1.16*power,1.45+3.5*power);

@@ -208,12 +208,15 @@ export class FlightAudio {
     // up the ramp. Flow separation adds low-frequency buffet before stall.
     const speed=clamp(p.speed/100)
     const extension=sin(Math.PI*p.deploy)
+    // A slight change in load at each of the telescoping sleeve seats.
+    const carriage=clamp((p.deploy-.3)/.62)
+    const tooth=sin(Math.PI*7*carriage)**8
     const wind=(p.wind||0)/7
     const buffet=airborne*clamp(clamp(((p.alpha || 0)-.12)/.16)+.65*(p.wake||0))
-    set(this.servo.gain.gain,abs(this.motion)*(.34+.39*extension))
-    set(this.servo.filter.frequency,530+410*p.deploy+290*extension)
+    set(this.servo.gain.gain,abs(this.motion)*(.34+.39*extension-.115*tooth))
+    set(this.servo.filter.frequency,530+410*p.deploy+290*extension+205*tooth)
     set(this.drive.gain.gain,abs(this.motion)*(.11+.09*extension))
-    set(this.drive.source.playbackRate,(.32+.15*p.deploy+.09*extension)*this.playback)
+    set(this.drive.source.playbackRate,(.32+.15*p.deploy+.09*extension-.039*tooth)*this.playback)
     set(this.wingPan.pan,clamp(p.bank*.56-wind*.28,-.74,.74))
     set(this.airflow.gain.gain,p.deploy*speed**1.5*(.14+.31*airborne+.12*buffet+.08*abs(wind)))
     set(this.airflow.filter.frequency,780+1160*speed+430*abs(p.bank)+210*abs(wind))

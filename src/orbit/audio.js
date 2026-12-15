@@ -105,6 +105,11 @@ export class OrbitAudio {
       // The hatch catches at full swing. The heavier runners hit their
       // stops before the sharp final click of the bayonet locks.
       if(this.jets<.26&&p.jets>=.26)this.mix.latch(.12,1.27*rate)
+      if(this.jets<.47&&p.jets>=.47){
+        this.cue(0,.054,.086)
+        this.cue(0,.046,.064,.068)
+      }
+      if(this.jets>.72&&p.jets<=.72)this.mix.latch(.105,1.63*rate,true)
       if(this.jets<.66&&p.jets>=.66)this.mix.latch(.162,.81*rate)
       if(this.jets<1&&p.jets===1)this.mix.latch(.26,1.56*rate)
       if(this.jets>.18&&p.jets<=.18)this.mix.latch(.105,1.31*rate,true)

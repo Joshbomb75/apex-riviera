@@ -1,9 +1,9 @@
-import {pressureCycle} from '../orbit/canopy.js';
 // Pressure shell, wheel skirts and twin pump jets. Each pose comes from the
 // sampled car, never from a running tween, so replay can seek through a dive.
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {shell} from '../orbit/kit.js';
+import {shell,pressureCycle} from '../orbit/canopy.js';
+import {serviceLine} from '../service-lines.js';
 import {createWheel} from '../wheel.js';
 import {random} from './base.js';
 import {cavitation} from './hydrodynamics.js';
@@ -313,9 +313,21 @@ function bay(mounts,side,color){
         .translate(side*(y<-.1?.046:.037),y,z));
     }
   }
+  // Set the service ports flush into the convex section. A witness
+  // stripe follows the upper contour and ends before the louvres.
+  panel(alloy,[[.026,-.049],[.037,-.075],[.042,-.089]],-.126,1.175);
+  panel(ceramic,[[.029,-.055],[.032,-.061]],-.122,.753);
+  for(let j=0;j<4;j++){
+    const z=.292+j*.055;
+    door.add(j===0?ceramic:steel,skin([[.06,-.157],[.064,-.192],[.065,-.206]],3,
+      ([x,y],u)=>[side*x,y,z+u*.022-.63*(y+.157)]));
+  }
   for(const z of locks){
     door.add(alloy,box(.014,.062,.084,.069,-.226,z));
     door.add(steel,box(.005,.036,.053,.078,-.226,z));
+    for(const s of [-1,1]){
+      door.add(ceramic,box(.004,.011,.009,.078,-.226,z+s*.034));
+    }
   }
   door.finish();
   hatch.position.set(side*.893,.632,0);
@@ -340,11 +352,20 @@ function yoke(kit,side){
     frame.add(inner,outer);
     const fore=batch(inner),aft=batch(outer);
     for(const [parts,y] of [[fore,.215],[aft,.24]]){
-      parts.add(alloy,new T.BoxGeometry(span,.019,.067).translate(side*span/2,y,0));
+      if(parts===aft){
+        // Recess the line in the upper arm, preserving the outer
+        // bearing height and the gap under the pump bosses.
+        parts.add(alloy,new T.BoxGeometry(span,.009,.067).translate(side*span/2,y-.005,0));
+        for(const d of [-1,1]){
+          parts.add(seal,new T.BoxGeometry(span,.01,.018).translate(side*span/2,y+.0045,d*.0245));
+          const x=side*(span/2+d*(span/2-.05));
+          parts.add(steel,new T.BoxGeometry(.02,.012,.031).translate(x,y+.005,0));
+        }
+      }else parts.add(alloy,new T.BoxGeometry(span,.019,.067).translate(side*span/2,y,0));
       for(const dz of [-.026,.026]){
         parts.add(steel,new T.BoxGeometry(.387,.022,.009).translate(side*span/2,y,dz));
       }
-      parts.add(seal,new T.BoxGeometry(.345,.022,.029).translate(side*span/2,y,0));
+      if(parts===fore)parts.add(seal,new T.BoxGeometry(.345,.022,.029).translate(side*span/2,y,0));
       for(const x of [0,span]){
         parts.add(steel,new T.CylinderGeometry(.04,.04,.022,16).translate(side*x,y,0));
         parts.add(seal,new T.CylinderGeometry(.023,.023,.024,6).translate(side*x,y,0));
@@ -353,12 +374,14 @@ function yoke(kit,side){
     fore.finish();
     aft.finish();
     inner.position.set(side*pivot,0,at);
-    arms.push({inner,outer,at});
+    const line=serviceLine(outer,side*.06,side*(span-.06),.2455,0,.01,0x35e3fa);
+    arms.push({inner,outer,at,line});
   }
   return x=>{
     const dx=(x-pivot)/2;
     const a=Math.acos(clamp(dx/span,0,1));
-    for(const {inner,outer,at} of arms){
+    for(const {inner,outer,at,line} of arms){
+      line(a*1.93);
       inner.rotation.y=-side*a;
       outer.position.set(side*(pivot+dx),0,at+span*sin(a));
       outer.rotation.y=side*a;
@@ -460,17 +483,31 @@ function waterjet(kit,mounts,side,color){
     brace.position.set(-side*.18,-.016,at-centre);
     pump.add(brace);
     const stay=batch(brace);
-    stay.add(steel,new T.BoxGeometry(.026,.026,.234).translate(0,0,.117));
-    stay.add(alloy,new T.BoxGeometry(.036,.039,.171).translate(0,0,.098));
-    stay.add(ceramic,new T.BoxGeometry(.021,.004,.094).translate(0,.02,.105));
+    // A hollow ram swings across with its tip pulled in. Feed the
+    // chrome piston into the socket only after the pump is square.
+    const gland=(tint,a,b,r)=>{
+      const profile=[[.0095,a],[r,a],[r,b],[.0095,b],[.0095,a]];
+      stay.add(tint,new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),14).rotateX(PI/2));
+    };
+    gland(alloy,.016,.158,.0175);
+    gland(steel,.158,.169,.018);
+    gland(0xe8a154,.169,.175,.017);
+    gland(alloy,.175,.18,.016);
+    stay.add(ceramic,new T.BoxGeometry(.012,.003,.089).translate(0,.018,.1));
     stay.add(steel,new T.CylinderGeometry(.019,.019,.041,16));
-    stay.add(seal,new T.CylinderGeometry(.014,.014,.034,16).translate(0,0,.235));
+    const shaft=new T.Group(),slider=batch(shaft);
+    shaft.userData.lockRam=true;
+    brace.add(shaft);
+    slider.add(0xdcecff,new T.CylinderGeometry(.008,.008,.14,12).rotateX(PI/2).translate(0,0,.151));
+    slider.add(steel,new T.CylinderGeometry(.011,.011,.016,12).rotateX(PI/2).translate(0,0,.214));
+    slider.add(seal,new T.CylinderGeometry(.014,.014,.034,16).translate(0,0,.235));
+    slider.finish();
     stay.finish();
     // Split clevis. The pin rotates in the gap between two cheeks.
     for(const d of [-1,1]){
       add(alloy,new T.BoxGeometry(.061,.01,.048).translate(-side*.165,-.016+d*.0255,at-centre));
     }
-    braces.push(brace);
+    braces.push({brace,shaft});
   }
   finish();
   tail.finish();
@@ -485,11 +522,16 @@ function waterjet(kit,mounts,side,color){
     // fins once clear and turn the braces into the closed door sockets.
     const x=.647+.756*smoothstep(j,.256,.74);
     const ready=smoothstep(j,.75,.979);
-    const latch=smoothstep(j,.91,1);
-    for(const brace of braces)brace.rotation.y=-side*PI/2*latch;
+    const latch=smoothstep(j,.91,.975);
+    for(const {brace,shaft} of braces){
+      brace.rotation.y=-side*PI/2*latch;
+      shaft.position.z=-.024*(1-smoothstep(j,.975,1));
+    }
     spar(x);
     pump.position.set(side*x,.422,centre);
-    nozzle.rotation.set(.135*c.jetY*ready,-.145*c.jetX*ready,0);
+    const vibration=.014*clamp(c.thrust+c.reverse,0,1)*sin(c.impeller*7+side);
+    nozzle.rotation.set(.135*clamp(c.jetY+vibration,-1,1)*ready,
+      -.145*clamp(c.jetX-side*vibration,-1,1)*ready,0);
     rotor.rotation.z=side*c.impeller;
     plane(c,ready);
     trail(c,t,clamp(c.thrust+.62*c.reverse+.13*abs(c.jetX),0,1));
