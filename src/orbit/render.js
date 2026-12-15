@@ -235,5 +235,6 @@ export function createOrbitGraphics(canvas,settings){
     renderer.dispose();
     renderer.forceContextLoss();
   }
-  return {draw,resize,dispose,renderer,scene,camera,prepare:()=>prepareCar(renderer,scene,camera,car,sky)};
+  return {draw,resize,dispose,renderer,scene,camera,
+    prepare:()=>prepareCar(renderer,scene,camera,car,sky,{cascades,budget,optics})};
 }

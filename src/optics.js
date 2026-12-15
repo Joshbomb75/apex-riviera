@@ -334,5 +334,5 @@ export function createOptics(renderer){
     renderer.render(quad,view);
     visor(view,frame,settings,picture.texture);
   }
-  return {resize,render};
+  return {resize,render,hdr};
 }
