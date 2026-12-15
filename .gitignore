@@ -5,3 +5,4 @@ runtime/
 *.zip
 *.jpg
 !media/venues/*.jpg
+!media/preview/*.jpg

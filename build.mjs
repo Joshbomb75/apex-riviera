@@ -5,22 +5,26 @@ import {createHash} from 'node:crypto';
 
 const out='dist';
 fs.mkdirSync(out,{recursive:true});
-const bundle=await build({entryPoints:['src/main.js'],bundle:true,format:'iife',target:'chrome120',minify:true,write:false,legalComments:'inline'});
-const js=bundle.outputFiles[0].text;
-let style=['src/style.css','src/flight/event.css','src/lab/lab.css','src/orbit/hud.css','src/dive/hud.css','src/raceMenu.css','src/raceHud.css']
-  .map(path=>fs.readFileSync(path,'utf8')).join('\n');
-// One local photograph per course and lighting state. Changing weather
-// starts dry. Share that photograph, while the UI shows the whole forecast.
+// Live selector plates have no cars. Keep the 4.6 photographs independent
+// so even a failed scene can show the selected course and conditions.
 const cards={
   azur:['dry','golden','wet'],summit:['dry','golden','wet'],dune:['dry','golden','wet'],
   canyon:['day','wet'],fjord:['day','wet'],orbit:['station'],dive:['day','aurora']
 };
+let style=['src/style.css','src/flight/event.css','src/lab/lab.css','src/orbit/hud.css','src/dive/hud.css','src/raceMenu.css','src/raceHud.css']
+  .map(path=>fs.readFileSync(path,'utf8')).join('\n');
+const backdrops={};
 for(const [id,variants] of Object.entries(cards))for(const condition of variants){
+  const key=id+'-'+condition;
+  backdrops[key]='data:image/jpeg;base64,'+fs.readFileSync('media/preview/'+key+'.jpg','base64');
   const name=id==='orbit'?'earthrise':id==='dive'&&condition==='day'?'borealis':id+'-'+condition;
   const jpg=fs.readFileSync('media/venues/'+name+'.jpg','base64');
   const match=condition==='dry'?':is([data-condition="dry"],[data-condition="changing"])':'[data-condition="'+condition+'"]';
   style+='\n#panel[data-course="'+id+'"]'+match+':not([data-live]){--scene:url(data:image/jpeg;base64,'+jpg+')}';
 }
+const bundle=await build({entryPoints:['src/main.js'],bundle:true,format:'iife',target:'chrome120',minify:true,
+  define:{RIVIERA_BACKDROPS:JSON.stringify(backdrops)},write:false,legalComments:'inline'});
+const js=bundle.outputFiles[0].text;
 const licenses=['three/LICENSE','@fontsource/barlow/LICENSE','@fontsource/barlow-condensed/LICENSE'].map(path=>path+'\n'+fs.readFileSync('node_modules/'+path,'utf8')).join('\n\n');
 const font=(name,weight,type='normal')=>{
   const data=fs.readFileSync('node_modules/@fontsource/'+name+'/files/'+name+'-latin-'+weight+'-'+type+'.woff2','base64');

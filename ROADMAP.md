@@ -2,7 +2,7 @@
 
 ## Release plan
 
-[4.9.1](releases/4.9.1.md) brings the [4.8 landing changes](releases/4.8.0.md), [4.8.1 preferences](releases/4.8.1.md) and [4.9 contact and visibility work](releases/4.9.0.md) into one Windows release. Keep those playtests for comparison. The 4.10 and later milestones are proposals.
+[4.9.1](releases/4.9.1.md) brings the [4.8 landing changes](releases/4.8.0.md), [4.8.1 preferences](releases/4.8.1.md) and [4.9 contact and visibility work](releases/4.9.0.md) into one Windows release. Keep those playtests for comparison. [4.10](releases/4.10.0.md) is in development. The 4.11 and later milestones are proposals.
 
 | Version | Driver experience | What to verify |
 | --- | --- | --- |
@@ -50,6 +50,8 @@ Test both ends of the 10 m capture window at 187, 237, 238, 300 and 378 km/h. Ch
 #### 4.10 · Live circuit selection
 
 Record slow and rapid passes across all seven circuits and 16 lighting variants. Check the changing forecast separately. Repeat 50 full list cycles on Low and Ultra+. Inspect frame times and memory. Compare frames for changes in camera angle, distance, framing, animation time, paint and equipment. Force late and failed loads to verify stale scenery is discarded and the correct 4.6 still appears on failure. Browsing must never start a race or write a save. Match the confirmed preview to the starting grid.
+
+**4.10 checks.** [Repeat the selector tests](docs/development.md#410-live-circuit-selection). The live foreground uses the saved chassis and paint with the race equipment for each discipline. The car-free scenery comes from the actual circuits. The [connection trial](prototype/lan/README.md) is separate from the game. Direct and forced-relay races have run on one machine. Two physical PCs, separate home networks and a decision about service ownership remain open.
 
 #### 5.0 · Private racing
 

@@ -154,14 +154,22 @@ try{
     const orbit=await button(/^Earthrise/).boundingBox()
     await at(orbit)
     assert.equal(await page.textContent('#survey strong'),'Earthrise')
+    const showLive=async key=>{
+      for(let tries=0;tries<60;tries++){
+        await tick()
+        if(await page.getAttribute('#panel','data-live')===key)return
+      }
+      assert.fail('Missing live selector '+key)
+    }
+    await showLive('orbit-station')
     await capture('hover-earthrise')
     await page.mouse.move(width*.51,orbit.y+orbit.height/2)
     assert.equal(await page.textContent('#survey strong'),'Port Azur')
     assert.ok(await page.locator('#panel.venues[data-live][data-preview]').isVisible())
-    await tick()
+    await showLive('azur-wet')
     await capture('return-to-grid')
     // Keep real bundle captures of the same three states against both
-    // a live road and a rendered non-road preview.
+    // the road and orbital cars in the same live selector.
     const settled=async name=>{
       await page.evaluate(()=>Promise.all(document.querySelector('#choices').getAnimations({subtree:true}).map(a=>a.finished)))
       await capture(name)
@@ -172,16 +180,20 @@ try{
       const row=button(name)
       assert.ok(await row.isEnabled())
       assert.ok(await button(/^Start/).isDisabled())
+      const view=course==='orbit'?'orbit-station':'azur-wet'
+      await showLive(view)
       await settled('browse-'+course)
       await page.keyboard.press('Enter')
       assert.ok(await row.isDisabled())
       assert.equal(await row.getAttribute('aria-pressed'),'true')
       assert.ok(await page.locator('.launch.active:enabled').isVisible())
+      await showLive(view)
       await settled('ready-'+course)
       await page.keyboard.press('Escape')
       assert.ok(await row.isEnabled())
       assert.ok((await page.textContent('.route.active')).startsWith(name))
       assert.ok(await button(/^Start/).isDisabled())
+      await showLive(view)
       await settled('reselect-'+course)
     }
     await page.keyboard.press('Escape')

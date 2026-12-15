@@ -12,6 +12,29 @@ npm test
 npm run build
 ```
 
+## 4.10 live circuit selection
+
+After building, set `CHROME` to your Chrome or Chromium executable. Use a WebGL 2 browser for the selector tests.
+
+- `npm run test:menu` checks the real offline HTML and the input paths. The mixed-device test holds a controller direction across confirmation, Back, keyboard moves and a pointer over Conditions. Inspect the Browse, Ready and reselect frames under `dist/menu-live/`.
+- `node tests/preview-grid.mjs` starts 19 races with the real menus, settings and simulation. Test doubles for the expensive world renderers report the first race frame. The test checks the course, lighting, field, Garage edits, forecast and last start.
+- `node tests/preview-play.mjs` draws the real selector on Low and Ultra+ in isolation. It compares the image bound to the scene, equipment, paint, camera trajectory and clock. A deliberately late underwater view and failed orbital view exercise recovery. Check the frames and measurements under `dist/preview/`. `CYCLES=50` runs the full 700 rapid selections. The frame timings include a blocking pixel read on software WebGL. They do not estimate Windows gaming performance.
+- `node scripts/road-views.mjs` and `node scripts/special-views.mjs` regenerate the car-free scenery under `media/preview/`. Both scripts use the in-game camera at 45° vertical field of view. Keep the 4.6 stills under `media/venues/` as independent fallbacks. The selector borrows the current context, keeps one texture per circuit, and releases its scene when leaving the picker.
+- `npm run test:lan` covers the independent [two-player prototype](../prototype/lan/README.md), including the optional private relay. The Windows build has no relay or network dependency.
+
+### Selector playtest results
+
+The 4.10.0 Linux run used Chromium and SwiftShader. The pointer sweep passed 11,360 trusted moves in total across 22 screens at four window sizes. Layout checks covered five widths from 800 to 2560. The selector and first race frame agreed on all 19 starts, including changing weather on every road.
+
+Run `WIDTH=960 STRESS_WIDTH=384 CYCLES=50 node tests/preview-play.mjs` to repeat the captures at 960 × 540 and the rapid passes at 384 × 216. Both presets visited all 16 lighting combinations slowly and in quick succession before the stress run. All 350 paired selections matched on course, animation time, camera position and orientation. Neither preset wrote to the save during browsing, lost a context or reported a WebGL error.
+
+| Preset | Full cycles | JS heap at first and last cycle | Median selection time | 95th percentile |
+| --- | ---: | ---: | ---: | ---: |
+| Low | 50 | 20.25 → 20.53 MB | 1,105 ms | 1,801 ms |
+| Ultra+ | 50 | 20.32 → 20.61 MB | 793 ms | 1,257 ms |
+
+Both runs held 389 geometries and 38 textures at each sample from cycle 1 through 50. The isolated renderer kept one geometry and 15 shared textures after closing the selector. The timings include software rasterization and a synchronous GPU readback. Other tests shared the CPU during part of the Low run. Repeat on a Windows GPU before drawing conclusions about frame pacing or comparing presets.
+
 ## 4.9.1 circuit selection and Earthrise
 
 - Run `npm run test:menu` after a build. The simulated gamepad traverses all seven circuits, confirms, backs out to the same row and exits on a separate press. The live test checks the shipped HTML. Keep the packaged Windows checks in sync with both states.

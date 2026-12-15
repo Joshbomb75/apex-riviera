@@ -114,6 +114,7 @@ try{
   await click('Race');
   const names=['Port Azur','Col du Vent','Sirocco Park','Canyon Flight','Frostfjord','Earthrise','Borealis Sound'];
   const buttons=await choices();
+  const assertStart=async()=>assert.match(await active(),/^Start/);
   const checkPhase=async(name,ready=false)=>{
     assert.equal(await page.textContent('#survey strong'),name);
     assert.equal(await page.locator('#panel.venues[data-ready]').count(),Number(ready));
@@ -132,6 +133,16 @@ try{
   };
   const lastRace=()=>page.evaluate(()=>localStorage.getItem('riviera-last-race'));
   const original=await lastRace();
+  // Count writes too. A held direction can cycle weather all the way back
+  // to the original value and still have written several unintended saves.
+  await page.evaluate(()=>{
+    window.writes=[];
+    const set=Storage.prototype.setItem;
+    Storage.prototype.setItem=function(key,value){
+      window.writes.push(key);
+      return set.call(this,key,value);
+    };
+  });
   for(const [i,name] of names.entries()){
     assert.ok(buttons[i].startsWith(name));
     await checkPhase('Port Azur');
@@ -141,13 +152,39 @@ try{
     if(i)assert.ok(await page.locator('#panel').evaluate(el=>getComputedStyle(el,'::before').backgroundImage.includes('data:image/jpeg')));
     await hold(0);
     await checkPhase(name,true);
-    assert.match(await active(),/^Start/);
+    await assertStart();
     await hold(1);await checkPhase(name);
     await press(1);await page.waitForSelector('#panel.home');
     assert.match(await active(),/^Race/);
     assert.equal(await lastRace(),original);
     await press(0);await page.waitForSelector('#panel.venues');
   }
+  // Keep the pad deflected past the repeat delay while another device
+  // takes over. Wait for a real game frame even on a slow CI runner.
+  const holdRight=async during=>{
+    await page.evaluate(async()=>{
+      window.inputs[1].axes=[1,0];
+      await new Promise(requestAnimationFrame);
+    });
+    await during();
+    await page.evaluate(async()=>{
+      const until=performance.now()+450;
+      let now=await new Promise(requestAnimationFrame);
+      while(now<until)now=await new Promise(requestAnimationFrame);
+      window.inputs[1].axes=[0,0];
+      await new Promise(requestAnimationFrame);
+    });
+  };
+  await holdRight(()=>page.keyboard.press('Enter'));
+  await checkPhase('Port Azur',true);await assertStart();
+  await holdRight(()=>page.locator('button.option').last().hover());
+  assert.match(await active(),/^Conditions/);
+  await press(1);await checkPhase('Port Azur');
+  await holdRight(()=>click('Port Azur'));await assertStart();
+  await holdRight(()=>page.keyboard.press('Home'));await assertStart();
+  await press(15);assert.match(await active(),/^Race setup/);
+  await press(1);await checkPhase('Port Azur');
+  assert.deepEqual(await page.evaluate(()=>window.writes),[],'Browsing and confirming must never save');
   // Select a different circuit after backing out. Check setup, garage
   // and real pointer movement across disabled controls in each phase.
   for(const [i,name] of names.entries()){
@@ -156,9 +193,9 @@ try{
     await press(15);await checkPhase(name);
     await press(0);await checkPhase(name,true);
     await press(15);assert.match(await active(),/^Race setup/);
-    await press(14);assert.match(await active(),/^Start/);
+    await press(14);await assertStart();
     await press(12);assert.match(await active(),/^Garage/);
-    await press(13);assert.match(await active(),/^Start/);
+    await press(13);await assertStart();
     if(name==='Frostfjord'||name==='Borealis Sound'){
       await page.evaluate(()=>document.fonts.ready);
       await shot(name==='Frostfjord'?'fjord-menu':'dive-menu');
@@ -179,7 +216,7 @@ try{
   await press(13);await checkPhase('Sirocco Park');
   await page.keyboard.press('Enter');await checkPhase('Sirocco Park',true);
   await page.locator('button.route').nth(4).hover();
-  await checkPhase('Sirocco Park',true);assert.match(await active(),/^Start/);
+  await checkPhase('Sirocco Park',true);await assertStart();
   await press(1);await input();await checkPhase('Sirocco Park');
   await press(0);await click('Back');await checkPhase('Sirocco Park');
   assert.equal(await lastRace(),original);

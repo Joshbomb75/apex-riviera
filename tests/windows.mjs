@@ -29,11 +29,13 @@ try {
   console.log('Packaged game opened',version,await page.title());
   await page.keyboard.press('Enter');
   await page.waitForSelector('#panel.venues');
+  await page.waitForSelector('#panel.venues[data-live="azur-wet"]');
   const active=()=>page.locator('#choices button.active').textContent();
   assert.match(await active(),/^Port Azur/);
   assert.ok(await page.locator('button.launch').isDisabled());
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
+  await page.waitForSelector('#panel.venues[data-ready][data-live="summit-wet"]');
   assert.match(await active(),/^Start/);
   assert.match(await page.textContent('.route[aria-pressed=true]'),/^Col du Vent/);
   await page.keyboard.press('Escape');

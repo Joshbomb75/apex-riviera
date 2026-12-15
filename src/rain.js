@@ -369,7 +369,7 @@ function visor(group,random) {
   };
 }
 
-export function createRain(scene) {
+export function createRain(scene,preview=false) {
   let seed=32167;
   const random=()=>((seed=seed*16807%2147483647)/2147483647);
   const group=new T.Group();
@@ -377,7 +377,8 @@ export function createRain(scene) {
   group.visible=false;
   group.renderOrder=950;
   scene.add(group);
-  const effects=[spray(group,random),rainfall(group,random),visor(group,random),flecks(group,random)];
+  const effects=preview?[rainfall(group,random)]:
+    [spray(group,random),rainfall(group,random),visor(group,random),flecks(group,random)];
   return {
     get visible(){return group.visible},
     set visible(value){group.visible=value},

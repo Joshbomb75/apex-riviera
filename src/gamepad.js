@@ -13,6 +13,9 @@ export class Gamepads {
   states=new Map();
   held='';
   next=0;
+  // Keep the current direction latched until the stick returns to neutral
+  // or the player explicitly chooses a different direction.
+  suspendRepeat(){this.next=Infinity}
   select(dir){
     const choices=[null,...this.devices.map(p=>p.key)];
     this.manual=choices[(Math.max(0,choices.indexOf(this.manual))+dir+choices.length)%choices.length];
@@ -51,7 +54,7 @@ export class Gamepads {
     }
     // Carry stick state through pause, Back and controller disconnection.
     // Require release before an already-held axis can act on another menu.
-    if(!menu||disconnected||edges[0]||edges[1]||edges[9])this.next=Infinity;
+    if(!menu||disconnected||edges[0]||edges[1]||edges[9])this.suspendRepeat();
     this.held=arrow;
     return {pad,buttons,edges,step,disconnected,active:target.active};
   }

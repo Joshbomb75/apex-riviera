@@ -1,6 +1,7 @@
 import {photo} from './photo.js';
 import {FreeLook} from './freeLook.js';
 import {frameCamera,renderFrame} from './photoLens.js';
+import {circuitPreview} from './circuitPreview.js';
 import {releaseScene} from './sceneResources.js';
 import {cloudVolume,cloudShader,configureAir} from './daylight.js';
 import {sunCascades} from './cascades.js';
@@ -664,12 +665,14 @@ export function createGraphics(canvas,settings){
     wasMenu=false;
     updateSettings();
   }
+  const preview=circuitPreview(renderer,scene,settings);
   function dispose(){
+    preview.clear();
     removeEventListener('resize',updateSettings);
     cascades.dispose();
     releaseScene(scene);
     renderer.dispose();
     renderer.forceContextLoss();
   }
-  return {renderer,track,draw,updateSettings,scene,camera,changeCar,dispose};
+  return {renderer,track,draw,updateSettings,scene,camera,changeCar,preview,dispose};
 }

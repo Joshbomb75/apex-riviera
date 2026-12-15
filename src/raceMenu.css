@@ -17,8 +17,7 @@
 #panel.home .quit i{display:none}
 #panel.home #event{text-shadow:0 .09rem .4rem #021723,0 .04rem .9rem #021723}
 #panel.home #event small{font-size:.72rem}
-/* Only the current road gets a live camera. Other views use rendered
-   photographs keyed by both circuit and lighting. */
+/* Rendered photographs cover the canvas if the selected live view fails. */
 #panel:is(.venues,.raceSetup,.focusTest){backdrop-filter:none;padding-left:6.6%;isolation:isolate;background:#061320}
 #panel:is(.venues,.raceSetup,.focusTest)::before,#panel:is(.venues,.raceSetup,.focusTest)::after{
   content:"";position:absolute;inset:0;z-index:-1;pointer-events:none
@@ -77,7 +76,9 @@
 #panel.venues button:disabled{cursor:default}
 #panel.venues button:disabled:not([aria-pressed=true]){opacity:.48;filter:saturate(.35)}
 @media(prefers-reduced-motion:no-preference){
-  #panel.venues button{transition:opacity .16s ease-out,filter .16s ease-out}
+  #panel.venues button{transition:opacity .18s cubic-bezier(.2,.7,.3,1),filter .18s ease-out}
+  #panel.venues .route[aria-pressed=true] i::after{animation:confirmRoute .18s ease-out}
+  @keyframes confirmRoute{from{opacity:0;transform:translateY(-.1rem) rotate(-45deg) scale(.65)}}
 }
 #panel.venues #note{min-height:4.2em;font-size:.95rem;color:#cfdfeb}
 #panel:is(.series,.raceSetup,.focusTest) .sheet{width:min(40vw,28rem)}

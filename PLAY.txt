@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 4.9.1 | Offline
+Windows x64 | 4.10.0 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -50,9 +50,9 @@ drive or open Race setup. Esc, B or Back returns to the same circuit
 in the list. Press Back again to go Home.
 
 Format switches between Grand Prix, Time trial and Race weekend on
-the road. Use Conditions to change the preview before you drive. The
-current road is live. Other circuits use in-game photographs matched
-to the selected lighting. Earthrise has fixed orbital lighting.
+the road. Browse to see your Garage car with each circuit’s equipment.
+Change Conditions to see the light and weather before starting. Changing
+shows the dry qualifying session. Earthrise uses orbital lighting.
 
 Port Azur         2.81 km   12 turns   Harbour, tight streets and hills
 Col du Vent       4.60 km   13 turns   Alpine switchbacks and descents

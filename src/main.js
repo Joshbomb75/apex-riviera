@@ -157,7 +157,9 @@ function footer(){
 function buttonLabel(name,art,value){
   return (art?icon(art):'')+name+'<i>'+(value!==undefined?icon('next')+value:'')+icon('next')+'</i>';
 }
+const inPicker=id=>id==='venues'||id==='raceSetup';
 function panel(id,title,sub,options,extra='',note='',which=0){
+  if(inPicker(mode)&&!inPicker(id))g.preview?.clear();
   shift=0;
   mode=id;
   dirty=true;
@@ -185,12 +187,16 @@ function panel(id,title,sub,options,extra='',note='',which=0){
     const b=document.createElement('button');
     if(value!==undefined)b.className='option';
     b.innerHTML=buttonLabel(name,art,value);
+    const pointerFocus=()=>{
+      if(id==='venues')pads.suspendRepeat();
+      if(i!==selected)focus(i);
+    };
     b.onpointermove=()=>{
       if(b.disabled)return;
-      if(i!==selected)focus(i);
+      pointerFocus();
       hoveredRoute=mode==='venues'&&i<primary;
     };
-    b.onpointerdown=e=>{if(!b.disabled&&e.button===0&&i!==selected)focus(i)};
+    b.onpointerdown=e=>{if(!b.disabled&&e.button===0)pointerFocus()};
     b.onfocus=()=>{if(i!==selected)focus(i)};
     b.onclick=e=>{
       if(i!==selected)focus(i);
@@ -254,6 +260,7 @@ function series(index=0){
 // set of shadow maps, temporal history buffers and scenery. Keep menus,
 // audio, keyboard/gamepad bindings and the animation loop alive.
 function visit(venue,ready){
+  g.preview?.clear();
   if(venue===g.track.id){refreshRoad();ready();return}
   save();
   mode='loading';
@@ -306,7 +313,7 @@ function weatherNote(info){
   if(info.lighting==='changing')return 'Sun → Rain → Sun   /   Dry qualifying';
   return settings.wet?'Wet tyres   /   Reduced grip':settings.golden?'Slick tyres   /   Late afternoon to sunset':'Slick tyres   /   Full grip';
 }
-// Do not rebuild a hidden track's lighting probes while browsing stills.
+// Do not rebuild a hidden track's lighting probes while browsing circuits.
 let pendingWeather=false;
 function refreshRoad(){
   if(!pendingWeather)return;
@@ -328,8 +335,12 @@ function showCourse(id,info){
   const panel=el('panel');
   panel.dataset.course=id;
   panel.dataset.condition=info.lighting;
-  if(id===g.track.id)refreshRoad();
-  panel.toggleAttribute('data-live',id===g.track.id);
+  if(inPicker(mode)&&g.preview){
+    g.preview.select(id,info.lighting);
+  }else{
+    if(id===g.track.id)refreshRoad();
+    panel.toggleAttribute('data-live',id===g.track.id);
+  }
 }
 function previewCircuit(i){
   const id=courses[i],special=specialEvent(id);
@@ -351,6 +362,9 @@ function previewCircuit(i){
 // Retain the buttons through confirmation and Back. Their opacity can then
 // transition in place, and an unmoved pointer can't steal the new focus.
 function pickerState(ready,index){
+  // A direction held while entering the picker must not move focus on
+  // the next screen, even if another device made the selection.
+  pads.suspendRepeat();
   const focused=commands.contains(document.activeElement);
   circuitReady=ready;
   el('panel').toggleAttribute('data-ready',ready);
@@ -367,6 +381,11 @@ function pickerState(ready,index){
   // Chrome blurs a focused button when it becomes disabled.
   if(focused)commands.children[index].focus({preventScroll:true});
   previewCircuit(venueIndex);
+  // Only the current weather per track. A late decode can never select it.
+  if(g.preview)for(const id of courses){
+    const format=id===courses[venueIndex]?raceFormat:rememberedFormat(id);
+    g.preview.warm(id,raceDetails(id,format).lighting);
+  }
   footer();
 }
 function paddock(index){
@@ -1121,6 +1140,7 @@ function pickerInput(code){
 }
 addEventListener('keydown',e=>{
   if(e.altKey||e.metaKey||e.ctrlKey)return;
+  if(mode==='venues'&&!e.repeat)pads.suspendRepeat();
   if(padUsed){padUsed=false;footer()}
   if(photo.active){e.preventDefault();photo.press(e.code,e.repeat);return}
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','Enter','Tab'].includes(e.code))e.preventDefault();
@@ -1389,6 +1409,16 @@ function loop(now){
       else results();
     }
   }
+  if(inPicker(mode)&&g.preview){
+    clock+=dt;
+    const live=g.preview.draw(clock);
+    const {dataset}=el('panel');
+    if(live){
+      if(dataset.live!==live)dataset.live=live;
+    }else delete dataset.live;
+    requestAnimationFrame(loop);
+    return;
+  }
   // Static posters need no background race render or per-frame GPU work.
   const poster=['hangar','flightHelp','guidance','focusTest'].includes(mode)||
     ((mode==='venues'||mode==='raceSetup')&&!el('panel').hasAttribute('data-live'));
@@ -1417,6 +1447,7 @@ const flightOptions={settings,key,panel,keys,
     last=performance.now();
   },
   swap(title,ready,failed,returning=false){
+    g?.preview?.clear();
     mode='loading';
     keys.clear();wheel.stop();audio.setVolume(0);
     el('loading').hidden=false;
