@@ -53,15 +53,66 @@ const crossing = [
   [[0,61,6],[12,64,3,.6]], [[0,68,7]]
 ]
 
+// Four bars at 120 BPM. The first three travel with the flyover, the
+// fourth lands at 6 s. A held final chord leaves the last second clear for
+// the grid. In the browser the same finale overlaps the first menu bar.
+const scenes={
+  azur:   ['pan',   [D,S,V,F], [[69,73,76],[71,69,68],[68,71,77],78], [0,3,6,10,13]],
+  summit: ['stack', [B,D,V,F], [[59,66,71],[62,69,66],[61,65,68],66], [0,6,8,14]],
+  dune:   ['fret',  [F,D,V,F], [[66,69,73],[69,66,62],[65,68,71],73], [0,3,7,10,14]],
+  canyon: ['brass', [A,B,S,E], [[64,69,73],[66,71,74],[69,71,76],80], [0,4,6,12]],
+  fjord:  ['bell',  [D,F,B,D], [[74,81,78],[78,76,73],[71,74,78],81], [0,4,7,11,14]],
+  orbit:  ['flute', [A,H,D,A], [[64,69,71],[73,71,76],[78,76,73],81], [0,8,12]],
+  dive:   ['felt',  [B,F,D,B], [[59,62,66],[61,64,69],[62,66,69],71], [0,5,10,13]]
+}
+export const hasFanfare=id=>Object.hasOwn(scenes,id)
+function fanfare(id,index,add,chordAt,drums,swell){
+  const [voice,changes,line,steps]=scenes[id]
+  const [root,...notes]=changes[index]
+  if(index===3){
+    drums('kick',[0],.96)
+    drums('crash',[0],.68,-.33)
+    chordAt(id==='fjord'||id==='orbit'?'keys':'brass',0,3,.94)
+    add('sub',0,root,4,.92)
+    add(voice,0,line[3],4,1.05)
+    return
+  }
+  const soft=id==='fjord'||id==='orbit'||id==='dive'
+  const beat=id==='summit'||id==='canyon'
+  chordAt(soft?'bow':'pad',0,15,.87)
+  add('sub',0,root,14,.88)
+  if(beat)chordAt('brass',6,3,.47)
+  const figure=line[index]
+  steps.forEach((t,i)=>{
+    const accent=i===0||i===2
+    const key=figure[[0,1,2,1,0][i]]
+    add(voice,t,key,Math.min((steps[i+1]??16)-t-.1,5.8),accent?1.09:.81,i%2?-.17:.15)
+  })
+  // Pickups grow from three notes into running sixteenths before the hit.
+  const pickup=[[3,9,14],[2,5,8,11,14],[0,2,4,6,8,10,12,13,14,15]][index]
+  pickup.forEach((t,i)=>add(id==='orbit'?'bell':'pluck',t,
+    notes[[0,2,1,3][i%4]]+12,1.85,soft ? .54 : .67,i%2?-.48:.41))
+  drums(soft?'rim':'tom',index===2?[0,6,10,12,14,15]:[0,6,12],soft ? .58 : .85)
+  if(beat)drums('kick',index===0?[0,8]:[0,4,8,12],.73)
+  if(id==='azur'||id==='dune')drums('conga',[3.1,9.1,11.1,14],.59,.4)
+  if(index===2)swell(soft ? .73 : 1.09)
+}
+
 // Construct at most one bar at a time, independent of the display rate.
 // Drum pitches are MIDI notes too, so a fill can play a tuned sample down.
-export function score(scene, index) {
+export function score(scene, index, course) {
   const out = []
   if (!Object.hasOwn(chords,scene)) return out
+  const local=hasFanfare(course)
+  if(scene==='circuit' && local){
+    if(index<cueBars.intro)return score('intro',index,course)
+    index-=cueBars.intro
+  }
   const bar = index % cueBars[scene]
   if (scene === 'intro' && index >= cueBars.intro) return out
   const phrase = bar % 8, fourth = bar % 4
-  const chord = chords[scene][bar], [root] = chord
+  const chord = local&&scene==='intro'?scenes[course][1][bar]:chords[scene][bar]
+  const [root] = chord
   const add = (voice,step,key,length,level=1,pan=0) => {
     out.push({voice, at:step*barSeconds/16, key, duration:length*barSeconds/16, level, pan})
   }
@@ -98,7 +149,9 @@ export function score(scene, index) {
     if (fourth%2) drums('tick',[5.1,12,13.1],level*.31,.43)
   }
 
-  if (scene==='intro') {
+  if(scene==='intro' && local){
+    fanfare(course,bar,add,chordAt,drums,swell)
+  } else if (scene==='intro') {
     // Three bars for the flyover, impact at 6.0 s as the camera settles.
     if (bar<3) {
       chordAt('pad',0,15,.87)

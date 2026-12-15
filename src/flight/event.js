@@ -1,3 +1,4 @@
+import {photo} from '../photo.js';
 import {EventRumble} from './rumble.js';
 import {approaches,eventKey} from './approach.js';
 import {DiveRace} from '../dive/race.js';
@@ -246,6 +247,7 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
     activate('sky');
   }
   function leave(){
+    photo.close();
     stopTest();
     hud.hide();
     rumble.stop();sound.dispose();
@@ -265,6 +267,7 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
   function pause(){
     if(sample){exit();return}
     replay=null;
+    photo.close();
     hud.hide();rumble.stop();sound.mute();keys.clear();
     if(race.finishTime!==null){results();return}
     panel('skyPause','Paused',route().name+'   /   '+conditions(),[
@@ -306,11 +309,12 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
     replay={clip,time:clip.start,view:1,speed:1,paused:false,hidden:false,frame:{}};
     activate('skyReplay');
   }
-  function press(mode,code){
+  function press(mode,code,padUsed=false){
     if(sample){if(code==='Escape'||code==='KeyP')exit();return}
     if(mode==='skyReplay'){
       const r=replay;
       if(code==='Escape'||code==='KeyP'){pause();return}
+      if(code==='KeyF'){r.paused=true;sound.mute();photo.open(padUsed);return}
       if(code==='KeyH')r.hidden=!r.hidden;
       if(code==='Space'){
         if(r.paused&&r.time===clip.end)r.time=clip.start;
@@ -318,7 +322,7 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
         if(r.paused)sound.mute();else sound.start();
       }
       if(code==='Enter')r.speed=nextSpeed(r.speed);
-      if(code==='KeyC')r.view=(r.view+1)%4;
+      if(code==='KeyC')r.view=(r.view+1)%5;
       if(code==='ArrowLeft'||code==='ArrowRight'){
         sound.mute();
         r.time=clamp(r.time+(code==='ArrowLeft'?-3:3),clip.start,clip.end);
@@ -378,5 +382,5 @@ export function flightEvent({settings,key,panel,home,swap,activate,keys,orbital=
     trace?.show(race);
     if(!sample&&race.finishTime!==null)finish();
   }
-  return {menu,selectCourse,summary,briefing,surveyLap,startRound,home,press,exit,pause,resume,frame,failed,get active(){return !!graphics},get replayRunning(){return !!replay&&!replay.paused}};
+  return {menu,selectCourse,summary,briefing,surveyLap,startRound,home,press,exit,pause,resume,frame,failed,get course(){return config.course},get active(){return !!graphics},get replayRunning(){return !!replay&&!replay.paused}};
 }

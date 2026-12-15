@@ -126,7 +126,11 @@ const envelopes = {
   bell: [.152,.006,.53,.16,.96,.99],
   bow:  [.151,.27,.55,.76,.89,.7],
   reese:[.375,.014,.21,.86,.114,.025],
-  flare:[.21,.011,.24,.73,.21,.63]
+  flare:[.21,.011,.24,.73,.21,.63],
+  pan:   [.205,.005,.38,.16,.39,.69],
+  stack: [.24,.008,.22,.72,.128,.23],
+  flute: [.196,.08,.38,.72,.36,.91],
+  prism: [.172,.023,.27,.67,.24,.62]
 }
 
 export class Instruments {
@@ -145,6 +149,9 @@ export class Instruments {
       bass:wave([1,.59,.49,.37,.3,.24,.18,.18,.1,.1,.08,.06,.04]),
       sub:wave([1,.19,.12,.02]),
       lead:wave([1,.31,.28,.13,.23,.09,.11,.05,.06,.05,.06,.02]),
+      // Odd upper partials give the guitar a small, driven cabinet sound.
+      stack:wave([1,.21,.73,.31,.41,.18,.52,.14,.24,.11,.2,.1,.09,.06]),
+      flute:wave([1,.22,.086,.061,.029,.014]),
       pluck:wave([1,.49,.6,.31,.22,.3,.15,.18,.07,.13]),
     }
   }
@@ -203,18 +210,70 @@ export class Instruments {
         filter.frequency.setValueAtTime(cutoff,at)
         filter.frequency.exponentialRampToValueAtTime(settled,at+time)
       }
-      const osc=(wave,volume,cents=0,octave=1)=>{
+      const osc=(wave,volume,cents=0,octave=1,damp=0)=>{
         const src=ctx.createOscillator(), gain=ctx.createGain()
         if(this.waves[wave]) src.setPeriodicWave(this.waves[wave])
         else src.type=wave
         src.frequency.value=freq*octave
         src.detune.value=cents
         gain.gain.value=volume
+        if(damp){
+          gain.gain.setValueAtTime(volume,at)
+          gain.gain.exponentialRampToValueAtTime(.00005,at+damp)
+        }
         src.connect(gain).connect(filter)
         start(src,at,end)
         return src
       }
       switch(voice){
+        case 'pan': {
+          // Pitched steel. The octave sharpens under the mallet then
+          // settles. Damp the fifth partial separately after the attack.
+          tone(7800,1120,.28)
+          osc('sine',.89)
+          const ring=osc('sine',.4,0,2.006)
+          ring.detune.setValueAtTime(30,at)
+          ring.detune.linearRampToValueAtTime(0,at+.059)
+          osc('sine',.26,-3,2.997)
+          osc('sine',.18,0,5.12,.14)
+          break
+        }
+        case 'stack': {
+          tone(3900,1430,.19,1.07)
+          // Two slightly offset strings and a pick bend on longer notes.
+          for(const cents of [-7,6]){
+            const string=osc('stack',.72,cents)
+            string.detune.setValueAtTime(cents+16,at)
+            string.detune.linearRampToValueAtTime(cents,at+.039)
+            if(duration>.36){
+              string.detune.setValueAtTime(cents,at+duration*.58)
+              string.detune.linearRampToValueAtTime(cents+22,at+duration*.76)
+              string.detune.linearRampToValueAtTime(cents,at+duration*.94)
+            }
+          }
+          break
+        }
+        case 'flute': {
+          tone(420,2150,Math.min(.31,duration))
+          const wind=osc('flute',.91)
+          wind.detune.setValueAtTime(-24,at)
+          wind.detune.linearRampToValueAtTime(0,at+.112)
+          const vibrato=ctx.createOscillator(), depth=ctx.createGain()
+          vibrato.frequency.value=4.6
+          depth.gain.setValueAtTime(0,at+.15)
+          depth.gain.linearRampToValueAtTime(15,at+.58)
+          vibrato.connect(depth).connect(wind.detune)
+          start(vibrato,at,end)
+          break
+        }
+        case 'prism':
+          // Cut off the sharp leading edge on the way into the chorus.
+          tone(1080,4270,Math.min(duration,.22),1.23)
+          osc('sawtooth',.47,-14)
+          osc('sawtooth',.44,15)
+          osc('lead',.61)
+          osc('sawtooth',.29,-4,2)
+          break
         case 'clav':
           tone(freq*12,freq*2.1,.105,3)
           osc('clav',1.1)

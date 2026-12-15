@@ -14,7 +14,7 @@ const defaults = Object.freeze({
   manual:false, radio:true, helmet:false, dirt:true, hud:true, preset:2, shadows:-1, mirrors:-1,
   reflections:-1, taa:true, goal:60, quality:2, profile5060:true, scale:1, seat:0, reach:0, apex:1,
   abs:true, tc:true, rumble:.5, telemetry:false, deadzone:.08, view:0, motion:1, fov:63,
-  assist:true, halo:0, volume:70, music:60, song:0, replayMusic:false, nintendo:false, fps:false, wet:true, blur:.65, films:true
+  assist:true, halo:0, volume:70, music:60, song:0, favourites:0, replayMusic:false, nintendo:false, fps:false, wet:true, blur:.65, films:true
 })
 const empty = {settings:defaults, records:{}, qualifications:{}, cup:[], season:null}
 const storage = values => ({getItem:key => JSON.stringify(values[key]) ?? null})
@@ -125,6 +125,8 @@ test('cup scores keep their original rounds and season validation stays independ
 })
 
 test('legacy and invalid song selections fall back to the full playlist', () => {
-  for(const song of [undefined, -1, 5, 1.5, '2', null])assert.equal(load({settings:{song}}).settings.song,0)
-  for(const song of [0,1,2,3,4])assert.equal(load({settings:{song}}).settings.song,song)
+  for(const song of [undefined, -1, 11, 1.5, '2', null])assert.equal(load({settings:{song}}).settings.song,0)
+  for(const song of [0,1,2,3,4,5,6,7,8,9,10])assert.equal(load({settings:{song}}).settings.song,song)
+  for(const favourites of [0,1,128,255])assert.equal(load({settings:{favourites}}).settings.favourites,favourites)
+  for(const favourites of [null,256,-1,2.1,"1"])assert.equal(load({settings:{favourites}}).settings.favourites,0)
 })

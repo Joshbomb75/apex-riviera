@@ -1,13 +1,14 @@
 name: Windows game
 on:
   push:
-    branches: [engineering-atmosphere]
+    branches: [engineering-atmosphere, main]
     tags: ['v1.2.*', 'v1.3.*', 'v1.4.*', 'v1.5.*', 'v1.6.*', 'v1.7.*', 'v1.8.*', 'v1.9.*', 'v2.0.*', 'v2.1.*', 'v2.2.*', 'v2.3.*', 'v2.4.*', 'v2.5.*', 'v2.6.*', 'v2.7.*', 'v2.8.*', 'v2.9.*', 'v3.0.*', 'v3.1.*', 'v3.2.*', 'v3.3.*', 'v3.4.*', 'v3.5.*', 'v3.6.*', 'v3.7.*', 'v3.8.*', 'v3.9.*', 'v4.0.*', 'v4.1.*', 'v4.2.*']
 permissions:
   contents: read
 
 jobs:
   package:
+    if: github.ref != 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -33,7 +34,9 @@ jobs:
           npm test
           npm run build
           CHROME=$(which google-chrome) npm run test:wheel
-          CHROME=$(which google-chrome) node tests/gamepad-menu.mjs
+          if ! command -v ffmpeg; then sudo apt-get install -y ffmpeg; fi
+          CHROME=$(which google-chrome) bash scripts/cloud-setup.sh --check
+          CHROME=$(which google-chrome) node tests/photo-play.mjs
           CHROME=$(which google-chrome) npm run test:season
           CHROME=$(which google-chrome) node tests/tour.mjs
           CHROME=$(which google-chrome) node tests/transport-play.mjs
@@ -117,3 +120,78 @@ jobs:
           sha256sum -c "$FILE.sha256"
           gh release create "$GITHUB_REF_NAME" --verify-tag \
             --title "APEX Riviera $version for Windows" --notes-file "releases/$version.md" "$FILE" "$FILE.sha256"
+  extras:
+    if: github.ref == 'refs/heads/engineering-atmosphere'
+    strategy:
+      fail-fast: false
+      matrix:
+        media: [photos, music]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Render and verify
+        env:
+          MEDIA: ${{ matrix.media }}
+        run: |
+          if ! command -v ffmpeg; then sudo apt-get update -qq && sudo apt-get install -y ffmpeg; fi
+          npm ci --ignore-scripts --no-audit --no-fund
+          export CHROME=$(which google-chrome)
+          bash scripts/release-media.sh "$MEDIA"
+          if [ "$MEDIA" = photos ]; then
+            for file in Cockpit Turn-in Canopy; do
+              ffmpeg -v error -i "dist/extras/$file.jpg" -vf scale=612:-2 -q:v 5 -frames:v 1 -y /tmp/view.jpg
+              printf 'Review-%s ' "$file"; base64 -w 0 /tmp/view.jpg; echo
+            done
+          fi
+          sha256sum dist/extras/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.media }}
+          path: dist/extras/*
+          retention-days: 3
+          if-no-files-found: error
+  release-42:
+    # Promote only the exact commit already tested on the integration branch.
+    # A later or unrelated main push cannot publish it.
+    if: >-
+      github.repository == 'Joshbomb75/apex-riviera' &&
+      github.ref == 'refs/heads/main' &&
+      github.event.head_commit.message == 'Release APEX Riviera 4.2.0 for Windows'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Promote the tested Windows ZIP, stills and music
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(node -p "require('./package.json').version")" = 4.2.0
+          run=$(gh run list --workflow windows.yml --event push --branch engineering-atmosphere \
+            --commit "$GITHUB_SHA" --status success --json databaseId --jq '.[0].databaseId')
+          [[ "$run" =~ ^[0-9]+$ ]]
+          gh run view "$run" --json headSha,jobs | jq -e --arg sha "$GITHUB_SHA" '
+            .headSha == $sha and
+            (["package","windows","extras (photos)","extras (music)"] - [.jobs[]|select(.conclusion=="success")|.name] == [])'
+          for part in windows-game photos music; do gh run download "$run" -n "$part" -D verified; done
+          cd verified
+          FILE=Apex-Riviera-4.2.0-Windows-x64.zip
+          sha256sum -c "$FILE.sha256"
+          unzip -tq "$FILE"
+          test "$(unzip -p "$FILE" resources/app/package.json | jq -r .version)" = 4.2.0
+          test "$(ls -1 *.mp3 | wc -l)" = 4
+          test "$(ls -1 *.jpg | wc -l)" = 6
+          gh release create v4.2.0 --target "$GITHUB_SHA" \
+            --title "APEX Riviera 4.2.0 for Windows" --notes-file ../releases/4.2.0.md \
+            "$FILE" "$FILE.sha256" *.mp3 *.jpg

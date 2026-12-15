@@ -1,3 +1,5 @@
+import {photo} from '../photo.js';
+import {frameCamera,renderFrame} from '../photoLens.js';
 import {prepareCar} from '../flight/prepare.js';
 import {releaseScene} from '../sceneResources.js';
 import {sunCascades} from '../cascades.js';
@@ -51,7 +53,7 @@ function makeCar(scene,id,settings,{sample,rampAngle}){
     const grade=rampAngle(c.s);
     for(let j=0;j<4;j++)travel[j]=c.air?-.03:clamp(
       -c.ride+(j<2?-1.63:1.855)*(c.pitch-grade)+(j%2?-.815:.815)*c.bank,-.062,.062);
-    model.userData.update(c.steer,c.spin,t,rolling,travel,settings.quality?settings.blur:0);
+    model.userData.update(c.steer,c.spin,t,rolling,travel,settings.quality&&!photo.active?settings.blur:0);
     for(const o of contacts)o.visible=!c.air;
     if(c.deploy||open)pose(c.deploy,c.bank,t,c);
     open=c.deploy>0;
@@ -251,6 +253,7 @@ export function createFlightGraphics(canvas,settings){
   resize();
   addEventListener('resize',resize);
   function draw(dt,race,view=1){
+    if(photo.active){dt=0;view=1}
     const p=race.cars[0],t=race.time-(race.countdown||0),cockpit=view===0;
     renderer.info.reset();
     while(models.length<race.cars.length)appendCar();
@@ -270,7 +273,8 @@ export function createFlightGraphics(canvas,settings){
     wheel.visible=cockpit;
     if(car.userData.haloPost)car.userData.haloPost.opacity=cockpit?[.17,1,0][settings.halo]:1;
     if(cockpit)wheel.userData.update(p.steer,Math.round(p.speed*3.6),p.gear,p.rpm,race.lap,p,t,wet,route.gates.length,settings.motion);
-    setCamera(camera,car,p,view,t,settings,route);
+    if(photo.active||view===4)frameCamera(camera,models,p,'flight');
+    else setCamera(camera,car,p,view,t,settings,route);
     clouds(t,car);
     if(terrain.mist){
       const cover=terrain.mist(camera.position);
@@ -280,7 +284,7 @@ export function createFlightGraphics(canvas,settings){
     touchdown(race,camera);
     if(budget.shadow){
       const grid=budget.shadow/(2*radius),q=light.shadow.camera.quaternion;
-      shadow.set(0,0,view===3?0:-radius*.39).applyQuaternion(car.quaternion).add(car.position);
+      shadow.set(0,0,view>=3||photo.active?0:-radius*.39).applyQuaternion(car.quaternion).add(car.position);
       // Anchor the shadow map to texel increments on its own axes.
       shadow.applyQuaternion(inverse.copy(q).invert()).multiplyScalar(grid).round().divideScalar(grid).applyQuaternion(q);
       light.target.position.copy(shadow);
@@ -303,8 +307,7 @@ export function createFlightGraphics(canvas,settings){
     }
     cascades.update(budget,camera);
     renderer.shadowMap.needsUpdate=true;
-    if(optics)optics.render(scene,camera,dt,settings,route.id+'-'+view,0,frame);
-    else renderer.render(scene,camera);
+    renderFrame(renderer,scene,camera,optics,dt,settings,route.id+'-'+view,0,frame);
     track.setReflection(null);
     if(rain)rain.visible=false;
     if(cockpit){

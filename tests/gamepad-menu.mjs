@@ -48,13 +48,22 @@ try{
   await press(1,[1,0]);assert.equal(await active(),before);
   await click('Settings');await click('Sound & radio');
   await click('Menu track');
-  for(const song of ['Night Ferry','Coastline Radio','Polar Signal','Redline Relay']){
+  for(const song of ['Night Ferry','Coastline Radio','Polar Signal','Redline Relay','Glass Harbour','Switchback','Sea of Tranquility','Afterburn']){
     assert.ok((await active()).includes(song));
     await page.waitForFunction(name=>document.querySelector('#trackName').textContent===name,song);
     if(song==='Coastline Radio')await shot('music');
     await input([1,0]);await input();
   }
+  assert.match(await active(),/Shuffle/);
+  await press(15);
+  assert.match(await active(),/Favourites/);
+  await press(15);
   assert.match(await active(),/Playlist/);
+  await click('Favourite');await input();
+  assert.match(await active(),/Saved/);
+  await click('Skip track');await input();
+  assert.match(await page.textContent('#starState'),/Add/);
+  assert.equal(await page.locator('#player').evaluate(e=>e.scrollWidth<=e.clientWidth+1),true);
   await press(1);await page.waitForSelector('#panel.settings');
   await click('Gamepad');
   await input([.38,-.3,.19,.44],[5,7]);

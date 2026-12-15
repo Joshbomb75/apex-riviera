@@ -1,3 +1,5 @@
+import {photo} from './photo.js';
+import {frameCamera,renderFrame} from './photoLens.js';
 import {releaseScene} from './sceneResources.js';
 import {cloudVolume,cloudShader,configureAir} from './daylight.js';
 import {sunCascades} from './cascades.js';
@@ -428,8 +430,8 @@ export function createGraphics(canvas,settings){
     if(wet)scene.fog.density=.00176+.00070*(race.surface?.rain??1);
     waves(t,wet,settings.quality,race.cars[0].s);
     celebration(film);
-    const movingCam=film?.view===-1;
-    const view=film?.view??settings.view;
+    const movingCam=!photo.active&&film?.view===-1;
+    const view=photo.active?1:film?.view??settings.view;
     const {quality}=settings;
     track.updatePit?.(race.cars,t);
     const p=race.cars[0],speed=p.speed;
@@ -451,7 +453,7 @@ export function createGraphics(canvas,settings){
       m.rotateY(-c.yaw);
       m.rotateX(c.pitch);
       m.rotateZ(c.roll);
-      m.userData.update(c.steer,c.spin,t,c,c.travel,quality>0?settings.blur:0);
+      m.userData.update(c.steer,c.spin,t,c,c.travel,quality>0&&!photo.active?settings.blur:0);
     });
     const cockpit=!menu&&view===0&&!behind;
     wheel.visible=cockpit;
@@ -471,7 +473,9 @@ export function createGraphics(canvas,settings){
     // across the two openings as the car crosses from one lane to the other.
     const pit=p.pitting?T.MathUtils.smoothstep(p.x,7,11.5):0;
     const safeOffset=(x,r)=>clamp(x,T.MathUtils.lerp(-r,10.04,pit),T.MathUtils.lerp(r,16.3,pit));
-    if(menu){
+    if(photo.active){
+      frameCamera(camera,models,p,'road');
+    } else if(menu){
       const a=t*.19;
       world(camera.position,5.03+.53*Math.sin(a),1.17+.29*Math.sin(.8*a),-6.27+.3*Math.cos(a));
       world(look,.91,.64,.58);
@@ -587,7 +591,7 @@ export function createGraphics(canvas,settings){
         fov(68+zoom);
       }
     }
-    world(target,0,0,menu?0:-profile.radius*.45);
+    world(target,0,0,menu||photo.active?0:-profile.radius*.45);
     // Snap the shadow volume to shadow texels to avoid moving edge shimmer.
     const grid=sun.shadow.mapSize.x/(2*profile.radius);
     const lightRotation=sun.shadow.camera.quaternion;
@@ -614,8 +618,7 @@ export function createGraphics(canvas,settings){
       rain.visible=true;
     }
     const tag=menu?'home':behind?'rear':(film?.kind||'drive')+view+(helmetCam?'helmet':'')+'/'+recovery;
-    if(optics&&quality>0)optics.render(scene,camera,dt,settings,tag,cockpit?2.4:view===3?5.9:4.4,frame);
-    else renderer.render(scene,camera);
+    renderFrame(renderer,scene,camera,quality>0?optics:null,dt,settings,tag,cockpit?2.4:view===3?5.9:4.4,frame);
     rain.visible=false;
     track.setReflection(null);
     // Refresh after the main pass so the moving player always casts a shadow.

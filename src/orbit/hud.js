@@ -7,7 +7,7 @@ import {launchSpeed,dockSpeed} from './race.js'
 import {duration} from '../session.js'
 
 const mark=s=>'left:'+100*s/length+'%'
-const views=['Cockpit','Chase','T-cam','Flyby']
+const views=['Cockpit','Chase','T-cam','Flyby','Mechanism']
 const m=v=>Math.max(0,Math.ceil(v))+' m'
 const signed=v=>(Math.round(v)>0?'+':'')+Math.round(v)
 const set=(el,text)=>{if(el.textContent!==text)el.textContent=text}

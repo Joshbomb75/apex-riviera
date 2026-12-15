@@ -79,6 +79,28 @@ for(const dive of [false,true]){
     }
   })
 
+  test(event+' clears the rear airbox and keeps the lower liner inside the chassis',()=>{
+    const {pose,find}=rig(dive)
+    pose(1)
+    const back=find('Rear pressure window').geometry.attributes.position
+    for(let i=0;i<back.count;i++){
+      const x=Math.abs(back.getX(i)),y=back.getY(i),z=back.getZ(i)
+      assert.ok(z>.4779&&y>.8699)
+      if(x<.13&&y>1.11)assert.ok(z<.482,'rear glass meets the air intake')
+    }
+    const floor=find('Continuous pressure gasket').geometry
+    const {position}=floor.attributes
+    const vertex=i=>new T.Vector3().fromBufferAttribute(position,floor.index.getX(i))
+    let checked=0
+    for(let i=0;i<floor.index.count;i+=3){
+      const a=vertex(i),b=vertex(i+1),c=vertex(i+2)
+      if(Math.max(a.y,b.y,c.y)>.537)continue
+      assert.ok(T.Triangle.getNormal(a,b,c,new T.Vector3()).y<-.99,'folded floor')
+      checked++
+    }
+    assert.ok(checked>0)
+  })
+
   test(event+' presents the leading edge of both panes throughout the stroke',()=>{
     const {pose,leaves}=rig(dive)
     for(const t of [.002,.08,.19,.24,.46,.65,.76,.84,.97]){

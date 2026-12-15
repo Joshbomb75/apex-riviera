@@ -319,6 +319,19 @@ function audit({kit,samples,chassis,match,internal}){
     for(const c of stroke(back,n,['canopy']))check(c,'unseal',true)
     poses+=2*(n+1)
   }
+  if(!flight){
+    // Check the actual helmet, winglet and shoulder triangles against
+    // the most forward point on the rear screen at both steering stops.
+    const glass=car.getObjectByName('Rear pressure window')
+    const wall=new Box3().setFromObject(glass,true).min.z
+    const bound=new Box3()
+    for(const steer of [-.43,0,.43])for(const latG of [-4.5,0,4.5])for(const longG of [-4.5,2.5]){
+      driver.userData.update({...launch,steer,latG,longG,impact:0,shock:0},1)
+      driver.updateMatrixWorld(true)
+      const clear=wall-bound.setFromObject(driver,true).max.z
+      if(!(clear>.003))throw Error('Rear pressure window clearance '+clear+' m')
+    }
+  }
   if(!match){
     const required=flight?['Port sleeve 1','Starboard sleeve 7','Port root panel','Lift hydraulics']:
       ['Pressure leaf','Roll-up laminate','Canopy guides',...(dive?

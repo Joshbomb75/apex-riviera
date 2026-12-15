@@ -124,7 +124,7 @@ function skin(parent,name,material,reverse=false){
 // Two curved recesses at the back clear the feet of the titanium halo.
 function screen(end){
   const front=end<0, z=mount(end)+end*shoulder;
-  const base=x=>sill-(front?.048:.029)*(1-(x/width)**2);
+  const base=x=>sill-(front?.048:0)*(1-(x/width)**2);
   function profile(x,y){
     const u=Math.abs(x);
     if(front){
@@ -133,9 +133,9 @@ function screen(end){
       const t=clamp((crown-y)/(crown-base(x)),0,1);
       return z-.345*(1-(x/width)**2)*t*(1.16-.16*t);
     }
-    const socket=ramp(u,.142,.241)*(1-ramp(u,.37,width));
+    const socket=ramp(u,.193,.26)*(1-ramp(u,.37,width));
     const pad=(1-ramp(u,.155,.25))*(1-ramp(y,1.044,1.108));
-    return z+.176*socket*(1-ramp(y,.925,1.228))+.017*pad;
+    return z+.176*socket*(1-ramp(y,.925,1.228))+.009*pad;
   }
   const arch=[];
   for(let i=-stations;i<=stations;i++){
@@ -198,7 +198,9 @@ function screens(parent,dive){
   // do not leave openings into the pressure volume.
   const ledge=perimeter.map(([x,y,z])=>[x*.949,y-.024,z*.979]);
   const inside=perimeter.map(([x,y,z])=>[x*.68,Math.min(.736,y-.1),z*.862]);
-  const floor=perimeter.map(([x,,z])=>[x*.45,.536,z*.742]);
+  // Keep the recesses above the floor. Carrying their full depth into
+  // the pan folds its corner triangles back against the direction of fit.
+  const floor=perimeter.map(([x,,z])=>[x*.45,.536,(z-.79*Math.max(0,z-aft-shoulder))*.742]);
   const rim=rubber.ring(perimeter),lip=rubber.ring(ledge);
   const tub=rubber.ring(inside),pan=rubber.ring(floor);
   rubber.bridge(rim,lip);

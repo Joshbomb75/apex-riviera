@@ -5,7 +5,7 @@ import {length,gates,launch,split,merge,landing,waterIn,waterOut,hairpin,distanc
 import {diveCue} from './race.js'
 import {duration} from '../session.js'
 
-const views=['Cockpit','Chase','T-cam','Flyby']
+const views=['Cockpit','Chase','T-cam','Flyby','Mechanism']
 const m=n=>Math.round(Math.max(0,n))+' m'
 const pct=n=>100*n/length+'%'
 const put=(el,text)=>{if(el.textContent!==text)el.textContent=text}

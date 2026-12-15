@@ -1,5 +1,5 @@
 // CHROME=/usr/bin/chromium node scripts/export-music.mjs dist/soundtrack
-// Optionally append one or more track numbers (1 to 4). No sound card,
+// Optionally append one or more track numbers (1 to 8). No sound card,
 // external samples or ffmpeg required. Writes stereo 24-bit 48 kHz PCM WAV.
 import {chromium} from 'playwright-core'
 import {build} from 'esbuild'
@@ -10,7 +10,7 @@ import {songs} from '../src/songs.js'
 
 const [, ,outDir='dist/soundtrack',...args]=process.argv
 const tracks=args.length?args.map(n=>Number(n)-1):songs.map((_,i)=>i)
-assert.ok(tracks.every(index=>songs[index]),'Specify track numbers 1 to 4')
+assert.ok(tracks.every(index=>songs[index]),'Specify track numbers 1 to 8')
 await mkdir(outDir,{recursive:true})
 const {outputFiles}=await build({entryPoints:['src/music.js'],write:false,bundle:true,format:'iife',globalName:'Album'})
 const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',args:['--no-sandbox']})

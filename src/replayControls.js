@@ -6,6 +6,6 @@ export function playLabel(paused,t,end){
 }
 export function specialHelp({paused,time,clip},pad){
   const label=playLabel(paused,time,clip.end)
-  return pad?'X   '+label+'     Y   Camera     ← →   Seek     A   Speed     LB   HUD     B   Exit':
-    'Space   '+label+'     C   Camera     ← →   Seek     Enter   Speed     H   HUD     Esc   Exit'
+  return pad?'X   '+label+'     Y   Camera     ← →   Seek     A   Speed     LB   HUD     RB   Photo     B   Exit':
+    'Space   '+label+'     C   Camera     ← →   Seek     Enter   Speed     H   HUD     F   Photo     Esc   Exit'
 }

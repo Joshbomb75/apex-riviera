@@ -3,7 +3,7 @@ import {specialHelp} from '../replayControls.js'
 import {launchSpeed} from './race.js';
 import {duration} from '../session.js';
 
-const names=['Cockpit','Chase','T-cam','Flyby'];
+const names=['Cockpit','Chase','T-cam','Flyby','Mechanism'];
 export function instruments(){
   const hud=document.createElement('div');
   hud.id='flightHUD';

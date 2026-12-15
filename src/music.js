@@ -1,4 +1,4 @@
-import {barSeconds, cueBars, score} from './score.js'
+import {barSeconds, cueBars, score, hasFanfare} from './score.js'
 import {songs, songBar, songLength} from './songs.js'
 export {songNames} from './songs.js'
 import {Instruments} from './instruments.js'
@@ -13,7 +13,8 @@ export function cueVolume(scene,settings) {
 }
 
 class Cue {
-  constructor(scene,ctx,palette,now,level,songIndex=null,start=now+.032) {
+  constructor(scene,ctx,palette,now,level,songIndex=null,start=now+.032,course=null) {
+    this.course=course
     this.scene=scene
     this.gain=ctx.createGain()
     this.gain.gain.value=0
@@ -51,13 +52,13 @@ class Cue {
       if(this.next===this.queue.length) {
         if(this.bar+1>=this.bars || this.start+(this.bar+1)*this.seconds>until) return
         this.bar++
-        this.queue=this.songIndex===null?score(this.scene,this.bar):songBar(this.songIndex,this.bar)
+        this.queue=this.songIndex===null?score(this.scene,this.bar,this.course):songBar(this.songIndex,this.bar)
         this.next=0
       }
       const note=this.queue[this.next], at=this.start+this.bar*this.seconds+note.at
       if(at>until) return
       if(at>=now-.028) this.synth.play(note,Math.max(now,at))
-      else if(resuming && at+note.duration>now+.2 && ['bow','pad','sub','reese'].includes(note.voice)){
+      else if(resuming && at+note.duration>now+.2 && ['bow','pad','sub','reese','flute','stack','prism'].includes(note.voice)){
         // Returning from another menu halfway through a sustained chord
         // should restore its harmony without retriggering the old drums.
         this.synth.play({...note,duration:at+note.duration-now},now)
@@ -96,12 +97,62 @@ export async function renderSong(index,hz=48000) {
   return buffer
 }
 
+// Saved choices 1..8 repeat a single track. A playlist stores only a mode
+// and a favourites bitmask. Shuffle draws without replacement and the first
+// title of each new set cannot repeat the previous set's closing title.
+const all=songs.map((_,i)=>i)
+export const shuffle=all.length+1, favourites=all.length+2
+
+export class RunningOrder {
+  constructor(random=Math.random){
+    this.random=random
+    this.mode=0
+    this.mask=0
+    this.list=all
+  }
+  deal(previous){
+    const bag=all.slice()
+    for(let j=bag.length-1;j>0;j--){
+      const i=Math.floor(this.random()*(j+1))
+      const temp=bag[i]
+      bag[i]=bag[j]
+      bag[j]=temp
+    }
+    if(bag[0]===previous){
+      const i=1+Math.floor(this.random()*(bag.length-1))
+      bag[0]=bag[i]
+      bag[i]=previous
+    }
+    this.list=bag
+  }
+  select(song,mask,playing){
+    const mode=Number.isInteger(song)&&song>=0&&song<=favourites?song:0
+    mask=mode===favourites&&Number.isInteger(mask)&&mask>0&&mask<(1<<all.length)?mask:0
+    if(this.mode===mode&&this.mask===mask)return null
+    this.mode=mode
+    this.mask=mask
+    if(mode===shuffle)this.deal(playing)
+    else if(mode===favourites){
+      this.list=mask?all.filter(i=>mask&(1<<i)):all
+      // Starring the current track should never cut the phrase short.
+      if(this.list.includes(playing))return null
+    }else this.list=mode?[mode-1]:all
+    return this.list[0]
+  }
+  move(playing,direction=1){
+    const i=this.list.indexOf(playing), n=this.list.length
+    if(i<0)return this.list[0]
+    if(this.mode===shuffle&&i===n-1&&direction>0)this.deal(playing)
+    return this.list[(i+(direction<0?-1:1)+n)%n]
+  }
+}
+
 export class Music {
   constructor(ctx=null) {
     this.ctx=ctx
     this.ownsContext=!ctx
     this.fading=[]
-    this.selection=0
+    this.order=new RunningOrder()
     this.resumeSong=0
     this.resumeTime=0
     this.away=false
@@ -118,11 +169,30 @@ export class Music {
       globalThis.document?.addEventListener('visibilitychange',this.visibility)
     }
   }
-  get currentName() {
-    if(this.current?.scene!=='menu')return ''
+  get activeCue(){
+    if(this.current?.scene!=='menu')return null
     const now=this.ctx.currentTime
     const prior=this.fading.find(cue=>cue.scene==='menu' && cue.finish===this.current.start && cue.finish>now)
-    return songs[(prior??this.current).songIndex].name
+    return prior??this.current
+  }
+  get track(){ return this.activeCue?.songIndex??this.resumeSong }
+  get currentName(){ return this.activeCue?songs[this.track].name:'' }
+  get duration(){ return this.activeCue?songLength(this.track):0 }
+  get elapsed(){
+    const cue=this.activeCue
+    return cue?Math.max(0,Math.min(this.ctx.currentTime-cue.start,songLength(cue.songIndex))):0
+  }
+  skip(direction=1){
+    if(this.order.mode>0&&this.order.mode<shuffle)return false
+    const playing=this.track, scheduled=this.current?.songIndex
+    // During a prepared 420 ms handoff the visible title is still the old
+    // song. Pressing Next should hear the queued track without skipping it.
+    const next=direction>0&&scheduled!=null&&scheduled!==playing?
+      scheduled:this.order.move(playing,direction)
+    if(this.current?.scene==='menu')this.silence(false)
+    this.resumeSong=next
+    this.resumeTime=0
+    return true
   }
   silence(quick=true) {
     if(!this.current) return
@@ -138,13 +208,21 @@ export class Music {
     this.fading.push(this.current)
     this.current=null
   }
-  update(scene,settings) {
+  update(scene,settings,course=settings.venue) {
     if(this.failed) return
     const level=cueVolume(scene,settings)
     if(this.fading.length) {
       for(let i=this.fading.length-1;i>=0;i--) {
         if(this.fading[i].end<=this.ctx.currentTime) this.fading.splice(i,1)[0].dispose()
       }
+    }
+    // Update the player while muted, before creating an AudioContext. A
+    // selection made at zero volume should be the one heard on unmute.
+    const first=scene==='menu'?this.order.select(settings.song,settings.favourites,this.track):null
+    if(first!==null){
+      this.silence(false)
+      this.resumeSong=first
+      this.resumeTime=0
     }
     if(!level || this.away || globalThis.document?.hidden) return this.silence()
     if(!this.ctx) {
@@ -159,22 +237,18 @@ export class Music {
     if(this.ownsContext && this.ctx.state!=='running') return
     if(!this.palette) this.palette=new Instruments(this.ctx)
     const now=this.ctx.currentTime
-    const choice=Number.isInteger(settings.song)&&settings.song>=1&&settings.song<=songs.length?settings.song:0
-    if(this.current?.scene!==scene || (scene==='menu' && choice!==this.selection)) {
-      this.silence(false)
+    if((scene!=='intro'&&scene!=='circuit')||!hasFanfare(course))course=null
+    const venueChange=scene===this.current?.scene&&course!==this.current.course
+    if(this.current?.scene!==scene || venueChange) {
+      this.silence(venueChange)
       if(scene==='menu') {
-        if(choice!==this.selection){
-          this.selection=choice
-          this.resumeSong=Math.max(0,choice-1)
-          this.resumeTime=0
-        }
         this.current=new Cue(scene,this.ctx,this.palette,now,level,this.resumeSong,now+.032-this.resumeTime)
-      }else this.current=new Cue(scene,this.ctx,this.palette,now,level)
+      }else this.current=new Cue(scene,this.ctx,this.palette,now,level,null,now+.032,course)
     }
     this.current.fill(now,level)
     if(scene==='menu'&&now+.42>=this.current.finish){
       const prior=this.current
-      const index=choice?choice-1:(prior.songIndex+1)%songs.length
+      const index=this.order.move(prior.songIndex)
       const start=Math.max(now,prior.finish)
       // Prepare the next downbeat before the frame that contains it. Leave
       // the previous chord and its dotted echoes ringing across that beat.

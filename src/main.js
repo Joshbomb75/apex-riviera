@@ -1,3 +1,4 @@
+import {photo} from './photo.js';
 import {courses,courseCard} from './courseCards.js';
 import {Gamepads,instruments,monitor,pulse} from './gamepad.js';
 import {roadLabel,roadKey,cycleConditions} from './golden.js';
@@ -37,7 +38,7 @@ const music=new Music();
 addEventListener('pagehide',()=>music.dispose(),{once:true});
 const feedback=new Feedback(),tyrePanel=gripDisplay(el('grip'));
 const defaults={...wheelDefaults,...baseline,venue:"azur",chassis:0,livery:0,distance:3,golden:false,dynamic:false,startingTyre:"Medium",manual:false,coach:false,radio:true,helmet:false,dirt:true,hud:true,
-  damage:false,preset:2,shadows:-1,mirrors:-1,reflections:-1,taa:true,goal:60,quality:2,profile5060:true,scale:1,seat:0,reach:0,apex:1,abs:true,tc:true,nintendo:false,rumble:.5,telemetry:false,deadzone:.08,view:0,motion:1,fov:63,assist:true,halo:0,volume:70,music:60,song:0,replayMusic:false,fps:false,wet:true,blur:.65,films:true};
+  damage:false,preset:2,shadows:-1,mirrors:-1,reflections:-1,taa:true,goal:60,quality:2,profile5060:true,scale:1,seat:0,reach:0,apex:1,abs:true,tc:true,nintendo:false,rumble:.5,telemetry:false,deadzone:.08,view:0,motion:1,fov:63,assist:true,halo:0,volume:70,music:60,song:0,favourites:0,replayMusic:false,fps:false,wet:true,blur:.65,films:true};
 const loaded=loadSave({getItem:k=>localStorage.getItem(k)},prefs,defaults);
 const {settings,records,qualifications}=loaded;
 let {cup:history,season}=loaded;
@@ -417,6 +418,7 @@ function pitMenu(index=0){
     'Call before the pit entry. The crew takes over at 60 km/h. Choose a new compound before entry.',index);
 }
 function pause(){
+  photo.close();
   if(mode==='sky'||mode==='skyReplay'){flight.pause();return}
   if(mode==='film'){
     if(film.kind==='intro')pauseMenu();
@@ -642,7 +644,7 @@ function settingsMenu(index=0){
     ['Restore defaults',()=>resetPrompt(false),'retry'],
     ['Back',back,'back']
   ];
-  panel('settings','Settings','Garage   /   3.7',items,'','Left / right to adjust   •   Autosaved',index);
+  panel('settings','Settings','Garage   /   4.2',items,'','Left / right to adjust   •   Autosaved',index);
 }
 function option(name,prop,values,labels,after,unit=''){
   const current=values.indexOf(settings[prop]);
@@ -674,12 +676,23 @@ function setup(id,index=0){
     change('Master volume','volume',Array.from({length:11},(_,i)=>10*i),null,'%');
     change('Engineer radio','radio');
     change('Music volume','music',Array.from({length:11},(_,i)=>10*i),null,'%');
-    change('Menu track','song',[0,...songNames.map((_,i)=>i+1)],['Playlist',...songNames]);
+    change('Menu track','song',[0,...songNames.map((_,i)=>i+1),9,10],['Playlist',...songNames,'Shuffle','Favourites']);
     change('Replay music','replayMusic');
+    items.push(['Skip track',dir=>{
+      if(settings.song>0&&settings.song<=songNames.length){
+        settings.song=1+(settings.song-1+dir+songNames.length)%songNames.length;
+        save();
+      }else music.skip(dir);
+      setup('sound',5);
+    },null,'Previous / Next','Use left or right to change songs within this selection.']);
+    items.push(['Favourite',()=>{
+      settings.favourites^=1<<music.track;
+      save();setup('sound',6);
+    },null,'<span id="starState"></span>','Save this track or remove it. Choose Favourites under Menu track to play your collection.']);
     items[0][4]='Overall level for the car, environment, radio and soundtrack.';
     items[1][4]='Your engineer calls out race events. Radio is silent in replays and performance tests.';
     items[2][4]='Set to 0% to switch the score off. Races are always music-free.';
-    items[3][4]='Playlist plays all four songs in order. Pick a song to hear it here and repeat it on the main menu.';
+    items[3][4]='Play all eight songs, shuffle, play favourites or repeat a single title. An empty collection plays the full list.';
     items[4][4]='Add a quiet instrumental track to the recorded race sounds. Pausing stops both.';
     note='Music and radio settings are saved on this device.';
   }else if(id==='driving'){
@@ -746,7 +759,7 @@ function setup(id,index=0){
   items.push(['Back',back,'back',undefined,note]);
   const canvas=g.renderer.domElement;
   const extra=id==='display'?row('Render size',canvas.width+' × '+canvas.height,true)+row('Display',screenSize()):id==='garage'?setupSheet(settings):
-    id==='sound'?'<div id="player"><div><i></i><i></i><i></i><i></i></div><span>Now playing</span><b id="trackName" aria-live="polite"></b></div>':'';
+    id==='sound'?'<div id="player"><div><i></i><i></i><i></i><i></i></div><span id="playIndex"></span><b id="trackName" aria-live="polite"></b><time></time><progress aria-label="Song position" max="1" value="0"></progress></div>':'';
   panel(id,title,'Garage   /   Settings',items,extra,note,index);
 }
 function screenSize(){return Math.round(innerWidth*devicePixelRatio)+' × '+Math.round(innerHeight*devicePixelRatio)}
@@ -817,9 +830,10 @@ function changeView(){
   session.notify(cameras[settings.view],1);
 }
 function press(code){
+  if(photo.active){photo.press(code);return}
   if(mode==='loading')return;
   if(mode==='capture'){if(code==='Escape'||code==='Enter')list[0][1]();return}
-  if(mode==='sky'||mode==='skyReplay'){flight.press(mode,code);return}
+  if(mode==='sky'||mode==='skyReplay'){flight.press(mode,code,padUsed);return}
   if(mode==='film'){filmInput(code);return}
   if(code==='Escape'||code==='KeyP'){back();return}
   if(mode==='drive'){
@@ -862,6 +876,7 @@ function press(code){
 }
 addEventListener('keydown',e=>{
   if(e.altKey||e.metaKey||e.ctrlKey)return;
+  if(photo.active){e.preventDefault();photo.press(e.code,e.repeat);return}
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','Enter','Tab'].includes(e.code))e.preventDefault();
   if(padUsed){padUsed=false;footer()}
   if(mode==='capture'){
@@ -881,7 +896,7 @@ addEventListener('keydown',e=>{
   if(!e.repeat)press(mode==='drive'||mode==='sky'?action:e.code);
 });
 addEventListener('keyup',e=>keys.delete(keyboard.action(e.code)));
-addEventListener('blur',()=>{keys.clear();wheel.stop(true);pause()});
+addEventListener('blur',()=>{keys.clear();wheel.stop(true);if(!photo.active)pause()});
 function resized(){
   dirty=true;
   if(mode==='display')setup('display',selected);
@@ -898,7 +913,7 @@ function resized(){
     if(tour){tour.results=[];nextTest()}else testPerformance();
   }
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden){wheel.stop(true);pause()}else{dirty=true;last=performance.now()}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){wheel.stop(true);if(!photo.active)pause()}else{dirty=true;last=performance.now()}});
 const pads=new Gamepads();
 function padMenu(index=0){
   const labels=['Automatic',...pads.devices.map(d=>'Pad '+(d.index+1))];
@@ -933,6 +948,7 @@ function readPad(now){
   if(!pad)return;
   if(!padUsed&&sample.active){padUsed=true;footer()}
   const b=sample.edges;
+  if(photo.active){photo.pad(b);return}
   if(menu){
     // Never route B through the adjustable row's previous-value action.
     if(b[1]||b[9])press('Escape');
@@ -940,7 +956,7 @@ function readPad(now){
     else if(sample.step)press(sample.step);
     return;
   }
-  const map=mode==='film'||mode==='skyReplay'?{0:'Enter',1:'Escape',2:'Space',3:'KeyC',4:'KeyH',9:'Escape',14:'ArrowLeft',15:'ArrowRight'}:{0:'KeyE',1:'KeyQ',2:'KeyR',3:'KeyC',9:'Escape',12:'KeyV',13:'KeyT',14:'KeyH',15:'KeyX'};
+  const map=mode==='film'||mode==='skyReplay'?{0:'Enter',1:'Escape',2:'Space',3:'KeyC',4:'KeyH',5:'KeyF',9:'Escape',14:'ArrowLeft',15:'ArrowRight'}:{0:'KeyE',1:'KeyQ',2:'KeyR',3:'KeyC',9:'Escape',12:'KeyV',13:'KeyT',14:'KeyH',15:'KeyX'};
   for(const [n,code] of Object.entries(map))if(b[n])press(code);
 }
 function controls(){
@@ -979,10 +995,11 @@ function playFilm(kind){
 function updateFilmHints(){
   el('filmHelp').innerHTML=film.kind==='replay'?
     hint([playLabel(film.paused,film.time,film.length),padUsed?'X':'Space'],['Seek','←','→'],['Camera',padUsed?'Y':'C'],
-      ['Speed',padUsed?'A':'Enter'],['HUD',padUsed?'LB':'H'],['Back',padUsed?'B':'Esc']):
+      ['Speed',padUsed?'A':'Enter'],['HUD',padUsed?'LB':'H'],['Photo',padUsed?'RB':'F'],['Back',padUsed?'B':'Esc']):
     hint(['Skip',padUsed?'A':'Enter']);
 }
 function stopFilm(){
+  photo.close();
   if(film.kind==='intro')drive();
   else if(session.finishTime!==null)results();
   else pauseMenu();
@@ -993,6 +1010,7 @@ function filmInput(code){
     if(code==='Enter'||code==='Space')stopFilm();
     return;
   }
+  if(code==='KeyF'){film.paused=true;audio.setVolume(0);updateFilmHints();photo.open(padUsed);return}
   if(code==='KeyH'){el('film').hidden=!el('film').hidden;return}
   if(code==='KeyC'){
     film.view=(film.view+2)%(replayCameras.length+1)-1;
@@ -1047,17 +1065,32 @@ function soundtrack(){
   return 'menu';
 }
 function loop(now){
-  music.update(soundtrack(),settings);
+  const venue=mode==='venues'?courses[venueIndex]:
+    mode==='hangar'||mode==='flightHelp'?flight?.course:settings.venue;
+  music.update(soundtrack(),settings,venue);
   if(mode==='sound'){
     const track=el('trackName'),name=music.currentName;
-    const title=name||(!settings.music||!settings.volume?'Muted':'Paused');
+    const player=track.parentNode,index=music.track;
+    const title=name||songNames[index]||'Paused';
+    const clockLabel=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+    const label=(node,value)=>{if(node.textContent!==value)node.textContent=value};
+    label(el('playIndex'),name?String(index+1).padStart(2,'0')+' / 08':settings.music&&settings.volume?'Paused':'Muted');
+    label(player.querySelector('time'),clockLabel(music.elapsed)+' / '+clockLabel(music.duration));
+    const progress=player.querySelector('progress');
+    const fraction=music.duration>0?music.elapsed/music.duration:0;
+    if(Math.abs(progress.value-fraction)>.0009)progress.value=fraction;
+    const saved=!!(settings.favourites&(1<<index));
+    const count=settings.favourites.toString(2).replaceAll('0','').length;
+    label(el('starState'),(saved?'Saved':'Add')+'   /   '+count+' of 8');
+    player.classList.toggle('playing',!!name);
     if(track.textContent!==title){
       track.textContent=title;
-      track.parentNode.classList.toggle('playing',!!name);
+      track.title=title;
     }
   }
   if(mode==='loading'||document.hidden){requestAnimationFrame(loop);return}
   readPad(now);
+  if(photo.tick(now,pad))dirty=true;
   wheel.poll(mode==='sky'||mode==='drive'&&!benchmark,press,()=>{
     pause();
     el('note').textContent='Wheel disconnected. Motor off. Reconnect or resume with keyboard or gamepad.';

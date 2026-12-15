@@ -1,0 +1,257 @@
+// Replay stills share one modal controller. The replay keeps its own view,
+// time, speed and HUD preferences. Only its paused state changes on entry.
+const clamp=(x,min,max)=>Math.max(min,Math.min(max,x))
+const apertures=[1.4,2,2.8,4,5.6,8,11,16,22,Infinity]
+const signed=x=>(x>0?'+':'')+x.toFixed(1)
+const settings=[
+  ['lens','Lens',16,180,2,v=>v+' mm'],
+  ['fStop','Aperture',0,9,1,v=>v===9?'Deep':'ƒ / '+apertures[v]],
+  ['focus','Focus',-8,25,.2,(v,c)=>focusDistance(c).toFixed(1)+' m'],
+  ['exposure','Light',-3,3,.1,v=>signed(v)+' EV'],
+  ['distance','Dolly',3.5,18,.25,v=>v.toFixed(2)+' m'],
+  ['roll','Roll',-90,90,1,v=>v+'°']
+]
+export const focusDistance=c=>Math.max(.45,(c.plane??c.distance)+c.focus)
+export const focalAngle=(mm,aspect)=>360/Math.PI*Math.atan(18/(mm*aspect))
+export const aperture=c=>apertures[c.fStop]
+// Thin-lens blur radius, in UV height, before multiplying by |1 - S / z|.
+// Use a 36 mm gate and metres throughout the optical calculation.
+export function blurScale(c,aspect){
+  const f=c.lens*.001
+  return .5*aspect*f*f/(.036*aperture(c)*(focusDistance(c)-f))
+}
+export function cameraDefaults(span=0){
+  return {azimuth:-39,elevation:16,lens:34,roll:0,distance:7.5+4*span,
+    fStop:2,exposure:0,focus:0,x:0,y:0}
+}
+
+const markup=`
+  <style>
+    body.photoMode>#film,body.photoMode>#flightHUD,body.photoMode>#orbitHUD,
+    body.photoMode>#diveHUD,body.photoMode>#lens,body.photoMode>#fps{display:none!important}
+    #still{position:fixed;inset:0;z-index:60;cursor:grab;touch-action:none;color:white;
+      font:600 clamp(11px,min(1.05vw,1.9vh),32px)/1.2 var(--reg);letter-spacing:.06em}
+    #still.grab{cursor:grabbing}
+    #still:before{content:'';position:absolute;inset:0;pointer-events:none;
+      background:linear-gradient(#0212259c,transparent 18%,transparent 72%,#020e1ecc)}
+    #still button{display:block;height:auto;clip-path:none;text-align:center;
+      background:#071523db;color:white;font:inherit;border:0;padding:.8em 1em;
+      cursor:pointer;letter-spacing:.04em;line-height:1.2;white-space:nowrap}
+    #still button:hover{color:var(--a);background:#123241}
+    #still button:focus-visible{outline:.12em solid var(--a)}
+    #still header{position:absolute;top:4.5%;left:4%;right:4%;display:flex;gap:.4em;align-items:center}
+    #still strong{font:900 italic 2.3em/1 var(--cond);text-transform:uppercase;
+      letter-spacing:-.025em;border-left:.2em solid var(--a);padding-left:.42em;margin-right:auto}
+    #still button[data-action=Enter],#still button.picked{background:var(--a);color:#042324}
+    #still output{position:absolute;top:14%;right:4%;background:#071523ed;
+      padding:.8em 1em;border-right:.22em solid var(--a)}
+    #still output:empty{display:none}
+    #still footer{position:absolute;bottom:4%;left:4%;right:4%}
+    #still section{display:flex;align-items:stretch;justify-content:center;gap:2px}
+    #still section button{flex:1 1 auto;padding:.56em .22em;font-size:.94em}
+    #still section button[data-action]{font-size:1.65em;flex:0 0 1.6em}
+    #still small{display:block;text-transform:uppercase;letter-spacing:.14em;font-size:.84em}
+    #still b{display:block;font-variant-numeric:tabular-nums;font-size:1.4em}
+    #still p{text-align:center;text-shadow:0 1px 3px black;white-space:pre-wrap;
+      margin:.9em 0 0;font-size:.97em;letter-spacing:.02em}
+    #still aside{position:absolute;inset:33.333%;pointer-events:none}
+    #still aside:before,#still aside:after{content:'';position:absolute;border:1px solid #ffffff62}
+    #still aside:before{inset:-100% 0;border-block:0}
+    #still aside:after{inset:0 -100%;border-inline:0}
+    #still.clean{cursor:none}
+    #still.clean>*:not(style),#still.clean:before{display:none}
+    @media(max-width:720px){#still header{font-size:.83em}#still strong{font-size:1.65em}
+      #still section{font-size:.8em}#still button{padding:.75em .55em}}
+  </style>
+  <aside hidden></aside>
+  <header><strong>Photo mode</strong>
+    <button data-action="KeyG">Grid</button><button data-action="KeyR">Reset</button>
+    <button data-action="KeyH">Hide</button><button data-action="Escape">Back</button>
+    <button data-action="Enter">Save PNG</button>
+  </header>
+  <output aria-live="polite"></output>
+  <footer><section>
+    <button data-action="Minus" aria-label="Decrease">−</button>
+    ${settings.map(([,name],i)=>'<button data-row="'+i+'"><small>'+name+'</small><b></b></button>').join('')}
+    <button data-action="Equal" aria-label="Increase">+</button>
+  </section><p></p></footer>`
+
+export function createPhoto(){
+  let ui,rows,status,guide,root,saving=false,shot=false,dirty=false,padMode=false
+  let index=0,state,drag,stamp=null,span=null,release
+  const paint=()=>{
+    rows.forEach((row,i)=>{
+      const [key,,,,,label]=settings[i]
+      row.classList.toggle('picked',index===i)
+      row.setAttribute('aria-pressed',String(index===i))
+      row.lastElementChild.textContent=label(state[key],state)
+    })
+    ui.querySelector('p').textContent=padMode?
+      'LS  Orbit     RS  Pan     D-pad  Select / adjust     X  Grid     Y  Reset     LB  Hide     A  Save     B  Back':
+      'Drag or arrows  Orbit     WASD  Pan     Q / E  Select     − / +  Adjust     H  Hide     Enter  Save     Esc  Back'
+    dirty=true
+  }
+  function select(delta){ index=(index+settings.length+delta)%settings.length;paint() }
+  function adjust(i,delta){
+    const [key,,min,max,step]=settings[i]
+    const low=key==='distance'?min+span*2.5:key==='focus'?Math.max(min,.45-(state.plane??state.distance)):min
+    state[key]=clamp(+(state[key]+delta*step).toFixed(3),low,max)
+    if(key==='distance'){state.plane=null;state.focus=Math.max(.45-state.distance,state.focus)}
+    paint()
+  }
+  function move(x,y,dx,dy){
+    state.azimuth=(state.azimuth+x+540)%360-180
+    state.elevation=clamp(state.elevation+y,-3,86)
+    state.x=clamp(state.x+dx,-3.5,3.5)
+    state.y=clamp(state.y+dy,-2,2)
+    dirty=true
+  }
+  function close(){
+    if(!ui)return
+    ui.remove()
+    root.classList.remove('photoMode')
+    release?.()
+    ui=rows=guide=status=root=drag=release=null
+    stamp=span=null
+    saving=shot=false
+    dirty=true
+  }
+  function capture(){
+    if(saving)return
+    dirty=shot=true
+  }
+  function press(code,repeat=false,fromPad=false){
+    if(!ui)return
+    if(padMode!==fromPad){padMode=fromPad;paint()}
+    switch(code){
+      case 'ArrowLeft':return move(-2,0,0,0)
+      case 'ArrowRight':return move(2,0,0,0)
+      case 'ArrowUp':return move(0,1.4,0,0)
+      case 'ArrowDown':return move(0,-1.4,0,0)
+      case 'KeyA':return move(0,0,-.08,0)
+      case 'KeyD':return move(0,0,.08,0)
+      case 'KeyW':return move(0,0,0,.08)
+      case 'KeyS':return move(0,0,0,-.08)
+      case 'Minus':case 'NumpadSubtract':return adjust(index,-1)
+      case 'Equal':case 'NumpadAdd':return adjust(index,1)
+    }
+    if(repeat)return
+    switch(code){
+      case 'Escape':case 'KeyF':return close()
+      case 'KeyQ':return select(-1)
+      case 'KeyE':return select(1)
+      case 'KeyG':guide.hidden=!guide.hidden;break
+      case 'KeyH':ui.classList.toggle('clean');break
+      case 'KeyR':state=cameraDefaults(span||0);paint();break
+      case 'Enter':case 'NumpadEnter':return capture()
+    }
+  }
+  function open(pad=false){
+    if(ui)return
+    root=document.body
+    state=cameraDefaults()
+    index=0
+    padMode=pad
+    ui=document.createElement('div')
+    ui.id='still'
+    ui.innerHTML=markup
+    rows=ui.querySelectorAll('button[data-row]')
+    guide=ui.querySelector('aside')
+    status=ui.querySelector('output')
+    ui.onclick=e=>{
+      const button=e.target.closest('button')
+      if(!button)return
+      if(button.dataset.action)return press(button.dataset.action)
+      index=+button.dataset.row
+      padMode=false
+      paint()
+    }
+    ui.onpointerdown=e=>{
+      if(e.target.closest('button'))return
+      if(ui.classList.contains('clean'))return press('KeyH')
+      drag={x:e.clientX,y:e.clientY}
+      ui.setPointerCapture(e.pointerId)
+      ui.classList.add('grab')
+    }
+    ui.onpointermove=e=>{
+      if(!drag)return
+      const x=e.clientX-drag.x,y=e.clientY-drag.y
+      drag={x:e.clientX,y:e.clientY}
+      move(-x*.21,y*.19,0,0)
+    }
+    ui.onlostpointercapture=()=>{drag=null;ui?.classList.remove('grab')}
+    ui.onwheel=e=>{
+      e.preventDefault()
+      index=e.target.closest('button[data-row]')?.dataset.row??0
+      index=+index
+      adjust(index,-Math.sign(e.deltaY))
+    }
+    root.classList.add('photoMode')
+    root.append(ui)
+    paint()
+  }
+  function pad(b){
+    for(const [n,key] of [[1,'Escape'],[9,'Escape'],[5,'KeyF'],[0,'Enter'],[4,'KeyH'],
+      [2,'KeyG'],[3,'KeyR'],[12,'KeyQ'],[13,'KeyE'],[14,'Minus'],[15,'Equal']]){
+      if(b[n])return press(key,false,true)
+    }
+  }
+  function tick(now,device){
+    if(ui){
+      const dt=stamp===null?0:clamp((now-stamp)/1000,0,.06)
+      stamp=now
+      const axes=device?.axes
+      if(axes){
+        const axis=x=>Math.sign(x||0)*clamp((Math.abs(x||0)-.16)/.84,0,1)**1.5
+        const x=axis(axes[0]),y=axis(axes[1]),dx=axis(axes[2]),dy=axis(axes[3])
+        if(x||y||dx||dy){
+          if(!padMode){padMode=true;paint()}
+          move(x*dt*92,-y*dt*65,dx*dt*2.9,-dy*dt*2.9)
+        }
+      }
+    }
+    const refresh=dirty
+    dirty=false
+    return refresh
+  }
+  // Read the WebGL backbuffer in the render callback, before the browser
+  // presents it. Only the canvas is encoded. No DOM, HUD or guides.
+  function after(canvas){
+    if(!shot||!ui)return
+    shot=false
+    saving=true
+    const note=status
+    note.textContent='Encoding PNG…'
+    function done(file){
+      if(note===status)saving=false
+      if(!file){note.textContent='Capture failed. Try again.';return}
+      const a=document.createElement('a')
+      const url=URL.createObjectURL(file)
+      a.href=url
+      a.download='Riviera-'+new Date().toISOString().slice(0,23).replaceAll(':','-')+'.png'
+      document.body.append(a)
+      a.click()
+      a.remove()
+      setTimeout(()=>URL.revokeObjectURL(url),30000)
+      note.textContent='PNG ready   /   '+canvas.width+' × '+canvas.height
+      setTimeout(()=>{if(note===status&&!saving)note.textContent=''},2900)
+    }
+    try{canvas.toBlob(done,'image/png')}catch{done(null)}
+  }
+  function frame(wing){
+    if(span===null){
+      span=wing
+      state.distance+=4*span
+      paint()
+    }
+    return state
+  }
+  function setPlane(plane){
+    state.plane=plane
+    rows[2].lastElementChild.textContent=settings[2][5](state.focus,state)
+  }
+  return {get active(){return !!ui},get state(){return state},onClose(fn){release=fn},
+    open,close,frame,setPlane,after,press,pad,tick}
+}
+
+export const photo=createPhoto()

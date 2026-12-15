@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {defocus} from './photoLens.js';
 import {createTemporal,motionShader} from './temporal.js';
 import {createTransport,gatherTransport} from './transport.js';
 import {createVisor} from './visor.js';
@@ -270,7 +271,7 @@ export function createOptics(renderer){
     }
     renderer.setRenderTarget(hdr);
     renderer.render(scene,camera);
-    const picture=temporal.finish(camera,renderer,quad,view);
+    const picture=defocus(renderer,camera,temporal.finish(camera,renderer,quad,view),hdr.depthTexture);
     const enhanced=settings.preset===8&&settings.quality===3;
     const damp=frame.race.surface?.damp??(settings.wet?1:0);
     mat.uniforms.enhanced.value=enhanced;

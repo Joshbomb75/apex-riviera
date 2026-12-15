@@ -19,7 +19,7 @@ const choices = {
   shadows:[-1, 0, 1, 2, 4], reflections:[-1, 0, 1, 2, 3, 4], mirrors:[-1, 1, 2, 3, 4],
   blur:[0, .65, 1.25], view:[0, 1, 2, 3], fov:[55, 59, 63, 67, 71, 75], halo:[0, 1, 2],
   seat:[-3, -2, -1, 0, 1, 2, 3], reach:[-4, -2, 0, 2, 4, 6], motion:amounts, apex:amounts,
-  deadzone:[.04, .08, .12, .16, .2], rumble:amounts, song:[0, 1, 2, 3, 4], music:Array.from({length:11}, (_, i) => i*10), volume:Array.from({length:11}, (_, i) => i*10),
+  deadzone:[.04, .08, .12, .16, .2], rumble:amounts, song:Array.from({length:11},(_,i)=>i), favourites:Array.from({length:256},(_,i)=>i), music:Array.from({length:11}, (_, i) => i*10), volume:Array.from({length:11}, (_, i) => i*10),
   ...Object.fromEntries(tuning.map(([, key, values]) => [key, values]))
 }
 
