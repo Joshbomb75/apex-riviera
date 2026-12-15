@@ -4,7 +4,7 @@
 
 **Slipstream through Port Azur. Unfold your wings over a canyon. Overtake in orbit.**
 
-### [Download APEX Riviera 4.7.0 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.7.0/Apex-Riviera-4.7.0-Windows-x64.zip)
+### [Download APEX Riviera 4.9.1 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.9.1/Apex-Riviera-4.9.1-Windows-x64.zip)
 
 157 MB · Offline · Keyboard, gamepad or wheel
 
@@ -21,10 +21,10 @@
 ## Your first race
 
 1. Right-click the game ZIP and choose **Extract All**. Open **Apex Riviera.exe** in the new folder.
-2. Press **Enter** or **A** twice for **Race → Start**. You’re seventh on the grid at Port Azur.
+2. Use **Enter** or **A** for **Race → Port Azur → Start Grand Prix**. You’re seventh on the grid.
 3. Hold **W** or **RT** as the lights come on. Steer with **A / D** or the **left stick**. Brake with **S** or **LT**.
 
-Ready to fly? Pick **Canyon Flight** under **Race**, or take on all seven circuits in **Series → World Tour**.
+To switch circuits, press **Esc** or **B** before starting. Try **Canyon Flight** for your first takeoff, **Earthrise** for a zero-g lap or **Series → World Tour** to race all seven circuits.
 
 [Controls & wheel setup](PLAY.txt) · [Latest release](https://github.com/Joshbomb75/apex-riviera/releases/latest) · [Report an issue](https://github.com/Joshbomb75/apex-riviera/issues/new)
 
@@ -36,13 +36,13 @@ The game is unsigned, so Windows may show a publisher warning. Only run a copy y
 To verify the game ZIP, open PowerShell in the download folder and run
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\Apex-Riviera-4.7.0-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\Apex-Riviera-4.9.1-Windows-x64.zip
 ```
 
-The result should match the [published checksum](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.7.0/Apex-Riviera-4.7.0-Windows-x64.zip.sha256), ignoring letter case.
+The result should match the [published checksum](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.9.1/Apex-Riviera-4.9.1-Windows-x64.zip.sha256), ignoring letter case.
 
 ```text
-a9119ef894c0b836787217244601e91560c6fed573e86cb7fa5cda52d6197921
+dce132b1f1537362d7fab034dfbc5e89ac2cc0e7637334e24a92eaa9985e096d
 ```
 
 </details>
@@ -50,6 +50,6 @@ a9119ef894c0b836787217244601e91560c6fed573e86cb7fa5cda52d6197921
 <details>
 <summary>Release notes and development</summary>
 
-[4.7 release notes](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.7.0) · [Release archive](docs/archive.md) · [Build & test](docs/development.md) · [Cloud setup](CLOUD.md) · [Roadmap](ROADMAP.md)
+[4.9.1 release notes](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.9.1) · [Release archive](docs/archive.md) · [Build & test](docs/development.md) · [Cloud setup](CLOUD.md) · [Roadmap](ROADMAP.md)
 
 </details>
