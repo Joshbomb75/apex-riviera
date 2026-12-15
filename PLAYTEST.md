@@ -1,6 +1,8 @@
-# APEX Riviera playtest
+# APEX Riviera playtest archive · 3.7 and earlier
 
-[Windows x64 game](https://github.com/Joshbomb75/apex-riviera/releases/download/v3.7.0/Apex-Riviera-3.7.0-Windows-x64.zip) · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v3.7.0) · [Controls](PLAY.txt)
+[Current Windows download and instructions](README.md) · [All releases](https://github.com/Joshbomb75/apex-riviera/releases)
+
+[3.7 Windows x64 game](https://github.com/Joshbomb75/apex-riviera/releases/download/v3.7.0/Apex-Riviera-3.7.0-Windows-x64.zip) · [Release notes and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v3.7.0) · [3.7 controls](https://github.com/Joshbomb75/apex-riviera/blob/v3.7.0/PLAY.txt)
 
 ## 3.7 in motion
 

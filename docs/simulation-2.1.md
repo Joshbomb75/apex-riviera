@@ -2,7 +2,7 @@
 
 The design goal is a legible, immersive driver's view at speed. Port Azur, Col du Vent and Sirocco Park are original circuits with fictional teams, cars and branding. Its night racing and moving cameras were inspired by the [Astra announcement](https://openai.com/index/introducing-gpt-6-3-astra/).
 
-See the [roadmap](ROADMAP.md) for circuit graphics and flight development.
+See the [roadmap](../ROADMAP.md) for circuit graphics and flight development.
 
 ## Borealis Sound and World Tour
 
@@ -10,7 +10,7 @@ The same 120 Hz clock drives tyre contact on the submerged slipways and waterjet
 
 The World Tour is a separate seven-round championship. Each event uses the same five driver IDs and awards 25, 18, 15, 12 and 10 points. The player must cross the line to save a round. At that instant drivers still on course are ranked by progress. The dive comparison stores its own timed segment, keyed by mode, conditions, guidance, field and distance.
 
-See [playtest notes](PLAYTEST.md) for the automated inputs, graphics checks and Windows links.
+See [playtest notes](../PLAYTEST.md) for the automated inputs, graphics checks and Windows links.
 
 ## Earthrise
 

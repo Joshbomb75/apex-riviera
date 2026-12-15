@@ -1,0 +1,89 @@
+# Build and test APEX Riviera
+
+[Player guide](../README.md) · [Cloud setup](../CLOUD.md) · [Original simulation notes](simulation-2.1.md) · [Windows builds](https://github.com/Joshbomb75/apex-riviera/actions/workflows/windows.yml)
+
+## Source build
+
+Use Node.js 24 and npm. Run these commands from the repository root, then open `dist/index.html` in a WebGL 2 browser. The game includes all models, textures and audio needed for offline play.
+
+```sh
+npm ci
+npm test
+npm run build
+```
+
+## Browser checks
+
+Build first, then set `CHROME` to the Chromium executable if it differs from `/usr/bin/chromium`. Software rendering can take several minutes and cannot predict performance on a gaming GPU.
+
+| Command | Coverage |
+| --- | --- |
+| `npm run test:menu` | Layout, condition previews, saved selections, controller navigation and the live grid |
+| `npm run test:hud` | Race displays, maps, warnings and replay views |
+| `npm run test:play` | Headless playthrough with software rendering |
+| `npm run test:render` | Deterministic race, camera and quality checks, with images in `/tmp/` |
+| `node tests/paddock.mjs` | Circuit selection, car changes, sessions and pit stops |
+| `npm run test:wheel` | Simulated devices, menus and disconnection |
+| `npm run test:season` | Championship menus and sessions with rendering disabled |
+| `npm run test:landscapes` | WebGL weather, motion and quality captures in `dist/views` |
+| `npm run test:flight` | Flight events and controls with a simulated clock |
+| `npm run test:canyon` | Flight cameras, rain and replays. Set `COURSE=fjord` for Frostfjord |
+| `node tests/orbit-views.mjs` and `node tests/orbit-audio.mjs` | Earthrise cameras and sound |
+| `node tests/driver-views.mjs` | HUD and menus with WebGL and a controlled clock |
+
+The live menu check compares visible pixels around the car across time, weather changes and visits to the Garage. Review `dist/menu-live` for captures. The separate layout checks in `dist/menu` intentionally leave the live area blank. To compare with a 4.2 build, run `LEGACY=1 HTML=/path/to/4.2.html OUT=dist/menu-reference node tests/menu-live.mjs`.
+
+The coastline mask, shaded relief and city locations in `src/orbit/` use public-domain [Natural Earth](https://www.naturalearthdata.com/) data. The atmosphere, clouds, weather and star field are generated locally.
+
+Use `WIDTH=1600` for larger render captures and `PROFILE=8` with the landscape, canyon, orbit or dive capture scripts to select Ultra+. `node tests/transport-play.mjs` checks screen-space lighting against a controlled WebGL scene. To build an offline comparison, pass `node scripts/gallery22.mjs manifest.json comparison.html` a JSON array of entries with `name`, `location`, `caption`, `before`, `after` and `afterVersion`. The two image fields are JPEG paths relative to the manifest.
+
+## Reproduce the checks and previews
+
+Run `node tests/mechanical-clearance.mjs` to check the moving parts against the car meshes on an assisted run. The Windows workflow repeats this with `CHASSIS` set to 0, 1 and 2. Increase `SAMPLES` for a finer sweep. The check allows fixed joints and pin seats, and samples selected loads and control positions.
+
+Run `node scripts/studio.mjs` to render the three mechanical sequences in `dist/studio`. The studio uses the same parts and poses as the game, with a separate turntable, cameras and lighting. Run `node scripts/export-music.mjs` to render the ten offline arrangements to stereo 24-bit WAV in `dist/soundtrack`.
+
+## Windows packaging
+
+On Linux or WSL, install `zip`, `unzip`, `curl` and the MinGW-w64 x64 C++ compiler. On Ubuntu the compiler package is `g++-mingw-w64-x86-64-posix`. Set `MINGW_CXX` to override the compiler executable. The packaging script verifies the Electron archive against `runtime/SHASUMS256.txt` before use.
+
+```sh
+curl -fL https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-win32-x64.zip -o runtime/electron-v45.7.0-win32-x64.zip
+npm run package
+version=$(node -p "require('./package.json').version")
+unzip -tq "Apex-Riviera-$version-Windows-x64.zip"
+```
+
+The portable build uses an unmodified runtime executable with a new filename. The game itself is unsigned. The Linux desktop and benchmark smoke tests in tests/ are optional. They expect the matching Electron Linux x64 archive extracted under runtime/linux/ and the unpacked app directory from npm run package.
+
+```sh
+node tests/desktop.mjs
+node tests/benchmark.mjs
+```
+
+On release tags, GitHub Actions packages the game, checks the archive, then launches the extracted executable on a Windows runner using software rendering. You can also extract the Windows ZIP to windows-check and run `node tests/windows.mjs` there from the project root on Windows.
+
+## Check the published download
+
+After the Windows job publishes a release, use the ZIP and matching `.sha256` from that GitHub release. A local build can have a different checksum. Update the [front page](../README.md) with the published version, filenames, links and SHA-256. Keep the latest release link separate.
+
+Run `node scripts/check-download.mjs` from the repository root. It streams both public assets from the links in the README and compares the archive digest with the checksum file and the printed hash. If you already downloaded both files, run `node scripts/check-download.mjs /path/to/downloads` for the same check offline.
+
+## Where to make changes
+
+- src/circuits.js defines the route polygons and road elevations. src/landscapes.js builds alpine and desert settings. src/paddock.js surveys the routes for the selector.
+- src/highlands.js and src/vegetation.js handle terrain materials, cast shadows and planting. src/alpine.js and src/sirocco.js add venue landmarks.
+- src/championship.js handles the calendar, scoring and save validation. src/seasonMenu.js displays the calendar, standings and round archive.
+- src/constructor.js holds the chassis, body and livery options.
+- src/physics.js, src/tyres.js, src/compound.js and src/transmission.js implement the driving model, traffic and contact logic. src/suspension.js handles ride and helmet movement. src/feedback.js provides gamepad vibration and tyre telemetry.
+- src/session.js, src/stewards.js and src/weekend.js handle sessions, pit service, track limits and race classification. src/racecraft.js handles driving styles, overtaking, DRS and energy use.
+- src/graphics.js handles rendering, lighting and cameras. src/profile.js sets pixel budgets and graphics presets.
+- src/film.js stores the last 30 seconds and provides director camera paths. src/finish.js generates the celebration.
+- src/reflection.js, src/wetroad.js, src/rain.js, src/visor.js and src/optics.js handle road reflections, precipitation, spray, visor water, tone mapping and speed blur.
+- src/track.js and src/scenery.js create the circuit and surroundings. src/surface.js tracks water and rubber. src/temporal.js handles motion vectors and temporal filtering.
+- src/car.js and src/wheel.js build the car, driver and instruments.
+- src/audio.js synthesizes sounds using Web Audio. src/engineer.js selects timed captions. src/coastal.js supplies the new themes and reprises.
+- src/main.js and src/raceMenu.js handle navigation and race selection. src/raceMap.js shares course geometry with the picker. src/hud.js and src/eventHud.js use src/raceHud.css for the race display.
+- src/benchmark.js and src/report.js drive the automatic performance test and present the results.
+- src/drivingWheel.js and src/wheelInput.js handle wheel setup and input. native/wheel.cpp reads DirectInput and sends bounded effects. wheel-bridge.cjs and preload.cjs connect it to the game.
+- desktop.cjs is the Electron main process. The renderer is sandboxed with Node integration disabled. A hash-based content security policy protects the bundled script.

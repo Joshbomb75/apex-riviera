@@ -1,55 +1,23 @@
-name: Publish Windows game
+name: Check public Windows download
 on:
   push:
     branches: [main]
-    paths: ['releases/0.3.0.md']
+    paths: ['README.md', 'scripts/check-download.mjs', '.github/workflows/windows-release.yml']
   workflow_dispatch:
 
 permissions:
-  contents: write
-
-concurrency: windows-release-0.3.0
+  contents: read
 
 jobs:
-  release:
-    if: github.ref == 'refs/heads/main' && github.repository == 'Joshbomb75/apex-riviera'
+  download:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    env:
-      FILE: Apex-Riviera-0.3-Play-Windows.zip
-      TAG: v0.3.0
-      COMMIT: 6152b3edc7f4128f34495825023e686bc4913fd1
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Verify release source
-        run: |
-          test "$(git rev-parse "$TAG^{commit}")" = "$COMMIT"
-          cp releases/0.3.0.md "$RUNNER_TEMP/notes.md"
-          git switch --detach "$COMMIT"
-      - name: Install and test
-        run: |
-          npm ci --ignore-scripts --no-audit --no-fund
-          npm test
-      - name: Package Windows and check game content
-        run: |
-          runtime=electron-v45.7.0-win32-x64.zip
-          curl -fLsS --retry 3 "https://github.com/electron/electron/releases/download/v45.7.0/$runtime" -o "runtime/$runtime"
-          npm run package
-          echo '837c5ddd6cb564f266f5a63be65e3216fd55172bdefaced7cdec60d83e4739e8  dist/index.html' | sha256sum -c -
-          cmp dist/index.html out/Apex-Riviera/resources/app/index.html
-          (cd out/Apex-Riviera && zip -qr -3 "../../$FILE" .)
-          unzip -tq "$FILE"
-          unzip -Z1 "$FILE" | grep -Fx 'Apex Riviera.exe'
-          sha256sum "$FILE" > "$FILE.sha256"
-      - name: Publish verified files
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "$TAG" --verify-tag --title 'APEX Riviera 0.3 for Windows' \
-            --notes-file "$RUNNER_TEMP/notes.md" "$FILE" "$FILE.sha256"
+      - name: Verify public ZIP, checksum and latest release from the front page
+        run: node scripts/check-download.mjs
