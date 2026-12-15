@@ -315,9 +315,10 @@ function paddock(w){
     shader.uniforms.clock=clock
     shader.vertexShader='uniform float clock;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
-      float wave=uv.x*7.-clock*5.2+position.z*.46+uv.y*.7;
+      float gust=sin(.74*clock+.033*position.x+.026*position.z);
+      float wave=uv.x*7.-clock*5.2+position.z*.46+uv.y*.7+gust*1.6;
       transformed.x+=.26*uv.x*sin(wave);
-      transformed.y+=.19*uv.x*sin(wave*1.26);
+      transformed.y+=(.16+.068*gust)*uv.x*sin(wave*1.26);
       transformed.z-=.11*uv.x*cos(wave);
     `)
   }

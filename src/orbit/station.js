@@ -1,3 +1,4 @@
+import {salvage} from './salvage.js';
 import * as T from 'three';
 import {guidanceRails,guideSection} from './guides.js';
 import {photovoltaicWing,instrumentBus,trackingDish,relays,relayPose} from './hardware.js';
@@ -775,5 +776,6 @@ export function createStation(scene,{quality=2,preset}={}){
   habitat(scene,structure,cells,quality);
   const navigate=beacons(scene,structure,sign,quality),capture=approach(scene,structure,sign);
   const move=traffic(scene,quality,preset===8,cells),lock=coils(scene,structure);
-  return (t,car)=>{navigate(t);capture(t);move(t);if(car)lock(car)};
+  const drift=salvage(scene,quality,preset===8);
+  return (t,car)=>{navigate(t);capture(t);move(t);drift(t);if(car)lock(car)};
 }

@@ -1,3 +1,4 @@
+import {motes} from '../roadLife.js'
 import * as T from 'three'
 import {ridgeMist} from './clouds.js'
 
@@ -752,6 +753,7 @@ export function createCanyon(scene,{course=false,wet=false,quality=course?2:0}={
   const channel=gorge(stone,water)
   details(stone,plants,seed,channel,surface,course)
   if(course)cascades(scene,stone,noise,clock,wet,quality)
+  if(course&&!wet&&quality>0)motes(scene,clock,true)
   const soar=course?eagles(scene):null
   const projection=bakeSun(stone)
   const cliffs=sandstone(noise,projection,clock)

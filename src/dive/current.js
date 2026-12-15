@@ -1,3 +1,4 @@
+import {seals} from './seals.js';
 // Arctic cod turn below the ice. Three migrating humpbacks pass in the
 // deeper water alongside the competition channel. Every animation is a
 // function of event time, so seeking a replay also rewinds the current.
@@ -245,6 +246,7 @@ export function current(scene,clock,quality,grain){
   bubbles.name='Drifting sediment and entrained air';bubbles.frustumCulled=false;
   scene.add(bubbles);
   const fish=schools(scene,clock,quality),whales=humpbacks(scene,clock,grain);
-  return (t,models)=>{fish(models);whales(t)};
+  const pod=quality>0?seals(scene,clock,grain):null;
+  return (t,models)=>{fish(models);whales(t);pod?.(t)};
 
 }

@@ -118,7 +118,17 @@ export function roadsideTree(wood,leaves,x,y,z,h,kind,angle,col,near){
 // The accepted alpha already contains the variation in leaf coverage.
 // Give foliage an upward-biased normal, and transmit warm low sunlight
 // through thin tips viewed from the shaded side of the tree.
-export function foliageLight(shader,solar,night){
+export function foliageLight(shader,solar,night,clock){
+  // Both nurseries have two atlas rows. Pin the bottoms of the crown
+  // cards to the timber and bend their tips under the passing gust.
+  shader.uniforms.branchClock=clock??{value:0}
+  shader.vertexShader='uniform float branchClock;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    #include <begin_vertex>
+    float bendAmount=smoothstep(.08,.88,fract(2.*uv.y));
+    float leafGust=sin(.74*branchClock+.033*position.x+.026*position.z);
+    float leafWave=sin(1.79*branchClock+.14*position.x-.12*position.z);
+    transformed.xz-=vec2(.12,.052)*bendAmount*(leafGust+.31*leafWave);
+  `)
   shader.uniforms.leafSun=solar.sun
   shader.uniforms.leafDusk=night
   shader.fragmentShader='uniform vec3 leafSun; uniform float leafDusk;\n'+shader.fragmentShader

@@ -426,7 +426,7 @@ export function createGraphics(canvas,settings){
     else if(!wet)changingSky(weather);
     // Wet air scatters the lighting increasingly as rain intensifies.
     if(wet)scene.fog.density=.00176+.00070*(race.surface?.rain??1);
-    waves(t,wet,settings.quality);
+    waves(t,wet,settings.quality,race.cars[0].s);
     celebration(film);
     const movingCam=film?.view===-1;
     const view=film?.view??settings.view;

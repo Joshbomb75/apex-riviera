@@ -222,7 +222,7 @@ export function plantLandscape(w,random,noise){
   // between black and brightly lit as the camera passes the trunk.
   foliage.onBeforeCompile=shader=>{
     alpineClouds(shader,w)
-    foliageLight(shader,w.scene.userData.solar,w.night)
+    foliageLight(shader,w.scene.userData.solar,w.night,w.clock)
   }
   function crown(x,z,h,width,species,near=true,lean=0,shelfY){
     const distant=shelfY!==undefined

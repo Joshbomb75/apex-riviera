@@ -59,6 +59,31 @@ const groundUniforms=`
     return 1.-smoothstep(14.,78.*approachRange,dist);
   }
   ${stoneShader}
+  // Long rectangular milling repairs, staggered between the paver lanes.
+  // Use an integral number of cells around the lap and an inset at each
+  // end, keeping the start line continuous in either direction.
+  vec2 resurfacing(vec2 lane,float fade){
+    vec2 footprint=fwidth(lane);
+    float seed=floor((lane.x+9.)/3.);
+    float span=circuitLength/max(1.,floor(circuitLength/33.));
+    float row=lane.y/span+.093*seed;
+    vec3 key=fract(vec3(seed,mod(floor(row),max(1.,floor(circuitLength/33.))),seed)*vec3(.193,.321,.414));
+    key+=dot(key,key.zyx+9.76);
+    vec3 hash=fract((key.xxy+key.yzz)*key.zyx);
+    float work=smoothstep(.46,.72,hash.x);
+    float across=mod(lane.x+9.,3.)-1.5;
+    float along=(fract(row)-.5)*span;
+    vec2 p=vec2(across,along);
+    float grit=.009*sin(27.*across+4.7*along)+.005*sin(19.*along);
+    vec2 edge=abs(p)-vec2(.73+.49*hash.y,1.4+10.*hash.z)+grit;
+    vec2 blur=max(vec2(.006),footprint*.56);
+    vec2 inside=1.-smoothstep(-blur,blur,edge);
+    float field=inside.x*inside.y;
+    vec2 bead=1.-smoothstep(vec2(.009),vec2(.036)+blur,abs(edge));
+    bead*=vec2(1.)-smoothstep(vec2(.019),vec2(.19),footprint);
+    float joint=dot(bead,inside.yx);
+    return vec2(field*(hash.y-.36),min(joint,1.))*work*fade;
+  }
 `
 
 export function drySurface(asphalt,wetRoad){
@@ -97,7 +122,9 @@ export function drySurface(asphalt,wetRoad){
       vec4 streak=texture2D(film,lane*vec2(.81,.024));
       float textureFade=approachFade(length(vViewPosition));
       vec4 mineral=pavementSample(lane,patchWear);
-      float tar=mineral.a;
+      vec2 repair=resurfacing(lane,textureFade);
+      float tar=max(mineral.a,.83*repair.y);
+      diffuseColor.rgb*=1.-.28*repair.x;
       float relief=(1.-.79*tar)*textureFade;
       float deposited=clamp(abrade*(1.47+.82*streak.r),0.,1.)*textureFade;
       // An old resurfaced patch has duller, paler binder while freshly
@@ -122,7 +149,7 @@ export function drySurface(asphalt,wetRoad){
       float depth=damp*(.58+.22*damp+.20*patchWear)*(1.-imprint.r*(.69-.22*patchWear));
       float water=smoothstep(.025,1.,depth*(.86+.29*roadStone.b));
       diffuseColor.rgb*=mix(vec3(1.),vec3(.32,.37,.43),water);
-      roughnessFactor=mix(roughnessFactor,.33+.1*roadStone.g,tar);
+      roughnessFactor=mix(roughnessFactor+.058*repair.x,.33+.1*roadStone.g,tar);
       roughnessFactor=clamp(roughnessFactor-.45*mineral.b*relief,.27,.95);
       roughnessFactor=mix(roughnessFactor,.21+.06*streak.g,water);
     `).replace('#include <normal_fragment_maps>',`
@@ -254,6 +281,9 @@ export function rainSurface(track,asphalt) {
       float dist=length(vEye);
       float pathFade=approachFade(dist);
       vec4 mineral=pavementSample(vec2(lane.x,vMapUv.y*18.),depression);
+      vec2 repair=resurfacing(vec2(lane.x,vMapUv.y*18.),pathFade);
+      mineral.a=max(mineral.a,.83*repair.y);
+      outgoingLight*=1.-.21*repair.x;
       float moisture=mix(.84,depth,pathFade);
       float deposits=cuts.g*pathFade;
       vec4 water=texture2D(film,lane*vec2(.19,.28));

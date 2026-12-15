@@ -1,3 +1,4 @@
+import {roadLife} from './roadLife.js'
 import {cutoutMips} from './coverage.js'
 import {roadsideNursery,roadsideTree,foliageLight,palmSkirt} from './roadside.js'
 import * as THREE from 'three'
@@ -68,8 +69,14 @@ function canvasMap(w,h,draw) {
 }
 
 export function buildScenery(scene,track) {
+  const living=roadLife(scene,track)
+  const audience=(lit,clock)=>spectators(lit,clock,living.player)
   if(track.id==='summit'||track.id==='dune'){
-    return buildLandscape(scene,track,{Batch,canvasMap,lightHalos,spectators,interiorsMap})
+    const landscape=buildLandscape(scene,track,{Batch,canvasMap,lightHalos,spectators:audience,interiorsMap})
+    return (t,wet,quality,s)=>{
+      landscape(t,wet,quality)
+      living.update(t,wet,quality,s)
+    }
   }
   let seed=13275
   const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
@@ -351,7 +358,10 @@ export function buildScenery(scene,track) {
       }
     }
     for(let i=0;i<46;i++){
-      const z=between(-320,400),x=between(-460,-85),s=between(.6,1.45),b=batch(x,z,solid,450,false)
+      // Keep the water taxis' full turning circle and their wash clear.
+      const z=between(-320,400),mooring=between(-460,-85)
+      const x=mooring>-204&&abs(z)<264?mooring-124:mooring
+      const s=between(.6,1.45),b=batch(x,z,solid,450,false)
       if(ground(x,z)>0||abs(z+276)<26&&x>-153)continue
       b.box(x,.5,z,3*s,1.65,13*s,white)
       b.pole(V(x,1,z),V(x,21*s,z),.115,steel)
@@ -415,15 +425,16 @@ export function buildScenery(scene,track) {
 
   // Separate people and steps give the grandstands parallax during a fly-by.
   const clock=water.uniforms.t
-  const fans=spectators(lambert,clock)
+  const fans=audience(lambert,clock)
   const flags=lambert()
   flags.onBeforeCompile=shader=>{
     shader.uniforms.clock=clock
     shader.vertexShader='uniform float clock;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
-      float wave=uv.x*7.-clock*5.2+position.z*.46+uv.y*.7;
+      float gust=sin(.74*clock+.033*position.x+.026*position.z);
+      float wave=uv.x*7.-clock*5.2+position.z*.46+uv.y*.7+gust*1.6;
       transformed.x+=.29*uv.x*sin(wave);
-      transformed.y+=.14*uv.x*sin(wave*1.26);
+      transformed.y+=(.14+.074*gust)*uv.x*sin(wave*1.26);
       transformed.z-=.073*uv.x*cos(wave);
     `)
   }
@@ -1141,7 +1152,7 @@ export function buildScenery(scene,track) {
   const canopy=lambert({map:canvasMap(1024,1024,roadsideNursery),alphaTest:.35})
   cutoutMips(canopy,2,2)
   cutoutMips(fronds)
-  canopy.onBeforeCompile=shader=>foliageLight(shader,scene.userData.solar,nocturnal)
+  canopy.onBeforeCompile=shader=>foliageLight(shader,scene.userData.solar,nocturnal,clock)
   function tree(x,z,y,h,kind,near=false){
     contact(x,z,h*(kind?.33:.52),near?.79:.55)
     const b=batch(x,z,canopy,300),angle=rnd()*PI
@@ -1178,7 +1189,8 @@ export function buildScenery(scene,track) {
   canopy.emissiveMap=canopy.map
   branding.emissiveMap=branding.map
   let last
-  function update(t,wet=false){
+  function update(t,wet=false,quality=2,s=0){
+    living.update(t,wet,quality,s)
     water.uniforms.t.value=t
     turnWheel(t,wet)
     beacon(t,wet)
@@ -1317,13 +1329,14 @@ function sea(scene,rnd,nocturnal){
 }
 // Four arm poses for each of 64 spectators. The indexed quad ID is the
 // same across all four vertices, even on raked rows and in the mirrors.
-function spectators(lit,clock){
+function spectators(lit,clock,player){
   const map=spectatorAtlas()
   const fans=lit({map,emissiveMap:map,alphaTest:.31})
   cutoutMips(fans,32,8)
   fans.onBeforeCompile=shader=>{
+    shader.uniforms.playerPosition=player
     shader.uniforms.clock=clock
-    shader.vertexShader='uniform float clock;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    shader.vertexShader='uniform vec3 playerPosition; uniform float clock;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       float side=(fract(uv.x*16.)-.5)*(.98/.96);
       float h=fract(uv.y*8.);
@@ -1336,7 +1349,10 @@ function spectators(lit,clock){
       float seed=fract(id*.618034+floor(uv.y*8.)*.73);
       float phase=seed*6.283185;
       float wave=sin(clock*1.49+origin.z*.082+origin.x*.072);
-      float cheer=smoothstep(.08,.94,wave);
+      // Use the car's position rather than the camera. A nearby stand
+      // responds to the same pass in a replay, a mirror and a reflection.
+      float passing=1.-smoothstep(22.,92.,length(playerPosition-origin));
+      float cheer=mix(.64*smoothstep(.08,.94,wave),1.,passing*(.6+.4*seed));
       float beat=sin(clock*(5.6+seed*3.2)+phase);
       float jump=max(0.,beat)*(.021+.16*cheer);
       transformed+=side*(lateral*(cos(angle)-1.)-normal*sin(angle))+

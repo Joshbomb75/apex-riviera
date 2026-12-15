@@ -1,3 +1,4 @@
+import {calving} from './calving.js';
 // Frostfjord. Two basalt headlands, a deep-water sound and a calving glacier.
 // Shore coordinates are measured from the two runway thresholds, in metres.
 import * as T from 'three';
@@ -145,7 +146,7 @@ function coast(scene,shore,span,noiseMap,clock){
 
 // Build individual asymmetric stacks in a single draw. The top cap slopes
 // with the wind, while submerged vertices taper out into the water.
-function stacks(scene,map,span,shore,clock,quality){
+function stacks(scene,map,span,shore,clock,quality,sources){
   const points=[],colors=[],blocks=[],indices=[],rng=random(5929);
   // One two-metre atlas describes the shore for both the breakers and
   // the reflected view. G measures metres above sea level / 384.
@@ -219,6 +220,17 @@ function stacks(scene,map,span,shore,clock,quality){
         c.copy(cold).lerp(white,blend).multiplyScalar(sample(2)+ridge).toArray(colors,k*3);
         if(j)indices.push(k-around,k,p,p,p-around,k-around);
       }
+    }
+    if(ice&&top>48&&x>155&&x<297&&z<-105&&z>105-span){
+      // Pick a single exposed corner on the landward skyline of each
+      // front, then thin the candidates along the length of the fjord.
+      let tip=null
+      for(let k=base+around*2*strata;k<base+around*(rows+1);k++){
+        const i=k*3
+        if(points[i]<128||points[i+1]<30)continue
+        if(!tip||points[i]<tip.x)tip=V(points[i],points[i+1],points[i+2])
+      }
+      if(tip&&sources.every(p=>abs(p.z-tip.z)>115))sources.push(tip)
     }
     const cap=base+rows*around;
     for(let i=2;i<around;i++)indices.push(cap,cap+i,cap+i-1);
@@ -659,12 +671,14 @@ export function createFjord(scene,route,{wet,quality=2,preset}){
   ridgeMist(scene,map,clock,wet,true);
   const shore=topography(route);
   coast(scene,shore,span,map,clock);
-  const atlas=stacks(scene,map,span,shore,clock,quality);
+  const sources=[];
+  const atlas=stacks(scene,map,span,shore,clock,quality,sources);
+  const fall=calving(scene,sources,clock,quality,wet);
   sound(scene,span,map,clock,wet,atlas,quality);
   if(wet)aurora(scene,map,clock);
   spindrift(scene,clock,quality,wet,preset);
   outposts(scene,route,shore,wet);
-  const update=t=>{clock.value=t};
+  const update=t=>{clock.value=t;fall?.(t)};
   update.shade=(x,y,z)=>wet?1:.97-.32*smooth(shore(x+82,z-101),38,63);
   return update;
 }
