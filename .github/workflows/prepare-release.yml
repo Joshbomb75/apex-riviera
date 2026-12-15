@@ -1,0 +1,60 @@
+name: Publish verified Riviera 4.5 downloads
+on:
+  push:
+    branches: [release-4.5-upload]
+    paths: ['.github/workflows/prepare-release.yml']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  stage:
+    if: github.repository == 'Joshbomb75/apex-riviera'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            release-media
+      - name: Verify build, download and attach to the existing draft only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: Joshbomb75/apex-riviera
+          BUILD: '49460161901'
+          COMMIT: '7635147feee6fa5cc3af0ef1995c83b1653651bf'
+          TAG: v4.5.0
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/$BUILD" | jq -e --arg sha "$COMMIT" '.head_sha==$sha and .event=="push" and .head_branch=="riviera-4.3-4.5" and .path==".github/workflows/windows.yml"'
+          gh api "repos/$GH_REPO/releases/482662248" | jq -e --arg sha "$COMMIT" --arg tag "$TAG" '.draft and (.prerelease|not) and .target_commitish==$sha and .tag_name==$tag and (.assets|length)==0'
+          gh run download "$BUILD" --name windows-game --dir release-media
+          cd release-media
+          file=Apex-Riviera-4.5.0-Windows-x64.zip
+          sha256sum -c "$file.sha256"
+          unzip -tq "$file"
+          unzip -p "$file" resources/app/package.json | jq -e '.name=="apex-riviera" and .version=="4.5.0"'
+          unzip -p "$file" resources/app/index.html > Apex-Riviera-4.5.0.html
+          echo '28e6d807b4752a0d869cc88fac1e65a6ac0e5a4c20ebebd3eb7c36d2aef3e0f6  Apex-Riviera-4.5.0.html' | sha256sum -c -
+          echo 'f71ab3431ef941de0e0131e63df1f903cd161a45c945f28415b7c3ce7d213279  Riviera-4.3-4.5-gallery.html' | sha256sum -c -
+          echo '3a895e3f4179638dd940d31fa23569f3229e0921217fb182bea6d800548c080c  Riviera-4.5-Coastal-Run-MP3.zip' | sha256sum -c -
+          unzip -tq Riviera-4.5-Coastal-Run-MP3.zip
+          gh release upload "$TAG" "$file" "$file.sha256" Apex-Riviera-4.5.0.html Riviera-4.3-4.5-gallery.html Riviera-4.5-Coastal-Run-MP3.zip
+      - name: Wait for the extracted Windows build to pass, then publish v4.5.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: Joshbomb75/apex-riviera
+          BUILD: '49460161901'
+          COMMIT: '7635147feee6fa5cc3af0ef1995c83b1653651bf'
+          TAG: v4.5.0
+        run: |
+          set -euo pipefail
+          for n in {1..21}; do
+            result=$(gh api "repos/$GH_REPO/actions/runs/$BUILD" --jq '.conclusion // "pending"')
+            if [ "$result" != pending ]; then break; fi
+            sleep 20
+          done
+          test "$result" = success
+          gh api "repos/$GH_REPO/actions/runs/$BUILD/jobs" | jq -e '[.jobs[]|select((.name=="windows" or .name=="package") and .conclusion=="success")]|length==2'
+          gh api "repos/$GH_REPO/releases/482662248" | jq -e --arg sha "$COMMIT" --arg tag "$TAG" '.draft and (.prerelease|not) and .target_commitish==$sha and .tag_name==$tag and (.assets|length)==5 and all(.assets[]; .state=="uploaded" and .size>0)'
+          gh release edit "$TAG" --draft=false --prerelease=false --latest
