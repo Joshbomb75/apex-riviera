@@ -1,5 +1,17 @@
 # APEX Riviera roadmap
 
+## Engineering & Atmosphere
+
+The [4.2 Windows release](releases/4.2.0.md) combines five development milestones. The [3.7 build](https://github.com/Joshbomb75/apex-riviera/releases/tag/v3.7.0) remains available separately.
+
+| Milestone | What to inspect |
+| --- | --- |
+| 3.8 · Pressure Shell | Check the front, roof and aft window on Earthrise and Borealis Sound. The pins seat before the lock lights turn blue. |
+| 3.9 · Mechanical Detail | Use quarter speed while the hydraulic rams, service hoses and locking rings move. |
+| 4.0 · Behind the Wheel | Shift in cockpit view, feel the kerbs on a dual-rumble pad and look at the wheel lamps under slip. |
+| 4.1 · Living Environments | Look for track crews, harbour traffic, moving ice, seals and drifting station components. |
+| 4.2 · Soundtrack & Photography | Save a photo in Instant replay. Select Shuffle or build a Favourites collection in Sound & radio. |
+
 ## Player feedback series
 
 | Version | Focus | What to try |

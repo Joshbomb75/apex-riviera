@@ -389,9 +389,11 @@ Try Settings > Camera & seat > Perspective > Helmet. Press H to hide the
 HUD and rely on your steering wheel. V pulls a visor tear-off on Medium
 and above. In Night rain, water beads will return. Settings > Sound & radio
 controls the master level, engineer, music volume and replay music.
-Use Menu track to hear all four songs in order or repeat one on the
-main menu. Night Ferry, Coastline Radio, Polar Signal and Redline Relay
-all play offline. Races have no music. Other menus have their own cues.
+Menu track cycles through Playlist, eight individual songs, Shuffle and
+Favourites. A single title repeats. Use Skip track to move back or forward.
+Favourite saves or removes the current song. An empty collection plays
+the full list. All eight tracks play offline. Races are music-free.
+Circuit selection has a different musical introduction for each venue.
 Set Music volume to 0% for silence between races. Replay music is off
 by default.
 Vehicle, traffic and environmental sounds follow the replay speed.
@@ -408,12 +410,29 @@ Seek 3 seconds         Left / Right                D-pad left / right
 Cycle speed            Enter                       A
 Next camera            C                           Y
 Hide / show overlay    H                           LB
+Photo mode             F                           RB
 Back                   Esc                         B
 
 Speed cycles through 1x, 0.5x, 0.25x and 2x.
 Road replay starts in Director view. Cycle through the
 driving cameras to find Trackside, then cycle again for Director.
 The road is sampled each second. Visor rain resets when seeking.
+
+PHOTO MODE
+In special-event replays, press C or Y to cycle past Flyby to Mechanism.
+Open Photo mode in any replay to freeze that moment. Save a PNG at the
+rendered resolution with no HUD, controls or framing grid in the picture.
+
+                       Keyboard                    Controller
+Orbit                  Arrows or mouse drag        Left stick
+Pan                    W A S D                     Right stick
+Select setting         Q / E                       D-pad up / down
+Adjust                 Minus / plus                D-pad left / right
+Toggle thirds grid     G                           X
+Restore camera         R                           Y
+Show / hide controls   H                           LB
+Save PNG               Enter                       A
+Return paused          Esc                         B
 
 GRAPHICS
 Performance test > Quick sample warms up for two seconds and measures
