@@ -13,6 +13,7 @@ export function setDrivingMode(race,config,settings){
   race.assist=p.aided=!!config.assist
   race.approach=approachMode(config)
   race.overriding=false
+  race.road.cars[0].steerHold=0
   disarmReverse(race)
   if(!settings)return
   const {manual,assist,abs,tc}=settings
@@ -40,6 +41,15 @@ export function drivingInput(race,controls){
     tc:controls.tc??controls.assist??true,
     keyboardDamping:controls.assist==null&&controls.digital
   }
+}
+
+// Cars move in sequence. When nearly abreast the first can pass the
+// second within this tick, making both brake behind an apparent leader.
+// Compare their order on the same tick. Let the lower ID win a tie.
+export function behindOnGround(c,other,gap,start){
+  if(c.air||other.air)return false
+  const lead=gap-(other.s-(start??other.s))
+  return lead<0||lead===0&&c.id<other.id
 }
 
 export function prepareGround(race,c,input){

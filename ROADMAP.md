@@ -2,7 +2,7 @@
 
 ## Release plan
 
-[4.12.0](releases/4.12.0.md) is the stable Windows release. It adds opening and finish films, shared driving settings and a choice of field sizes across all seven circuits. [4.10.2](releases/4.10.2.md) brought [live circuit previews](releases/4.10.0.md) into Garage and included the [4.10.1 security and memory fixes](docs/security-and-memory.md). [4.9.1](releases/4.9.1.md) also remains available. Playtest notes now cover 4.11 through [4.12.2](docs/playtests/4.12.2.md). Later builds are proposed.
+[4.12.0](releases/4.12.0.md) is the stable Windows release. It adds opening and finish films, shared driving settings and a choice of field sizes across all seven circuits. [4.10.2](releases/4.10.2.md) brought [live circuit previews](releases/4.10.0.md) into Garage and included the [4.10.1 security and memory fixes](docs/security-and-memory.md). [4.9.1](releases/4.9.1.md) also remains available. Playtest notes now cover 4.11 through [4.12.3](docs/playtests/4.12.3.md). Later builds are proposed.
 
 **First, make the same car feel familiar on all seven grids.** The [4.10.2 playtest assessment](docs/playtests/4.10.2.md) confirms that four circuits handle driver preferences and ground contact differently. Fix the controls before judging difficulty. Tune contact and rivals on the familiar layouts before changing grid sizes or moving corners.
 
@@ -212,6 +212,8 @@ Add **Settings → Speed units**. Save km/h by default or mph by choice. Switch 
 **Arrow keys.** Offer a piloting layout with ↑/↓ for pitch or depth and ←/→ for yaw, bank or steering as appropriate. Use W/S or their remaps for power and braking. Preserve the existing arrow driving layout on upgrade. Show the active bindings in setup and help. Ignore held keys until release when their role changes at takeoff, landing, pause or recovery. Verify Q/E shifts, custom bindings, menu navigation, replay seeking and right-stick look independently.
 
 #### 4.12.3 · Driver control with aids on
+
+[4.12.3 playtest notes and remaining driver checks](docs/playtests/4.12.3.md) · [Test inventory](docs/test-inventory.md)
 
 Repeat the [seven starts](docs/playtests/louis.md#steering-and-braking) on the completed 4.11.x contact model. Reduce steering correction as the driver holds a deliberate input. Tune automatic braking separately against early and late braking into the same bend. Compare requested and applied steering, throttle and brake, line and stopping distance. Have a new driver try small corrections and an experienced driver deliberately miss the apex on keyboard, pad and wheel, dry and wet.
 

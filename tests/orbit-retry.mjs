@@ -240,6 +240,11 @@ test('both ends of the capture window carry race speed through wheel contact and
           tape.record(r)
           assert.ok(Math.abs(speed-p.speed)<.35&&p.rpm<=1)
         }
+        for(let i=1;i<=10;i++){
+          const locked=tape.at(contact-dt*i).player
+          assert.ok(locked.capture&&locked.air)
+          assert.equal(locked.vz,forward)
+        }
         const last=tape.at(contact-dt*.25).player
         assert.ok(last.capture&&last.air&&last.y<.02)
         near(last.vz,forward)

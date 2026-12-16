@@ -117,3 +117,26 @@ test('reusing a replay on other routes changes its layout without leaking channe
     assert.deepEqual(frame.cars,race.cars)
   }
 })
+
+test('the first yaw burst waits for release and intermediate jet commands keep the cockpit reading',()=>{
+  const r=new OrbitRace({solo:true}),tape=new FlightReplay(),samples=[]
+  r.countdown=0
+  let airborne=0
+  for(let i=0;i<2000&&airborne<120;i++){
+    const steering=r.player.air&&airborne<60
+    r.tick(dt,{throttle:steering?.63:1,steer:steering?(airborne%2?-.21:1):0,pitch:steering?.8:0})
+    tape.record(r)
+    if(r.player.air){
+      samples.push([r.time,{...r.player}])
+      airborne++
+    }
+  }
+  assert.equal(samples.length,120)
+  assert.equal(samples[0][1].alpha,0)
+  assert.ok(samples.some(([,c])=>Math.abs(c.alpha)>.5))
+  for(const [time,c] of samples.reverse()){
+    const p=tape.at(time).player
+    for(const key of ['thrust','reverse','jetX','jetY','alpha'])near(p[key],c[key],1e-7)
+    assert.equal(p.jets,p.deploy)
+  }
+})

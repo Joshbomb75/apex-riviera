@@ -2,6 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Session,step} from '../src/session.js'
 import {createTrack} from '../src/track.js'
+import {resetTyres} from '../src/tyres.js'
 import {pits,trackLimits} from '../src/stewards.js'
 
 const azur=createTrack(null,'azur')
@@ -234,4 +235,46 @@ test('penalties affect classification without running the live race past the fin
   assert.ok(s.results.get(q)<s.finishTime)
   assert.equal(s.position,2)
   assert.equal(s.order[0],q)
+})
+
+// A second check is needed when a driver changes line after the AI has
+// begun slowing for the pits. Keep the same rival and entry point in
+// the clear runs. A decision made solely on distance would cancel both.
+function approachingRival(id,wet,assist,turn){
+  const s=rolling(new Session(createTrack(null,id),false,wet,3,1))
+  const [p,q]=s.race.cars
+  const line=s.track.length
+  Object.assign(q,{s:line-165.1,x:-2.5,speed:60,gear:5})
+  Object.assign(p,{s:line-171,x:3,speed:47,gear:5})
+  resetTyres(p)
+  resetTyres(q)
+  q.wear.fill(.75)
+  let entered=false,aborted,impact=0
+  for(let i=0;i<400&&q.s<line-56;i++){
+    s.tick({...input,assist,throttle:1,steer:+(turn&&p.s>line-171)})
+    if(q.pitting)entered=true
+    if(entered&&!q.pitting)aborted??=q.s-line
+    impact=Math.max(impact,p.impact,q.impact)
+  }
+  assert.ok(entered&&q.s>=line-56)
+  return {aborted,impact}
+}
+
+test('a rival abandons entry on the road when a car turns across the approach',()=>{
+  const conflict=approachingRival('azur',false,true,true)
+  assert.ok(conflict.aborted< -103)
+  const clear=approachingRival('azur',false,true,false)
+  assert.equal(clear.aborted,undefined)
+  assert.equal(clear.impact,0)
+})
+
+test('pit traffic leaves a fast follower room without deferring a safe stop',()=>{
+  for(const wet of [false,true])for(const id of ['summit','dune']){
+    const closing=approachingRival(id,wet,false,false)
+    assert.ok(closing.aborted< -130)
+    assert.equal(closing.impact,0)
+    const clear=approachingRival(id,wet,true,false)
+    assert.equal(clear.aborted,undefined)
+    assert.equal(clear.impact,0)
+  }
 })

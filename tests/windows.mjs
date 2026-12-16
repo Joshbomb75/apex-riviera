@@ -285,8 +285,21 @@ try {
   assert.equal(road,'dune');
   console.log('Windows opened the three-lap Earthrise grid and restored the previous road circuit.');
   // Check the actual packaged app with a new event and manual road aids.
+  async function checkRoadAids(assist,abs,tc){
+    const labels=['Braking & steering assist','Anti-lock brakes','Traction control'];
+    const values=[assist,abs,tc];
+    const buttons=await page.locator('#choices button').allTextContents();
+    for(const [i,label] of labels.entries()){
+      assert.ok(buttons.includes(label+(values[i]?'On':'Off')),label);
+    }
+    assert.deepEqual(await page.evaluate(()=>{
+      const {assist,abs,tc}=JSON.parse(localStorage.getItem('riviera-08')).settings;
+      return [assist,abs,tc];
+    }),values);
+  }
   await click('Settings');await click('Driving aids');
   await click('Braking & steering assist');await click('Gearbox');
+  await checkRoadAids(false,true,true);
   await page.keyboard.press('Escape');await page.keyboard.press('Escape');
   await page.waitForSelector('#panel.home');
   await click('Race');await click('Borealis Sound');await click('Race setup');
@@ -318,6 +331,13 @@ try {
   assert.match(await page.locator('#extra').textContent(),/GearboxManualGuidanceDirect · Manual/);
   const frozen=await page.locator('#extra').textContent();
   await click('Settings');await click('Driving aids');await click('Gearbox');
+  // Keep an asymmetric choice through Resume so an ABS/TC mix-up is visible.
+  await click('Anti-lock brakes');
+  await checkRoadAids(false,false,true);
+  await click('Braking & steering assist');
+  await checkRoadAids(true,false,true);
+  await click('Braking & steering assist');
+  await checkRoadAids(false,false,true);
   await page.keyboard.press('Escape');
   await click('Speed units');
   assert.equal(await active(),'Speed unitsmph');
@@ -334,6 +354,9 @@ try {
   assert.equal((await page.textContent('#diveSpeed em')).trim(),'mph');
   await page.keyboard.up('Space');
   await page.keyboard.press('Escape');await click('Settings');await click('Driving aids');await click('Gearbox');
+  await checkRoadAids(false,false,true);
+  await click('Traction control');await click('Anti-lock brakes');
+  await checkRoadAids(false,true,false);
   await page.keyboard.press('Escape');await page.keyboard.press('Escape');
   await leaveFromPause(page,click,'Leave race');
   await page.waitForSelector('#panel.hangar');
@@ -343,6 +366,8 @@ try {
   const prefs=await page.evaluate(()=>JSON.parse(localStorage.getItem('riviera-08')).settings);
   assert.equal(prefs.manual,true);
   assert.equal(prefs.assist,false);
+  assert.equal(prefs.abs,true);
+  assert.equal(prefs.tc,false);
   assert.equal(prefs.speedUnits,'mph');
   assert.equal(prefs.pilotArrows,true);
   console.log('Windows opened the Borealis Sound grid and returned to the main menu.');
@@ -356,6 +381,10 @@ try {
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('riviera-08')).settings.manual),true);
   await click('Settings');
   assert.equal(await page.locator('#choices button').filter({hasText:/^Speed units/}).textContent(),'Speed unitsmph');
+  await click('Driving aids');
+  await checkRoadAids(false,true,false);
+  await page.keyboard.press('Escape');
+  console.log('Windows verified independent road assist, ABS and traction settings through Pause, Resume and graphics recovery.');
   await click('Keyboard');
   assert.equal(await page.locator('#choices button').filter({hasText:/^Arrow keys/}).textContent(),'Arrow keysPiloting');
   await page.keyboard.press('Escape');await page.keyboard.press('Escape');

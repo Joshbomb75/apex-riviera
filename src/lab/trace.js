@@ -204,6 +204,11 @@ export class Trial {
   tick(){
     const s=this.session,p=s.player,time=s.race.time;
     if(s.countdown>0)return;
+    // A resumed lap can cross the line on its first tick. Count the
+    // settings used for that step before saving the completed trace.
+    if(this.start!==null&&!this.mixed)for(const k in this.setup){
+      if(this.setup[k]!==this.settings[k]){this.mixed=true;break}
+    }
     if(s.start!==null&&s.start!==this.start){
       const t=clamp(1-(time-s.start)/step,0,1);
       const boundary=blend(this.previous,p,t);
@@ -229,9 +234,6 @@ export class Trial {
       this.interval=every;
       this.ticks=0;
     }else if(this.start!==null){
-      if(!this.mixed)for(const k in this.setup){
-        if(this.setup[k]!==this.settings[k]){this.mixed=true;break}
-      }
       const sector=this.splits.length+1;
       if(sector<=2){
         const crossing=crossedAt(time,step,this.previous.s,p.s,this.origin+this.length*sector/3);

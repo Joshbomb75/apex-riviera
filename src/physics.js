@@ -1,3 +1,4 @@
+import {driverTurn,brakeHelp} from './drivingAssist.js'
 import {recordImpact} from './impact.js'
 import {strikeBarrier,barrierDrag} from './barrier.js'
 import {fitRunningGear,heatDisc,strikeWheel} from './mechanics.js'
@@ -63,7 +64,7 @@ function gridCar(id, wet) {
     id, x, s: id * 8, speed: 0, spin: 0, steer: 0, yaw: 0, heading: 0,
     rpm: .26, gear: 1, cut: 0, throttle: 0, brake: 0, latG: 0, longG: 0,
     slip: 0, curb: 0, impact: 0, impactSide: 0, draft: 0, targetSpeed: 0,
-    lock: 0, lateral: 0, wallTimer: 0, scrape: 0, wallLoad: 0, wallSide: 0, contactRecovery: 0,
+    lock: 0, steerHold: 0, steerDevice: null, lateral: 0, wallTimer: 0, scrape: 0, wallLoad: 0, wallSide: 0, contactRecovery: 0,
   }
   replaceWing(c)
   prepareRacecraft(c)
@@ -237,6 +238,7 @@ export class Race {
   // Lift-off, recovery and reattachment end contacts with this car
   // only. Another pair can still be rubbing on the same tick.
   clearContact(car) {
+    car.steerHold = 0
     car.contactRecovery = car.wallSide = car.wallTimer = car.scrape = car.wallLoad = car.impactSide = 0
     if (!this.touches) return
     for (const other of this.cars) {
@@ -267,6 +269,7 @@ export class Race {
     car.passage.length = 0
     // Bypass forward lane guidance and slide correction. The steering
     // wheel still points the front tyres in the direction the driver chose.
+    car.steerHold = 0
     car.stability = false
     const steer = clamp(input.steer, -1, 1)
     car.lock = ease(car.lock, steer, dt, input.wheel ? 54 : input.digital ? 6 : 13)
@@ -296,6 +299,7 @@ export class Race {
     car.springs = clamp(setup?.springs ?? 5, 1, 9)
     car.pressure = clamp(setup?.pressure ?? 23, 20, 26)
     car.dragFactor = (1 + .013 * (car.frontWing - 5) + .027 * (car.rearWing - 5)) * chassis.drag
+    if (!input.assist) car.steerHold = 0
     car.stability = bot || input.assist
     car.absEnabled = bot || (input.abs ?? input.assist)
     car.tcEnabled = bot || (input.tc ?? input.assist)
@@ -366,15 +370,16 @@ export class Race {
         const wide = clamp((.65*outward-margin)/2)
         if (wide) trafficSpeed = min(trafficSpeed, target*(1-.105*wide))
       }
+      let edgeSpeed = Infinity
       if (!bot && margin < 5 && outward > .25) {
         const risk = clamp((2.35 - margin + .62*outward) / 2.5)
-        if (risk > 0) trafficSpeed = min(trafficSpeed, target * (1 - .24*risk))
+        if (risk > 0) edgeSpeed = target * (1 - .16*risk)
       }
       const preview = this.limitFor(car,car.s + 3,mu) * pace
       const slope = (preview * preview - target * target) / 6
-      const accel = min((target - v) * 6 + slope, (trafficSpeed - v) * 4)
+      const accel = min((target - v) * 6 + slope, (min(trafficSpeed,edgeSpeed) - v) * 4)
       throttle = min(throttle, clamp((accel + drag) / power))
-      brake = max(brake, clamp((-accel - drag) / peakBraking(v)))
+      brake = brakeHelp(car,brake,accel,drag,peakBraking(v),target,(trafficSpeed-v)*4)
     }
     if (bot && this.time < car.reaction) throttle = 0
     // Match assisted digital steering travel to actual lateral authority.
@@ -392,6 +397,7 @@ export class Race {
         steer *= .6 + .4 * abs(steer) - fine
       }
       if (input.assist) {
+        const direct = steer
         const damping = -car.heading / max(7, v * .31)
         // At walking speed outside the paint, leave the escape angle to
         // the driver. Otherwise damping can steer a caught nose free.
@@ -427,6 +433,7 @@ export class Race {
         } else {
           steer = clamp(steer * .87 + aid * (1 - abs(steer) * .57), -1, 1)
         }
+        steer = driverTurn(car,input,dt,direct,steer,k,limit)
       }
     }
     car.brake = ease(car.brake, brake, dt, 29)

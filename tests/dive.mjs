@@ -78,9 +78,17 @@ test('The canopy seals, covers fold, jets emerge and the tyres shed water throug
   assert.equal(p.resets,0)
 })
 
+test('a slow assisted start with full right held reaches the Borealis wall before immersion',()=>{
+  const r=new DiveRace({solo:true,wet:true}),d=r.road.cars[0]
+  until(r,c=>c.air||d.wallTimer>0,()=>({throttle:.13,steer:1}))
+  assert.ok(d.wallTimer>0&&d.x>5&&!r.player.air&&!r.player.resets)
+})
+
 test('Low-speed entry and an off-centre ascent keep the steering, speed and suspension continuous',()=>{
   const r=new DiveRace({solo:true,wet:true}),p=r.player
-  until(r,c=>c.air,()=>({throttle:.13,steer:1}))
+  // Partial stick now gives the off-centre approach once made at full lock.
+  until(r,c=>c.air||r.road.cars[0].wallTimer>0,()=>({throttle:.13,steer:.56}))
+  assert.ok(p.air&&!p.resets)
   assert.ok(p.speed<25&&p.x>5)
   // Briefly select the lower route. The input need not be held in Assisted.
   r.tick(dt,{throttle:1,pitch:-1})

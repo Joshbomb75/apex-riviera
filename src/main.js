@@ -765,6 +765,7 @@ function pauseMenu(index=0){
   g.track.setLights(0);
   // A brake pedal held while resuming must never complete a reverse gesture.
   session.player.reverseReady=session.player.reverseHeld=false;
+  session.player.steerHold=0;
   prev='pause';
   const s=session;
   const stats=row('Current lap',s.lap)+row('Best lap',duration(best))+row('Last lap',duration(s.laps.at(-1)));

@@ -1,10 +1,11 @@
+import {driverTurn,brakeHelp} from '../drivingAssist.js'
 import {launchRetry} from '../speed.js'
 // The flight event uses the same four contact patches, transmission,
 // steering and dampers as the road circuits. Only the power and control
 // surfaces change at the ramp. No renderer or wall clock in this module.
 import {
   groundReverse,groundFields,drivingInput,prepareGround,engageGround,
-  groundContacts,clearGround,assistedTurn
+  groundContacts,clearGround,assistedTurn,behindOnGround
 } from './ground.js'
 import {approachMode,approachBlend} from './approach.js'
 import {Race} from '../physics.js'
@@ -260,6 +261,7 @@ export class CanyonRace {
       if (c===other || other.ghost || c.ghost || other.finishTime!==null) continue
       const gap = wrapGap(c,other,this.route.length)
       if (gap <= 0 || gap > 80) continue
+      if (behindOnGround(c,other,gap,this.starts[other.id])) continue
       const span = 2.55 + 7*max(c.deploy,other.deploy)
       if (abs(c.x-other.x) > span) continue
       if (c.id && other.speed+5<c.speed && gap<60 && span<3) {
@@ -289,16 +291,17 @@ export class CanyonRace {
     const drag = this.road.groundDrag(d,(this.wet ? .00013 : 0)+.00015*c.deploy)
     d.power = min(12.2+.0032*v*v,900/max(v,1))
     if (guide) {
-      const target = min(this.speedLimit(c),traffic.limit)
+      const speed = this.speedLimit(c)
+      const target = min(speed,traffic.limit)
       const accel = (target-v)*5
       throttle = min(throttle,clamp((accel+drag)/d.power))
-      brake = max(brake,clamp((-accel-drag)/t.peakBraking(v)))
+      brake = brakeHelp(d,brake,accel,drag,t.peakBraking(v),speed,(traffic.limit-v)*5)
       // Preview steering through the straight / arc joins. Positive x
       // shortens the path on a right turn, just as in Race.integrate.
       const k = curvature(c.s+.14*v)
       const aim = k/(1-k*c.x) + (3.8*(traffic.lane-c.x) -
         3.75*v*sin(d.heading))/max(13,v)**2
-      steer = assistedTurn(d,aim/lock)
+      steer = driverTurn(d,input,dt,steer,assistedTurn(d,aim/lock),k,lock)
     }
     this.road.wall = d.wall = wall(c,width)
     if(!groundReverse(this,c,d,dt,input,p,extendAt,this.route.touchdown)){
@@ -449,6 +452,7 @@ export class CanyonRace {
     this.time += dt
     this.messageTime = max(0,this.messageTime-dt)
     if (!this.messageTime) this.message = ''
+    this.starts.fill(null)
     for (const c of this.cars) {
       if (c.finishTime!==null) continue
       // A stranded car with extended wings can block the whole launch

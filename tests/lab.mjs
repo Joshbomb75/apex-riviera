@@ -225,3 +225,31 @@ test('ghost geometry follows all three cars and cleans up between views',()=>{
   ghost.update(null);
   assert.equal(scene.children[0].visible,false);
 });
+
+for(const assist of [false,true])test('last timed step with assistance changed from '+assist+' marks only the completed lap',()=>{
+  // Stage the approaches but let Session drive the tyre and timing ticks.
+  for(const revert of [false,true]){
+    const s=new Session(track,true),db=store(),setup={...settings,assist};
+    const trial=new Trial(s,setup,new LapBook(db));
+    function cross(part){
+      s.race.time=3+18*part;
+      Object.assign(s.player,{s:85+track.length*part/3-.1,x:0,speed:45,gear:4});
+      s.tick({...setup,setup,steer:0,throttle:1,brake:0,digital:true});
+      assert.equal(s.player.stability,setup.assist);
+      trial.tick();
+    }
+    s.countdown=0;
+    cross(0);cross(1);cross(2);
+    setup.assist=!assist;
+    if(revert)setup.assist=assist; // Paused edits alone never use an aid.
+    cross(3);
+    const read=()=>new LapBook(db).read(trial.key,track.length).last;
+    assert.equal(read().setup.assist,assist);
+    assert.equal(read().mixed,!revert);
+    assert.equal(read().time,s.laps[0]);
+    cross(4);cross(5);cross(6);
+    assert.equal(read().setup.assist,setup.assist);
+    assert.equal(read().mixed,false);
+    assert.equal(read().time,s.laps[1]);
+  }
+});

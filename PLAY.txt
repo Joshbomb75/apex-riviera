@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 4.12.2 | Offline
+Windows x64 | 4.12.3 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -281,6 +281,12 @@ after the entry line books the next available lap. The pit window closes
 on the final lap. Stops are optional. The car enters on the right, slows
 to 60 km/h (37 mph), changes tyres and merges automatically.
 
+Stay on the track side of the black and yellow stripe. Only pit control
+can take you across. The panels lower for a car entering or leaving the
+pits. Keep clear even when the panels are down for someone else.
+If traffic closes the gap on entry, a rival may stay out. Pit control
+can slow or wait for an opening before merging back onto the track.
+
 On road circuits, running too far beyond the edge, recovering the car
 or visiting the pits invalidates a timed lap. In a race, every third
 track warning adds three seconds. Recovery adds five seconds.
@@ -317,11 +323,21 @@ choice. Back leaves the decision open. Your best times carry over.
 
 DRIVING AIDS
 Shifting defaults to automatic. Braking & steering assist, anti-lock
-brakes (ABS) and traction control (TC) start on. You still choose the
-line. Tap the keys for small corrections. Switch off each aid separately
-in Settings > Driving aids. Gamepads with dual rumble can signal kerbs,
-contact and lost grip. Open Settings > Gamepad to adjust Vibration or
-raise Stick dead zone for steering or camera drift.
+brakes (ABS) and traction control (TC) start on. Switch each option
+separately in Settings > Driving aids, including during a pause.
+
+Tap a key or move the stick or wheel a little to adjust your line.
+Hold a firm turn and the steering help eases off. You can reach the
+wall even on a launch straight. Ease off the steering before you reach
+your line. The car needs time to straighten up.
+
+The assist can lift the throttle and brake for bends and slower cars.
+Brake earlier for more margin. Holding the throttle and leaving the
+steering centred can still put you in the wall at the first turn.
+
+Gamepads with dual rumble can signal kerbs, contact and lost grip.
+Open Settings > Gamepad to adjust Vibration or raise Stick dead zone
+for steering or camera drift.
 
 To learn the handling, try a gamepad and Sunny day in Time trial.
 Turn off Braking & steering assist first. Watch the 150, 100 and 50 metre

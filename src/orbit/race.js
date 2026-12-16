@@ -1,10 +1,11 @@
+import {driverTurn,brakeHelp} from '../drivingAssist.js'
 import {launchRetry} from '../speed.js'
 // The ring and its approach decks rotate together. The ground model uses
 // the road car's contact patches and springs. Free flight advances a point
 // mass in an inertial frame before projecting it back onto the course map.
 import {
   groundReverse,groundFields,drivingInput,prepareGround,engageGround,
-  groundContacts,clearGround,assistedTurn
+  groundContacts,clearGround,assistedTurn,behindOnGround
 } from '../flight/ground.js'
 import {approachMode,approachBlend} from '../flight/approach.js'
 import {dockIssue,dockLimits,dockSpeed,borderline,captureEnd} from './dock.js'
@@ -319,6 +320,7 @@ export class OrbitRace {
       if(b===c||c.ghost||b.ghost||b.finishTime!==null)continue
       const gap=this.road.gap(c,b)
       if(gap<0||gap>80||abs(c.x-b.x)>3.8||abs(c.y-b.y)>4)continue
+      if(behindOnGround(c,b,gap,this.starts[b.id]))continue
       if(c.id&&!c.air&&gap<60&&b.speed+8<c.speed)offset=b.x>0?-4.6:4.6
       limit=min(limit,max(0,b.speed+.95*(gap-10)))
     }
@@ -346,10 +348,10 @@ export class OrbitRace {
       const goal=bot?offset:steer*6
       const accel=(min(limit,c.targetSpeed)-v)*4
       throttle=min(throttle,clamp((accel+drag)/d.power))
-      brake=max(brake,clamp((-accel-drag)/t.peakBraking(v)))
+      brake=brakeHelp(d,brake,accel,drag,t.peakBraking(v),c.targetSpeed,(limit-v)*4)
       const k=curvature(c.s+v*.14)
       const aim=k/(1-k*c.x)+(4*(goal-c.x)-3.9*v*sin(d.heading))/max(14,v)**2
-      steer=assistedTurn(d,aim/lock)
+      steer=driverTurn(d,input,dt,steer,assistedTurn(d,aim/lock),k,lock)
     }else if(input.digital){
       // At racing speed a held key commands the station's turning radius.
       // Damping fades at low speed so a trapped car can turn off the wall.
@@ -532,8 +534,8 @@ export class OrbitRace {
     this.time+=dt
     this.messageTime=max(0,this.messageTime-dt)
     if(!this.messageTime)this.message=''
+    for(const c of this.cars)this.starts[c.id]=c.s
     for(const c of this.cars){
-      this.starts[c.id]=c.s
       if(c.finishTime!==null)continue
       c.ghost=max(0,c.ghost-dt)
       c.aided=this.assist||!!c.id

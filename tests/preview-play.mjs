@@ -63,6 +63,35 @@ const road=`
     };
     window.sizeForStress=width=>renderer.setSize(width,Math.round(width*innerHeight/innerWidth),false);
     window.releaseProbe=()=>{picker=null};
+    // Start racing directly from Home, without a selector draw to submit
+    // speculative shader links. Observe the real driver calls even on
+    // software renderers that tolerate a link and delete in the same batch.
+    window.unseenPreview=()=>{
+      const link=gl.linkProgram,flush=gl.flush,remove=gl.deleteProgram;
+      let linked=0,deleted=0,early=0;
+      const warm=new Set(),pending=new Set();
+      gl.linkProgram=function(p){
+        link.call(this,p);
+        linked++;
+        warm.add(p);
+        pending.add(p);
+      };
+      gl.flush=function(){
+        flush.call(this);
+        pending.clear();
+      };
+      gl.deleteProgram=function(p){
+        if(pending.has(p))early++;
+        if(warm.has(p))deleted++;
+        remove.call(this,p);
+      };
+      preview.warm('azur','dry');
+      window.retirePreview=()=>{
+        preview.clear();
+        gl.linkProgram=link;gl.flush=flush;gl.deleteProgram=remove;
+        return {linked,deleted,early,...inspectFrame()};
+      };
+    };
     return {track,renderer,preview,draw(){},updateSettings(){},dispose(){},changeCar(){}};
   }
 `
@@ -348,6 +377,15 @@ try{
     assert.ok(report.after.textures<ready.resources.textures);
     assert.ok(report.after.geometries<ready.resources.geometries);
     console.log(preset,report.frameMs,'after',report.after);
+    await page.evaluate(()=>unseenPreview());
+    await settle();
+    report.unseen=await page.evaluate(()=>retirePreview());
+    assert.ok(report.unseen.linked>0&&report.unseen.deleted>0);
+    assert.equal(report.unseen.early,0,'Submit unused preview shaders before disposal');
+    assert.equal(report.unseen.error,0);
+    assert.equal(report.unseen.lost,false);
+    assert.deepEqual(errors,[]);
+    console.log(preset,'unused preview released',report.unseen);
     writeFileSync(join(out,preset+'.json'),JSON.stringify(report)+'\n');
     await page.close();
   }

@@ -559,14 +559,14 @@ function batch(scene,material,name,shadow=false) {
     }
     indices.push(i,i+1,i+2,i,i+2,i+3)
   }
-  function finish(){
+  function finish(instances=0){
     const geometry = new THREE.BufferGeometry()
     geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3))
     geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2))
     geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3))
     geometry.setIndex(indices)
     geometry.computeVertexNormals()
-    const m = new THREE.Mesh(geometry,material)
+    const m = instances ? new THREE.InstancedMesh(geometry,material,instances) : new THREE.Mesh(geometry,material)
     m.name=name
     m.receiveShadow=true
     m.castShadow=shadow
@@ -574,6 +574,72 @@ function batch(scene,material,name,shadow=false) {
     return m
   }
   return {quad,finish}
+}
+
+// The ordinary wall limit still applies across both pit openings. Let
+// drivers see that edge, including in a mirror or when backing up. Only
+// pit control takes cars across it. The centre panels sink into the road.
+const pitGaps=[[-105,-51],[69,127]]
+const roadSegments=length=>ceil(length/16)*8
+export function pitDividers(scene,track,material){
+  const unit=track.length/roadSegments(track.length)
+  const posts=batch(scene,material,'Retractable pit dividers',true)
+  const h=unit*.5-.012, dark=0x19242b, amber=0xffb315
+  const p=(x,y,z)=>new V(x,y,z)
+  // A narrow rub rail and two reflective slashes on both faces.
+  for(const x of [0,.32]){
+    const face=(a,b,y0,y1,colour,lean=0)=>posts.quad(
+      p(x,y0,a),p(x,y0,b),p(x,y1,b===h?h:b+lean),p(x,y1,a===-h?-h:a+lean),colour)
+    face(-h,h,-.04,.09,0x343b40)
+    let edge=-h
+    for(const a of [-.81,.15]){
+      face(edge,a,.09,.54,dark,.22)
+      face(a,a+.36,.09,.54,amber,.22)
+      edge=a+.36
+    }
+    face(edge,h,.09,.54,dark,.22)
+    face(-h,h,.54,.62,0xe2e5df)
+  }
+  for(const z of [-h,h])posts.quad(p(0,0,z),p(.32,0,z),p(.32,.62,z),p(0,.62,z),amber)
+  posts.quad(p(0,.62,-h),p(.32,.62,-h),p(.32,.62,h),p(0,.62,h),0xaeb7b7)
+  const stations=[]
+  for(const [a,b] of pitGaps){
+    for(let i=Math.round(a/unit);i<Math.round(b/unit);i++)stations.push((i+.5)*unit)
+  }
+  const mesh=posts.finish(stations.length)
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+  const matrix=new THREE.Matrix4()
+  // The pit path crosses the divider near -84 and +95 m. Use only
+  // recorded coordinates, so a seek, lap wrap or two simultaneous stops
+  // produce the same openings as the live race.
+  // A car plus the end of a panel occupies at most 4.2 m either way.
+  // Lower the panels just ahead of that envelope and raise them behind
+  // it. A rival visiting the pits must not hide the entire road limit.
+  const depth=new Float64Array(stations.length)
+  let closed=false
+  return cars=>{
+    let active=false
+    depth.fill(0)
+    for(const car of cars){
+      if(!car.pitting)continue
+      const s=wrap(car.s+165,track.length)-165
+      if(s>-52&&s<62)continue
+      active=true
+      for(let i=0;i<stations.length;i++){
+        const z=stations[i]
+        if(z<0 ? z< -99||z> -65 : z<78||z>109)continue
+        const d=z-s
+        const travel=d>0?12:8
+        depth[i]=max(depth[i],smooth(1-(abs(d)-4.25)/travel))
+      }
+    }
+    if(!active&&closed)return
+    closed=!active
+    for(let i=0;i<stations.length;i++){
+      mesh.setMatrixAt(i,matrix.makeTranslation(9,4-.68*depth[i],-stations[i]))
+    }
+    mesh.instanceMatrix.needsUpdate=true
+  }
 }
 
 function buildCircuit(scene,track) {
@@ -664,6 +730,15 @@ function buildCircuit(scene,track) {
       rect(14.5+side*1.35,axle,.61,.12)
     }
   }
+  // The painted edge remains visible to traffic on the straight while
+  // another car crosses a lowered section under pit control.
+  for(const [a,b] of pitGaps){
+    paint.quad(pitP(8.94,.012,a),pitP(9.32,.012,a),pitP(9.32,.012,b),pitP(8.94,.012,b),0x222b32)
+    for(let s=a;s<b;s+=2){
+      paint.quad(pitP(8.94,.016,s),pitP(9.32,.016,s+.3),
+        pitP(9.32,.016,s+1.3),pitP(8.94,.016,s+1),yellow)
+    }
+  }
   // Lane boundary and arrows guide the approach and merge.
   for (const [a,b,c,d] of [[6.3,-106,9.68,-51],[9.68,69,6.3,128]]){
     paint.quad(pitP(a,.008,b),pitP(a+.12,.008,b),pitP(c+.12,.008,d),pitP(c,.008,d),yellow)
@@ -724,7 +799,7 @@ function buildCircuit(scene,track) {
     const b = (1-wear-.15*side)*(.951+.034*cos(x*26+s*.04)+.04*rand())
     return new THREE.Color(b,b,b)
   }
-  const n=ceil(length/16)*8, unit=length/n
+  const n=roadSegments(length),unit=length/n
   const slices=[]
   for(let i=0;i<=n;i++) {
     const s=i*unit, frame=sample(s)
@@ -754,7 +829,7 @@ function buildCircuit(scene,track) {
       }
       for(const side of [-1,1]) {
         const coast=track.id==='azur' ? side===-1 && (s<194 || s>length-122) : side*curvature(s)>.002
-        const pit=side===1 && ((s>length-105 && s<length-51) || (s>69 && s<127))
+        const pit=side===1 && pitGaps.some(([a,b])=>s>wrap(a,length)&&s<wrap(b,length))
         const straight = s<200 || s>length-122
         const kerb = abs(curvature(s))>.001 || abs(curvature(s+8))>.002 || abs(curvature(s-6))>.002
         const strip=(mesh,x,y,x2,y2,col,u=0,u2=1,drift=0) => {
@@ -936,7 +1011,13 @@ function buildCircuit(scene,track) {
     limitSign.quad(pitP(9,1.36,s-.07),pitP(10,1.36,s-.07),pitP(10,2.86,s-.07),pitP(9,2.86,s-.07))
   }
   signFinish(limitSign.finish().material,wetMat)
-  buildCrew(scene,track)
+  const dividers=pitDividers(scene,track,plain)
+  const crew=buildCrew(scene)
+  track.updatePit=cars=>{
+    dividers(cars)
+    crew(cars)
+  }
+  track.updatePit([])
   // Front-facing braking distance boards sit on the outside of each bend.
   const board=batch(scene,new THREE.MeshLambertMaterial({...opts,map:texture(512,1024,c=>{
     for(const [i,label] of ['150','100','50','›'].entries()){
@@ -1086,7 +1167,7 @@ function buildCircuit(scene,track) {
 
 // Two instanced draws cover four wheel-gun operators and two jack operators.
 // The pose depends only on the recorded pit state, including in slow motion.
-function buildCrew(scene,track) {
+function buildCrew(scene) {
   const suit=0xe95713, seam=0xf3ede0, black=0x11202e,
     rubber=0x151719, visor=0x243958, metal=0x99aabb
   const material=new THREE.MeshStandardMaterial({roughness:.56,metalness:.13})
@@ -1165,7 +1246,7 @@ function buildCrew(scene,track) {
     }
   }
   let last
-  track.updatePit=cars=>{
+  return cars=>{
     const car=cars.find(c=>c.pitPhase==='service')
     const frame=car?Math.round(car.serviceLeft*60)+(car.wingChange?500:0): -1
     if(frame===last)return
@@ -1193,5 +1274,4 @@ function buildCrew(scene,track) {
       mesh.instanceColor.needsUpdate=true
     }
   }
-  track.updatePit([])
 }

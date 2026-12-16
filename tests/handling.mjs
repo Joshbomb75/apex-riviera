@@ -7,6 +7,9 @@ import {Race} from '../src/physics.js'
 import {Recorder} from '../src/film.js'
 import {contacts} from '../src/audio.js'
 import {strikeBarrier} from '../src/barrier.js'
+import {CanyonRace} from '../src/flight/race.js'
+import {OrbitRace} from '../src/orbit/race.js'
+import {DiveRace} from '../src/dive/race.js'
 
 const {abs,max,min}=Math
 const clamp=(v,a=0,b=1)=>max(a,min(b,v))
@@ -130,3 +133,167 @@ for(const [id,n] of [['azur',0],['summit',1],['dune',4]]){
     }
   })
 }
+
+// Hold a real driving command from rest, then add lock at two seconds.
+// Stop at first contact on tyres. A reset, takeoff, or clipping the car
+// against a feature of the flying or diving course cannot count as a hit.
+const roadStarts=['azur','summit','dune'].map(id=>createTrack(null,id))
+const events={canyon:CanyonRace,fjord:CanyonRace,orbit:OrbitRace,dive:DiveRace}
+const devices={keyboard:{digital:true},stick:{digital:false},wheel:{digital:false,wheel:true}}
+function departure(course,wet,device,assist,command) {
+  const Type=events[course]
+  const race=Type?new Type({course,wet,solo:true,assist:true}):new Session(course,true,wet)
+  const world=race.road??race.race
+  const car=world.cars[0]
+  assert.equal(world.cars.length,1)
+  race.countdown=0
+  const input={...devices[device],manual:false,abs:true,tc:true,assist,throttle:1,brake:0}
+  let peak=0,initial,releaseStep=0
+  for(let i=0;i<720;i++){
+    if(i===240)initial=car.x
+    input.steer=i>=240?command(i-240):0
+    const prior=car.steer
+    if(Type)race.tick(step,input)
+    else race.tick(input)
+    if(i>=240)peak=max(peak,abs(car.x-initial))
+    if(i>240&&!input.steer)releaseStep=max(releaseStep,abs(car.steer-prior))
+    if(car.wallTimer>0||race.player.air||race.player.resets)break
+  }
+  assert.ok(!car.manual&&car.absEnabled&&car.tcEnabled)
+  assert.equal(car.stability,assist)
+  if(Type)assert.ok(race.assist&&!race.player.resets&&!race.player.air)
+  return {car,peak,releaseStep}
+}
+
+for(const device of Object.keys(devices)){
+  test(device+' · held steering reaches both barriers on all seven grids with and without help',()=>{
+    const misses=[]
+    for(const course of [...roadStarts,...Object.keys(events)]){
+      for(const wet of [false,true])for(const side of [-1,1])for(const assist of [false,true]){
+        const {car}=departure(course,wet,device,assist,()=>side)
+        if(!(car.wallTimer>0&&side*car.x>6))misses.push([course.id??course,wet,side,assist])
+      }
+    }
+    assert.deepEqual(misses,[])
+  })
+}
+
+// Port Azur T1. Repeat the same marker approaches at the same speed
+// with and without help. The tyre state is fresh at the rolling start.
+function approach(track,wet,assist,marker,pedal=1,turn=null){
+  const s=new Session(track,true,wet),p=s.player,start=track.turns[0].start
+  Object.assign(p,{s:start-180,x:0,speed:wet?57:71,gear:wet?5:6})
+  resetTyres(p)
+  s.countdown=0
+  let peak=0,added=0,cut=0,atTurn,applied,requested
+  for(let i=0;i<1800;i++){
+    const distance=start-p.s
+    const brake=marker!=null&&distance<=marker?1:0
+    const throttle=brake?0:distance<=100?pedal:1
+    const steer=+(turn!=null&&distance<=turn)
+    if(brake)requested??=distance
+    s.tick({assist,throttle,brake,steer,abs:true,tc:true,digital:true})
+    if(p.brake>.01)applied??=start-p.s
+    if(!brake)peak=max(peak,p.brake)
+    cut+=max(0,throttle-p.throttle)*step
+    added+=max(0,p.brake-brake)*step
+    if(p.s>=start)atTurn??=p.speed
+    if(p.speed<=.25||p.wallTimer||p.s>track.turns[0].end)break
+  }
+  return {peak,added,cut,applied,requested,atTurn,stop:p.speed<=.25,wall:p.wallTimer>0,end:p.s-start}
+}
+
+for(const wet of [false,true]){
+  const track=roadStarts[0],name='Port Azur T1 '+(wet?'wet':'dry')
+  test(name+' · early and late braking keep the selected stop distinct',t=>{
+    for(const marker of [155,60]){
+      const help=approach(track,wet,true,marker)
+      const free=approach(track,wet,false,marker)
+      t.diagnostic(JSON.stringify({marker,help,free}))
+      assert.equal(free.peak,0)
+      assert.ok(help.stop&&!help.wall)
+      assert.ok(abs(help.requested-marker)<1)
+      if(marker===155){
+        assert.equal(help.peak,0)
+        assert.ok(abs(help.end-free.end)<.01&&help.end< -70&&free.stop)
+      }else{
+        assert.ok(help.end>30&&help.end<36)
+        if(wet){
+          assert.ok(free.wall&&!free.stop)
+          assert.ok(help.applied>marker&&help.peak>0&&help.peak<.31)
+        }else assert.ok(free.stop&&help.peak===0)
+      }
+    }
+  })
+  test(name+' · lighter automatic braking helps a missed turn without driving it for you',t=>{
+    for(const pedal of [1,.5,0]){
+      const help=approach(track,wet,true,null,pedal)
+      const free=approach(track,wet,false,null,pedal)
+      t.diagnostic(JSON.stringify({pedal,help,free}))
+      // Before tuning, simply holding W produced peaks of .906 and
+      // .848. Integrated pressure was .704 and .966 seconds at full force.
+      assert.ok(help.peak>.2&&help.peak<.63)
+      assert.ok(help.added>0&&help.added<(wet?.87:.61))
+      assert.ok(help.atTurn<free.atTurn-6)
+      assert.equal(free.peak,0)
+      assert.ok(help.wall&&free.wall&&help.end>free.end+15)
+      if(pedal)assert.ok(help.cut>free.cut)
+    }
+    for(const marker of [10,-20]){
+      const run=approach(track,wet,true,null,1,marker)
+      assert.ok(!run.wall&&!run.stop&&run.end>track.turns[0].end-track.turns[0].start)
+    }
+  })
+}
+
+test('adding pedal pressure at the same speed never reduces assistance plus driver braking',()=>{
+  for(const wet of [false,true]){
+    let previous=0
+    for(let i=0;i<=20;i++){
+      const track=roadStarts[0],s=new Session(track,true,wet),p=s.player
+      Object.assign(p,{s:track.turns[0].start-12,x:0,speed:wet?51:66,gear:5})
+      resetTyres(p)
+      s.countdown=0
+      s.tick({assist:true,steer:0,throttle:0,brake:i/20})
+      assert.ok(p.brake>=previous&&p.brake>0)
+      previous=p.brake
+    }
+  }
+})
+
+test('a quarter-second correction with assistance settles clear of the wall',()=>{
+  for(const course of [...roadStarts,...Object.keys(events)]){
+    for(const device of Object.keys(devices))for(const side of [-1,1])for(const wet of [false,true]){
+      const {car,peak,releaseStep}=departure(course,wet,device,true,i=>i<30?side:0)
+      assert.ok(!car.wallTimer&&peak>.4&&peak<3)
+      assert.ok(abs(car.heading)<.02)
+      // The rack must unwind smoothly from a sudden release. Before
+      // tuning, the largest 120 Hz road-wheel steps were 1.97 degrees
+      // for keys or stick and 3.73 for the faster wheel response.
+      const degrees=releaseStep*180/Math.PI
+      assert.ok(degrees>0&&degrees<(device==='wheel'?4:2.1))
+    }
+  }
+})
+
+test('a small stick correction cannot pre-load full steering on a pad, key or wheel',()=>{
+  for(const [course,Type] of Object.entries(events))for(const device of Object.values(devices)){
+    function handover(amount){
+      const r=new Type({solo:true,course,assist:true}),d=r.road.cars[0]
+      const input={assist:true,throttle:1,brake:0}
+      r.countdown=0
+      for(let tick=0;tick<120;tick++)r.tick(step,{...input,steer:amount})
+      const states=[]
+      for(let tick=0;tick<90;tick++){
+        r.tick(step,{...input,...device,steer:+(tick<22)})
+        states.push([d.x,d.steer])
+      }
+      assert.ok(!d.wallTimer)
+      return states
+    }
+    const a=handover(.2),b=handover(.20001)
+    for(const [i,[x,steer]] of a.entries()){
+      assert.ok(abs(x-b[i][0])<.01&&abs(steer-b[i][1])<.001)
+    }
+  }
+})
