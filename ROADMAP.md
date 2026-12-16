@@ -2,7 +2,7 @@
 
 ## Release plan
 
-[4.9.1](releases/4.9.1.md) brings the [4.8 landing changes](releases/4.8.0.md), [4.8.1 preferences](releases/4.8.1.md) and [4.9 contact and visibility work](releases/4.9.0.md) into one Windows release. Keep those playtests for comparison. [4.10](releases/4.10.0.md) is in development. The 4.11 and later milestones are proposals.
+[4.9.1](releases/4.9.1.md) is the stable Windows release. It includes the [4.8 landing changes](releases/4.8.0.md), [4.8.1 preferences](releases/4.8.1.md) and [4.9 contact and visibility work](releases/4.9.0.md). Keep those playtests for comparison. [4.10](releases/4.10.0.md) is in playtesting. The next planned patch is [4.10.1](docs/security-and-memory.md). The 4.11 and later milestones remain proposals.
 
 | Version | Driver experience | What to verify |
 | --- | --- | --- |
@@ -10,6 +10,7 @@
 | **4.9** | Angle-dependent wall and car contact, a speed cost for wall riding and right-stick look. | Clean braking beats wall riding before penalties on all three roads. Both cars react and recover. Looking around leaves steering, shifting and flight inputs unchanged. |
 | **4.9.1** | Return to the chosen circuit with B. Turn in zero-g with the left stick alone and carry speed through a clean Earthrise landing. | Test A → B → B on all seven courses, steering with both triggers released and aligned approaches at up to full racing speed. Preserve manual landings in Canyon Flight and Frostfjord. |
 | **4.10** | Add continuous live previews and refine the transitions between Browse and Ready. | Retest 4.9.1 navigation with held inputs and mixed devices. Cycle through all seven courses and 16 lighting variants without stale scenery or camera resets. |
+| **[4.10.1](docs/security-and-memory.md)** | Protect the Windows download and wheel settings. Fix memory growth when switching graphics presets, keep long sessions bounded and recover safely from graphics interruptions. | Reproduce each issue before patching. Test 300 Ultra+ ↔ Low cycles, stalled laps, repeated exports, device disconnects and a 60-minute Windows session on a real GPU. |
 | **4.11** | Select Solo through five cars for standalone special events and two through seven for standalone road Grands Prix, including the player. | Test every count from setup through results and replay. Preserve solo sessions, series grids, benchmarks, older records and ghosts. |
 | **4.12** | Short, skippable intros on all seven circuits and a trackside Grand Prix finish. | Compare 3.5 and 4 seconds at Port Azur against the current 6.6. Blend into the chosen view. Check skips, Films off, clock and lights, instant retries, close finishes and quiet standings. |
 | **4.13** | Optional racing line in road Practice and Time Trial, moved out of 4.10 for dedicated lap testing. | Test Off, Corners and Full lap in rain and dry conditions. Compare with fast legal laps. Verify identical timing and physics with the overlay on and off. |
@@ -53,7 +54,17 @@ Record slow and rapid passes across all seven circuits and 16 lighting variants.
 
 **4.10 checks.** [Repeat the selector tests](docs/development.md#410-live-circuit-selection). The live foreground uses the saved chassis and paint with the race equipment for each discipline. The car-free scenery comes from the actual circuits. The [connection trial](prototype/lan/README.md) is separate from the game. Direct and forced-relay races have run on one machine. Two physical PCs, separate home networks and a decision about service ownership remain open.
 
+#### 4.10.1 · Security and memory stability
+
+Schedule a dedicated patch before field-size changes in 4.11. Start with wheel consent and shutdown, release integrity, the shadow cache and stalled benchmarks. Then check race, graphics and audio cleanup, photo exports, unlimited laps and recovery after a display interruption. Keep saves, handling, replay and offline play compatible. The [analysis and verification plan](docs/security-and-memory.md) distinguishes reproduced findings from hardware checks and lists the signing decisions.
+
+**GitHub Actions.** [Automate the checks](docs/security-and-memory.md#github-actions) on changes, on a weekly schedule and on release candidates. Require a passing result for the exact Windows ZIP before publication. Verify the public download again. Record physical wheel and real GPU tests separately.
+
+**Public results.** Once the patched download is verified, add one **Security checks** link to the existing line under the README download. Link the same page from the release notes. The [reporting plan](docs/security-and-memory.md#public-results-for-players) covers what passed, the signing status and any remaining limits. Keep the existing verification instructions collapsed.
+
 #### 5.0 · Private racing
+
+Keep the network prototype outside the offline build. Complete the [private connection checks](docs/security-and-memory.md#before-wider-multiplayer-tests) before expanding beyond trusted test networks. Apply them to direct and relayed sessions.
 
 Run the packaged build on two Windows PCs. Swap hosts, change liveries, join and leave, and inspect both screens from Low at 720p through ultrawide. Race door to door, switch windows, finish in both orders, disconnect and rematch. Repeat with 100 ms round-trip latency and 2% packet loss. Require matching penalties and results, no duplicate impacts and no frozen host simulation. Demonstrate a full race across two home networks before advertising internet play.
 
