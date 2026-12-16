@@ -27,7 +27,9 @@ const main=readFileSync('src/main.js','utf8').replace("import {createGraphics} f
     renderer.toneMapping=T.ACESFilmicToneMapping;
     renderer.toneMappingExposure=1.08;
     renderer.info.autoReset=false;
-    const preview=circuitPreview(renderer,new T.Scene(),s);
+    // Reserve a synthetic grid key so every real circuit exercises
+    // its plate while Home and cleanup take the normal game paths.
+    const preview=circuitPreview(renderer,new T.Scene(),s,()=>'home-dry');
     const track=createTrack(null,s.venue);
     track.setLights=()=>{};
     const render=renderer.render.bind(renderer);
@@ -51,6 +53,7 @@ const main=readFileSync('src/main.js','utf8').replace("import {createGraphics} f
       }
       window.view={...cars.get(car),camera:camera.uuid,position:camera.position.toArray(),
         angle:camera.quaternion.toArray(),fov:camera.fov,
+        weights:Array.from(plane.material.uniforms.weights.value),
         plate:plane.material.uniforms.image.value?.image?.dataset.key};
     };
     const gl=renderer.getContext();
@@ -124,11 +127,17 @@ try{
     await page.route('**/*',route=>route.fulfill({body:html,contentType:'text/html'}));
     await page.goto('http://localhost/preview');
     await page.evaluate(()=>document.fonts.ready);
-    const sample=async(...keys)=>{
+    const frameStep=async(...keys)=>{
       const frame=await page.evaluate(keys=>sample(keys),keys);
       assert.deepEqual(errors,[]);
       assert.equal(frame.resources.error,0);
       assert.equal(frame.resources.lost,false);
+      return frame;
+    };
+    // Deliberate navigation settles, rapid navigation below interrupts it.
+    const sample=async(...keys)=>{
+      let frame=await frameStep(...keys);
+      for(let n=0;n<12&&frame.live==='pending';n++)frame=await frameStep();
       return frame;
     };
     const save=async name=>{
@@ -139,9 +148,12 @@ try{
     const home=await sample();
     assert.equal(home.mode,'home');
     await sample('Enter');
-    const late=await sample('End');
-    assert.equal(late.live,'loading');
-    assert.equal(late.view.plate,undefined);
+    const late=await frameStep('End');
+    assert.equal(late.live,'pending');
+    assert.equal(late.view.plate,'azur-dry','Previous scene must keep moving during decode');
+    const next=await frameStep();
+    assert.equal(next.view.plate,'azur-dry');
+    assert.notDeepEqual(next.view.position,late.view.position);
     const broken=await sample('ArrowUp');
     assert.equal(broken.course,'orbit');
     assert.equal(broken.live,undefined);
@@ -152,7 +164,8 @@ try{
     await page.evaluate(()=>releaseLate());
     await settle();
     assert.equal((await sample()).view.plate,'azur-dry');
-    const back=await sample('Escape');
+    await sample('Escape');await sample();
+    const back=await sample();
     assert.equal(back.mode,'home');
     assert.equal(back.writes,home.writes);
     await sample('Enter');
@@ -160,13 +173,17 @@ try{
     const report={preset,width,height,cycles:Number(CYCLES),visits:[],samples:[],images:[]};
     const bodies=new Map();
     let previous;
-    function verify(frame){
+    function verify(frame,rapid=false){
       const {course,condition,live,view,clock}=frame;
       assert.equal(frame.mode,'venues');
       const key=course+'-'+(condition==='changing'?'dry':condition);
-      assert.equal(live,key);
+      if(!rapid)assert.equal(live,key);
+      else assert.ok(live===key||live==='pending');
+      assert.ok(Math.abs(view.weights.reduce((a,b)=>a+b,0)-1)<1e-5);
+      assert.ok(view.weights[0]>0);
+      if(live===key)assert.equal(view.weights[0],1);
       assert.equal(view.plate,key);
-      assert.equal(view.kit,configs[ids.indexOf(course)]);
+      if(live===key)assert.equal(view.kit,configs[ids.indexOf(course)]);
       assert.equal(view.paint,'Lagoon');
       assert.match(view.body,/VX-12/);
       if(!bodies.has(view.kit))bodies.set(view.kit,view.uuid);
@@ -176,9 +193,12 @@ try{
         assert.ok(clock>previous.clock);
         const diff=k=>Math.hypot(...view[k].map((v,i)=>v-previous.view[k][i]));
         const dt=clock-previous.clock;
-        assert.ok(diff('position')>0&&diff('position')<.09*dt);
-        assert.ok(diff('angle')<.01*dt);
+        assert.ok(diff('position')>0&&diff('position')<.126*dt);
+        assert.ok(diff('angle')<.013*dt);
         assert.equal(view.fov,previous.view.fov);
+        const a=clock*.19;
+        const expected=[5.03+.53*Math.sin(a),1.18+.29*Math.sin(.8*a),-6.27+.3*Math.cos(a)];
+        assert.ok(view.position.every((value,i)=>Math.abs(value-expected[i])<1e-10));
       }
       previous=frame;
     }
@@ -236,11 +256,11 @@ try{
       const before=await sample();
       verify(before);
       for(const id of ids){
-        const frame=await sample('ArrowDown');
-        verify(frame);
+        const frame=await frameStep('ArrowDown');
+        verify(frame,true);
         assert.equal(frame.course,id);
         assert.equal(frame.writes,before.writes);
-        fast.add(frame.live);
+        fast.add(frame.view.plate);
       }
     }
     assert.deepEqual([...fast].sort(),report.images.slice().sort());
@@ -251,8 +271,8 @@ try{
     await memory(0);
     for(let n=1;n<=Number(CYCLES);n++){
       for(const id of ids){
-        const frame=await sample('ArrowDown');
-        verify(frame);
+        const frame=await frameStep('ArrowDown');
+        verify(frame,true);
         assert.equal(frame.course,id);
         assert.equal(frame.writes,ready.writes);
         report.visits.push([id,+frame.ms.toFixed(2),frame.clock,frame.view.position,frame.view.angle]);
@@ -269,11 +289,20 @@ try{
     }
     const times=report.visits.map(v=>v[1]).sort((a,b)=>a-b);
     report.frameMs={median:times[Math.floor(times.length*.5)],p95:times[Math.floor(times.length*.95)],max:times.at(-1)};
-    await page.evaluate(()=>releaseProbe());
+    const last=await sample();
+    verify(last);
+    assert.equal(last.course,'dive');
     const exit=await sample('Escape');
     assert.equal(exit.mode,'home');
     assert.equal(exit.writes,ready.writes);
-    report.after=exit.resources;
+    await sample();
+    await sample();
+    await page.evaluate(()=>releaseProbe());
+    // Home retains the warm menu. Leaving for Series closes the entire
+    // preview including queued uploads, hidden car bodies and blend buffers.
+    const series=await sample('ArrowDown','ArrowDown','Enter');
+    assert.equal(series.mode,'series');
+    report.after=series.resources;
     assert.ok(report.after.textures<ready.resources.textures);
     assert.ok(report.after.geometries<ready.resources.geometries);
     console.log(preset,report.frameMs,'after',report.after);

@@ -158,14 +158,26 @@ try{
       for(let tries=0;tries<60;tries++){
         await tick()
         if(await page.getAttribute('#panel','data-live')===key)return
+        if(tries===0)await capture('transition-'+key)
       }
       assert.fail('Missing live selector '+key)
     }
     await showLive('orbit-station')
     await capture('hover-earthrise')
+    // Crossing empty space toward Garage must leave the hovered course intact.
     await page.mouse.move(width*.51,orbit.y+orbit.height/2)
-    assert.equal(await page.textContent('#survey strong'),'Port Azur')
+    assert.equal(await page.textContent('#survey strong'),'Earthrise')
+    const garage=button(/^Garage/)
+    assert.ok(await garage.isEnabled())
+    await click(/^Garage/)
+    assert.ok(await page.locator('#panel.car[data-course=orbit]').isVisible())
+    await showLive('orbit-station')
+    await capture('garage-before-confirm')
+    await page.keyboard.press('Escape')
     assert.ok(await page.locator('#panel.venues[data-live][data-preview]').isVisible())
+    assert.ok((await page.textContent('.route.active')).startsWith('Earthrise'))
+    await at(await button(/^Port Azur/).boundingBox())
+    assert.equal(await page.textContent('#survey strong'),'Port Azur')
     await showLive('azur-wet')
     await capture('return-to-grid')
     // Keep real bundle captures of the same three states against both
@@ -180,6 +192,7 @@ try{
       const row=button(name)
       assert.ok(await row.isEnabled())
       assert.ok(await button(/^Start/).isDisabled())
+      assert.ok(await garage.isEnabled())
       const view=course==='orbit'?'orbit-station':'azur-wet'
       await showLive(view)
       await settled('browse-'+course)
@@ -187,6 +200,7 @@ try{
       assert.ok(await row.isDisabled())
       assert.equal(await row.getAttribute('aria-pressed'),'true')
       assert.ok(await page.locator('.launch.active:enabled').isVisible())
+      assert.ok(await garage.isEnabled())
       await showLive(view)
       await settled('ready-'+course)
       await page.keyboard.press('Escape')

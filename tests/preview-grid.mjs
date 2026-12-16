@@ -70,6 +70,22 @@ try{
     const label=course+' '+lighting,road=variants===roads,changing=lighting==='changing';
     const previous=await recent();
     await click('Race');
+    if(label==='azur dry'||label==='orbit station'){
+      await page.locator('#choices button.route').filter({hasText:name}).hover();
+      const browsing=await page.evaluate(()=>window.preview);
+      assert.equal(browsing.course,course);
+      await page.keyboard.press('g');
+      await click('Car setup');
+      assert.equal(await page.textContent('#sheet strong'),name);
+      assert.deepEqual(await page.evaluate(()=>window.preview),browsing);
+      await back();
+      await click('Chassis');await click('Livery');await click('Done');
+      chassis=(chassis+1)%3;livery++;
+      assert.ok(await page.locator('button.launch').isDisabled());
+      assert.ok((await page.textContent('.route.active')).startsWith(name));
+      assert.deepEqual(await page.evaluate(()=>window.preview),{...browsing,chassis,livery});
+      assert.equal(await recent(),previous);
+    }
     await click(name);
     if(changing){await click('Format');await click('Format')}
     for(let n=0;n<4&&await page.getAttribute('#panel','data-condition')!==lighting;n++)await click('Conditions');

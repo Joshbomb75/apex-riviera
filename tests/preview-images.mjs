@@ -47,6 +47,12 @@ test('late lighting, late failure and a previous visit cannot repaint the active
   await new Promise(resolve=>setImmediate(resolve));
   assert.ok(again.failed);
   assert.equal(images.request('orbit','station'),again);
+  const retry=images.request('orbit','station',true);
+  assert.notEqual(retry,again);
+  assert.equal(retry.texture,undefined);
+  const fresh=await finish(5);
+  assert.equal(retry.texture,fresh);
   images.clear();
-  assert.notEqual(images.request('orbit','station'),again);
+  assert.equal(fresh.disposed,1);
+  assert.notEqual(images.request('orbit','station'),retry);
 });

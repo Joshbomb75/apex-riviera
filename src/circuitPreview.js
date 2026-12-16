@@ -1,7 +1,8 @@
-// Choose circuit uses the existing WebGL context. Only the foreground is
-// live. The distant scenery comes from the game's own car-free cameras.
+// Keep the full road grid on its home circuit. Elsewhere, reproject
+// car-free panoramas and draw the animated Garage car in the same context.
 import * as T from 'three';
-import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import {menuCamera,reducedMotion} from './menuCamera.js';
+import {menuBlend,blendSeconds,layerLimit} from './menuBlend.js';
 import {createPreviewCar} from './previewCar.js';
 import {createRain} from './rain.js';
 import {releaseScene} from './sceneResources.js';
@@ -10,20 +11,24 @@ const sources=typeof RIVIERA_BACKDROPS==='undefined'?{}:RIVIERA_BACKDROPS;
 const roads=new Set(['azur','summit','dune']);
 const keyFor=(id,lighting)=>id+'-'+(lighting==='changing'?'dry':lighting);
 
-// Only one texture per circuit can be resident. Replacing a slot also
-// invalidates pending work, including across Garage and race transitions.
-export function previewImages(load){
+// Keep one current texture per circuit. A retired sky stays alive only
+// while its contribution to an in-flight blend is nonzero.
+export function previewImages(load,onReady){
   const slots=new Map();
-  function request(id,lighting){
+  function request(id,lighting,retry=false){
     const key=keyFor(id,lighting);
     const old=slots.get(id);
-    if(old?.key===key)return old;
-    old?.texture?.dispose();
+    if(old?.key===key&&!(retry&&old.failed))return old;
+    if(old){
+      old.retired=true;
+      if(!old.visible)old.texture?.dispose();
+    }
     const slot={key};
     slots.set(id,slot);
     load(key).then(texture=>{
-      if(slots.get(id)===slot)slot.texture=texture;
-      else texture.dispose();
+      if(slots.get(id)!==slot){texture.dispose();return}
+      slot.texture=texture;
+      onReady?.(id,slot);
     }).catch(()=>{slot.failed=true});
     return slot;
   }
@@ -55,7 +60,9 @@ function backdrop(){
   reference.lookAt(.9,.575,.58);
   reference.updateMatrixWorld();
   const uniforms={
-    image:{value:null},ground:{value:false},offset:{value:new T.Vector3()},
+    image:{value:null},others:{value:Array(layerLimit-1).fill(null)},
+    weights:{value:new Float32Array(layerLimit)},ground:{value:new Float32Array(layerLimit)},
+    offset:{value:new T.Vector3()},
     basis:{value:new T.Matrix3().setFromMatrix4(reference.matrixWorldInverse)},
     lens:{value:new T.Vector2()}
   };
@@ -77,7 +84,8 @@ function backdrop(){
       uniform mat3 basis;
       uniform vec3 offset;
       uniform sampler2D image;
-      uniform bool ground;
+      uniform sampler2D others[${layerLimit-1}];
+      uniform float weights[${layerLimit}], ground[${layerLimit}];
       varying vec3 ray,sight;
       // Contact darkening on the ground, including the nose overhang and
       // the four wheel patches. All distances are in car-local metres.
@@ -91,17 +99,26 @@ function backdrop(){
         float wheel=contact(vec2(abs(p.x)-.82,abs(p.y-.11)-1.74),vec2(.14,.07),.2);
         return max(.8*wheel,max(.52*wing,.7*floorShadow));
       }
+      vec2 plate(vec3 dir){
+        vec2 d=dir.xy/(-dir.z*vec2(1.47276,.82843));
+        // Roll off the outer margin on taller displays. Clamping would
+        // drag a single row of pixels across the road at full sway.
+        vec2 edge=max(abs(d)-.42,0.);
+        return .5+d-sign(d)*edge*edge/(.08+edge);
+      }
+      vec3 sampleLayer(sampler2D map,vec2 sky,vec2 road,float floorMask,float shade){
+        return texture2D(map,mix(sky,road,floorMask)).rgb*(1.-shade*floorMask);
+      }
       void main(){
-        vec3 dir=ray;
+        float down=-dot(ray,basis[1]);
+        float range=down*smoothstep(.01,.08,down)/(1.22+offset.y);
         float shade=0.;
-        if(ground){
-          float down=-dot(ray,basis[1]);
-          float range=down*smoothstep(.01,.08,down)/(1.22+offset.y);
-          dir+=basis*offset*range;
-          if(sight.y<-.06)shade=shadow(cameraPosition.xz-sight.xz*cameraPosition.y/sight.y);
-        }
-        vec2 uv=vec2(.5)+dir.xy/(-dir.z*vec2(1.47276,.82843));
-        gl_FragColor=vec4(texture2D(image,uv).rgb*(1.-shade),1.);
+        if(sight.y<-.06)shade=shadow(cameraPosition.xz-sight.xz*cameraPosition.y/sight.y);
+        vec2 sky=plate(ray),road=plate(ray+basis*offset*range);
+        vec3 colour=weights[0]*sampleLayer(image,sky,road,ground[0],shade);
+        ${Array.from({length:layerLimit-1},(_,i)=>
+          `if(weights[${i+1}]>0.)colour+=weights[${i+1}]*sampleLayer(others[${i}],sky,road,ground[${i+1}],shade);`).join('\n')}
+        gl_FragColor=vec4(colour,1.);
         #include <colorspace_fragment>
       }`
   }));
@@ -123,102 +140,245 @@ const light={
   aurora: [0x83dcff,1.9,0x4883ee,0x185989,1.3,0x62ffcf,3.8,.36]
 };
 
-function stage(renderer,settings){
-  const scene=new T.Scene(),camera=new T.PerspectiveCamera(37,1,.05,80);
-  const car=createPreviewCar(settings),rain=createRain(scene,true);
+// The real Home grid stays on screen for its own circuit. Only at its
+// boundary, composite this frame's moving grid over the matching preview.
+// Copy on the GPU before clearing, never read pixels back to the CPU.
+function homeLayer(renderer,scene){
+  const uniforms={picture:{value:null},opacity:{value:0}};
+  const surface=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
+    uniforms,transparent:true,depthTest:false,depthWrite:false,toneMapped:false,
+    vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader:'varying vec2 v;uniform sampler2D picture;uniform float opacity;void main(){gl_FragColor=vec4(texture2D(picture,v).rgb,opacity);}'
+  }));
+  // Draw after rain and all transparent equipment.
+  surface.frustumCulled=false;
+  surface.renderOrder=10000;
+  const last=new T.Group();
+  last.renderOrder=10000;
+  last.add(surface);
+  scene.add(last);
+  function release(){
+    uniforms.picture.value?.dispose();
+    uniforms.picture.value=null;
+    surface.visible=false;
+  }
+  release();
+  function capture(alpha){
+    if(!alpha){if(surface.visible)release();return}
+    const {width,height}=renderer.domElement;
+    const texture=uniforms.picture.value;
+    if(!texture||texture.image.width!==width||texture.image.height!==height){
+      release();
+      uniforms.picture.value=new T.FramebufferTexture(width,height);
+    }
+    renderer.copyFramebufferToTexture(uniforms.picture.value);
+    uniforms.opacity.value=alpha;
+    surface.visible=true;
+  }
+  return {capture,release};
+}
+
+const palette=Object.fromEntries(Object.entries(light).map(([id,[sun,k,above,below,h,edge,r,env]])=>
+  [id,{sun:new T.Color(sun).multiplyScalar(k),above:new T.Color(above).multiplyScalar(h),
+    below:new T.Color(below).multiplyScalar(h),edge:new T.Color(edge).multiplyScalar(r),env}]));
+
+function stage(renderer,world,settings){
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(37,1,.05,80),look=new T.Vector3();
   const sky=new T.HemisphereLight(),key=new T.DirectionalLight(),rim=new T.DirectionalLight();
   key.position.set(3,6,-4);
   rim.position.set(-3,2,4);
   const {surface,uniforms}=backdrop();
-  scene.add(surface,car.root,sky,key,rim);
-  // A single small filtered reflection map gives the bodywork a continuous
-  // highlight even when the selected track has no lighting probe yet.
-  const room=new RoomEnvironment(),filter=new T.PMREMGenerator(renderer);
-  const glints=filter.fromScene(room,0,.1,100,{size:64});
-  room.dispose();
-  filter.dispose();
-  scene.environment=glints.texture;
-  // Build the other bodies one per idle turn. Moving straight to any
-  // discipline still works before its idle callback has run.
-  const cold=['canyon','orbit','dive','azur'];
-  let idle;
-  function prepare(){
-    const id=cold.shift();
-    if(id)car.prepare(id);
-    if(cold.length)idle=requestIdleCallback(prepare);
+  const grid=homeLayer(renderer,scene),rain=createRain(scene,true);
+  const blend=menuBlend(),tint=new T.Color();
+  scene.add(surface,sky,key,rim);
+  // Reuse the filtered sky that Home already owns. No synchronous room
+  // render or second reflection probe on the first Race click.
+  scene.environment=world.environment;
+  let car,paint;
+  function withVehicle(render){
+    const next=settings.chassis+'/'+settings.livery+'/'+settings.quality;
+    if(paint===next)return render(car);
+    const old=car;
+    car=createPreviewCar(settings,old);
+    if(old)scene.remove(old.root);
+    scene.add(car.root);
+    paint=next;
+    // First let the new livery acquire the programs used by the old
+    // materials. Otherwise disposing the last user forces a recompile.
+    try{return render(car)}
+    finally{if(old)releaseScene(old.root,world)}
   }
-  idle=requestIdleCallback(prepare);
-  const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  function draw(id,lighting,slot,t){
-    const time=still?0:t;
-    const a=time*.22;
-    const aspect=innerWidth/innerHeight;
-    const lens=Math.max(.346,.614/aspect);
-    camera.aspect=aspect;
-    camera.fov=T.MathUtils.radToDeg(2*Math.atan(lens));
-    camera.position.copy(origin);
-    camera.position.x+=.28*Math.sin(a);
-    camera.position.y+=.145*Math.sin(.8*a);
-    camera.position.z+=.21*Math.cos(a);
-    camera.lookAt(.9,.575,.58);
-    // Keep the car to the right of the circuit list at ultrawide ratios.
-    camera.filmOffset=-Math.max(0,aspect*lens-.614)*.30*camera.getFilmWidth();
-    camera.updateProjectionMatrix();
-    const crop=Math.min(.346,.635/aspect);
-    uniforms.lens.value.set(crop*aspect,crop);
+  function prepare(id){
+    if(!id){
+      // Precompile the panorama, rainfall and final overlay too.
+      renderer.compile(scene,camera);
+      return;
+    }
+    withVehicle(active=>renderer.compile(active.prepare(id),camera,scene));
+  }
+  function draw(selection,time,dt,still,home,road){
+    scene.environment=world.environment;
+    const layers=blend.advance(selection,still?blendSeconds:dt);
+    camera.aspect=innerWidth/innerHeight;
+    menuCamera(camera,look,time);
+    const crop=Math.min(Math.tan(camera.fov*Math.PI/360),.60/camera.aspect);
+    uniforms.lens.value.set(crop*camera.aspect,crop);
     uniforms.offset.value.copy(camera.position).sub(origin);
-    uniforms.ground.value=roads.has(id);
-    uniforms.image.value=slot.texture;
-    surface.visible=!!slot.texture;
-    const scheme=lighting==='day'&&id!=='dive'?id:lighting;
-    const [direct,k,above,below,h,edge,r,env]=light[scheme]??light.dry;
-    key.color.set(direct);key.intensity=k;
-    sky.color.set(above);sky.groundColor.set(below);sky.intensity=h;
-    rim.color.set(edge);rim.intensity=r;
-    scene.environmentIntensity=env;
-    scene.background=slot.texture?null:sky.color.clone().multiplyScalar(.08);
-    car.update(id,lighting,time);
-    rain.visible=lighting==='wet';
-    if(rain.visible)rain.update({dt:0,t:time,camera,quality:settings.quality,menu:true,race:{}});
-    renderer.info.reset();
-    renderer.render(scene,camera);
+    uniforms.image.value=selection.slot.texture;
+    uniforms.others.value.fill(null);
+    uniforms.weights.value.fill(0);
+    key.color.set(0);rim.color.set(0);sky.color.set(0);sky.groundColor.set(0);
+    scene.environmentIntensity=0;
+    let rainfall=0;
+    for(let i=0;i<layers.length;i++){
+      const {id,lighting,slot,weight}=layers[i];
+      if(i)uniforms.others.value[i-1]=slot.texture;
+      uniforms.weights.value[i]=weight;
+      uniforms.ground.value[i]=Number(roads.has(id));
+      const scheme=lighting==='day'&&id!=='dive'?id:lighting;
+      const source=palette[scheme]??palette.dry;
+      key.color.add(tint.copy(source.sun).multiplyScalar(weight));
+      sky.color.add(tint.copy(source.above).multiplyScalar(weight));
+      sky.groundColor.add(tint.copy(source.below).multiplyScalar(weight));
+      rim.color.add(tint.copy(source.edge).multiplyScalar(weight));
+      scene.environmentIntensity+=weight*source.env;
+      if(lighting==='wet')rainfall+=weight;
+    }
+    return withVehicle(active=>{
+      active.update(road?.id??selection.id,road?.lighting??selection.lighting,time,dt,still,home);
+      rain.visible=rainfall>0;
+      if(rain.visible)rain.update({dt,t:time,camera,quality:settings.quality,menu:true,race:{surface:{rain:rainfall}}});
+      grid.capture(home);
+      renderer.info.reset();
+      renderer.render(scene,camera);
+      return layers.length===1&&active.settled;
+    });
   }
-  function dispose(keep){
-    cancelIdleCallback(idle);
-    car.restore();
-    glints.dispose();
+  function reset(){
+    grid.release();
+    blend.clear();
     uniforms.image.value=null;
-    releaseScene(scene,keep);
+    uniforms.others.value.fill(null);
+    car?.park();
   }
-  return {draw,dispose};
+  function dispose(){
+    reset();
+    scene.environment=null;
+    releaseScene(scene,world);
+  }
+  return {draw,prepare,dispose,reset,restore:wet=>car?.restore(wet)};
 }
 
-export function circuitPreview(renderer,scene,settings){
-  const images=previewImages(decode);
-  let view,selection,failed=false;
-  function select(id,lighting){
-    selection={id,lighting,slot:images.request(id,lighting)};
+export function circuitPreview(renderer,scene,settings,homeKey){
+  const backlog=new Map(),uploads=new Map(),prepared=new Set();
+  const images=previewImages(decode,(id,slot)=>{
+    uploads.set(id,slot);
+    schedule();
+  });
+  const paint=()=>settings.chassis+'/'+settings.livery+'/'+settings.quality;
+  let view,selection,current,failed=false,idle,home=1,signature=paint(),priority;
+  function ensure(){
+    return view??=stage(renderer,scene,settings);
   }
-  function draw(t){
-    if(!selection||failed)return null;
-    const {id,lighting,slot}=selection;
-    if(slot.failed)return null;
+  // Service one item at a time between frames. A direction change can
+  // reprioritise a pending view without waiting for a tour of all seven.
+  function schedule(){
+    if(idle!==undefined||failed)return;
+    idle=requestIdleCallback(deadline=>{
+      idle=undefined;
+      if(!deadline.didTimeout&&deadline.timeRemaining()<3){schedule();return}
+      try{
+        const first=backlog.entries().next().value;
+        if(first){
+          const [id,lighting]=first;
+          backlog.delete(id);
+          if(keyFor(id,lighting)!==homeKey?.())images.request(id,lighting);
+        }else if(!view){
+          ensure().prepare();
+        }else if(uploads.size){
+          const [id,slot]=uploads.entries().next().value;
+          uploads.delete(id);
+          if(!slot.retired)renderer.initTexture(slot.texture);
+        }else{
+          const next=[priority,'azur','canyon','orbit','dive'].find(id=>id&&!prepared.has(id));
+          if(!next)return;
+          ensure().prepare(next);
+          prepared.add(next);
+          if(roads.has(next))for(const id of roads)prepared.add(id);
+          if(next==='canyon'||next==='fjord'){prepared.add('canyon');prepared.add('fjord')}
+        }
+        schedule();
+      }catch(error){console.warn('Menu preparation skipped',error)}
+    },{timeout:250});
+  }
+  function warm(id,lighting){
+    priority??=id;
+    backlog.set(id,lighting);
+    schedule();
+  }
+  function select(id,lighting){
+    if(failed)clear();
+    priority=id;
+    const key=keyFor(id,lighting);
+    backlog.delete(id);
+    if(selection?.key===key&&!selection.slot?.retired&&!selection.slot?.failed)return;
+    selection={id,lighting,key};
+    if(key!==homeKey?.())selection.slot=images.request(id,lighting,true);
+    schedule();
+  }
+  function draw(t,dt,drawRoad,returning=false){
+    const key=homeKey?.();
+    const onRoad=key&&(returning||key===selection?.key);
+    if(!onRoad&&(!selection||failed))return null;
+    if(!onRoad&&!selection.slot)selection.slot=images.request(selection.id,selection.lighting);
+    if(!onRoad&&selection.slot.failed)return null;
+    const still=reducedMotion();
+    const time=still?0:t;
+    const ready=onRoad||selection.slot.texture;
+    if(ready&&!onRoad)current=selection;
+    // A late decode leaves the last view and its camera running.
+    const target=ready?!!onRoad:!current;
+    const delta=still?1:dt/blendSeconds;
+    home=key?T.MathUtils.clamp(home+(target?delta:-delta),0,1):0;
+    const mix=T.MathUtils.smoothstep(home,0,1);
+    if(mix>0){
+      if(current)view?.restore(key.endsWith('-wet'));
+      drawRoad();
+    }
+    if(!current||mix===1){
+      if(current)view?.reset();
+      current=null;
+      return onRoad?key:'pending';
+    }
     try{
-      view??=stage(renderer,settings);
-      view.draw(id,lighting,slot,t);
-      return slot.texture?slot.key:'loading';
+      const nextPaint=paint();
+      if(signature!==nextPaint){
+        signature=nextPaint;
+        prepared.clear();
+        schedule();
+      }
+      const [id,lighting]=onRoad?key.split('-'):[];
+      const settled=ensure().draw(current,time,dt,still,mix,onRoad?{id,lighting}:null);
+      return ready&&settled&&!mix?current.key:'pending';
     }catch(error){
       console.warn('Circuit preview unavailable',error);
+      clear();
       failed=true;
       return null;
     }
   }
   function clear(){
-    selection=null;
-    failed=false;
-    images.clear();
-    view?.dispose(scene);
+    if(idle!==undefined)cancelIdleCallback(idle);
+    idle=undefined;
+    backlog.clear();uploads.clear();prepared.clear();priority=null;
+    selection=current=null;
+    failed=false;home=1;
+    view?.dispose();
     view=null;
+    images.clear();
   }
-  return {select,draw,clear,warm:images.request};
+  return {select,draw,clear,warm,preload:warm,
+    get offGrid(){return !!current&&home===0},
+    get returning(){return !!current}
+  };
 }

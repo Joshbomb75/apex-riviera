@@ -12,6 +12,23 @@ npm test
 npm run build
 ```
 
+## 4.10.2 menu continuity
+
+Home, Race and Garage share the same camera path in car coordinates and one animation clock. The Home circuit keeps its live grid when the light matches. For other views, the game prepares images and models during idle time. The current scene keeps moving while the next image decodes. A 280 ms blend changes lighting and scenery. The moving grid and preview align during their overlap. The car then banks, floats or dips, using the race equipment for that event.
+
+After `npm run build`, set `CHROME` to a WebGL 2 browser. Keep the camera and the front wing in view when inspecting captures.
+
+- Run `npm test` for the camera path at 9,600 samples, rapid reversals, real wing and pressure kit transforms, reduced motion and texture lifetimes through 300 interrupted weather changes.
+- Run `npm run test:menu` for pointer, keyboard, controller and offline HTML checks. Inspect the wet Port Azur ↔ Earthrise frames under `dist/menu-live/`. Check that the front wing has one outline, the tyres line up and the camera keeps moving. Walk diagonally to Garage, enter Car setup and return with B or Esc. Check Browse and Ready separately.
+- Run `npm run test:preview` to match 19 previews to their first race frame and exercise all 16 lighting combinations on Low and Ultra+. Leave the selector for Home, then open Series to release the warm scene. Test delayed images, missing images and rapid selection without save writes.
+- With FFmpeg installed, run `PRESET=0 npm run test:menu-motion` and `PRESET=8 FPS=24 npm run test:menu-motion`. Each run records Home → Race → all seven circuits → Home, including a livery edit in Earthrise and another Garage visit after confirming Borealis. See `dist/menu-motion/<preset>/` for the MP4, individual frames and the JSON report with the HTML hash and timings. The capture advances the game and interface clocks together. Playback speed cannot establish hardware performance.
+
+The local Linux checks used Chromium and SwiftShader. Layout covered five widths from 800 to 2560. The pointer sweep covered 11,440 moves across 22 screens at four sizes. All 19 starts matched. Both presets held 384 geometries and 37 textures across three rapid passes in the isolated selector. Opening Series reduced those counts to 1 and 15.
+
+The packaged game archive also ran in Linux Electron with a copy of a 4.9.1 profile. It kept the manual gearbox, disabled assists, paint and Col du Vent in night rain across both Garage visits. A simulated graphics interruption offered a return to Home and the game reloaded successfully.
+
+The earlier 50-cycle results below belong to 4.10.0. Repeat the longer run and measure first entry, returning to Home and paint changes on a Windows GPU before release.
+
 ## 4.10.1 security and memory stability
 
 See the [local evidence and remaining checks](security-and-memory.md). Keep the published download and README on the last verified release until a candidate has passed the release process.
@@ -32,7 +49,7 @@ After building, set `CHROME` to your Chrome or Chromium executable. Use a WebGL 
 - `npm run test:menu` checks the real offline HTML and the input paths. The mixed-device test holds a controller direction across confirmation, Back, keyboard moves and a pointer over Conditions. Inspect the Browse, Ready and reselect frames under `dist/menu-live/`.
 - `node tests/preview-grid.mjs` starts 19 races with the real menus, settings and simulation. Test doubles for the expensive world renderers report the first race frame. The test checks the course, lighting, field, Garage edits, forecast and last start.
 - `node tests/preview-play.mjs` draws the real selector on Low and Ultra+ in isolation. It compares the image bound to the scene, equipment, paint, camera trajectory and clock. A deliberately late underwater view and failed orbital view exercise recovery. Check the frames and measurements under `dist/preview/`. `CYCLES=50` runs the full 700 rapid selections. The frame timings include a blocking pixel read on software WebGL. They do not estimate Windows gaming performance.
-- `node scripts/road-views.mjs` and `node scripts/special-views.mjs` regenerate the car-free scenery under `media/preview/`. Both scripts use the in-game camera at 45° vertical field of view. Keep the 4.6 stills under `media/venues/` as independent fallbacks. The selector borrows the current context, keeps one texture per circuit, and releases its scene when leaving the picker.
+- `node scripts/road-views.mjs` and `node scripts/special-views.mjs` regenerate the car-free scenery under `media/preview/`. Both scripts use the in-game camera at 45° vertical field of view. Keep the 4.6 stills under `media/venues/` as independent fallbacks. In 4.10.0 the selector borrowed the current context, kept one texture per circuit and released its scene when leaving the picker.
 - `npm run test:lan` covers the independent [two-player prototype](../prototype/lan/README.md), including the optional private relay. The Windows build has no relay or network dependency.
 
 ### Selector playtest results

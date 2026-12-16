@@ -1,4 +1,5 @@
 import {photo} from './photo.js';
+import {reducedMotion} from './menuCamera.js';
 import {raceMemory,discipline,homeCaption,describeCircuit,formats,roadDetails} from './raceMenu.js';
 import {courses,courseCard} from './courseCards.js';
 import {Gamepads,instruments,monitor,pulse} from './gamepad.js';
@@ -55,7 +56,7 @@ const conditions=()=>roadLabel(settings);
 const recent=raceMemory(settings.venue,{
   getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)
 });
-let venueIndex=0;
+let venueIndex=0,browseIndex=0;
 const surface=()=>settings.venue+'-'+roadKey(settings);
 let best=records[surface()]??null,benchmark=null,tour=null;
 const stageName=()=>({qualifying:'Qualifying',practice:'Practice',cup:'Riviera Cup',world:'World Tour'})[session.stage]||(session.solo?'Time trial':'Grand Prix');
@@ -101,27 +102,25 @@ const keys=new Set();
 let g,hud,audio,session,mode='loading',prev='home',list=[],selected=0,acc=0,last=0,clock=0,dirty=true;
 let pad=null,padState=[],padUsed=false,frames=0,frameTime=0;
 let lastHome=0,defaultNote='',lastTests=0;
-// Only a mouse preview reverts on leaving the circuit list. Keyboard and pad
-// focus must survive the pointer being parked over a different row.
-let hoveredRoute=false;
-function restoreCourse(){
-  if(hoveredRoute&&mode==='venues')focus(venueIndex);
+// Keep the highlighted car on screen outside the list. When heading down
+// toward Garage, skip rows the pointer is only crossing. A click is immediate.
+let routeHover;
+function crossingToGarage(e,i){
+  if(i<=selected||i>=primary||e.pointerType!=='mouse'||e.movementY<=0||
+    e.movementY>=e.currentTarget.offsetHeight)return false;
+  const garage=commands.children[garageRow].getBoundingClientRect();
+  const x=e.clientX+e.movementX*(garage.top-e.clientY)/e.movementY;
+  return x>=garage.left-12&&x<=garage.right+12;
 }
-commands.addEventListener('pointerleave',restoreCourse);
-commands.addEventListener('pointermove',e=>{
-  // Skip the narrow gutters between rows when moving down the list.
-  if(hoveredRoute&&e.target===commands&&
-    e.clientY>commands.children[primary-1].getBoundingClientRect().bottom)restoreCourse();
-});
 function focus(index){
-  hoveredRoute=false;
-  const before=selected;
+  routeHover=null;
   if(mode==='seating')dirty=true;
   selected=(index+list.length)%list.length;
   if(mode==='home')lastHome=selected;
   else if(mode==='tests')lastTests=selected;
-  else if(mode==='venues'&&!circuitReady&&selected!==before){
-    previewCircuit(selected<primary?selected:venueIndex);
+  else if(mode==='venues'&&!circuitReady&&selected<primary&&selected!==browseIndex){
+    browseIndex=selected;
+    previewCircuit(browseIndex);
   }
   if(list.some(item=>item[4]))el('note').textContent=list[selected]?.[4]??defaultNote;
   if(mode==='garage')document.querySelectorAll('#sheet .setting').forEach((n,i)=>n.classList.toggle('focused',i===selected));
@@ -135,6 +134,7 @@ function footer(){
   if(mode==='film')updateFilmHints();
   if(['home','series','venues','raceSetup','car','focusTest','settings','help','wheel','gamepad','keyboard'].includes(mode)||groups.includes(mode)){
     const extra=commands.querySelector('button.option:enabled:not([hidden])')?[['Adjust','←','→']]:[];
+    if(mode==='venues')extra.push(['Garage',padUsed?'Y':'G']);
     const action=mode==='venues'&&!circuitReady?'Confirm':'Select';
     el('footer').innerHTML=padUsed?hint(['Navigate','LS / D-pad'],...extra,[action,'A'],['Back','B']):
       hint(['Navigate','↑','↓'],...extra,[action,'Enter'],['Back','Esc']);
@@ -166,9 +166,11 @@ function buttonLabel(button,name,art,value){
   arrows.insertAdjacentHTML('beforeend',icon('next'));
   button.append(name,arrows);
 }
-const inPicker=id=>id==='venues'||id==='raceSetup';
+const inPicker=id=>id==='venues'||id==='raceSetup'||inRaceGarage(id);
+const menuScene=id=>inPicker(id)||id==='home'||id==='car'||(id==='garage'&&prev==='car');
 function panel(id,title,sub,options,extra='',note='',which=0){
-  if(inPicker(mode)&&!inPicker(id))g.preview?.clear();
+  if(!menuScene(id)&&menuScene(mode))g?.preview?.clear();
+  const livePanel=menuScene(mode)&&menuScene(id)&&id!==mode;
   shift=0;
   mode=id;
   dirty=true;
@@ -180,7 +182,19 @@ function panel(id,title,sub,options,extra='',note='',which=0){
   document.body.classList.remove('driving');
   el('film').hidden=true;
   el('panel').hidden=false;el('panel').className=id;
-  for(const attr of ['course','condition','live','preview','ready'])delete el('panel').dataset[attr];
+  const panelData=el('panel').dataset;
+  for(const attr of ['preview','ready'])delete panelData[attr];
+  if(!inRaceGarage(id)){
+    delete panelData.course;
+    delete panelData.condition;
+    if(!inPicker(id))delete panelData.live;
+  }
+  // Keep the canvas showing between the input event and the next frame.
+  if(inPicker(id)&&g?.preview&&!panelData.live)panelData.live='pending';
+  if(livePanel&&!reducedMotion()){
+    const sheet=el('panel').querySelector('.sheet');
+    sheet.animate([{opacity:.72},{opacity:1}],{duration:150,easing:'ease-out'});
+  }
   el('hud').hidden=true;
   el('brand').hidden=id!=='home';
   el('event').hidden=id!=='home';
@@ -200,11 +214,18 @@ function panel(id,title,sub,options,extra='',note='',which=0){
       if(id==='venues')pads.suspendRepeat();
       if(i!==selected)focus(i);
     };
-    b.onpointermove=()=>{
+    b.onpointermove=e=>{
       if(b.disabled)return;
+      if(id==='venues'&&crossingToGarage(e,i)){
+        pads.suspendRepeat();
+        // Let queued pointer moves arrive before deciding the user
+        // stopped here. A busy frame must not count as a deliberate hover.
+        routeHover={after:performance.now()+150,frames:0,apply:pointerFocus};
+        return;
+      }
       pointerFocus();
-      hoveredRoute=mode==='venues'&&i<primary;
     };
+    if(id==='venues')b.onpointerleave=()=>{routeHover=null};
     b.onpointerdown=e=>{if(!b.disabled&&e.button===0)pointerFocus()};
     b.onfocus=()=>{if(i!==selected)focus(i)};
     b.onclick=e=>{
@@ -225,7 +246,10 @@ function home(which=lastHome){
   hud.reset();
   audio.releaseSession();
   lab.start(null);
-  session=new Session(g.track,false,settings.wet);
+  // Returning from the selector keeps the parked grid and its surface.
+  if(!menuScene(mode)||!session||session.track!==g.track||session.race.wet!==settings.wet){
+    session=new Session(g.track,false,settings.wet);
+  }
   film=recording=null;
   audio.setWet(settings.wet);
   g.track.setLights(0);
@@ -233,6 +257,10 @@ function home(which=lastHome){
   prev='home';
   const {course}=recent.last,road=venues.includes(course);
   const details=raceDetails(course,rememberedFormat(course));
+  if(g.preview?.preload){
+    g.preview.preload(course,details.lighting);
+    for(const id of courses)if(id!==course)g.preview.preload(id,raceDetails(id,rememberedFormat(id)).lighting);
+  }
   const next=season&&eventFor(season);
   const raceNote=details.trial?'Time trial   /   Best   '+details.best:
     [details.format,details.distance,road?details.field:details.conditions].join('   /   ');
@@ -305,8 +333,8 @@ function visit(venue,ready){
     }
   }));
 }
-// The committed course drives Start and Garage. Browsing only changes the
-// preview. A full renderer is allocated only when a driver enters a course.
+// The highlighted course drives the preview and Garage. Only confirmation
+// changes the course and format used by Start.
 const primary=courses.length,setupRow=primary+1,garageRow=primary+2,backRow=primary+3;
 const formatRow=backRow+1,weatherRow=backRow+2;
 const specialEvent=id=>({canyon:airEvent,fjord:airEvent,orbit:orbitEvent,dive:diveEvent})[id];
@@ -354,9 +382,11 @@ function showCourse(id,info){
     panel.toggleAttribute('data-live',id===g.track.id);
   }
 }
+function previewFormat(i){
+  return i===venueIndex?raceFormat:rememberedFormat(courses[i]);
+}
 function previewCircuit(i){
-  const id=courses[i],special=specialEvent(id);
-  const format=i===venueIndex?raceFormat:rememberedFormat(id);
+  const id=courses[i],special=specialEvent(id),format=previewFormat(i);
   const info=raceDetails(id,format);
   showCourse(id,info);
   el('extra').innerHTML=describeCircuit(i,info,!circuitReady);
@@ -381,10 +411,11 @@ function pickerState(ready,index){
   pads.suspendRepeat();
   const focused=commands.contains(document.activeElement);
   circuitReady=ready;
+  browseIndex=ready?venueIndex:index;
   el('panel').toggleAttribute('data-ready',ready);
   el('panel').toggleAttribute('data-preview',!ready);
   Array.from(commands.children).forEach((button,i)=>{
-    button.disabled=i!==backRow&&(i<primary?ready:!ready);
+    button.disabled=i!==backRow&&i!==garageRow&&(i<primary?ready:!ready);
     if(i>=primary)return;
     button.setAttribute('aria-pressed',String(ready&&i===venueIndex));
     // Keep a clear route back to the most recent road after a special event.
@@ -394,11 +425,10 @@ function pickerState(ready,index){
   focus(index);
   // Chrome blurs a focused button when it becomes disabled.
   if(focused)commands.children[index].focus({preventScroll:true});
-  previewCircuit(venueIndex);
+  previewCircuit(browseIndex);
   // Only the current weather per track. A late decode can never select it.
-  if(g.preview)for(const id of courses){
-    const format=id===courses[venueIndex]?raceFormat:rememberedFormat(id);
-    g.preview.warm(id,raceDetails(id,format).lighting);
+  if(g.preview)for(const [i,id] of courses.entries()){
+    g.preview.warm(id,raceDetails(id,previewFormat(i)).lighting);
   }
   footer();
 }
@@ -427,10 +457,13 @@ function paddock(index){
       else changeWeather(dir,raceFormat===formats[2]);
       previewCircuit(venueIndex);
     },'sun','']);
-  panel('venues','Choose circuit','Race',items,'','',index??venueIndex);
+  const target=index??venueIndex;
+  browseIndex=target<primary?target:venueIndex;
+  panel('venues','Choose circuit','Race',items,'','',target);
   for(let i=0;i<primary;i++)commands.children[i].classList.add('route');
   ['launch','configure','customize','close'].forEach((name,i)=>commands.children[primary+i].classList.add(name));
-  pickerState(index!==undefined,index??venueIndex);
+  commands.children[garageRow].setAttribute('aria-keyshortcuts','G');
+  pickerState(target>=primary,target);
 }
 function enterCircuit(launch){
   const id=courses[venueIndex],special=specialEvent(id);
@@ -467,18 +500,23 @@ function roadSetup(index=0){
 }
 function garageSheet(){
   if(prev!=='car'||!garageFromRace)return setupSheet(settings);
-  const id=courses[venueIndex];
-  return setupSheet(settings,{name:courseCard(id).name,conditions:raceDetails(id).conditions,special:!!specialEvent(id)});
+  const id=courses[browseIndex],info=raceDetails(id,previewFormat(browseIndex));
+  return setupSheet(settings,{name:courseCard(id).name,conditions:info.conditions,special:!!specialEvent(id)});
 }
 let garageFromRace=false;
+function inRaceGarage(id=mode){
+  return garageFromRace&&(id==='car'||id==='garage');
+}
 function garage(fromRace){
-  refreshRoad();
+  pads.suspendRepeat();
+  if(!fromRace)refreshRoad();
   garageFromRace=fromRace;
   customize();
 }
 function closeGarage(){
-  if(garageFromRace)paddock(garageRow);
-  else home('Garage');
+  if(!garageFromRace){home('Garage');return}
+  paddock(circuitReady?garageRow:browseIndex);
+  garageFromRace=false;
 }
 function customize(index=0){
   const items=[
@@ -1136,12 +1174,13 @@ function press(code){
   if(code==='Enter'||code==='Space')list[selected]?.[1](1);
 }
 function pickerInput(code){
+  if(code==='KeyG'){garage(true);return}
   if(code==='Enter'||code==='Space'){list[selected][1](1);return}
-  // Tab includes the on-screen Back button in both states. Arrows and
+  // Tab includes Garage and Back in both states. Arrows and
   // the D-pad wrap through circuits alone while browsing.
   const rows=circuitReady
     ?[primary,setupRow,formatRow,weatherRow,garageRow,backRow].filter(i=>!commands.children[i].hidden)
-    :[...courses.keys(),backRow];
+    :[...courses.keys(),garageRow,backRow];
   const step=(rows,dir)=>rows[(rows.indexOf(selected)+dir+rows.length)%rows.length];
   if(code==='Tab'||code==='BackTab')focus(step(rows,code==='Tab'?1:-1));
   if(code==='Home')focus(rows[0]);
@@ -1149,7 +1188,10 @@ function pickerInput(code){
   const up=code==='ArrowUp'||code==='KeyW',down=code==='ArrowDown'||code==='KeyS';
   if(up||down){
     const dir=up?-1:1;
-    if(!circuitReady)focus(selected===backRow?(up?primary-1:0):step(rows.slice(0,-1),dir));
+    if(!circuitReady){
+      if(selected===garageRow)focus(browseIndex);
+      else focus(selected===backRow?(up?primary-1:0):step(rows.slice(0,primary),dir));
+    }
     else{
       // Keep the same column when moving between Start / Setup and Garage / Back.
       const right=selected===setupRow||selected===backRow;
@@ -1243,6 +1285,7 @@ function readPad(now){
     // Never route B through the adjustable row's previous-value action.
     if(b[1]||b[9])press('Escape');
     else if(b[0])press('Enter');
+    else if(b[3]&&mode==='venues')press('KeyG');
     else if(sample.step)press(sample.step);
     return;
   }
@@ -1355,6 +1398,11 @@ function loop(now){
   music.update(soundtrack(),settings);
   if(mode==='loading'||document.hidden){requestAnimationFrame(loop);return}
   readPad(now);
+  if(routeHover&&++routeHover.frames>=2&&now>=routeHover.after){
+    const {apply}=routeHover;
+    routeHover=null;
+    apply();
+  }
   if(photo.tick(now,pad))dirty=true;
   wheel.poll(mode==='sky'||mode==='drive'&&!benchmark,press,()=>{
     pause();
@@ -1390,7 +1438,7 @@ function loop(now){
   }
   const running=mode==='drive';
   const preview=mode==='seating';
-  const menu=['home','weekend','venues','raceSetup','car','cup','resetCup'].includes(mode)||(['settings','help','display','advanced','driving','garage','sound'].includes(mode)&&prev==='home');
+  const menu=menuScene(mode)||['weekend','cup','resetCup'].includes(mode)||(['settings','help','display','advanced','driving','garage','sound'].includes(mode)&&prev==='home');
   if(running){
     const input=controls();
     const laps=session.completedLaps;
@@ -1435,17 +1483,17 @@ function loop(now){
       else results();
     }
   }
-  if(inPicker(mode)&&g.preview){
+  if(g?.preview&&(inPicker(mode)||menuScene(mode)&&g.preview.returning)){
     clock+=dt;
-    const live=g.preview.draw(clock);
+    const live=g.preview.draw(clock,dt,()=>g.draw(dt,clock,session.race,session.lap,true,false),!inPicker(mode));
     const {dataset}=el('panel');
-    if(live){
+    if(live&&inPicker(mode)){
       if(dataset.live!==live)dataset.live=live;
     }else delete dataset.live;
     requestAnimationFrame(loop);
     return;
   }
-  // Static posters need no background race render or per-frame GPU work.
+  // A fallback poster needs no background race render or per-frame GPU work.
   const poster=['hangar','flightHelp','guidance','focusTest'].includes(mode)||
     ((mode==='venues'||mode==='raceSetup')&&!el('panel').hasAttribute('data-live'));
   if(!poster&&(running||menu||preview||dirty)){

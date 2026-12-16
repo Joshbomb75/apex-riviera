@@ -2,7 +2,7 @@
 
 ## Release plan
 
-[4.9.1](releases/4.9.1.md) is the stable Windows release. It includes the [4.8 landing changes](releases/4.8.0.md), [4.8.1 preferences](releases/4.8.1.md) and [4.9 contact and visibility work](releases/4.9.0.md). Keep those playtests for comparison. [4.10](releases/4.10.0.md) is in playtesting. [4.10.1](docs/security-and-memory.md) is in development on a separate branch. The 4.11 and later milestones remain proposals.
+[4.9.1](releases/4.9.1.md) is the stable Windows release. It includes the [4.8 landing changes](releases/4.8.0.md), [4.8.1 preferences](releases/4.8.1.md) and [4.9 contact and visibility work](releases/4.9.0.md). Keep those playtests for comparison. [4.10](releases/4.10.0.md) is in playtesting. The local [4.10.2 candidate](releases/4.10.2.md) builds on [4.10.1](docs/security-and-memory.md). Hosted checks and hardware tests are still pending. The 4.11 and later milestones remain proposals.
 
 | Version | Driver experience | What to verify |
 | --- | --- | --- |
@@ -11,6 +11,7 @@
 | **4.9.1** | Return to the chosen circuit with B. Turn in zero-g with the left stick alone and carry speed through a clean Earthrise landing. | Test A → B → B on all seven courses, steering with both triggers released and aligned approaches at up to full racing speed. Preserve manual landings in Canyon Flight and Frostfjord. |
 | **4.10** | Add continuous live previews and refine the transitions between Browse and Ready. | Retest 4.9.1 navigation with held inputs and mixed devices. Cycle through all seven courses and 16 lighting variants without stale scenery or camera resets. |
 | **[4.10.1](docs/security-and-memory.md)** | Protect the Windows download and wheel settings. Fix memory growth when switching graphics presets, keep long sessions bounded and recover safely from graphics interruptions. | Reproduce each issue before patching. Test 300 Ultra+ ↔ Low cycles, stalled laps, repeated exports, device disconnects and a 60-minute Windows session on a real GPU. |
+| **[4.10.2](releases/4.10.2.md)** | Keep the Home camera moving through Race and Garage. Ease the car into each discipline and let players edit it while browsing. | Review the first click, rapid reversals and both routes into Garage on Low and Ultra+. Check weather, focus and the next grid. |
 | **4.11** | Select Solo through five cars for standalone special events and two through seven for standalone road Grands Prix, including the player. | Test every count from setup through results and replay. Preserve solo sessions, series grids, benchmarks, older records and ghosts. |
 | **4.12** | Short, skippable intros on all seven circuits and a trackside Grand Prix finish. | Compare 3.5 and 4 seconds at Port Azur against the current 6.6. Blend into the chosen view. Check skips, Films off, clock and lights, instant retries, close finishes and quiet standings. |
 | **4.13** | Optional racing line in road Practice and Time Trial, moved out of 4.10 for dedicated lap testing. | Test Off, Corners and Full lap in rain and dry conditions. Compare with fast legal laps. Verify identical timing and physics with the overlay on and off. |
@@ -19,7 +20,7 @@
 ### Decisions to test with drivers
 
 - **Guidance.** In the released 4.7 HTML, turning road aids off at Col du Vent left Borealis set to Assisted on first visit. After selecting Direct, both choices survived a browser reload. Verify an upgraded save in the Windows build. If the road braking and steering assist is off, propose Direct + Manual for an unconfigured event. An older Assisted save may be intentional. Offer a one-time choice on an ambiguous mismatch. Explain Borealis automatic gears and depth controls before driving. Keep road gearbox, ABS and traction control intact. Tour and performance tests must never overwrite preferences.
-- **Circuit selection.** In Browse, focus and hover can preview a circuit. Only confirmation opens Ready. There, keep the selected row green with a checkmark, limit focus to actions and require a fresh press to start. Setup and Garage return to Ready. Back from Ready returns to the chosen row. Back from Browse goes Home. Preserve quick repeat for the last race actually launched.
+- **Circuit selection.** In Browse, focus and hover can preview a circuit. Only confirmation opens Ready. There, keep the selected row green with a checkmark, limit focus to actions and require a fresh press to start. Setup returns to Ready. Garage returns to the same circuit and phase it opened from. Back from Ready returns to the chosen row. Back from Browse goes Home. Preserve quick repeat for the last race actually launched.
 - **Network play.** Keep both cars and ready states readable even with matching paint. Keep solo play fully offline and multiplayer results separate from offline records and seasons.
 
 ### Engineering and playtest commitments
@@ -65,6 +66,12 @@ The local candidate addresses the six [memory findings](docs/security-and-memory
 **GitHub Actions.** The branch includes [automated checks](docs/security-and-memory.md#github-actions) for changes, weekly reviews and release candidates. Confirm them on GitHub. Require a passing result for the exact Windows ZIP before publication. Verify the public download again. Record physical wheel and real GPU tests separately.
 
 **Public results.** Once the patched download is verified, add one **Security checks** link to the existing line under the README download. Link the same page from the release notes. The [reporting plan](docs/security-and-memory.md#public-results-for-players) covers what passed, the signing status and any remaining limits. Keep the existing verification instructions collapsed.
+
+#### 4.10.2 · One continuous menu camera
+
+Follow the same car from Home to Race, across all seven circuits and into Garage. Watch for a pause on first entry, a jump in lens or camera speed, a second silhouette, or a flash of the fallback picture. Interrupt the wing, orbital and dive transitions. Check both slow hovering and fast scrolling. Open Garage with the pointer, G and Y before and after confirmation, change the car and check the first race frame.
+
+Repeat the [capture and input checks](docs/development.md#4102-menu-continuity) on Low and Ultra+. Measure cold entry, warm entry and paint changes on a Windows GPU as well as reviewing the controlled recordings. Carry forward the 4.10.1 release checks.
 
 #### 4.11 · Choose the field
 

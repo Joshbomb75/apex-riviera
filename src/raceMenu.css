@@ -18,6 +18,10 @@
 #panel.home #event{text-shadow:0 .09rem .4rem #021723,0 .04rem .9rem #021723}
 #panel.home #event small{font-size:.72rem}
 /* Rendered photographs cover the canvas if the selected live view fails. */
+#panel:is(.car,.garage)[data-course]:not([data-live]){
+  background:linear-gradient(90deg,#040c16f7,#061421bc 31%,#03132709 62%),var(--scene) 56% center / cover no-repeat
+}
+#panel.garage[data-live]{backdrop-filter:none;background:linear-gradient(90deg,#040c16f7,#061421bc 31%,#03132709 62%)}
 #panel:is(.venues,.raceSetup,.focusTest){backdrop-filter:none;padding-left:6.6%;isolation:isolate;background:#061320}
 #panel:is(.venues,.raceSetup,.focusTest)::before,#panel:is(.venues,.raceSetup,.focusTest)::after{
   content:"";position:absolute;inset:0;z-index:-1;pointer-events:none

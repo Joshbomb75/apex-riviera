@@ -115,6 +115,16 @@ try{
   await shot('gamepad');await input();await click('Test vibration');
   assert.equal((await page.evaluate(()=>window.pulse)).index,1);
   await click('Layout');await press(0);await page.waitForSelector('#panel.settings');
+  // With Nintendo labels the physical west button is Y, south is B.
+  await press(0);await page.waitForSelector('#panel.home');
+  await click('Race');await press(13);
+  assert.match(await active(),/^Col du Vent/);
+  assert.match(await page.textContent('#footer'),/Y Garage/);
+  await press(2);await page.waitForSelector('#panel.car');
+  await press(0);assert.match(await active(),/^Col du Vent/);
+  assert.ok(await page.locator('button.launch').isDisabled());
+  await press(0);await click('Settings');await click('Gamepad');
+  await press(0);await page.waitForSelector('#panel.settings');
   await press(1);await page.waitForSelector('#panel.gamepad');
   await click('Layout');await press(1);await press(1);
   await click('Race');
@@ -128,7 +138,8 @@ try{
     assert.equal(await page.locator('button[aria-pressed=true]').count(),Number(ready));
     if(ready)assert.ok((await page.textContent('button[aria-pressed=true]')).startsWith(name));
     else assert.ok((await active()).startsWith(name));
-    assert.equal(await page.locator('button:enabled:is(.launch,.configure,.customize)').count(),ready?3:0);
+    assert.equal(await page.locator('button:enabled:is(.launch,.configure)').count(),ready?2:0);
+    assert.ok(await page.locator('button.customize').isEnabled());
   };
   const hold=async button=>{
     // Hold the button and stick over more than one poll of the new screen.
@@ -156,9 +167,13 @@ try{
     await checkPhase(name);
     assert.equal(await page.locator('#panel.venues[data-live]').count(),i===0?1:0);
     if(i)assert.ok(await page.locator('#panel').evaluate(el=>getComputedStyle(el,'::before').backgroundImage.includes('data:image/jpeg')));
+    await hold(3);assert.match(await active(),/^Chassis/);
+    await hold(1);await checkPhase(name);
     await hold(0);
     await checkPhase(name,true);
     await assertStart();
+    await hold(3);assert.match(await active(),/^Chassis/);
+    await hold(1);await checkPhase(name,true);assert.match(await active(),/^Garage/);
     await hold(1);await checkPhase(name);
     await press(1);await page.waitForSelector('#panel.home');
     assert.match(await active(),/^Race/);
@@ -181,6 +196,10 @@ try{
       await new Promise(requestAnimationFrame);
     });
   };
+  // The held stick must not start adjusting the chassis on the new screen.
+  await holdRight(()=>page.keyboard.press('g'));
+  assert.match(await active(),/^Chassis/);
+  await press(1);await checkPhase('Port Azur');
   await holdRight(()=>page.keyboard.press('Enter'));
   await checkPhase('Port Azur',true);await assertStart();
   await holdRight(()=>page.locator('button.option').last().hover());

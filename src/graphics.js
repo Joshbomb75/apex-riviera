@@ -1,6 +1,7 @@
 import {photo} from './photo.js';
 import {FreeLook} from './freeLook.js';
 import {frameCamera,renderFrame} from './photoLens.js';
+import {menuCamera,menuTime} from './menuCamera.js';
 import {circuitPreview} from './circuitPreview.js';
 import {releaseScene,rendererDisposer} from './sceneResources.js';
 import {cloudVolume,cloudShader,configureAir} from './daylight.js';
@@ -436,8 +437,9 @@ export function createGraphics(canvas,settings){
   };
   updateSettings();
   addEventListener('resize',updateSettings);
-  let lastRecovery=-1,lastFrameTime=-1;
+  let lastRecovery=-1,lastFrameTime=-1,pendingCar=false;
   function draw(dt,t,race,lap,menu,behind,film=null,pad=null){
+    if(pendingCar)replaceCar();
     renderer.info.reset();
     wind.value=t;
     track.setTime?.(t);
@@ -496,11 +498,7 @@ export function createGraphics(canvas,settings){
     if(photo.active){
       frameCamera(camera,models,p,'road');
     } else if(menu){
-      const a=t*.19;
-      world(camera.position,5.03+.53*Math.sin(a),1.17+.29*Math.sin(.8*a),-6.27+.3*Math.cos(a));
-      world(look,.91,.64,.58);
-      camera.lookAt(look);
-      fov(Math.max(37,2*Math.atan(.60/camera.aspect)*180/Math.PI));
+      menuCamera(camera,look,menuTime(t),car);
       headRoll=longG=latG=camAngle=signal=0;
     } else if((view===4||movingCam)&&p.pitPhase==='service'){
       // Overhead garage camera follows the jack and the near tyre crew.
@@ -666,6 +664,13 @@ export function createGraphics(canvas,settings){
     }
   }
   function changeCar(){
+    // Editing a flight car should only build that car. Defer the road
+    // copy until it will actually be seen, coalescing any further edits.
+    pendingCar=true;
+    if(!preview.offGrid)replaceCar();
+  }
+  function replaceCar(){
+    pendingCar=false;
     const old=car;
     scene.remove(old);
     rear.rt.dispose();
@@ -675,13 +680,16 @@ export function createGraphics(canvas,settings){
     car.add(wheel,helmet);
     rear=rearView(car);
     scene.add(car);
-    car.userData.setWet(settings.wet);
+    car.userData.setWet(wet);
+    rear.rt.setSize(profile.mirrorWidth,profile.mirrorWidth/5);
+    mirrorTime=0;
     // Keep shared tyres, materials and texture atlases alive across changes.
     releaseScene(old,scene);
     wasMenu=false;
-    updateSettings();
+    renderer.shadowMap.needsUpdate=true;
   }
-  const preview=circuitPreview(renderer,scene,settings);
+  const preview=circuitPreview(renderer,scene,settings,
+    ()=>track.id+'-'+(wet?'wet':golden?'golden':'dry'));
   const dispose=rendererDisposer(renderer,scene,updateSettings,()=>{
     preview.clear();
     rear.rt.dispose();

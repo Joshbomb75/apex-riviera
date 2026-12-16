@@ -46,6 +46,7 @@ const {outputFiles}=await build({
             // Swap chassis, tyre markings, tread and weather before leaving.
             settings.chassis=1
             settings.wet=true
+            g.updateSettings()
             g.changeCar()
             const wet=new Session(g.track,false,true).race
             for(const car of wet.cars)car.speed=65

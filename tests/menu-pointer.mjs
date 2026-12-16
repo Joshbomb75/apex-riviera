@@ -30,6 +30,11 @@ const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bi
 // steer the pointer on every move would let buttons escape unnoticed.
 function watch(){
   const buttons=[...document.querySelectorAll('#choices button:not([hidden])')]
+  // A preview persists outside its row. Visit the first road again after
+  // Borealis so the Format and Conditions rectangles are both available.
+  if(document.querySelector('#panel.venues[data-preview]')){
+    buttons.splice(buttons.findIndex(b=>b.classList.contains('launch')),0,buttons[0])
+  }
   const bounds=b=>b.getBoundingClientRect()
   const boxes=buttons.map(bounds)
   const note=document.getElementById('note'),footer=document.getElementById('footer')
@@ -139,9 +144,33 @@ async function play(width,height){
     await page.mouse.click(x+width/2,y+height/2)
   }
   await key('Home')
-  for(const name of ['Start','Race setup','Format','Conditions','Garage']){
+  for(const name of ['Start','Race setup','Format','Conditions']){
     await clickDisabled(name);await focused('Port Azur')
   }
+  // Move through the intervening rows toward Garage instead of teleporting.
+  // No temporary course, confirmation or race start should leak through.
+  await button('Col du Vent').hover();await focused('Col du Vent')
+  // A deliberate stop along the same diagonal must still preview that row.
+  const stop=await button('Sirocco Park').boundingBox()
+  await page.mouse.move(stop.x+stop.width*.47,stop.y+stop.height/2,{steps:5})
+  await page.waitForSelector('#panel.venues[data-course=dune] .route.active')
+  await focused('Sirocco Park')
+  await button('Col du Vent').hover();await focused('Col du Vent')
+  await page.evaluate(()=>{
+    window.crossed=[]
+    window.observeCourse=new MutationObserver(()=>window.crossed.push(document.getElementById('panel').dataset.course))
+    window.observeCourse.observe(document.getElementById('panel'),{attributes:true,attributeFilter:['data-course']})
+  })
+  const garage=await button('Garage').boundingBox()
+  await page.mouse.move(garage.x+garage.width/2,garage.y+garage.height/2,{steps:36})
+  await focused('Garage')
+  assert.deepEqual(await page.evaluate(()=>{window.observeCourse.disconnect();return window.crossed}),[],width+'px path to Garage')
+  await choose('Garage',true);await focused('Chassis')
+  await choose('Car setup')
+  assert.equal(await page.textContent('#sheet strong'),'Col du Vent')
+  await back();await choose('Done');await focused('Col du Vent')
+  assert.ok(await button('Start').isDisabled())
+  assert.ok(await button('Col du Vent').isEnabled())
   await choose('Earthrise',true);await focused('Start')
   await clickDisabled('Canyon Flight');await focused('Start')
   assert.equal(await page.textContent('#survey strong'),'Earthrise')
