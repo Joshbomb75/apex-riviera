@@ -140,7 +140,7 @@ export function createDiveGraphics(canvas,settings){
       steer:g.steer||0,chassis:settings.chassis,alpha:g.alpha??.62});
     wheel.visible=cockpit;
     cockpitAppearance(canvas,car,cockpit,settings);
-    if(cockpit)wheel.userData.update(p.steer,Math.round(p.speed*3.6),p.gear,p.rpm,race.lap,p,t,false,gates.length,settings.motion);
+    if(cockpit)wheel.userData.update(p.steer,p.speed,p.gear,p.rpm,race.lap,p,t,false,gates.length,settings.motion,settings);
     if(photo.active||view===4)frameCamera(camera,models,p,'dive',race.cars.length);
     else if(cutscene?.kind==='intro')openingCamera(camera,car,'dive',cutscene);
     else if(cutscene?.kind==='finish')finishCamera(camera,course,race,cutscene);

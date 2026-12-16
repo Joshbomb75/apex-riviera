@@ -1,3 +1,6 @@
+import {speedText} from '../speed.js'
+import {pilotSummary} from '../keyboard.js'
+import {launchSpeed} from '../flight/race.js'
 import {seriesReview} from '../seriesReview.js'
 import {drivers,duration} from '../session.js'
 import {readSlot,writeProgress} from '../storage.js'
@@ -72,10 +75,11 @@ export function worldTour({settings,panel,row,icon,home,launchRoad,launchSpecial
       const road=event.type==='road',mode=pilot()
       const gears=settings.manual?'Manual':'Automatic'
       const tip=road?'Start from P5 with '+gears+' gears. Finish the Grand Prix to bank points.':
-        gears+' gears on road. '+drivingMode(mode)+'. '+(event.type==='dive'?
-          'Use pitch or paddles for depth. Shift again on land.':
-          event.type==='orbit'?'Line up with the deck and land at racing speed.':
-          'Reach 188 km/h before takeoff. Clear every gate.')
+        gears+' gears on road · '+drivingMode(mode)+'. '+(event.type==='dive'?
+          'Paddles control depth until land.':
+          event.type==='orbit'?'Line up and dock at racing speed.':
+          'Reach '+speedText(launchSpeed,settings,Math.ceil)+' for takeoff. Clear every gate.')+
+          ' '+pilotSummary(settings,event.type)
       const conflict='Your old tour saved Assisted. Choose Profile for Direct or keep Assisted for this tour.'
       actions.push(['Start round',launch,'go',undefined,message||notice||(!road&&mode.unresolved?conflict:tip)])
       if(!road){

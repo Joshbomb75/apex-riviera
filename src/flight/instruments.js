@@ -1,10 +1,11 @@
+import {speedText,launchMessage} from '../speed.js'
 import {approachCue,landingDistances} from './approach.js'
 import {reverseCue} from './ground.js'
-import {eventHud,roadGear} from '../eventHud.js'
+import {eventHud} from '../eventHud.js'
 import {launchSpeed,stallSpeed,minimumFlightSpeed} from './race.js';
 
-export function instruments(){
-  const {start,showReplay,hide,cue,speed,views,detail:level}=eventHud('flight')
+export function instruments(settings){
+  const {start,showReplay,hide,cue,speed,views,detail:level}=eventHud('flight',settings)
   const [title,action]=cue.children
   const marks=document.createElement('div')
   marks.id='flightLanding'
@@ -17,17 +18,17 @@ export function instruments(){
   retry.hidden=true
   cue.append(marks,retry)
   const set=(el,text)=>{if(el.textContent!==text)el.textContent=text}
-  function drive(r,view,hidden,pad,key){
-    if(!start(r,view,hidden))return
+  function drive(r,view,hidden,pad,key,camera,wheel){
+    if(!start(r,view,hidden,pad,key,wheel))return
     const {launch,gates,distance,touchdown,north,south,turns,name}=r.route
+    const message=launchMessage(r.message,launchSpeed,settings)
     const p=r.player,s=distance(p.s);
     const air=p.air,recovery=p.ghost>0&&r.message;
     const m=d=>Math.max(0,Math.ceil(d))+' m';
     const climb=Math.round(p.vertical);
     const wind=Math.round(Math.abs(p.wind));
     const flow=p.wake>.28?'Wake':wind?'Wind '+(p.wind>0?'→ ':'← ')+wind+' m/s':'Airspeed';
-    set(speed.firstElementChild,air?flow:roadGear(p));
-    set(speed.children[1],String(Math.round(p.speed*3.6)));
+    if(air)set(speed.firstElementChild,flow);
     speed.lastElementChild.firstElementChild.style.width=Math.round(100*Math.min(1,p.rpm))+'%';
     const ready=p.deploy>0;
     set(level.firstElementChild,air?'Above runway':ready?'Wing extension':'Next sector');
@@ -39,18 +40,18 @@ export function instruments(){
     if(reverse){
       label=reverse.label;guide=reverse.guide;warn=!!reverse.warn
     }else if(!air&&recovery){
-      label='Recovery';guide=r.message;
+      label='Recovery';guide=message;
     }else if(p.stall){
       warn=true;
       const gate=gates[p.gates];
       if(gate&&p.speed<stallSpeed){
         label='Gate 0'+(p.gates+1)+'   /   '+m(gate.s-s);
-        guide='Throttle  ·  Min '+Math.ceil(minimumFlightSpeed*3.6)+' km/h';
+        guide='Throttle  ·  Min '+speedText(minimumFlightSpeed,settings,Math.ceil);
       }else{
         label='Stall';guide='Lower nose';
       }
     }else if(r.message&&(!air||r.message==='Air contact')){
-      guide=r.message;label=name;warn=r.message==='Air contact';
+      guide=message;label=name;warn=r.message==='Air contact';
     }else if(air){
       const gate=gates[p.gates];
       if(gate){
@@ -67,7 +68,7 @@ export function instruments(){
     }else if(s<launch){
       label='Ramp   /   '+m(launch-s);
       warn=s>launch-140&&p.speed<launchSpeed;
-      guide=warn?'Accelerate   ·   188 km/h':ready?'Wings deploying':s>55?'Wings ready':'Full throttle';
+      guide=warn?'Accelerate   ·   '+speedText(launchSpeed,settings,Math.ceil):ready?'Wings deploying':s>55?'Wings ready':'Full throttle';
     }else{
       for(const {start,end,dir,radius} of turns){
         if(s<start-(radius>300?155:310)||s>end)continue;
@@ -91,7 +92,7 @@ export function instruments(){
     const final=approachCue(r,s,gates,touchdown,guide)
     if(final){label=final.label;guide=final.guide;warn=final.warn}
     retry.hidden=!air||!recovery
-    set(retry,retry.hidden?'':r.message)
+    set(retry,retry.hidden?'':message)
     cue.hidden=!guide;
     cue.classList.toggle('warn',warn);
     set(title,label);set(action,guide);

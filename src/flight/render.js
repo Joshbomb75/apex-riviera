@@ -218,7 +218,7 @@ export function createFlightGraphics(canvas,settings){
     terrain(t);track.setTime(t);track.gates(t);
     wheel.visible=cockpit;
     cockpitAppearance(canvas,car,cockpit,settings);
-    if(cockpit)wheel.userData.update(p.steer,Math.round(p.speed*3.6),p.gear,p.rpm,race.lap,p,t,wet,route.gates.length,settings.motion);
+    if(cockpit)wheel.userData.update(p.steer,p.speed,p.gear,p.rpm,race.lap,p,t,wet,route.gates.length,settings.motion,settings);
     if(photo.active||view===4)frameCamera(camera,models,p,'flight',race.cars.length);
     else if(cutscene?.kind==='intro')openingCamera(camera,car,route.id,cutscene);
     else if(cutscene?.kind==='finish')finishCamera(camera,route,race,cutscene);

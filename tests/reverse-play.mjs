@@ -17,7 +17,19 @@ export function createGraphics(el,settings){
     }};
 }
 `
-const script=await gameScript({road});
+const script=await gameScript({road,probe:`
+  window.observeResume=()=>{
+    const tick=session.tick;
+    session.tick=function(input,audio){
+      session.tick=tick;
+      const brake=input.brake;
+      tick.call(this,input,audio);
+      const {reverseHeld,reverseReady}=this.player;
+      window.firstStep={brake,reverseHeld,reverseReady};
+    };
+  };
+  window.reverseState=()=>[session.player.reverseHeld,session.player.reverseReady];
+`});
 const style=['style','raceMenu','raceHud'].map(name=>file('src/'+name+'.css','utf8')).join('\n');
 const html=file('src/index.html','utf8').replace(/<meta http-equiv=.*?>/,'')
   .replace('<!--style-->',()=>'<style>'+style+'</style>')
@@ -139,11 +151,22 @@ async function drive(browser,kind){
   await page.keyboard.press('Escape');
   const paused=await hold('brake',500);
   assert.equal(paused.timer,(await step(500)).timer);
+  if(kind==='keyboard')await page.evaluate(()=>window.observeResume());
   await click('Resume');
   const resumed=await step(800);
   check(resumed,1,'brake pressed in pause and held on resume');
   assert.equal(resumed.kmh,0);
   await hold('',200);
+  if(kind==='keyboard'){
+    // S navigates down in pause. Unlike a held analogue pedal it cannot
+    // count as a brake press on return, even for a single simulation step.
+    assert.deepEqual(await page.evaluate(()=>window.firstStep),{brake:0,reverseHeld:false,reverseReady:false});
+    assert.deepEqual(await page.evaluate(()=>window.reverseState()),[false,false]);
+    check(await hold('brake',500),1,'first fresh brake after navigating pause');
+    assert.deepEqual(await page.evaluate(()=>window.reverseState()),[true,false]);
+    await hold('',200);
+    assert.deepEqual(await page.evaluate(()=>window.reverseState()),[false,true]);
+  }
   const reverse=await hold('brake',3000);
   check(reverse,-1,'deliberate second brake');
   assert.match(reverse.notice,/reverse/i);

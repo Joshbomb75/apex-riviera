@@ -465,6 +465,7 @@ export function createGraphics(canvas,settings){
     const view=photo.active?1:film?.view??settings.view;
     glance.update(photo.active||film||menu||behind?null:pad,dt,settings.deadzone,race);
     const {quality}=settings;
+    track.updateLimit(settings);
     track.updatePit?.(race.cars,t);
     const p=race.cars[0],speed=p.speed;
     const recovery=race.recoveryTime??-1;
@@ -495,7 +496,7 @@ export function createGraphics(canvas,settings){
     // The hands and wheel are hidden in Garage. Update their final paint
     // once on the next cockpit frame, even if the user skipped the preview.
     if(cockpit)dress(settings.livery);
-    if(cockpit)wheel.userData.update(p.steer,Math.round(speed*3.6),p.gear,p.rpm,lap,p,t,wet,0,settings.motion);
+    if(cockpit)wheel.userData.update(p.steer,speed,p.gear,p.rpm,lap,p,t,wet,0,settings.motion,settings);
     const world=(v,x,y,z)=>v.set(x,y,z).applyQuaternion(car.quaternion).add(car.position);
     const fov=(angle)=>{
       camera.fov=angle;

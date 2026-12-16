@@ -1,3 +1,4 @@
+import {launchRetry} from '../speed.js'
 // The ring and its approach decks rotate together. The ground model uses
 // the road car's contact patches and springs. Free flight advances a point
 // mass in an inertial frame before projecting it back onto the course map.
@@ -42,7 +43,7 @@ const roadFields = [...groundFields,'spin']
 function vehicle(id){
   return {
     id,x:lane(id),s:id*13,y:0,speed:0,heading:0,pitch:0,bank:0,
-    spin:0,steer:0,brake:0,throttle:0,gear:1,manual:false,reverseReady:false,limiter:false,stopReverse:false,rpm:.26,ride:0,shock:0,
+    spin:0,steer:0,brake:0,throttle:0,gear:1,manual:false,shiftDenied:0,reverseReady:false,limiter:false,stopReverse:false,rpm:.26,ride:0,shock:0,
     slip:0,latG:0,longG:0,impact:0,impactSide:0,scrape:0,air:false,deploy:0,stall:false,
     vertical:0,climb:0,alpha:0,ghost:0,resets:0,gates:0,finishTime:null,
     lap:1,aided:false,canopy:0,jets:0,capture:false,thrust:0,reverse:0,
@@ -378,7 +379,7 @@ export class OrbitRace {
   release(c){
     const heading=this.road.cars[c.id].heading
     if(c.speed<launchSpeed||abs(heading)>.19||abs(wrap(c.heading))>.36){
-      this.reset(c,'Launch straight above 160 km/h')
+      this.reset(c,launchRetry)
       return
     }
     clearGround(this,c)

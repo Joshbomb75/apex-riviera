@@ -1,3 +1,4 @@
+import {speedUnit} from '../speed.js';
 // Pressure shell, wheel skirts and twin pump jets. Each pose comes from the
 // sampled car, never from a running tween, so replay can seek through a dive.
 import * as T from 'three';
@@ -579,7 +580,7 @@ export function createDiveKit(model,color,wakes=new Map()){
 
 // A depth sounder replaces the tachometer underwater. Keep actual depth and
 // signed vertical velocity above the lower edge of the 16:9 cockpit crop.
-export function divePage(ctx,c,speed,lap){
+export function divePage(ctx,c,speed,lap,settings){
   if(!c.air)return false;
   const depth=round(c.depth),climb=round(c.vertical),delta=c.targetDepth-c.depth;
   const mint='#41ffe0',dim='#a3cedd',black='#041420',alert='#ffc05b';
@@ -610,7 +611,7 @@ export function divePage(ctx,c,speed,lap){
   fill(abs(delta)>5?alert:mint,10,237,242,111);
   label(cue,131,309,49,black);
   label(speed,381,313,86);
-  label('KM/H',381,348,28,dim);
+  label((c.waterReverse||c.vz>0?'REV  ':'')+speedUnit(settings).toUpperCase(),381,348,28,dim);
   return true;
 }
 

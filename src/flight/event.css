@@ -13,6 +13,8 @@
 #panel.flightHelp h1{font-size:3.5rem;margin-bottom:1.25rem;white-space:nowrap}
 #panel.guidance h1{font-size:3.2rem}
 #panel:is(.hangar,.guidance,.flightHelp,.skyPause,.skyResults) #note{font-size:1rem;letter-spacing:.012em;line-height:1.35;text-transform:none;min-height:3em;color:#e4edf4}
+/* Leave room for remaps such as Numpad7 without moving the buttons. */
+#panel:is(.hangar,.skyPause) #note{min-height:3lh}
 #panel:is(.hangar,.guidance) .row{font-size:1.05rem;letter-spacing:.02em}
 #panel:is(.hangar,.guidance) .row b{color:var(--a)}
 #panel.hangar nav{gap:.32rem}

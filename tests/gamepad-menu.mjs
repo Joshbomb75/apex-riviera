@@ -226,7 +226,19 @@ try{
   await press(15);assert.match(await active(),/^Brake/);
   await press(13);assert.match(await active(),/^Steer right/);
   await input([-1,0]);assert.match(await active(),/^Steer left/);
+  assert.ok((await choices()).includes('Arrow keysDriving'));
+  await click('Arrow keys');
+  assert.equal(await active(),'Arrow keysPiloting');
+  await press(15);assert.equal(await active(),'Reset keys');
+  await press(14);await press(0);
+  assert.equal(await active(),'Arrow keysDriving');
   await press(1);assert.match(await active(),/^Keyboard/);
+  assert.ok((await choices()).includes('Speed unitskm/h'));
+  await click('Speed units');assert.equal(await active(),'Speed unitsmph');
+  await press(14);assert.equal(await active(),'Speed unitskm/h');
+  await press(15);assert.equal(await active(),'Speed unitsmph');
+  await click('Controls');await press(1);assert.equal(await active(),'Controls');
+  assert.equal(await starts(),0,'Changing controls and units is silent');
   await click('Sound & radio');
   assert.deepEqual((await choices()).map(text=>text.replace(/(\d+%|Captions|Off|On)$/,'')),
     ['Master volume','Engineer radio','Music volume','Replay music','Back']);
@@ -241,6 +253,7 @@ try{
   await page.keyboard.press('ArrowDown');
   await click('Replay music');assert.match(await active(),/On/);
   const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('riviera-08')).settings);
+  assert.deepEqual([saved.speedUnits,saved.pilotArrows],['mph',false]);
   assert.deepEqual([saved.song,saved.favourites,saved.replayMusic],[12,545,true]);
   await shot('sound');
   await press(1);await page.waitForSelector('#panel.settings');

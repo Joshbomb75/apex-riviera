@@ -56,7 +56,7 @@ export function lapLab({panel,settings,back}){
     const {at,html}=analysis(trial,section,part);
     const move=m=>{
       cursor=Math.max(part.start,Math.min(part.end,m));
-      inspect(pair,part,cursor);
+      inspect(pair,part,cursor,settings);
     };
     const items=[];
     function switchItem(title,key){

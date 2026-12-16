@@ -4,8 +4,10 @@ import {object,readSlot} from './storage.js'
 
 export const driverDefaults = Object.freeze({
   guidance:'follow', approach:'manual', menuMotion:'system', replayChase:false,
+  speedUnits:'km/h', pilotArrows:false,
   profileResolved:false, profileEdited:'none'
 })
+export const speedUnits = ['km/h','mph']
 export const guidanceValues = ['follow','direct','assisted']
 export const approachValues = approaches
 export const motionValues = ['system','full','reduced']

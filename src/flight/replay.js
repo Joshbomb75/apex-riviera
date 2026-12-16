@@ -65,6 +65,7 @@ export class FlightReplay {
       // Keep the existing frame stride. Car IDs are stable across the
       // recording and the seven or fewer boolean flags fit in one byte.
       this.ids = race.cars.map(c=>c.id)
+      this.denied = null
       this.masks = new Uint8Array(capacity*this.count)
       this.impacts = new ImpactHistory(capacity,this.count)
       this.frames = new Float64Array(capacity*this.width)
@@ -79,6 +80,20 @@ export class FlightReplay {
     this.impacts.record(race)
     this.times[slot] = t
     this.positions[slot] = race.position
+    // Only the driver can request an unsafe shift. Preserve every tick of
+    // the timer so a seek never anticipates the warning or a repeat press.
+    // The provisional end pose can be replaced on the next tick. Keep
+    // those intervening readings with the preceding fixed pose as well.
+    const denied = race.cars[0].shiftDenied
+    if (denied || this.denied) {
+      this.denied ??= new Float64Array(capacity*4)
+      this.denied.fill(denied,slot*4,slot*4+4)
+      if (this.length>1) {
+        const previous = (this.length-2)%capacity
+        const ticks = Math.round((t-this.times[previous])*120)
+        if (ticks<4) this.denied.fill(denied,previous*4+ticks,previous*4+4)
+      }
+    }
     const data = this.frames
     const {fields,flags,transitions,resets,finish,cut,air,stride} = this.format
     let prev = last*this.width, base = slot*this.width, flag = slot*this.count
@@ -126,7 +141,7 @@ export class FlightReplay {
       const jump = data[to+cut]
       const f = jump>this.times[a] ? Number(time>=jump) : mix
       const nearest = f<.5 ? from : to
-      const c = {id:this.ids[n]}
+      const c = {id:this.ids[n],shiftDenied:0}
       const transition = data[from+air]!==data[to+air]
       for (let j=0;j<motion.length;j++) {
         const key = motion[j], x = data[from+j], y = data[to+j]
@@ -201,6 +216,11 @@ export class FlightReplay {
       cars.push(c)
     }
     const player = cars[0]
+    if (this.denied) {
+      const epsilon = 4*Number.EPSILON*Math.max(1,time)
+      const ticks = Math.min(3,Math.floor((time-this.times[a]+epsilon)*120))
+      player.shiftDenied = this.denied[a*4+ticks]
+    }
     // This marker is stable under random seeks. Only a jump by the player
     // invalidates the chase camera, not a recovery elsewhere in the field.
     const jump = data[b*this.width+cut]

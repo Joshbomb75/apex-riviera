@@ -2,7 +2,7 @@ import {resetTransmission} from '../transmission.js'
 import {approachMode} from './approach.js'
 
 const clamp=(n,low=0)=>Math.max(low,Math.min(1,n||0))
-const gearFields=['gear','manual','rpm','limiter','reverseReady','stopReverse']
+const gearFields=['gear','manual','rpm','limiter','shiftDenied','reverseReady','stopReverse']
 export const groundFields=['s','x','speed','steer',...gearFields,
   'throttle','brake','impact','impactSide','scrape','latG','longG','ride','shock','slip']
 
@@ -55,7 +55,7 @@ export function prepareGround(race,c,input){
 // history only while its wheels are on the deck.
 export function clearGround(race,c){
   race.road.clearContact(race.road.cars[c.id])
-  c.scrape=c.impactSide=0
+  c.scrape=c.impactSide=c.shiftDenied=0
 }
 
 export function groundContacts({road,cars,time}){

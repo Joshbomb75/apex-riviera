@@ -308,6 +308,9 @@ try {
   await page.keyboard.press('t');await divePanel.waitFor({state:'visible'});
   await page.keyboard.down('Space');
   await page.waitForFunction(()=>document.querySelector('#diveHUD #grip')?.dataset.mode==='road');
+  await page.waitForSelector('#diveSpeed .raceGear');
+  assert.equal(await page.textContent('#diveSpeed .raceGear'),'1');
+  assert.equal((await page.textContent('#diveSpeed em')).trim(),'km/h');
   await page.keyboard.up('Space');
   await page.keyboard.press('Escape');
   await page.waitForSelector('#panel.skyPause');
@@ -315,11 +318,21 @@ try {
   assert.match(await page.locator('#extra').textContent(),/GearboxManualGuidanceDirect · Manual/);
   const frozen=await page.locator('#extra').textContent();
   await click('Settings');await click('Driving aids');await click('Gearbox');
+  await page.keyboard.press('Escape');
+  await click('Speed units');
+  assert.equal(await active(),'Speed unitsmph');
+  await click('Keyboard');await click('Arrow keys');
+  assert.equal(await active(),'Arrow keysPiloting');
   await page.keyboard.press('Escape');await page.keyboard.press('Escape');
   assert.equal(await page.locator('#extra').textContent(),frozen.replace('GearboxManual','GearboxAutomatic'));
   await click('Resume');
   await page.waitForSelector('#diveSpeed',{state:'attached'});
   await page.waitForFunction(()=>document.querySelector('#diveSpeed small')?.textContent.includes('Auto · Gear'));
+  await page.keyboard.down('Space');
+  await page.waitForSelector('#diveSpeed .raceGear');
+  assert.equal(await page.textContent('#diveSpeed .raceGear'),'1');
+  assert.equal((await page.textContent('#diveSpeed em')).trim(),'mph');
+  await page.keyboard.up('Space');
   await page.keyboard.press('Escape');await click('Settings');await click('Driving aids');await click('Gearbox');
   await page.keyboard.press('Escape');await page.keyboard.press('Escape');
   await leaveFromPause(page,click,'Leave race');
@@ -330,6 +343,8 @@ try {
   const prefs=await page.evaluate(()=>JSON.parse(localStorage.getItem('riviera-08')).settings);
   assert.equal(prefs.manual,true);
   assert.equal(prefs.assist,false);
+  assert.equal(prefs.speedUnits,'mph');
+  assert.equal(prefs.pilotArrows,true);
   console.log('Windows opened the Borealis Sound grid and returned to the main menu.');
   // Browser-only checks cannot detect an Electron navigation guard that
   // blocks the controlled reload after a graphics interruption.
@@ -339,6 +354,13 @@ try {
   await Promise.all([page.waitForEvent('load'),page.keyboard.press('Enter')]);
   await page.waitForSelector('#panel.home');
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('riviera-08')).settings.manual),true);
+  await click('Settings');
+  assert.equal(await page.locator('#choices button').filter({hasText:/^Speed units/}).textContent(),'Speed unitsmph');
+  await click('Keyboard');
+  assert.equal(await page.locator('#choices button').filter({hasText:/^Arrow keys/}).textContent(),'Arrow keysPiloting');
+  await page.keyboard.press('Escape');await page.keyboard.press('Escape');
+  await page.waitForSelector('#panel.home');
+  console.log('Windows verified gear and units in Borealis rear view and restored mph and Piloting after graphics recovery.');
   console.log('Recovered to Home with driving preferences intact.');
   assert.deepEqual(errors,[]);
   console.log('Time trial, tyre telemetry and pause passed on Windows.');

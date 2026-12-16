@@ -36,6 +36,7 @@ for(const [course,Type] of [['road',Race],...courses]){
     assert.ok(p.gear===2&&p.speed>36)
     run(1,{shift:-1})
     assert.ok(p.gear===2&&d.shiftDenied>0)
+    assert.equal(p.shiftDenied,d.shiftDenied,'The cockpit sees the rejected shift on this tick')
     run(56,{brake:1,throttle:0})
     assert.ok(d.lockup>.8)
     run(1,{shift:-1})
@@ -49,6 +50,32 @@ for(const [course,Type] of [['road',Race],...courses]){
 }
 
 for(const [course,Type] of courses){
+  test(course+' cockpit replay preserves the exact rejection tick, a repeat press and a successful upshift',()=>{
+    const r=new Type({course,solo:true}),d=r.road.cars[0]
+    const tape=new FlightReplay(),history=[]
+    r.countdown=0
+    r.player.x=0
+    for(let i=1;i<=618;i++){
+      const shift=i===536||i===612?1:i===605||i===610?-1:0
+      r.tick(dt,{...manual,shift})
+      if(i<600)continue
+      tape.record(r)
+      history.push({time:r.time,denied:d.shiftDenied,gear:d.gear})
+      assert.equal(tape.at(Infinity).player.shiftDenied,d.shiftDenied)
+    }
+    assert.equal(history[4].denied,0)
+    assert.ok(history[5].denied>0&&history[5].gear===2)
+    assert.ok(history[10].denied>history[9].denied)
+    assert.ok(history[12].gear===3&&!history[12].denied)
+    for(const {time,gear,denied} of history.reverse()){
+      for(const offset of [0,.99*dt]){
+        const p=tape.at(time+offset).player
+        assert.equal(p.gear,gear)
+        assert.equal(p.shiftDenied,denied)
+      }
+    }
+  })
+
   if(course!=='dive')test(course+' can recover a first-gear launch and try again with no aids',()=>{
     const r=new Type({course,solo:true,assist:false}),p=r.player,d=r.road.cars[0]
     for(let i=0;i<24/dt&&!p.resets;i++)r.tick(dt,manual)
@@ -130,6 +157,37 @@ for(const [course,Type] of courses){
     assert.equal(r.laps.length,1)
   })
 }
+
+test('a denied reverse shift survives seeking, expires across a replay wrap and clears on restart',()=>{
+  const tape=new FlightReplay(),r=new DiveRace()
+  r.countdown=0
+  const step=commands=>{r.tick(dt,{...manual,...commands});tape.record(r)}
+  step({throttle:0,shift:-1})
+  for(let i=0;i<52;i++)step()
+  assert.equal(r.player.gear,-1)
+  assert.ok(r.player.speed>.25)
+  step({shift:1})
+  const blocked=r.time,remaining=r.player.shiftDenied
+  assert.ok(remaining>0)
+  for(let i=0;i<90;i++)step()
+  assert.equal(tape.at(blocked-.01*dt).player.shiftDenied,0)
+  assert.equal(tape.at(blocked).player.shiftDenied,remaining)
+  assert.equal(tape.at(Infinity).player.shiftDenied,0)
+  const bytes=[...Object.values(tape),...Object.values(tape.impacts)]
+    .reduce((sum,a)=>sum+(ArrayBuffer.isView(a)?a.byteLength:0),0)
+  assert.ok(bytes<24_000_000)
+  const wrap=tape.times.length*4
+  for(let i=145;i<=wrap+60;i++){
+    r.time=i*dt
+    tape.record(r)
+  }
+  assert.ok(tape.start>0)
+  assert.equal(tape.at(wrap*dt+blocked).player.shiftDenied,0)
+  const next=new DiveRace()
+  tape.record(next)
+  assert.equal(tape.end,0)
+  assert.equal(tape.at(blocked).player.shiftDenied,0)
+})
 
 test('Borealis Direct returns to an unassisted manual drive on wet tyres',()=>{
   const r=new DiveRace({solo:true,assist:false}),p=r.player,d=r.road.cars[0]

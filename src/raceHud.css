@@ -143,8 +143,36 @@
 :is(#flightHUD,#orbitHUD,#diveHUD) .raceReadout section{
   position:static;background:none;border:0;clip-path:none;padding:0;min-width:0;box-shadow:none
 }
+/* Keep the numeral on the same baseline and the same scale on all seven
+   grids. The mode and shift warning have their own line above the gear. */
+.raceGear{
+  color:var(--a);font:italic 700 3.5rem/1 var(--cond);text-align:center;
+  width:2.6rem;border-right:1px solid #a4bed75e;padding-right:.48rem
+}
+.raceSpeed{display:grid;grid-template-columns:auto 1fr auto;align-items:baseline;column-gap:.38rem}
+.raceSpeed :is(small,span,div){grid-column:1/-1}
+.raceSpeed .raceGear{grid-row:2;grid-column:1}
+.raceSpeed b{grid-column:2}
 :is(#flightHUD,#orbitHUD,#diveHUD) .raceSpeed b{font-size:2.95rem;line-height:1}
-.raceSpeed em{color:var(--a);font-size:1.27rem}
+.raceSpeed:has(.raceGear:not([hidden])) small{text-align:left}
+:is(#flightHUD,#orbitHUD,#diveHUD) .raceSpeed.denied :is(small,.raceGear){color:#ffbf72}
+.raceSpeed em,#hud #speedUnit{font:700 max(10px,.9rem)/1 var(--reg);letter-spacing:.06em;color:#d5e3f3}
+/* Reserve one line per action, including two Numpad bindings. At 800 ×
+   450, extra rows would reach the tyre panel during the final approach. */
+:is(#flightHUD,#orbitHUD,#diveHUD) .raceReadout:has(.pilotControls:not([hidden])){
+  width:max(195px,17.75rem)
+}
+:is(#flightHUD,#orbitHUD,#diveHUD) .raceReadout .pilotControls{
+  margin-top:.5rem;padding-top:.4rem;border-top:1px solid #a4bed75e;
+  font:700 max(9px,.8rem)/1.35 var(--reg);letter-spacing:.03em;color:#d5e3f3
+}
+.pilotControls div{display:flex;justify-content:space-between;gap:.4rem}
+.pilotControls strong{color:var(--a);font-weight:700}
+/* Leave rounding room so the action label sets the row height even
+   when the two arrow pairs use larger type. */
+.pilotControls.arrows div:nth-child(-n+2) strong{
+  font-size:1.35em;line-height:.99;-webkit-text-stroke:.03em currentColor
+}
 :is(#flightHUD,#orbitHUD,#diveHUD) .raceReadout span{
   display:block;margin:.25rem 0 0;padding:0;font:700 max(9px,.8rem)/1.2 var(--reg);
   letter-spacing:.055em;color:var(--info,var(--a));white-space:normal
@@ -161,7 +189,7 @@
 :is(#flightHUD,#orbitHUD,#diveHUD) .raceReadout:has(.raceSpeed[hidden]) .raceLevel{margin-top:0;padding-top:0;border:0}
 #orbitHUD .raceReadout #orbitVector.risk{--info:#ffce82;border-color:#ffa54e}
 #orbitHUD .raceReadout #orbitVector.risk b{color:#ffce82}
-.raceReadout.cockpit .raceSpeed :is(b,em,div){display:none}
+.raceReadout.cockpit .raceSpeed :is(b,em,div),.raceReadout.cockpit .raceSpeed.denied span{display:none}
 #hud #dash,#hud #pedals{background:var(--face);width:var(--panel)}
 #hud #dash{bottom:calc(var(--top) + 3.6rem);border-top:.18rem solid var(--a)}
 #hud #pedals{clip-path:var(--edge-cut)}

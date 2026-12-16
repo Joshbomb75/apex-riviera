@@ -2,7 +2,7 @@ import {leaveRace} from './leaveRace.js';
 import {primary,setupRow,garageRow,backRow,formatRow,weatherRow,highlight,menuInput,pickerInput} from './menuFocus.js';
 import {icon,buttonLabel,clickOption,settingsOptions} from './menuOptions.js';
 import {photo} from './photo.js';
-import {driverDefaults,driverProfile,guidanceValues,approachValues,motionValues} from './driverProfile.js';
+import {driverDefaults,driverProfile,speedUnits,guidanceValues,approachValues,motionValues} from './driverProfile.js';
 import {guidanceOptions,approachLabels} from './flight/guidance.js';
 import {reducedMotion,setMenuMotion,onMenuMotionChange} from './menuCamera.js';
 import {fieldItem,fieldLabel,roadFields} from './field.js';
@@ -16,7 +16,8 @@ import {worldTour} from './tour/menu.js';
 import {seasonMenus} from './seasonMenu.js';
 import {watchGraphics} from './recovery.js';
 import {loadSave,saveRoad} from './saves.js';
-import {Keyboard,bindings} from './keyboard.js';
+import {speedText,pitLimit} from './speed.js';
+import {Keyboard,bindings,drivingKeys,pilotKeys,releaseDirections} from './keyboard.js';
 import {eventFor,practice,qualify,classify} from './championship.js';
 import {DrivingWheel,wheelDefaults,wheelMenus} from './drivingWheel.js';
 import {venues,venueName,swatches} from './paddock.js';
@@ -145,9 +146,10 @@ function focus(index){
 function footer(){
   if(mode==='film')return updateFilmHints();
   if(mode==='flightHelp'){
-    const control=flight===airEvent?'Bank':'Steer',underwater=flight===diveEvent;
-    el('footer').innerHTML=padUsed?hint([control,'LS'],['Pitch','LS ↕'],['Throttle','RT'],['Select','A'],['Back','B']):
-      hint([control,key('KeyA'),key('KeyD')],[underwater?'Rise':'Climb',key('KeyE')],[underwater?'Dive':'Descend',key('KeyQ')],['Throttle',key('KeyW')],['Back','Esc']);
+    const underwater=flight===diveEvent,control=flight===airEvent?'Bank':underwater?'Steer':'Jets';
+    const {up,down,left,right,throttle}=pilotKeys(settings);
+    el('footer').innerHTML=padUsed?hint([control,'LS'],[underwater?'Depth':'Pitch','LS ↕'],['Throttle','RT'],['Select','A'],['Back','B']):
+      hint([control,left,right],[underwater?'Rise':'Climb',up],[underwater?'Dive':'Descend',down],['Throttle',throttle],['Back','Esc']);
     return;
   }
   const picker=mode==='venues',extra=[];
@@ -529,6 +531,9 @@ function startRoad(solo,weekendRace=false){
 function roadSetup(index=0){
   const id=courses[venueIndex],info=raceDetails(id);
   const changing=info.lighting==='changing';
+  const controls=row('Power / brake',key('KeyW')+' / '+key('KeyS')+' or ↑ / ↓')+
+    row('Steer',key('KeyA')+' / '+key('KeyD')+' or ← / →')+
+    row('Gearbox',settings.manual?'Manual · '+key('KeyQ')+' / '+key('KeyE'):'Automatic');
   panel('raceSetup',venueName(id),'Race setup',[
     ['Grand Prix',()=>startRoad(false),'race',undefined,'Three-lap sprint. Start from P'+settings.roadCars+' on the grid.'],
     fieldItem(roadFields,settings.roadCars,cars=>{
@@ -545,7 +550,7 @@ function roadSetup(index=0){
       roadSetup(4);
     },settings.wet?'rain':'sun',info.conditions,weatherNote(info)],
     ['Back',back,'back']
-  ],row('Best lap',info.best),'Return to circuit selection.',index);
+  ],controls+row('Best lap',info.best),'Return to circuit selection.',index);
   const labels=changing?['Sunny day','Sunny day','Changing']:['3 laps','Solo','Single weekend'];
   [0,2,3].forEach((i,n)=>commands.children[i].querySelector('i').prepend(labels[n]));
   showCourse(id,info);
@@ -710,7 +715,7 @@ function pitMenu(index=0){
   if(!settings.wet)items.push(['Next tyres',d=>{s.cycleCompound(d);pitMenu(1)},null,s.nextCompound]);
   const assessment=(s.race.damageEnabled?wingReport(s,row):'');
   items[0][4]=p.pitRequested?'Box on lap '+p.pitLap+'   /   '+s.nextCompound+'. Select to cancel.':
-    lap>s.lap?'Entry line passed. A request now books lap '+lap+'.':'Box on lap '+lap+'   /   '+s.nextCompound+'   /   60 km/h pit limiter.';
+    lap>s.lap?'Entry line passed. A request now books lap '+lap+'.':'Box on lap '+lap+'   /   '+s.nextCompound+'   /   '+pitLimit(settings)+' pit limiter.';
   if(p.wingDamage){
     const slot=items.length;
     items.push(['Front wing',()=>{p.repairWing=!p.repairWing;pitMenu(slot)},null,
@@ -722,7 +727,7 @@ function pitMenu(index=0){
     row('On the car',p.compound)+row('Next set',s.nextCompound,true)+row('Tyre wear',Math.round(Math.max(...p.wear)*100)+'%')+
     row('Stops',p.stops)+row('Warnings',p.warnings)+row('Time penalty','+'+p.penalty+' s'),
     p.wingDamage?'Choose whether to fit a fresh wing at your tyre stop. Request a stop before pit entry.':
-    'Call before the pit entry. The crew takes over at 60 km/h. Choose a new compound before entry.',index);
+    'Call before the pit entry. The crew takes over at '+pitLimit(settings)+'. Choose a new compound before entry.',index);
 }
 function pause(){
   if(graphicsLost())return;
@@ -974,26 +979,31 @@ function back(){
   else if(mode==='finish')session.stage==='cup'?cup():session.stage?weekend(2):home();
   else if(mode==='pilot')setup('driving',8);
   else if(groups.includes(mode))prev==='report'?previousReport():settingsMenu(groups.indexOf(mode));
-  else if(mode==='help'&&helpFromSettings)settingsMenu(10);
+  else if(mode==='help'&&helpFromSettings)settingsMenu(11);
   else if(mode==='settings'||mode==='help')prev==='pause'||prev==='skyPause'?returnToPause():home('Settings');
 }
 const groups=['driving','seating','display','garage','sound','advanced','pilot'];
 function resetPrompt(keysOnly){
-  const cancel=()=>keysOnly?keyMenu(bindings.length):settingsMenu(9);
+  const cancel=()=>keysOnly?keyMenu(bindings.length+1):settingsMenu(10);
   const confirm=()=>{
     const ok=keyboard.clear();
-    if(keysOnly){keyMenu(bindings.length,ok?'Original bindings restored.':'Storage unavailable. Defaults restored for this session.');return}
+    if(keysOnly){
+      settings.pilotArrows=false;
+      save();
+      keyMenu(bindings.length+1,ok&&!saveFailed?'Original bindings restored.':'Storage unavailable. Defaults restored for this session.');
+      return;
+    }
     // Restoring driver preferences in pause must not change the grid,
     // distance or forecast at the next Restart or Race again.
     const {wet,golden,dynamic,distance,venue,chassis,livery,roadCars}=settings;
     Object.assign(settings,defaults,{wet,golden,dynamic,distance,venue,chassis,livery,roadCars});
     driver.choose();setMenuMotion(settings.menuMotion);
-    pads.manual=null;wheel.connect();save();g?.updateSettings();settingsMenu(9);
+    pads.manual=null;wheel.connect();save();g?.updateSettings();settingsMenu(10);
     if(!ok)el('note').textContent='Key bindings reset for this session only.';
   };
   panel('confirmReset',keysOnly?'Reset keys?':'Restore defaults?','Settings',[
     ['Keep settings',cancel,'back'],[keysOnly?'Reset keys':'Restore defaults',confirm,'retry']
-  ],'',keysOnly?'Clear all custom keyboard bindings. Your other settings stay the same.':
+  ],'',keysOnly?'Restore the original keys and Driving arrows. Keep all other settings.':
     'Reset controls, wheel calibration, driving aids, setup, sound, camera and graphics. Times, championships and livery stay saved.');
 }
 function settingsMenu(index=0){
@@ -1007,6 +1017,7 @@ function settingsMenu(index=0){
     ['Steering wheel',()=>wheelUI.menu(),'tune'],
     ['Keyboard',()=>keyMenu(),'tune'],
     ['Gamepad',()=>padMenu(),'tune'],
+    option('Speed units','speedUnits',speedUnits,null,()=>settingsMenu(9)),
     ['Restore defaults',()=>resetPrompt(false),'retry'],
     ['Controls',()=>help(true),'help'],
     ['Back',back,'back']
@@ -1151,9 +1162,13 @@ function renderSize(){
   return row('Render size',canvas.width+' × '+canvas.height,true)+row('Display',screenSize());
 }
 function screenSize(){return Math.round(innerWidth*devicePixelRatio)+' × '+Math.round(innerHeight*devicePixelRatio)}
-function keyMenu(index=0,note='Choose an action, then press a new key. Arrow keys always work.'){
+function keyMenu(index=0,note='Choose an action, then press a new key. Select Arrow keys to change how you fly and dive.'){
   const actions=bindings.map(([name,k],i)=>[name,()=>listen(i),null,key(k)]);
-  actions.push(['Reset keys',()=>resetPrompt(true),'retry'],['Back',back,'back']);
+  const arrows=option('Arrow keys','pilotArrows',[false,true],['Driving','Piloting'],()=>keyMenu(bindings.length));
+  arrows[4]=settings.pilotArrows?
+    'After launch, ↑ climbs or rises and ↓ descends or dives. Use '+key('KeyW')+' / '+key('KeyS')+' for power and braking.':
+    '↑ accelerates and ↓ brakes everywhere. Select Piloting to fly and dive with the arrows.';
+  actions.push(arrows,['Reset keys',()=>resetPrompt(true),'retry'],['Back',back,'back']);
   panel('keyboard','Keyboard','Driving controls',actions,'',note,index);
 }
 let captureKey;
@@ -1168,16 +1183,22 @@ function listen(index){
 let helpFromSettings=false;
 function help(fromSettings){
   helpFromSettings=fromSettings;
+  const pilots=settings.pilotArrows;
   const items=[
-    ['Steer',key('KeyA')+' / '+key('KeyD')+' or ← / →','Left stick'],['Accelerate',key('KeyW')+' or ↑','RT'],['Brake',key('KeyS')+' or ↓','LT'],
+    ['Steer / bank',key('KeyA')+' / '+key('KeyD')+' or ← / →','Left stick'],
+    ['Accelerate',key('KeyW')+(pilots?' (↑ on road)':' or ↑'),'RT'],
+    ['Brake',key('KeyS')+(pilots?' (↓ on road)':' or ↓'),'LT'],
     ['Change camera',key('KeyC'),'Y'],['Look around','Right stick'],['Look back',key('Space'),'LB'],['Recover car',key('KeyR'),'X'],
     ['Shift down / up',key('KeyQ')+' / '+key('KeyE'),'B / A'],['Deploy energy',key('ShiftLeft'),'RB'],['Call / cancel pit',key('KeyX'),'D-pad right'],['Tear-off',key('KeyV'),'D-pad up'],['Skip intro','Enter / Space','A / X'],['HUD / telemetry',key('KeyH')+' / '+key('KeyT'),'D-pad left / down'],['Pause','Esc','Start'],['Navigate','Arrows','LS / D-pad'],['Confirm / Back','Enter / Esc','A / B']
   ];
+  items.splice(8,0,['Climb / descend',key('KeyE')+' / '+key('KeyQ')+(pilots?' or ↑ / ↓':''),'Pull / push stick']);
   if(prev==='skyPause'){
     const hidden=['Deploy energy','Call / cancel pit'];
     for(let i=items.length-1;i>=0;i--)if(hidden.includes(items[i][0]))items.splice(i,1);
-    items.splice(8,0,[flight===diveEvent?'Dive / rise':'Descend / climb',key('KeyQ')+' / '+key('KeyE'),'Left stick ↕']);
-    if(flight===diveEvent)items.splice(9,0,['Reverse underwater','Stop, release brake, brake again','']);
+    if(flight===diveEvent){
+      items[8][0]='Rise / dive';
+      items.splice(9,0,['Reverse underwater','Stop, release brake, brake again','']);
+    }
   }
   if(app)items.push(['Full screen','F11','']);
   panel('help','Controls','Driving school',[['Back',back,'back']],
@@ -1186,15 +1207,16 @@ function help(fromSettings){
     settings.manual?'Reverse   /   Stop in 1st, shift down for R. Stop and shift up for 1st.':
       'Reverse   /   Stop, release the brake and press it again. Throttle returns to 1st.');
 }
-// A held pedal must continue to brake in first, but it cannot finish
-// the pre-pause reverse gesture. Discard shifts until a fresh press.
+// A held pedal can continue to brake in first. Keys used to navigate
+// pause and replay must never brake, arm reverse or launch the car.
 function clearDriveCommands(){
   // Only carry a deliberate throttle hold from the opening. A key
   // inherited from a menu, pause, disconnect or capture cannot launch.
   const grid=mode==='film'&&film.kind==='intro';
+  stopRepeat();
   padRear=false;
   for(const key of keys){
-    if(key==='KeyS'||key==='ArrowDown'||grid&&(key==='KeyW'||key==='ArrowUp'))continue;
+    if(grid&&(key==='KeyW'||key==='ArrowUp'))continue;
     keys.delete(key);
   }
   shift=0;
@@ -1288,7 +1310,8 @@ function press(code){
       if(code==='KeyE')shift=1;
     }
     if(code==='KeyR'&&session.countdown<=0){
-      shift=0;session.recover();
+      shift=0;
+      if(session.recover())releaseDirections(keys);
     }
     return;
   }
@@ -1328,7 +1351,8 @@ addEventListener('keydown',e=>{
   const action=keyboard.action(e.code);
   // Physical Space confirms or skips even if it doubles as a pedal.
   const driving=mode==='drive'||mode==='sky';
-  if(action&&(driving||e.code!=='Space'))keys.add(action);
+  const opening=mode==='film'&&film.kind==='intro'&&e.code!=='Space';
+  if(action&&(driving||opening))keys.add(action);
   if(menu&&e.code.startsWith('Arrow'))keyRepeat={code:e.code,next:e.timeStamp+repeatDelay};
   press(driving?action:e.code==='NumpadEnter'?'Enter':e.code);
 });
@@ -1442,13 +1466,11 @@ function readPad(now){
 // Steering unwind depends on the last driving device. Looking back or
 // changing the HUD can switch button prompts without changing that device.
 let digitalSteering=true;
-function controls(){
-  const key=(a,b)=>Number(keys.has(a)||keys.has(b));
-  const kb=key('KeyD','ArrowRight')-key('KeyA','ArrowLeft');
+function controls(arrowPitch=false){
+  const {steer:kb,throttle,brake}=drivingKeys(keys,arrowPitch);
   const analog=wheel.input;
   const x=pad?.axes[0]||0;
   const axis=Math.sign(x)*Math.max(0,Math.abs(x)-settings.deadzone)/(1-settings.deadzone);
-  const throttle=key('KeyW','ArrowUp'),brake=key('KeyS','ArrowDown');
   const rt=pad?.buttons[7]?.value||0,lt=pad?.buttons[6]?.value||0;
   if(kb||axis||analog)digitalSteering=!!kb;
   else if(throttle||brake)digitalSteering=true;
@@ -1460,6 +1482,10 @@ function controls(){
     brake:Math.max(analog?.brake||0,brake,lt),
     digital:digitalSteering,assist:settings.assist,abs:settings.abs,tc:settings.tc
   };
+}
+function pilotControls(){
+  const arrowPitch=settings.pilotArrows&&flight.race.player.air;
+  return flightInput(controls(arrowPitch),pad,wheel.input,keys,settings.deadzone,arrowPitch);
 }
 let recording,film;
 function linkReplay(){
@@ -1574,7 +1600,7 @@ function drawFilm(dt){
   const race=replay?recording.at(recording.start+film.time):finishFrame(g.track,recording,film);
   if(replay)hud.replay(race);
   if(advance>0&&filmAudio(film)!=='off')audio.update(advance,race.cars[0],race.cars,{race},false,film.view,film.rate);
-  if(replay)el('filmTime').textContent=duration(film.time).slice(0,6)+'  /  '+duration(film.length).slice(0,6)+'    '+film.rate+'×'+(film.paused?'    Paused':'');
+  if(replay)el('filmTime').textContent=duration(film.time).slice(0,6)+'  /  '+duration(film.length).slice(0,6)+'    '+film.rate+'×'+(film.paused?'    Paused':'')+'    /    '+speedText(race.cars[0].speed,settings);
   const lap=Math.max(1,1+Math.floor((race.cars[0].s-85)/g.track.length));
   g.draw(advance,race.time,race,session.solo?lap:Math.min(session.totalLaps,lap),false,false,film);
 }
@@ -1626,7 +1652,7 @@ function loop(now){
   }
   if(flight.active){
     try{
-      const input=mode==='sky'?flightInput(controls(),pad,wheel.input,keys,settings.deadzone):null;
+      const input=mode==='sky'?pilotControls():null;
       const preview=mode==='seating'?(selected===0?settings.view:0):null;
       if(preview!=null)el('liveView').textContent=preview===0&&settings.helmet?'Helmet':cameras[preview];
       if(mode==='film')drawFilm(dt);
@@ -1743,7 +1769,7 @@ const graphicsLost=watchGraphics({
     g?.stopGarage?.();
   }
 });
-const flightOptions={exitChoice,playFilm,settings,key,panel,keys,graphicsLost,showCourse,tyrePanel,toggleTelemetry,
+const flightOptions={exitChoice,playFilm,settings,key,panel,keys,readInput:pilotControls,graphicsLost,showCourse,tyrePanel,toggleTelemetry,
   groundForce:(car,dt)=>wheel.updateForce(document.hasFocus()?car:null,dt),
   saveDriver:save,tearOff:()=>++tear,openSettings(){prev='skyPause';settingsMenu()},
   onStart:id=>recent.remember(id),
@@ -1754,7 +1780,7 @@ const flightOptions={exitChoice,playFilm,settings,key,panel,keys,graphicsLost,sh
     document.body.classList.add('driving');
     wheel.stop();
     if(id==='sky'&&flight.onGrid){
-      flight.frame(0,flightInput(controls(),pad,wheel.input,keys,settings.deadzone),padUsed,true);
+      flight.frame(0,pilotControls(),padUsed,true);
     }
     last=performance.now();
   },

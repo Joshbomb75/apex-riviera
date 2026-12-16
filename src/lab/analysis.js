@@ -1,3 +1,4 @@
+import {speedValue,speedUnit} from '../speed.js';
 import {duration} from '../session.js';
 
 export const dash='—';
@@ -15,9 +16,9 @@ export function sectionsFor(trial){
   return parts;
 }
 
-const speed=v=>Math.round(3.6*v.speed);
+const speed=(v,settings)=>speedValue(v.speed,settings);
 const channels=[
-  ['Speed','km/h',v=>speed(v),(v,range)=>(v.speed-range.base)/range.speed],
+  ['Speed',null,speed,(v,range)=>(v.speed-range.base)/range.speed],
   ['Brake','%',v=>Math.round(v.brake*100),v=>v.brake],
   ['Throttle','%',v=>Math.round(v.throttle*100),v=>v.throttle],
   ['Steer','°',v=>(Math.abs(v.steer)*180/Math.PI).toFixed(1)+(Math.abs(v.steer)<.001?'':v.steer>0?' R':' L'),(v,range)=>v.steer/(2*range.steer)+.5]
@@ -52,10 +53,10 @@ function plot(trace,part,range){
   return '<path d="'+paths.join('')+'"/>';
 }
 
-function chart(pair,part){
+function chart(pair,part,settings){
   const {last,reference}=pair;
   const range=plotRange(last,reference,part);
-  const labels=channels.map(([label,unit])=>'<div><small>'+label+' <em>'+unit+'</em></small><b></b><i></i></div>').join('');
+  const labels=channels.map(([label,unit])=>'<div><small>'+label+' <em>'+(unit??speedUnit(settings))+'</em></small><b></b><i></i></div>').join('');
   const marks=Array.from({length:5},(_,i)=>Math.round(part.start+(part.end-part.start)*i/4)+' m');
   const axis=marks.map(m=>'<span>'+m+'</span>').join('');
   const highlight=part.entry==null?'':'<rect x="'+480*(part.entry-part.start)/(part.end-part.start)+'" width="'+
@@ -70,7 +71,7 @@ function chart(pair,part){
     '<div id="labCursor"></div><input id="labScrub" type="range" min="0" max="10000" aria-label="Inspect telemetry by distance"/></div></div>'+
     '<div id="labTicks">'+axis+'</div>';
 }
-export function inspect(pair,part,distance){
+export function inspect(pair,part,distance,settings){
   const scrub=document.getElementById('labScrub');
   const pct=(distance-part.start)/(part.end-part.start);
   document.getElementById('labCursor').style.left=pct*100+'%';
@@ -84,8 +85,8 @@ export function inspect(pair,part,distance){
   value.className=colour(delta);value.textContent=signed(delta)+(prior?' s':'');
   const rows=document.getElementById('labValues').children;
   for(const [i,[,,format]] of channels.entries()){
-    rows[i].children[1].textContent=format(latest);
-    rows[i].children[2].textContent=prior?format(prior):dash;
+    rows[i].children[1].textContent=format(latest,settings);
+    rows[i].children[2].textContent=prior?format(prior,settings):dash;
   }
 }
 
@@ -121,15 +122,15 @@ function brakePoint(trace,part){
   }
   return point;
 }
-function guidance(pair,part){
+function guidance(pair,part,settings){
   const {last,reference}=pair;
   const {start,end,entry,exit}=part;
   if(!reference)return {at:(start+end)/2,title:'Reference set',
     tip:'Your next clean lap will be compared here. Try a different setup on a fresh run.'};
   if(entry!=null){
     const a=brakePoint(last,part),b=brakePoint(reference,part);
-    const change=speed(last.atDistance(exit))-speed(reference.atDistance(exit));
-    const exitTip=change?'Exit speed was '+Math.abs(change)+' km/h '+(change>0?'higher.':'lower.'):'Exit speed matched.';
+    const change=speed(last.atDistance(exit),settings)-speed(reference.atDistance(exit),settings);
+    const exitTip=change?'Exit speed was '+Math.abs(change)+' '+speedUnit(settings)+' '+(change>0?'higher.':'lower.'):'Exit speed matched.';
     const brakeTip=a!=null&&b!=null?'Braking began '+(a===b?'at the same point.':Math.abs(a-b)+' m '+(a>b?'later.':'earlier.')):
       'Compare the throttle traces at the exit.';
     return {at:a??entry,title:part.name,tip:brakeTip+' '+exitTip};
@@ -150,7 +151,7 @@ export function analysis(trial,section,part){
   if(!pair.last)return {html:'<section id="labEmpty"><small>Time trial</small><strong>Set a clean lap</strong>'+
     '<p>Cross the timing line and complete a lap within track limits. Recoveries invalidate the lap.</p>'+
     '<p>Each circuit, weather setting and chassis keeps its own reference. Your next clean lap unlocks a comparison of three sectors and both setups.</p></section>'};
-  const note=guidance(pair,part);
-  return {at:note.at,html:lapTimes(pair,section)+'<div id="labReview"><section>'+chart(pair,part)+'</section>'+
+  const note=guidance(pair,part,trial.settings);
+  return {at:note.at,html:lapTimes(pair,section)+'<div id="labReview"><section>'+chart(pair,part,trial.settings)+'</section>'+
     '<aside>'+setupTable(pair)+'<section id="labAdvice"><small>'+note.title+'</small><p>'+note.tip+'</p></section></aside></div>'};
 }

@@ -146,7 +146,8 @@ try{
       else if(speed>31.5)assert.ok(gear>1,name+' gear '+gear);
       if(!road){
         const kind=i===6?'dive':i===5?'orbit':'flight';
-        assert.equal(await text('#'+kind+'Speed small'),(manual?'Manual':'Auto')+' · Gear '+gear);
+        assert.equal(await text('#'+kind+'Speed small'),(manual?'Manual':'Auto')+' · Gear');
+        assert.equal(await text('#'+kind+'Speed .raceGear'),String(gear));
       }
       assert.ok(Math.abs(dragFactor-(manual?1.06*(1+.013*4+.027*3):1))<1e-6);
       assert.deepEqual(car,{manual,assist:!manual,tc:!manual,abs:!manual,

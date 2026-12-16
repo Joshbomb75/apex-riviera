@@ -1,3 +1,4 @@
+import {pitSpeed as limit,pitControl} from './speed.js'
 import {wingTime,tyreTime,replaceWing} from './damage.js'
 import {forecastStop,updateStrategy} from './weather.js'
 // Pit coordinates are shared by all circuits. s=0 is the last grid row,
@@ -11,7 +12,7 @@ import {xs,zs} from './suspension.js'
 export const compounds=['Soft','Medium','Hard']
 export const allCompounds=[...compounds,'Wet']
 const {sin,cos,sqrt,min,max,abs,floor,atan,exp}=Math
-const gate=-165, box=20, release=128, limit=60/3.6
+const gate=-165, box=20, release=128
 const clamp=(v,a=0,b=1)=>max(a,min(b,v))
 const smooth=x=>(x=clamp(x),x*x*(3-2*x))
 const spins=['FL','FR','RL','RR']
@@ -178,7 +179,7 @@ function enter(s,c,lap){
   resetTyres(c)
   if(!c.id){
     c.replacement=s.nextCompound
-    s.notify('Pit control   /   60 km/h',2.4)
+    s.notify(pitControl,2.4)
   }
   return true
 }

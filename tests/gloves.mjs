@@ -60,7 +60,7 @@ test('both index pads stay on the back of the moving paddle throughout a shift',
     const paddle=wheel.getObjectByName(prefix+'paddle')
     const index=wheel.getObjectByName(prefix+'index')
     for(let j=0;j<=28;j++){
-      wheel.userData.update(.07,203,5,.75,2,{shiftDirection:side,shiftTime:.14-.005*j},3)
+      wheel.userData.update(.07,203/3.6,5,.75,2,{shiftDirection:side,shiftTime:.14-.005*j},3)
       index.updateMatrix()
       paddle.updateMatrix()
       inverse.copy(paddle.matrix).invert()
@@ -81,7 +81,7 @@ test('travel, hand pressure and left/right slip lamps reproduce a seek and respe
   const frame=wheel.children[0]
   const load={latG:3.5,longG:-3,travel:[.042,-.02,0,0],lockup:.26}
   const tick=(c,time,motion=1)=>{
-    wheel.userData.update(.03,144,4,.54,2,c,time,false,0,motion)
+    wheel.userData.update(.03,144/3.6,4,.54,2,c,time,false,0,motion)
     return ['Left','Right'].flatMap(side=>['thumb','middle','ring','little'].map(finger=>
       wheel.getObjectByName(side+' '+finger).morphTargetInfluences[0]))
   }

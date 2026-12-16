@@ -1,3 +1,4 @@
+import {speedText} from '../speed.js';
 import {gridSignal,showSignals} from '../countdown.js';
 import {photo} from '../photo.js';
 import {mechanismFraming} from '../photoLens.js';
@@ -6,6 +7,7 @@ import {AssistHistory} from './assistHistory.js';
 import {drivingView,eventViews} from './camera.js';
 import {guidanceValues,syncDriver,preserveDriver} from '../driverProfile.js';
 import {PilotInput} from './pilotInput.js';
+import {pilotKeys,pilotSummary} from '../keyboard.js';
 export {flightInput} from './pilotInput.js';
 import {disarmReverse,setDrivingMode} from './ground.js';
 import {approaches,eventKey} from './approach.js';
@@ -18,12 +20,12 @@ import {createDiveGraphics} from '../dive/render.js';
 import {LapTest,lapReport} from './lapTest.js';
 import {Benchmark} from '../benchmark.js';
 import {performanceReport} from '../report.js';
-import {OrbitRace} from '../orbit/race.js';
+import {OrbitRace,launchSpeed as orbitLaunch} from '../orbit/race.js';
 import * as orbit from '../orbit/course.js';
 import {OrbitAudio} from '../orbit/audio.js';
 import {orbitHud} from '../orbit/hud.js';
 import {createOrbitGraphics} from '../orbit/render.js';
-import {CanyonRace} from './race.js';
+import {CanyonRace,launchSpeed as flightLaunch} from './race.js';
 import {flightCourse} from './course.js';
 import {nextSpeed} from '../replayControls.js';
 import {exportResults,exportButton} from '../exports.js';
@@ -77,14 +79,14 @@ export function restoreEvent(slot,orbital,dive,storage){
   return {config,records};
 }
 
-export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings,key,panel,home,onStart,swap,activate,keys,showCourse,openSettings,saveDriver,tearOff,groundForce,tyrePanel,toggleTelemetry,orbital=false,dive=false}){
+export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings,key,panel,home,onStart,swap,activate,keys,readInput,showCourse,openSettings,saveDriver,tearOff,groundForce,tyrePanel,toggleTelemetry,orbital=false,dive=false}){
   const slot=dive?'riviera-borealis-19':orbital?'riviera-earthrise-16':'riviera-flight-11';
   const {config,records}=restoreEvent(slot,orbital,dive);
   if(dive){
     config.course='dive';
     config.hasField=true;
   }
-  const hud=dive?diveHud():orbital?orbitHud():instruments();
+  const hud=dive?diveHud(settings):orbital?orbitHud(settings):instruments(settings);
   const rumble=new EventRumble();
   const sound=dive?new DiveAudio():orbital?new OrbitAudio():new FlightAudio();
   const Race=dive?DiveRace:orbital?OrbitRace:CanyonRace;
@@ -143,8 +145,11 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
   // Previewing a circuit in the picker must not replace the saved choice.
   const courseId=id=>dive?'dive':orbital?'orbit':id==='fjord'?'fjord':'canyon';
   const gearbox=()=>settings.manual?'Manual':'Automatic';
-  const brief=options=>gearbox()+' gears · '+drivingMode(options)+'. '+key('KeyQ')+' / '+key('KeyE')+
-    ', paddles or left stick ↕ for '+(dive?'depth':'pitch')+'. Gears resume on the road.';
+  function brief(options){
+    const shift=settings.manual&&settings.pilotArrows?' ('+key('KeyQ')+' / '+key('KeyE')+')':'';
+    return gearbox()+' gears on road'+shift+' · '+drivingMode(options)+'. '+
+      pilotSummary(settings,dive?'dive':orbital?'orbit':'air');
+  }
   function summary(id){
     const preview={...config,course:courseId(id)};
     syncDriver(preview,settings);
@@ -214,18 +219,21 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
   }
   function briefing(){menu((orbital?5:6)+Number(!config.assist))}
   function help(){
+    const {throttle,brake}=pilotKeys(settings);
+    const arrows=settings.pilotArrows;
     const lines=[
-      ['Throttle / brake',key('KeyW')+' / '+key('KeyS')+'   ·   RT / LT'],
+      ['Throttle / brake',throttle+' / '+brake+(arrows?' (↑ ↓ on road)':' or ↑ / ↓')+'   ·   RT / LT'],
       ['Road gears',gearbox()+' · '+key('KeyQ')+' / '+key('KeyE')+' · B / A'],
       ['Reverse on road',settings.manual?'Stop in first, shift down':'Stop, release brake, brake again'],
-      [dive?'Steer / fins':orbital?'Steer / jets':'Steer / bank',key('KeyA')+' / '+key('KeyD')+'   ·   Left stick or wheel'],
-      [dive?'Rise':'Climb',key('KeyE')+'   ·   Pull left stick or upshift'],
-      [dive?'Dive':'Descend',key('KeyQ')+'   ·   Push left stick or downshift'],
+      [dive?'Steer / fins':orbital?'Steer / jets':'Steer / bank',key('KeyA')+' / '+key('KeyD')+' or ← / →   ·   Stick or wheel'],
+      [dive?'Rise':'Climb',key('KeyE')+(arrows?' or ↑':'')+'   ·   Pull left stick or upshift'],
+      [dive?'Dive':'Descend',key('KeyQ')+(arrows?' or ↓':'')+'   ·   Push left stick or downshift'],
       ['Look around / back','Right stick / '+key('Space')+' · LB'],
       ['Telemetry',key('KeyT')+'   ·   D-pad down'],
       ['View / recover',key('KeyC')+' / '+key('KeyR')+'   ·   Y / X'],
       ['Hide HUD / pause',key('KeyH')+' / Esc   ·   D-pad left / Start']
     ];
+    const launch=speedText(orbital?orbitLaunch:flightLaunch,settings,Math.ceil);
     const finalInstructions=landingAssist()?
       (dive?'Let the fins guide you up to the slipway.':orbital?'The jets line you up over the deck.':'Keep speed up while the wings level for touchdown.'):
       (dive?'Follow the depth cues up to the ramp.':orbital?'Line up over the deck, stop sideways drift and land at racing speed.':'Level the wings and touch down before the end stripe.');
@@ -234,11 +242,11 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
     ],lines.map(([l,r])=>row(l,r)).join('')+
       (dive?'<p>Take the first gate at 18 m. Stay shallow for Ice Slot. For Current Channel, tap Dive before gate one in Assisted. In Direct, dive at gate one to 50 m, then rise to 18 m for the merge.</p>'+
       '<p>To reverse underwater, stop, release the brake and brake again. Use throttle to go forward. '+finalInstructions+' Brake before the wet hairpin.</p>':
-      orbital?'<p>Launch at 160 km/h or more. The jets extend automatically. The white chevron marks your nose. The mint circle shows where you’re going.</p>'+
+      orbital?'<p>Launch at '+launch+' or more. The jets extend automatically. The white chevron marks your nose. The mint circle shows where you’re going.</p>'+
       '<p>In Direct, steer to fire the side jets, even while coasting. Clear all three gates. '+finalInstructions+' Watch for the Turn 1 brake marker on the road.</p>':
-      fjord()?'<p>Reach 188 km/h. Follow the gates left, right, then left. Keep both wing tips inside each ring. Watch the crosswind and allow room behind another car.</p>'+
+      fjord()?'<p>Reach '+launch+'. Follow the gates left, right, then left. Keep both wing tips inside each ring. Watch the crosswind and allow room behind another car.</p>'+
       '<p>'+finalInstructions+' Brake for the left sweeper, follow the viaduct through the double bend and slow down for the last hairpin.</p>':
-      '<p>Stay straight and reach 188 km/h before the ramp. The wings extend automatically. Clear both rings with both wing tips.</p>'+
+      '<p>Stay straight and reach '+launch+' before the ramp. The wings extend automatically. Clear both rings with both wing tips.</p>'+
       '<p>In Direct, tap climb as you leave the ramp, then aim right and left. '+finalInstructions+'</p>'),
       dive?(config.assist?'Recovery keeps the clock running. Only clean races set records.':finalHint()):
         key('KeyR')+' or X retries from your last ring in flight. The clock runs on. Only clean races set records.');
@@ -308,7 +316,7 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
   }
   const pilotSettings=()=>[settings.guidance,settings.approach].join('/');
   function updateCamera(){
-    for(const k of ['helmet','seat','reach','apex','halo','motion','dirt','fov','view','deadzone','tear','blur'])live[k]=settings[k];
+    for(const k of ['helmet','seat','reach','apex','halo','motion','dirt','fov','view','deadzone','tear','blur','speedUnits'])live[k]=settings[k];
   }
   function restart(intro=false){
     refreshDriver();
@@ -322,7 +330,7 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
     clip.record(race);
   }
   function resume(intro=false){
-    pilot.reset();
+    pilot.reset(keys);
     if(!sample){
       refreshDriver();
       updateCamera();
@@ -419,6 +427,7 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
       round?.receipt??status,index);
   }
   function watch(opener){
+    live.speedUnits=settings.speedUnits;
     sound.start();
     replay={clip,opener,time:clip.start,view:1,speed:1,paused:false,hidden:false,frame:{}};
     activate('skyReplay');
@@ -452,7 +461,7 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
       return;
     }
     if(code==='Escape'||code==='KeyP')pause();
-    else if(code==='KeyR'){pilot.reset();race.recover()}
+    else if(code==='KeyR'){if(race.recover())pilot.reset(keys,true)}
     else if(code==='KeyE'||code==='KeyQ')pilot.press(code,race);
     else if(code==='KeyV'&&config.view===0&&live.quality)live.tear=tearOff();
     else if(code==='KeyC'){
@@ -502,7 +511,14 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
     acc+=dt;
     while(acc+1e-10>=step&&race.finishTime===null){
       race.assistHistory?.tick(race,input);
-      race.tick(step,sample?input:pilot.tick(input,race.player.air));
+      const {air,resets}=race.player;
+      race.tick(step,sample?input:pilot.tick(input,air));
+      if(!sample&&(air!==race.player.air||resets!==race.player.resets)){
+        // A single display frame can straddle a launch, touchdown or
+        // automatic retry. Refresh before the first step in the new role.
+        pilot.reset(keys,settings.pilotArrows||resets!==race.player.resets);
+        input=readInput();
+      }
       trace?.tick(race);
       clip?.record(race);
       acc-=step;
@@ -526,7 +542,7 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
     // Looking aft hides the steering wheel and its instruments. Use the
     // full HUD until the driver releases the button, without changing view.
     if(!sample)showSignals(gridSignal(race),padUsed,key,input.wheel);
-    hud.drive(race,rear?'rear':view,hidden,padUsed,key,rear?null:graphics.camera);
+    hud.drive(race,rear?'rear':view,hidden,padUsed,key,rear?null:graphics.camera,input.wheel);
     tyrePanel(race.player,settings.telemetry&&!hidden&&!sample,performance.now(),race.road.surface,race);
     trace?.show(race);
     if(!sample&&race.finishTime!==null)finish();

@@ -45,7 +45,7 @@ function prepare(){
   by('loading').hidden=true
   const settings={coach:true,hud:true,assist:true,key:k=>k.slice(-1),chassis:0}
   const lab=Test.lapLab({settings}),tyres=Test.gripDisplay(by('grip'))
-  const events={flight:Test.instruments(),orbit:Test.orbitHud(),dive:Test.diveHud()}
+  const events={flight:Test.instruments(settings),orbit:Test.orbitHud(settings),dive:Test.diveHud(settings)}
   const insist=(v,reason)=>{if(!v)throw Error(reason)}
   const visible=node=>!!node.getClientRects().length
   function layout(root){
@@ -165,6 +165,46 @@ function prepare(){
     window.check=()=>{
       live(1)
       layout(root)
+      if(event){
+        const keys={KeyA:4,KeyD:6,KeyQ:7,KeyE:9,KeyW:8,KeyS:5}
+        const legend=root.querySelector('.pilotControls')
+        const original=settings.key
+        const panels=[legend.parentElement,legend,...legend.children]
+        const driving=panels.map(el=>el.getBoundingClientRect())
+        const controls=(arrows,pad,wheel,pairs)=>{
+          settings.pilotArrows=arrows
+          event.drive(race,1,false,pad,settings.key,null,wheel)
+          insist(visible(legend),'missing pilot controls')
+          for(const [i,el] of panels.entries()){
+            const a=driving[i],b=el.getBoundingClientRect()
+            insist(a.x===b.x&&a.y===b.y&&a.width===b.width&&a.height===b.height,'pilot panel moved or resized '+i)
+          }
+          for(const [i,row] of Array.from(legend.children).entries()){
+            const label=getComputedStyle(row),pair=row.querySelector('strong')
+            const text=pair.textContent,style=getComputedStyle(pair)
+            const size=parseFloat(style.fontSize),stroke=parseFloat(style.webkitTextStrokeWidth)
+            insist(text===pairs[i],text+' instead of '+pairs[i])
+            const base=parseFloat(label.fontSize)
+            if(arrows&&!pad&&!wheel&&i<2){
+              insist(size>=12&&size>=1.3*base,'small pilot arrows '+text)
+              insist(stroke>=.025*size,'thin pilot arrows '+text)
+            }else insist(Math.abs(size-base)<.01&&stroke===0,'unexpected key style '+text)
+            insist(row.offsetHeight<=parseFloat(label.lineHeight)+1&&row.scrollWidth<=row.clientWidth+1,'wrapped pilot control '+row.textContent)
+          }
+          layout(root)
+        }
+        settings.key=k=>'Numpad'+keys[k]
+        const power='Numpad8 / Numpad5'
+        controls(false,false,false,['Numpad4 / Numpad6','Numpad9 / Numpad7',power])
+        controls(true,false,false,['← / →','↑ / ↓',power])
+        controls(true,true,false,['Stick ← →','Pull / push','RT / LT'])
+        controls(true,false,false,['← / →','↑ / ↓',power])
+        controls(true,false,true,['Wheel','Paddles + / −','Pedals'])
+        settings.key=original
+        controls(true,false,false,['← / →','↑ / ↓','W / S'])
+        controls(false,false,false,['A / D','E / Q','W / S'])
+        live(1)
+      }
       // The three road venue stills use cockpit framing. Their steering
       // wheels carry the speed so keep the overlay in cockpit mode there.
       if(session){

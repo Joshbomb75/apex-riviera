@@ -1,3 +1,4 @@
+import {speedUnit,speedValue,pitSpeed} from './speed.js'
 import * as THREE from 'three'
 import { rainSurface, drySurface, lampBloom, mistBanks, wetEnamel, signFinish } from './wetroad.js'
 
@@ -912,16 +913,24 @@ function buildCircuit(scene,track) {
     signs.quad(p(10.22,6.57,.97),p(-10.22,6.57,.97),p(-10.22,9.09,.97),p(10.22,9.09,.97),
         0xffffff,0,1-(brand+.996)/8,1,1-(brand+.004)/8)
   }
-  const limitSign=batch(scene,new THREE.MeshLambertMaterial({
-    ...opts,map:texture(256,384,(c,w,h)=>{
-      c.fillStyle='#0f202d'; c.fillRect(0,0,w,h)
-      c.fillStyle='#fff';c.beginPath();c.arc(128,131,114,0,2*PI);c.fill()
-      c.lineWidth=19;c.strokeStyle='#ef1b25';c.stroke()
-      c.textAlign='center';c.fillStyle='#151a24'
-      c.font='bold 118px Arial';c.fillText('60',128,172)
-      c.fillStyle='#fff';c.font='bold 48px Arial';c.fillText('PIT LANE',128,325)
-    })
-  }),'Pit lane speed limit')
+  function paintLimit(c,w,h,settings){
+    c.fillStyle='#0f202d'; c.fillRect(0,0,w,h)
+    c.fillStyle='#fff';c.beginPath();c.arc(128,131,114,0,2*PI);c.fill()
+    c.lineWidth=19;c.strokeStyle='#ef1b25';c.stroke()
+    c.textAlign='center';c.fillStyle='#151a24'
+    c.font='bold 118px Arial';c.fillText(speedValue(pitSpeed,settings),128,151)
+    c.font='bold 34px Arial';c.fillText(speedUnit(settings).toUpperCase(),128,197)
+    c.fillStyle='#fff';c.font='bold 48px Arial';c.fillText('PIT LANE',128,325)
+  }
+  const sign=texture(256,384,paintLimit)
+  let units=speedUnit()
+  track.updateLimit=settings=>{
+    if(units===speedUnit(settings))return
+    units=speedUnit(settings)
+    paintLimit(sign.image.getContext('2d'),256,384,settings)
+    sign.needsUpdate=true
+  }
+  const limitSign=batch(scene,new THREE.MeshLambertMaterial({...opts,map:sign}),'Pit lane speed limit')
   for (const s of [-52,70]){
     arm(sample(s),[9.35,.18,0],[9.35,2.95,0],.046)
     limitSign.quad(pitP(9,1.36,s-.07),pitP(10,1.36,s-.07),pitP(10,2.86,s-.07),pitP(9,2.86,s-.07))

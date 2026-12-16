@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 4.12.1 | Offline
+Windows x64 | 4.12.2 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -144,7 +144,16 @@ The same layout follows you through all seven circuits. Check position
 and lap in the upper left and timing in the upper right. The next turn,
 gate or landing cue is beside your position. A flag or urgent message
 can take priority. Speed and other instruments sit in the lower right.
-In the cockpit, check the wheel for road speed and gear.
+The large numeral beside speed shows the engaged gear, including R.
+Watch it stay put on a blocked downshift. In the cockpit, read the
+wheel. The driving overlay shows the active controls in flight, orbit
+and water. The gear returns when your tyres touch down.
+
+Settings > Speed units switches between km/h (default) and mph.
+You can change this in Pause. It follows you across circuits and
+restarts, including the steering wheel, pit limiter, approach cues,
+replay and Lap analysis. Distances stay metric. Wind, current, drift
+and vertical speed stay in m/s. Timing, records and exports stay the same.
 
 The lower-left map keeps the orientation of the Race card. The mint
 arrow shows your heading. Orange dots mark rivals. An orange number
@@ -160,9 +169,27 @@ Hide the overlay with H or use Photo mode for a clean picture.
 DRIVING CONTROLS
 Open Settings > Controls from Home or Pause for a quick reference.
 Settings > Keyboard lets you change 14 driving keys. Select an action and
-press a free key. Esc cancels. Arrow keys always work. Menus and replays
-keep their original bindings. The table shows defaults for an Xbox pad.
+press a free key. Esc cancels. The table shows the default keyboard
+and Xbox controls.
 
+ARROW KEYS
+In Settings > Keyboard, highlight Arrow keys and press Enter, A or
+click the row to switch layouts. Both layouts steer with Left / Right.
+On pavement, Up accelerates and Down brakes.
+
+Driving    The original layout. Up and Down keep controlling power
+           and braking after launch. Upgrading keeps this choice.
+Piloting   After launch, Up climbs or rises. Down descends or dives.
+           Left and Right bank, fire side jets or steer underwater.
+           Use W / S or your own accelerator and brake keys for power
+           and braking. You can still use Q / E or their replacements.
+
+Release and press again when a key changes jobs, including takeoff,
+touchdown, recovery or a pause. Check your keys in Race setup >
+Flight controls or Dive controls. Reset keys restores the original
+bindings and Driving arrows. Menus and replay keep their controls.
+
+CORNER GUIDE
 A turn cue gives direction and distance. Settings > Driving aids >
 Corner guide suggests a braking point and apex speed based on your
 grip. Brake early in traffic. The guide works even with all aids off.
@@ -228,7 +255,8 @@ can be switched off separately. Invalid laps leave the reference intact.
 
 RACE WEEKEND
 Choose a road in Race, then Race setup > Sessions. Practice runs
-until you confirm leaving for Race weekend. Qualifying starts at 160 km/h.
+until you confirm leaving for Race weekend. A flying qualifying lap
+starts at 160 km/h (99 mph).
 Accelerate to the timing line and drive one clean flying lap against six
 reference times. The grid saves locally by venue and conditions. An invalid
 qualifying lap puts you at the back. You can repeat qualifying. Practice
@@ -251,7 +279,7 @@ Use Pause > Pit strategy to check the next available stop and choose
 tyres. Press X or D-pad right to request or cancel a stop. A request
 after the entry line books the next available lap. The pit window closes
 on the final lap. Stops are optional. The car enters on the right, slows
-to 60 km/h, changes tyres and merges automatically.
+to 60 km/h (37 mph), changes tyres and merges automatically.
 
 On road circuits, running too far beyond the edge, recovering the car
 or visiting the pits invalidates a timed lap. In a race, every third
@@ -336,7 +364,7 @@ circuits, recovering the car keeps tyre wear and heat.
 REVERSE ON PAVEMENT
 Stop before changing direction. Look behind with Space or LB. Watch
 for R on the steering wheel or speed display. Reverse is limited to
-29 km/h. You can steer while backing away.
+29 km/h (18 mph). You can steer while backing away.
 
 Automatic   Brake to a stop. Release, then press the brake again (S,
             Down, LT or pedal) and hold to back up. The throttle slows
@@ -437,7 +465,8 @@ Release and press again after a transition. Gears resume on pavement.
 For an assisted lap, use Automatic, turn on Braking & steering assist
 and choose Follow road. Hold W or RT. With Manual you still shift on
 tarmac. Open Flight controls or Dive controls in Race setup for a
-briefing. The wheel motor stays off on these tracks.
+briefing. Optional wheel feedback works on the road and stops during
+flight, diving, landing assistance and recovery.
 
 Press H or D-pad left to hide the HUD. R or X recovers the car. Wait a
 second between recoveries. The clock keeps running. Recovery rules out
@@ -471,11 +500,11 @@ before the ramp. A / D, the left stick or the wheel steers and banks.
 Use E to climb and Q to descend. On a controller pull the left stick
 back to climb or push forward to descend.
 
-In Direct, reach at least 188 km/h before the ramp. Tap climb at launch.
+In Direct, reach 188 km/h (117 mph) before the ramp. Tap climb at launch.
 Expect rising air and gusts. Leave room behind other cars and bank out
 of the wake before passing. Keep both wing tips inside each ring. Lower
-the nose to recover from a stall. Carry at least 123 km/h through
-each ring. After the last ring, descend, centre on the runway, level
+the nose to recover from a stall. Carry at least 123 km/h (76 mph)
+through each ring. After the last ring, descend, centre on the runway, level
 the wings and gently raise the nose for touchdown.
 
 Aim for the mint chevrons. The second distance counts down to the red
@@ -495,7 +524,7 @@ In the cockpit, the wheel shows the next gate, height,
 vertical speed and drift. Pressure difference rises in the airlock and
 falls on return. Side bars show jet activity and then magnetic capture.
 
-In Direct, reach at least 160 km/h at launch. The white chevron marks
+In Direct, aim for 160 km/h (100 mph) or more. The white chevron marks
 your nose and the mint circle shows your direction of travel. Steer
 with the left stick, A / D or the wheel to fire the side jets. You
 can turn with both triggers released. Centre the stick to coast or
@@ -507,8 +536,8 @@ Clear all three rings. After the last ring the white marker shows your
 offset. The diamond shows where you'll cross the deck if you coast.
 Aim inside the green strip. Keep your nose straight, level out close
 to the surface and cancel sideways drift. Carry as much forward speed
-as you like in Manual or Cues. Keep at least 72 km/h. A close approach
-can still lock in the first 10 m past the dock line.
+as you like in Manual or Cues. Keep at least 72 km/h (45 mph). A close
+approach can still lock in the first 10 m past the dock line.
 
 The magnets settle the car onto its tyres. Faster arrivals use more
 of the straight. Watch for the brake marker for the banked right turn
@@ -532,6 +561,7 @@ merge and follow the lights up the slipway. Brake early for the hairpin.
 Grip recovers as the tyres dry.
 
 For reverse thrust underwater, brake to a stop in either gearbox.
+With Piloting arrows, use S or your brake key. Down makes you dive.
 Let sideways and vertical drift settle until you see Release brake.
 Lift off the brake. At Reverse ready, aim the fins and hold the brake
 again to back up. Full brake gives 4 m/s along the channel. Hold Space
