@@ -199,28 +199,39 @@ evidence alone cannot close a required GitHub gate.
    branch and full SHA. Record its ID, attempt and job links. Read the live
    workflow definitions, including [reusable security checks](../.github/workflows/security.yml).
    Require successful dependency and Electron checks, JavaScript and C++
-   CodeQL findings checks, regression, package, extracted Windows launch
-   and evidence. Inspect the actual logs. Confirm `publish` was skipped.
+   CodeQL findings checks, regression, memory, package, menu, gameplay,
+   extracted Windows launch and evidence. Require both media checks on
+   `engineering-atmosphere`. Inspect the actual logs. Confirm `publish` was skipped.
    An early artifact, a security-only run, a skipped required job or a
    green summary alone cannot establish acceptance.
 3. **Bind evidence to the bytes.** Match `windows-game` and `security-checks`
-   to the same run and SHA. Record IDs, sizes, outer digests and expiry.
+   to the same SHA, run and attempt. Match the internal candidate name
+   `candidate-<run>-<attempt>` to the Windows and evidence downloads.
+   Record IDs, sizes, outer digests and expiry. Use only the verified
+   `windows-game` for the playtest. An internal candidate can exist before
+   the verification jobs have passed.
    Verify signed-in retrieval and use the GitHub artifact page link.
    Distinguish GitHub's wrapper from the inner game ZIP. Check the inner
    SHA-256 against its sidecar, the digest verified on Windows and the
    [evidence record](../scripts/release-evidence.mjs). Confirm version,
-   filename, commit, run ID, runner, signing status and check outcomes.
+   filename, commit, ref, run ID, attempt, runner, signing status and check
+   outcomes. Compare the package, Windows and evidence job log digests.
    Inspect menu captures where produced. Keep the tested archive unchanged.
 4. **Investigate any failure.** Preserve the failed attempt. Fix the cause
    without weakening checks or editing earlier artifacts. Review the delta,
    retest and monitor a new run for the corrected commit. Never mix evidence
    across different commits or substitute a local rebuild for the download.
+   If another attempt is needed, rerun **all jobs**. A partial rerun mixes
+   attempts and cannot qualify.
 
 For an independent recheck, extract the two Actions wrappers into one clean
 directory, leave the game ZIP intact and copy `package.json` from the clean
 candidate checkout. From that checkout use Bash with `assets` set to the
-absolute directory and `run` to the verified Actions ID. The check fails on
-a mismatched checksum, record, commit or run.
+absolute directory. Set `run`, `attempt` and `ref` from the verified Actions
+attempt. Use the full Git ref. Copy `windows_sha256` from the **Windows
+archive verified** line after the launch checks. Read it independently
+of the downloaded files. Historical reports from the two original releases
+are readable with `report`. They cannot qualify a new candidate.
 
 ```sh
 set -eu
@@ -232,6 +243,8 @@ file="Apex-Riviera-$(node -p "require('./package.json').version")-Windows-x64.zi
   sha256sum -c "$file.sha256"
   unzip -tq "$file"
   GITHUB_SHA="$sha" GITHUB_RUN_ID="${run:?set the run ID}" \
+  GITHUB_RUN_ATTEMPT="${attempt:?set the attempt}" GITHUB_REF="${ref:?set the ref}" \
+  WINDOWS_SHA256="${windows_sha256:?set the verified Windows digest}" \
     node "$repo/scripts/release-evidence.mjs" verify "$file"
 )
 ```
