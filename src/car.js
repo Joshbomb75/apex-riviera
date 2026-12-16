@@ -17,16 +17,22 @@ let shared;
 // versions that a driver might have used before a pit stop or weather change.
 export function cachedCarAssets(){
   if(!shared)return [];
+  const rims=[];
+  for(const templates of [rivalWheels,driverWheels]){
+    for(const wheel of templates.values())wheel.traverse(node=>{
+      if(node.geometry)rims.push(node.geometry);
+    });
+  }
   return [...Object.values(shared).filter(x=>x?.isMaterial||x?.isTexture),
     ...shared.rings,...Object.values(shared.markings).flat(),...shared.treads,
-    rotorGeometry,rotorMaterial,linkProfile,...coachworkTextures()].filter(Boolean);
+    ...rims,rotorGeometry,rotorMaterial,linkProfile,...coachworkTextures()].filter(Boolean);
 }
 
 // Pair each colour with its own entry number and team, including the six
 // AI drivers. The emblems are drawn into the paint layer once at startup.
 const teams = ['APEX','SORO','VICO','NIVAL','ORBIT','LUCIA','DALTO'];
 const numbers = ['27','91','04','38','72','16','53'];
-function livery(paint,id,accent=0xf0f5fb) {
+function livery(paint,id,accent=0xf0f5fb,existing) {
   const keyline='#'+new THREE.Color(accent).getHexString();
   const trim = '#' + new THREE.Color(paint).getHexString();
   const brand = texture(1024,128,c=>{
@@ -57,7 +63,7 @@ function livery(paint,id,accent=0xf0f5fb) {
       c.font='italic 900 121px barlow,sans-serif';c.textAlign='center';
       c.fillText(teams[id].split('').join(' '),512,106,445);
     }
-  });
+  },existing?.brand.map);
   const number = texture(256,256,c=>{
     c.fillStyle='#101722';c.fillRect(0,0,256,256);
     c.fillStyle=id===0&&paint!==0xff5d0a?keyline:trim;
@@ -66,12 +72,20 @@ function livery(paint,id,accent=0xf0f5fb) {
     c.font='italic 900 158px barlow,sans-serif';c.fillStyle='#fff';
     c.textAlign='center';c.fillText(numbers[id],128,165,187);
     c.font='bold 32px barlow,sans-serif';c.fillText(teams[id].split('').join(' '),128,215,160);
-  });
+  },existing?.number.map);
+  if(existing)return;
   const coated=map=>new THREE.MeshStandardMaterial({map,emissiveMap:map,emissive:0x41414b,roughness:.31,metalness:.1});
   return {brand:coated(brand),number:coated(number)};
 }
 
-function texture(w,h,draw) {
+function texture(w,h,draw,existing) {
+  if(existing){
+    const ctx=existing.image.getContext('2d');
+    ctx.reset();
+    draw(ctx);
+    existing.needsUpdate=true;
+    return existing;
+  }
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -312,23 +326,40 @@ function assembly() {
   const batches = new Map();
   function add(g,m,tint=0xffffff){
     let batch=batches.get(m);
-    if(!batch) { batch={position:[],normal:[],uv:[],color:[],indices:[]}; batches.set(m,batch) }
+    if(!batch){batch={parts:[],vertices:0,elements:0};batches.set(m,batch)}
+    // Each part is complete before it joins the batch. Retain its packed
+    // arrays until the final sizes are known, without expanding them into
+    // five growable JS arrays and then converting them back to floats.
     const {position,normal,uv} = g.attributes;
-    const offset=batch.position.length/3;
-    const col=new THREE.Color(tint);
-    for(let i=0;i<position.count;i++){
-      batch.position.push(position.getX(i),position.getY(i),position.getZ(i));
-      batch.normal.push(normal.getX(i),normal.getY(i),normal.getZ(i));
-      batch.uv.push(uv?.getX(i)??0,uv?.getY(i)??0);
-      batch.color.push(col.r,col.g,col.b);
-    }
-    for(let i=0;i<(g.index?g.index.count:position.count);i++) batch.indices.push(offset+(g.index?g.index.getX(i):i));
+    batch.parts.push({position:position.array,normal:normal.array,uv:uv?.array,
+      indices:g.index?.array,color:new THREE.Color(tint)});
+    batch.vertices+=position.count;
+    batch.elements+=g.index?.count??position.count;
   }
   function finish(){
     for(const [m,b] of batches){
       const g=new THREE.BufferGeometry();
-      for(const key of ['position','normal','uv','color']) g.setAttribute(key,new THREE.Float32BufferAttribute(b[key],key==='uv'?2:3));
-      g.setIndex(b.indices);
+      const position=new Float32Array(b.vertices*3),normal=new Float32Array(b.vertices*3);
+      const color=new Float32Array(b.vertices*3),uv=new Float32Array(b.vertices*2);
+      const Index=b.vertices>65535?Uint32Array:Uint16Array;
+      const indices=new Index(b.elements);
+      let offset=0,element=0;
+      for(const part of b.parts){
+        position.set(part.position,offset*3);
+        normal.set(part.normal,offset*3);
+        if(part.uv)uv.set(part.uv,offset*2);
+        const count=part.position.length/3,tint=part.color;
+        for(let i=offset*3;i<(offset+count)*3;i+=3){
+          color[i]=tint.r;color[i+1]=tint.g;color[i+2]=tint.b;
+        }
+        const list=part.indices;
+        if(list)for(let i=0;i<list.length;i++)indices[element++]=offset+list[i];
+        else for(let i=0;i<count;i++)indices[element++]=offset+i;
+        offset+=count;
+      }
+      for(const [key,array] of Object.entries({position,normal,uv,color}))
+        g.setAttribute(key,new THREE.BufferAttribute(array,key==='uv'?2:3));
+      g.setIndex(new THREE.BufferAttribute(indices,1));
       const mesh=new THREE.Mesh(g,m);
       mesh.castShadow=mesh.receiveShadow=!m.transparent && !m.isMeshBasicMaterial;
       if(m.transparent) mesh.renderOrder=m===shared.shadow?-1:1;
@@ -390,12 +421,13 @@ function block(p,size,r=0,rx=0,ry=0,rz=0){
   return geom.rotateX(rx).rotateY(ry).rotateZ(rz).translate(...p);
 }
 
-// Rival wheels have identical geometry. Each gets its own steering and spin
+// Each class has identical rigid wheels. Each gets its own steering and spin
 // transforms, but the meshes share one set of GPU buffers per corner.
-const rivalWheels=new Map();
+const rivalWheels=new Map(),driverWheels=new Map();
 function makeWheel(side,front,player) {
   const key=side*(front?1:2);
-  if(!player&&rivalWheels.has(key))return rivalWheels.get(key).clone();
+  const templates=player?driverWheels:rivalWheels;
+  if(templates.has(key))return templates.get(key).clone();
   const wheel=assembly(), add=wheel.add;
   const m=shared;
   const half=front?.154:.196;
@@ -435,7 +467,7 @@ function makeWheel(side,front,player) {
   }
   const mesh=wheel.finish();
   // Preserve a pristine template. Updates swap tread and sidewall materials on live cars.
-  if(!player)rivalWheels.set(key,mesh.clone());
+  templates.set(key,mesh.clone());
   return mesh;
 }
 
@@ -749,25 +781,35 @@ function fitFrontWing(car,wing){
   };
 }
 
-export function createCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0,kit=null){
+export function createCar(...args){
+  const job=buildCar(...args);
+  let step;
+  do step=job.next();while(!step.done);
+  return step.value;
+}
+
+// Garage can spread the very same construction over idle slices. Yield only
+// between complete assemblies, before anything reaches the renderer.
+export function* buildCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0,kit=null,palette){
   // The specialised cars have their own structural sidepods. Leave the
   // space between the cockpit tub and the floor fences clear for the bay.
   const serviceBay=kit==='flight'||kit==='orbit'||kit==='dive';
   shared??=materials();
   const frame=getChassis(isPlayer?chassisIndex:0);
   const plan=bodyPlan[frame.code];
-  const scheme=getLivery(isPlayer?liveryIndex:0);
+  const finish=getLivery(isPlayer?liveryIndex:0);
+  const scheme=palette??finish;
   if(isPlayer)color=scheme.primary;
   const {secondary,trim}=scheme;
   const kestrel=frame.code==='VX-12', manta=frame.code==='RX-8';
-  const m={...shared,...livery(color,id,trim)};
+  const m={...shared,...livery(isPlayer?finish.primary:color,id,finish.trim)};
   const body=assembly(), add=body.add, car=body.group;
   car.name=teams[id]+' '+frame.code+' #'+numbers[id];
-  if(isPlayer)car.userData.livery=scheme.name;
+  if(isPlayer)car.userData.livery=finish.name;
   // Keep the additional dielectric clear layer on the hero paint only.
   if(isPlayer){
     m.paint=new THREE.MeshPhysicalMaterial({
-      vertexColors:true,roughness:.22,metalness:scheme.name==='Titanium'?.61:.28,
+      vertexColors:true,roughness:.22,metalness:finish.name==='Titanium'?.61:.28,
       clearcoat:.74,clearcoatRoughness:.118
     });
   }
@@ -776,7 +818,9 @@ export function createCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
     toneMapped:false,depthWrite:false,opacity:.23
   });
   let rain=false;
-  const shells=isPlayer?[enamel(m.paint),enamel(m.twill)]:[];
+  // A hidden body's construction must not replace the shared carbon
+  // shader or its active rain uniform beneath the car on screen.
+  const shells=isPlayer?[enamel(m.paint),shared.coatCarbon??=enamel(m.twill)]:[];
   car.userData.coat=m.paint.userData.local;
   car.userData.setWet=wet=>{
     rain=wet;
@@ -795,9 +839,9 @@ export function createCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
   const weave=isPlayer?0xffffff:dark;
   const mirrors=[], wheels=[];
   // Transfer-print the chassis data and calibration marks onto the tub.
-  const tag=isPlayer?texture(768,144,ctx=>{
+  const plateMap=(scheme,existing)=>texture(768,144,ctx=>{
     ctx.fillStyle='#0a0d12';ctx.fillRect(0,0,768,144);
-    const tint='#'+new THREE.Color(color).getHexString();
+    const tint='#'+new THREE.Color(scheme.primary).getHexString();
     ctx.fillStyle=tint;ctx.fillRect(6,6,16,132);
     ctx.fillStyle='#f6f6f8';ctx.font='italic 900 77px barlow, Arial';
     ctx.fillText(frame.code,40,99,249);
@@ -808,8 +852,15 @@ export function createCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
       ctx.fillStyle=i===0?tint:'#b6bfd1';
       ctx.fillRect(586+i*5.7,31,i%3<2?2:5,77);
     }
-  }):null;
-  const plate=isPlayer?new THREE.MeshStandardMaterial({map:tag,roughness:.36,metalness:.22}):null;
+  },existing);
+  const plate=isPlayer?new THREE.MeshStandardMaterial({map:plateMap(finish),roughness:.36,metalness:.22}):null;
+  if(palette)car.userData.repaint=next=>{
+    if(car.userData.livery===next.name)return;
+    livery(next.primary,id,next.trim,m);
+    plateMap(next,plate.map);
+    m.paint.metalness=next.name==='Titanium'?.61:.28;
+    car.userData.livery=next.name;
+  };
   const shellRes=isPlayer?32:16;
   const haloPost = isPlayer?new THREE.MeshStandardMaterial({color:dark,transparent:true,depthWrite:false,opacity:.18,roughness:.53}):m.metal;
   const shade=(x,z,w,d)=>add(new THREE.PlaneGeometry(w,d).rotateX(-Math.PI/2).translate(x,.018,z),m.shadow);
@@ -841,6 +892,7 @@ export function createCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
   add(new THREE.PlaneGeometry(.19,.19).rotateZ(Math.PI).rotateX(-Math.PI/2-Math.atan(grade))
     .translate(0,y0+.35*grade+.0054,-1.31),m.number);
 
+  yield;
   // High downforce front wing with staggered flaps and endplates.
   const wing=assembly();
   if(kestrel||manta)frontWing(plan,scheme,wing.add,m);
@@ -867,6 +919,7 @@ export function createCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
   const frontAssembly=wing.finish();
   // Leave room for the forward wheel shutters on the Kestrel dive chassis.
   if(kit==='dive'&&kestrel)for(const mesh of frontAssembly.children)mesh.geometry.translate(0,0,-.08);
+  yield;
   const updateWing=fitFrontWing(car,frontAssembly);
   for(const s of sides){
     // Cockpit surrounds and bolsters.
@@ -898,6 +951,7 @@ export function createCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
         add(block([x+.0071*s*Math.cos(angle),y+.0015,z-.0071*s*Math.sin(angle)],
           [.0071,.0005,.0014],0,0,angle),m.paint,i%2?color:trim);
       }
+      yield;
       // A laminated calibration plate on the high point of each bolster.
       const panel=new THREE.PlaneGeometry(.108,.020);
       panel.rotateZ(-s*Math.PI*.5).rotateX(-Math.PI*.5).rotateX(.061);
@@ -929,6 +983,7 @@ export function createCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
       for(let i=0;i<71;i++)add(rod(stitch(i/71),stitch((i+.67)/71),.00068,.00068,5),
         m.matte,i%6===0?color:0x9daab9);
     }
+    yield;
     if(serviceBay){
       // Bridge the recessed nose bulkhead and the side of the tub under
       // the mirrors. The casing stops ahead of the moving equipment.
@@ -983,6 +1038,7 @@ export function createCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
       if(!serviceBay)add(rod([s*.66,.253,1.31],[s*.846,.116,1.23],.008,.006),m.metal,silver);
       if(!serviceBay)add(rod([s*.722,.29,.9],[s*.846,.116,1.03],.007,.006),m.metal,silver);
     }
+    yield;
     // Wing mirrors, mounting arms and thin retaining rim.
     add(rod([s*.318,.689,-.413],[s*.624,.805,-.52],.017,.012),m.metal,dark);
     add(rod([s*.617,serviceBay?.638:.604,-.132],[s*.637,.799,-.509],.014,.009),m.metal,dark);
@@ -1030,6 +1086,7 @@ export function createCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
       for(const x of [.552,.732]) add(rod([s*x,.83,-.456],[s*x,.83,-.453],.0025),m.metal,silver);
     }
 
+    yield;
     for(const front of [true,false]){
       const z=front?-1.63:1.855;
       const pivot=new THREE.Group();
@@ -1046,6 +1103,7 @@ export function createCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
     }
 
   }
+  yield;
   // Halo, continuous woven hoop with a thin team-colour inlay.
   const halfHoop=[[0,1.326,-.477],[.177,1.325,-.428],[.305,1.314,-.275],[.367,1.276,-.044],[.36,1.206,.237],[.313,1.063,.476],[.293,.789,.587]];
   const hoop=halfHoop.slice(1).reverse().map(([x,y,z])=>[-x,y,z]).concat(halfHoop);
@@ -1102,6 +1160,7 @@ export function createCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
     }
   }
 
+  yield;
   // Roll hoop, driver and tapered engine cover.
   // On the two pressure cars the intake sits just behind the tapered
   // canopy. Blend the offset out before the tail and rear suspension.
@@ -1171,6 +1230,7 @@ export function createCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
     add(new THREE.SphereGeometry(.166,18,12).scale(.93,1,1.1).translate(0,1.015,.316),m.paint,0xf1e9d9);
     add(new THREE.SphereGeometry(.166,18,10).scale(.969,.422,1.1).translate(0,1.035,.297),m.metal,0x405662);
   }
+  yield;
   // Lift the slotted upper element around a lateral hinge at its trailing
   // edge. The plate, end strips and main plane stay fixed to the chassis.
   const flap=assembly(), axisY=plan.root+plan.flapHeight, axisZ=2.688;
@@ -1220,6 +1280,7 @@ export function createCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
     const radius=nx===1?.24:.69;
     add(new THREE.PlaneGeometry(radius,.61).rotateX(tilt).translate(x,y,z+.009),flare);
   }
+  yield;
   for(const s of sides){
     // Endplates taper in front of the rear tyre. Circular fasteners tie the
     // upper flap and its hinge into each endplate.
@@ -1293,6 +1354,7 @@ export function createCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
     add(rod([s*.058,y,2.525],[s*.058,y,2.53],.005,.005,6),m.metal,silver);
   }
 
+  yield;
   car.userData.mirrors=mirrors;
   car.userData.haloPost=haloPost;
   const updateLinks=suspension(car,wheels,isPlayer);
@@ -1348,14 +1410,15 @@ export function createCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
     updateDiscs(c);
   };
   car.userData.update();
+  yield;
   return body.finish();
 }
 
 // Driver helmet for the external cameras. The visor wraps around towards the hinges.
-export function createHelmet(liveryIndex=0,sealed=false){
+export function createHelmet(liveryIndex=0,sealed=false,palette){
   shared??=materials();
   const m=shared, {add,finish}=assembly();
-  const {primary,secondary,trim}=getLivery(liveryIndex);
+  const {primary,secondary,trim}=palette??getLivery(liveryIndex);
   function band(rows,mat,color,angle=Math.PI) {
     add(surface(rows,48,([y,xRadius,front,back=front],t,j)=>{
       const a=(.5-t)*2*angle;

@@ -4,7 +4,7 @@ import * as T from 'three'
 import {createDiveKit,divePage} from '../src/dive/kit.js'
 import {DiveRace} from '../src/dive/race.js'
 
-function fixture(){
+function fixture(wakes){
   const model=new T.Group()
   for(const id of ['FL','FR','RL','RR']){
     const upright=new T.Group(),front=id[0]==='F'
@@ -12,7 +12,7 @@ function fixture(){
     upright.position.set((id[1]==='L'?-1:1)*(front?.839:.801),.354,front?-1.63:1.855)
     model.add(upright)
   }
-  const pose=createDiveKit(model,0xff6021)
+  const pose=createDiveKit(model,0xff6021,wakes)
   const kit=model.getObjectByName('Borealis dive kit')
   function render(c,t){
     pose(c,t)
@@ -228,4 +228,19 @@ test('The rigid folded pump passes through the actual door aperture and the link
   assert.ok(door>.002&&door<.02,'door clearance '+door)
   assert.ok(hinge>.005,'hinge clearance '+hinge)
   assert.ok(arm>.005&&arm<.01,'arm channel '+arm)
+})
+
+test('Only the two immutable waterjet seed buffers are shared within one race',()=>{
+  const wakes=new Map()
+  const jets=cache=>fixture(cache).kit.getObjectsByProperty('name','Waterjet wake')
+  const player=jets(wakes),other=jets(wakes),fresh=jets()
+  assert.equal(wakes.size,2)
+  assert.notEqual(player[0].geometry,player[1].geometry)
+  for(const [i,jet] of player.entries()){
+    assert.equal(jet.geometry,other[i].geometry)
+    assert.notEqual(jet.geometry,fresh[i].geometry)
+    assert.deepEqual(jet.geometry.attributes.position.array,fresh[i].geometry.attributes.position.array)
+    jet.material.uniforms.power.value=.8
+    assert.equal(other[i].material.uniforms.power.value,0)
+  }
 })

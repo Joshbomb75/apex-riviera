@@ -238,7 +238,7 @@ export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onSt
     swap('Preparing '+route().name,async canvas=>{
       live={...settings,golden:false,course:config.course,wet:config.wet,view:config.view,tear:settings.tear};
       graphics=create(canvas,live);
-      await graphics.prepare?.();
+      await graphics.prepare?.({traffic:!!test||!config.solo});
       if(graphicsLost())return;
       if(test)runTest(test);else restart();
       graphics.draw(0,race,drivingView(config.view));
@@ -409,7 +409,7 @@ export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onSt
         const p=clip.at(r.time).player;
         const kind=dive?'dive':orbital?'orbit':'flight';
         photo.open(padUsed,kind==='flight'?p.deploy:0,
-          r.view===4?mechanismFraming(kind,p,innerWidth/innerHeight):null);
+          r.view===4?mechanismFraming(kind,p,innerWidth/innerHeight,clip.count):null);
         return;
       }
       if(code==='KeyH')r.hidden=!r.hidden;

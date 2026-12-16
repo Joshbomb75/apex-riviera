@@ -1,5 +1,6 @@
 import {MathUtils,Vector3} from 'three';
 import {headMotion} from '../helmet.js';
+import {speedHold} from '../replayCamera.js';
 import {apexOffset,rearCamera} from '../freeLook.js';
 
 const {sin,cos,abs,max}=Math;
@@ -62,16 +63,19 @@ export function eventCamera(kind,course,camera,car,p,view,t,s,glance,behind=fals
   }else{
     const director=view===3,high=view===highChase;
     const open=smoothstep(flight?p.deploy:p.jets,.17,.99);
-    const heading=yaw-clamp(p.heading,-.34,.34)*(p.air ? .85 : .64);
+    const heading=yaw-clamp(p.heading,-.34,.34)*(director ? .28 : p.air ? .85 : .64);
     const forward=new Vector3(-sin(heading),0,-cos(heading));
     let height,gap,lead;
     camera.position.copy(car.position);
     if(director){
-      const angle=t*.57+.63;
-      const lateral=sin(angle)*(6.15+(flight?4.1:1.2)*open);
+      // Keep the same forward clearance on both sides. Double the time
+      // for a sweep at speed and narrow the arc around the nose.
+      const angle=t*.24+.63,hold=speedHold(p.speed);
+      const pan=lerp(sin(angle),.45*sin(angle*.5),hold);
+      const lateral=pan*(6.15+(flight?3:1.2)*open);
       camera.position.addScaledVector(new Vector3(cos(heading),0,-sin(heading)),lateral);
-      height=flight?2.52+1.08*cos(angle*.72)+open*1.53:2.12+.77*cos(angle*.72)+open*.67;
-      gap=(flight?7.85+3.12*open:7.3+.51*open)*cos(angle);
+      height=3.36+.48*cos(angle)+open*(flight?1.25:.42);
+      gap=-(8.1+(flight?3.3:1.2)*open);
       lead=.16;
     }else{
       // Extend both chase views for deployed wings, even on narrow screens.
@@ -95,24 +99,24 @@ export function eventCamera(kind,course,camera,car,p,view,t,s,glance,behind=fals
     else if(flight)look.y+=.89+air*(.28+1.5*p.climb);
     else look.y+=.89+air*(orbit ? .23 : .11)+(high?lead:3.28)*slope;
     const distance=glance.orbit(car.position,camera.position,look,up,gap);
-    if(!air){
+    // Release the wall constraint over the first 90 m in the air. Use
+    // the same ramp on approach so contact cannot snap a wide shot.
+    const station=director?course.distance(p.s):0;
+    const walls=director?1-smoothstep(Math.min(station-course.launch,course.landing-station),0,90):Number(!air);
+    if(walls){
       const f=course.sample(p.s-distance);
       const cross=(camera.position.x-f.x)*cos(f.yaw)-(camera.position.z-f.z)*sin(f.yaw);
       const edge=director?8.4:9.27;
-      camera.position.addScaledVector(new Vector3(cos(f.yaw),0,-sin(f.yaw)),clamp(cross,-edge,edge)-cross);
+      camera.position.addScaledVector(new Vector3(cos(f.yaw),0,-sin(f.yaw)),walls*(clamp(cross,-edge,edge)-cross));
       const floor=dive?f.y:orbit?-cross*sin(course.bank(p.s-distance)):0;
-      camera.position.y=max(camera.position.y,1.85+floor);
+      if(walls===1)camera.position.y=max(camera.position.y,1.85+floor);
+      else camera.position.y+=walls*max(0,1.85+floor-camera.position.y);
       glance.clear(car.position,camera.position,look,up,gap);
-      if(director){
-        // When the wall shortens the orbit, lift the lens over the cockpit.
-        const span=Math.hypot(camera.position.x-car.position.x,camera.position.z-car.position.z);
-        camera.position.y+=5.1*(1-smoothstep(span,0,5.8));
-      }
     }
     camera.up.copy(up);
     camera.lookAt(look);
-    camera.rotateZ(p.bank*(director||high ? .13 : .24));
-    camera.fov=director?(flight?45+11*open:44+4*open)
+    camera.rotateZ(p.bank*(director ? .05 : high ? .13 : .24));
+    camera.fov=director?(flight?49+5*open:44+2*open)
       :(flight?lerp(54,49,open):lerp(52,48,open))+zoom+(high?2:0);
   }
   camera.updateProjectionMatrix();

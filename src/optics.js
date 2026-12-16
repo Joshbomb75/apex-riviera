@@ -351,5 +351,5 @@ export function createOptics(renderer){
     for(const material of [mat,blur,collect,adapt])material.dispose();
     quad.geometry.dispose();
   }
-  return {resize,render,hdr,dispose};
+  return {resize,render,hdr,dispose,prepareBeads:()=>visor.prepareBeads(view)};
 }

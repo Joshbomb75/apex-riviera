@@ -31,6 +31,33 @@ function map(w,h,paint,repeat=false){
   if(repeat)t.wrapS=t.wrapT=T.RepeatWrapping;
   return t;
 }
+
+// One 8 m repeat, aligned with the rail sections that start at the dock.
+// Filter the inlaid lights with the deck instead of resolving each raised
+// emitter as an occasional full-bright sample near the horizon.
+function launchLights(){
+  const lights=map(768,256,(c,w,h)=>{
+    c.fillStyle='#000';c.fillRect(0,0,w,h);
+    c.setTransform(w/width,0,0,-h/8,w/2,h);
+    c.strokeStyle='#fff';
+    for(const side of [-1,1]){
+      c.lineWidth=.22;
+      c.beginPath();
+      c.moveTo(side*8.93,0);c.lineTo(side*8.93,4);
+      c.stroke();
+      c.lineWidth=.23;
+      c.beginPath();
+      for(let j=0;j<3;j++){
+        c.moveTo(side*8.4,2+j);c.lineTo(side*7.13,2.69+j);
+      }
+      c.stroke();
+    }
+  },true);
+  lights.repeat.y=3;
+  lights.offset.y=(length-dock)/8;
+  return lights;
+}
+
 function deckFinish(){
   let seed=23847;
   const random=()=>{seed=(seed*16807)%2147483647;return seed/2147483647};
@@ -84,16 +111,49 @@ function deckFinish(){
   },true);
   const mat=std(0xffffff,.46,.425);
   mat.map=surface;
+  mat.emissiveMap=launchLights();
+  mat.emissive.setScalar(2.8);
   // Near the guide rails light spills onto brushed metal. Around the
   // acceleration notch the reflections taper towards the centre lane.
   mat.onBeforeCompile=shader=>{
     shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`
       #include <emissivemap_fragment>
+      // The deck texture repeats every 24 m. Keep the two rows of 0.5 m
+      // squares on the last metre only. Integrate the alternating colours
+      // over each pixel using the triangular integral of the square wave.
+      vec2 metres=vMapUv*24.;
+      vec2 span=max(fwidth(metres),vec2(.00001));
+      vec2 lo=metres-.5*span,hi=metres+.5*span;
+      float sheen=1.;
+      if(lo.y<0.&&hi.y>-1.){
+        float a=max(-1.,lo.y),b=min(0.,hi.y);
+        float coverage=clamp((b-a)/span.y,0.,1.);
+        float column=(abs(fract(lo.x)-.5)-abs(fract(hi.x)-.5))/span.x;
+        float row=(abs(a+.5)-abs(b+.5))/span.y;
+        float white=clamp(.5*(coverage+column*row),0.,coverage);
+        diffuseColor.rgb*=1.-coverage;
+        diffuseColor.rgb+=vec3(.761,.807,.896)*white+vec3(.010,.018,.037)*(coverage-white);
+        // Matte paint keeps the chequers readable under the sun's reflection.
+        // Filter the finish and its sheen over the same pixel footprint.
+        roughnessFactor=mix(roughnessFactor,.94,coverage);
+        metalnessFactor*=1.-coverage;
+        sheen-=.55*coverage;
+      }
+      // Keep the cyan-to-amber launch cue, fading to the deck when a
+      // pixel spans a whole bank of arrows. No hard cut at a camera range.
+      vec3 lamp=mix(vec3(.091,.939,1.),vec3(1.,.314,.018),step(179.,metres.y));
+      float zone=step(68.,metres.y)*(1.-step(286.,metres.y));
+      totalEmissiveRadiance*=lamp*zone*(1.-smoothstep(1.,8.,span.y));
       float lane=min(vMapUv.x,1.-vMapUv.x);
       float pool=pow(max(.0,sin(18.849556*vMapUv.y)),4.);
       float bounce=exp(-lane*24.);
       totalEmissiveRadiance+=vec3(.019,.125,.22)*bounce*(.47+.53*pool);
       totalEmissiveRadiance+=vec3(.13,.045,.009)*pool*exp(-abs(lane-.063)*42.);
+    `).replace('#include <lights_physical_fragment>',`
+      #include <lights_physical_fragment>
+      // Reduce specular intensity on the paint even at grazing angles.
+      material.specularColor*=sheen;
+      material.specularF90*=sheen;
     `);
   };
   return mat;
@@ -280,15 +340,6 @@ function decks(scene,structure,sign,quality){
         beam(X(13.17,y-.32),X(13.17,y+.22),.52,1.21,blue);
         beam(X(13.17,y+.21),X(13.17,y+.38),.58,.94,open?gold:ice,true);
       }
-      if(!open&&s>length+63&&s<length+286){
-        const x=side*8.93;
-        const col=s>length+179?gold:ice;
-        beam(f(x,.03),m(x,.03),.22,.024,col,true);
-        for(let j=0;j<3;j++){
-          const q=frame(s+2+j),r=frame(s+2.69+j);
-          beam(q(8.4*side,.025),r(7.13*side,.025),.23,.022,col,true);
-        }
-      }
       if(open){
         const lamp=side<0?gold:ice;
         beam(f(10*side,.035),m(10*side,.035),.25,.024,lamp,true);
@@ -337,10 +388,6 @@ function decks(scene,structure,sign,quality){
   arch(length+89,'SEAL');
   arch(length+189,'DEPLOY');
   sign('LAUNCH',frame(portPosition)(0,20,-4.46),0,17.9,2.98,'#ff872a');
-  for(let i=0;i<48;i++)for(let row=0;row<2;row++){
-    const f=frame(length-row*.5),g=frame(length-row*.5-.5),x=(i-23.5)*.5;
-    beam(f(x,.023),g(x,.023),.5,.02,(i+row)%2?ceramic:ink);
-  }
   finish();
 }
 

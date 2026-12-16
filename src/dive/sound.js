@@ -67,7 +67,9 @@ export function createSound(scene,night,quality,sky,detail=quality,reflection=0)
     });
     if(night)polarLamps(hemi,sky.light,lamps,car,t,immersion);
   };
+  update.ocean=ocean;
   update.grain=grain;
+  update.prepareReflection=waves.prepare;
   update.reflect=waves.reflect;
   update.dispose=()=>{waves.dispose();shoreMap.dispose();grain.dispose();focus.dispose()};
   return update;

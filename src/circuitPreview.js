@@ -194,27 +194,15 @@ function stage(renderer,world,settings){
   // Reuse the filtered sky that Home already owns. No synchronous room
   // render or second reflection probe on the first Race click.
   scene.environment=world.environment;
-  let car,paint;
-  function withVehicle(render){
-    const next=settings.chassis+'/'+settings.livery+'/'+settings.quality;
-    if(paint===next)return render(car);
-    const old=car;
-    car=createPreviewCar(settings,old);
-    if(old)scene.remove(old.root);
-    scene.add(car.root);
-    paint=next;
-    // First let the new livery acquire the programs used by the old
-    // materials. Otherwise disposing the last user forces a recompile.
-    try{return render(car)}
-    finally{if(old)releaseScene(old.root,world)}
-  }
+  const car=createPreviewCar(settings);
+  scene.add(car.root);
   function prepare(id){
     if(!id){
       // Precompile the panorama, rainfall and final overlay too.
       renderer.compile(scene,camera);
       return;
     }
-    withVehicle(active=>renderer.compile(active.prepare(id),camera,scene));
+    renderer.compile(car.prepare(id),camera,scene);
   }
   function draw(selection,time,dt,still,home,road){
     scene.environment=world.environment;
@@ -244,29 +232,28 @@ function stage(renderer,world,settings){
       scene.environmentIntensity+=weight*source.env;
       if(lighting==='wet')rainfall+=weight;
     }
-    return withVehicle(active=>{
-      active.update(road?.id??selection.id,road?.lighting??selection.lighting,time,dt,still,home);
-      rain.visible=rainfall>0;
-      if(rain.visible)rain.update({dt,t:time,camera,quality:settings.quality,menu:true,race:{surface:{rain:rainfall}}});
-      grid.capture(home);
-      renderer.info.reset();
-      renderer.render(scene,camera);
-      return layers.length===1&&active.settled;
-    });
+    car.update(road?.id??selection.id,road?.lighting??selection.lighting,time,dt,still,home);
+    rain.visible=rainfall>0;
+    if(rain.visible)rain.update({dt,t:time,camera,quality:settings.quality,menu:true,race:{surface:{rain:rainfall}}});
+    grid.capture(home);
+    renderer.info.reset();
+    renderer.render(scene,camera);
+    return layers.length===1&&car.settled;
   }
   function reset(){
     grid.release();
     blend.clear();
     uniforms.image.value=null;
     uniforms.others.value.fill(null);
-    car?.park();
+    car.park();
   }
   function dispose(){
     reset();
+    car.stop();
     scene.environment=null;
     releaseScene(scene,world);
   }
-  return {draw,prepare,dispose,reset,restore:wet=>car?.restore(wet)};
+  return {draw,prepare,dispose,reset,restore:car.restore,warmGarage:car.warmGarage};
 }
 
 export function circuitPreview(renderer,scene,settings,homeKey){
@@ -275,8 +262,7 @@ export function circuitPreview(renderer,scene,settings,homeKey){
     uploads.set(id,slot);
     schedule();
   });
-  const paint=()=>settings.chassis+'/'+settings.livery+'/'+settings.quality;
-  let view,selection,current,failed=false,idle,home=1,signature=paint(),priority;
+  let view,selection,current,failed=false,idle,home=1,priority;
   function ensure(){
     return view??=stage(renderer,scene,settings);
   }
@@ -351,12 +337,6 @@ export function circuitPreview(renderer,scene,settings,homeKey){
       return onRoad?key:'pending';
     }
     try{
-      const nextPaint=paint();
-      if(signature!==nextPaint){
-        signature=nextPaint;
-        prepared.clear();
-        schedule();
-      }
       const [id,lighting]=onRoad?key.split('-'):[];
       const settled=ensure().draw(current,time,dt,still,mix,onRoad?{id,lighting}:null);
       return ready&&settled&&!mix?current.key:'pending';
@@ -377,7 +357,7 @@ export function circuitPreview(renderer,scene,settings,homeKey){
     view=null;
     images.clear();
   }
-  return {select,draw,clear,warm,preload:warm,
+  return {select,draw,clear,warm,preload:warm,warmGarage:()=>view?.warmGarage(),
     get offGrid(){return !!current&&home===0},
     get returning(){return !!current}
   };

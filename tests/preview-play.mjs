@@ -111,7 +111,19 @@ try{
       };
       const callbacks=[];
       window.requestAnimationFrame=f=>callbacks.push(f);
-      window.settled=()=>pending===0;
+      // Between weather edits and a rapid pass, wait for the whole warmup.
+      // Zero active image decodes can mean that the next circuit is still
+      // queued for an idle callback. Never wait between the rapid presses.
+      const idle=new Set();
+      const request=window.requestIdleCallback.bind(window);
+      const cancel=window.cancelIdleCallback.bind(window);
+      window.requestIdleCallback=(fn,options)=>{
+        const id=request(deadline=>{idle.delete(id);fn(deadline)},options);
+        idle.add(id);
+        return id;
+      };
+      window.cancelIdleCallback=id=>{idle.delete(id);cancel(id)};
+      window.settled=()=>pending===0&&idle.size===0;
       window.sample=(keys=[])=>{
         const then=performance.now();
         time=(time??then)+125;

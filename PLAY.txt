@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 4.11.1 | Offline
+Windows x64 | 4.11.2 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -86,7 +86,9 @@ The banner identifies the road you see.
 GARAGE
 Open Garage from Home or Choose circuit. Use Chassis and
 Livery to change the car and Car setup to tune it. Done takes you back
-to where you came from, keeping your selected circuit.
+to where you came from, keeping your selected circuit. The current car
+stays in view while the next chassis loads. You can change your mind
+midway or start straight away. The last selection goes to the grid.
 
 The AX-27 is balanced. The VX-12 Kestrel trades downforce for straight-line
 speed. The RX-8 Manta has more downforce and more drag. All eight paint
@@ -572,7 +574,10 @@ Back                   Esc                         B
 
 Speed cycles through 1x, 0.5x, 0.25x and 2x.
 On roads, cycle through the driving cameras to find Trackside, then
-cycle again for Director. Visor rain resets when seeking.
+cycle again for Director. Trackside looks back from the shoulder ahead
+of the car. Director holds one side longer at speed. On the other
+circuits, try Flyby for a wider view and Mechanism for a close-up.
+Visor rain resets when seeking.
 
 WINGS AND CANOPY
 After takeoff on Canyon Flight or Frostfjord, open Instant replay.

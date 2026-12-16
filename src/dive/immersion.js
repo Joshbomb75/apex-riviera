@@ -90,25 +90,36 @@ export function canopyFilm(renderer,grain){
   quad.frustumCulled=false
   scene.add(quad)
   const size=new T.Vector2()
-  function draw(t,car,eye){
-    const {spray,bubbles,sheet,beads}=filmAt(car.s)
-    if(!car.canopy||!(spray+bubbles+sheet+beads))return
+  function screen(){
     renderer.getDrawingBufferSize(size)
     const current=u.screen.value
     if(!current||current.image.width!==size.x||current.image.height!==size.y){
       current?.dispose()
       const frame=u.screen.value=new T.FramebufferTexture(size.x,size.y)
       frame.magFilter=frame.minFilter=T.LinearFilter
+      renderer.initTexture(frame)
     }
+    return u.screen.value
+  }
+  function prepare(cockpit){
+    // Warm the lens even on chase starts. Reserve the full-size copy
+    // only for a cockpit, including its first paused seat preview.
+    if(cockpit)screen()
+    renderer.render(scene,camera)
+  }
+  function draw(t,car,eye){
+    const frame=screen()
+    const {spray,bubbles,sheet,beads}=filmAt(car.s)
+    if(!car.canopy||!(spray+bubbles+sheet+beads))return
     u.crossing.value=eye*.71
     u.runoff.value=smooth(distance(car.s)-waterOut,-8,151)
     u.clock.value=t
     u.aspect.value=size.x/size.y
     u.phase.value.set(spray,bubbles,sheet,beads)
-    renderer.copyFramebufferToTexture(u.screen.value)
+    renderer.copyFramebufferToTexture(frame)
     renderer.render(scene,camera)
   }
-  return {draw,dispose(){u.screen.value?.dispose();quad.geometry.dispose();mat.dispose()}}
+  return {draw,prepare,dispose(){u.screen.value?.dispose();quad.geometry.dispose();mat.dispose()}}
 }
 
 // Two outward sheets of spray from the bow of each car. Ballistic arcs
@@ -119,8 +130,8 @@ export function bowSpray(scene,clock,quality){
   const geo=new T.BufferGeometry()
   geo.setAttribute('position',new T.Float32BufferAttribute(points,3))
   const clouds=[]
-  return (models,cars)=>{
-    while(clouds.length<models.length){
+  function ensure(count){
+    while(clouds.length<count){
       const mat=new T.ShaderMaterial({
         uniforms:{clock,speed:{value:0},height:{value:0}},
         transparent:true,depthWrite:false,
@@ -160,9 +171,13 @@ export function bowSpray(scene,clock,quality){
       cloud.name='Slipway spray'
       cloud.renderOrder=9
       cloud.frustumCulled=false
+      cloud.visible=false
       scene.add(cloud)
       clouds.push(cloud)
     }
+  }
+  function update(models,cars){
+    ensure(models.length)
     clouds.forEach((cloud,i)=>{
       const model=models[i],c=cars[i]
       cloud.visible=!!c&&model.visible&&Math.abs(c.y)<2.83&&c.speed>2
@@ -171,5 +186,57 @@ export function bowSpray(scene,clock,quality){
       cloud.material.uniforms.height.value=c.y
       cloud.material.uniforms.speed.value=c.speed
     })
+  }
+  // All five cars share this geometry and shader.
+  ensure(1)
+  update.first=clouds[0]
+  return update
+}
+
+// Use the actual scene lights and render target formats before the grid.
+// A compile alone leaves geometry, instancing buffers and sign textures
+// until the first draw. An empty scissor keeps the grid and mirrors clean.
+export function prepareCrossing(renderer,scene,camera,{ocean,spray,wakes,optics,film,cockpit,mirror,rival}){
+  const target=renderer.getRenderTarget()
+  const scissor=renderer.getScissor(new T.Vector4()),enabled=renderer.getScissorTest()
+  const lens=camera.clone(),layer=31,marked=[]
+  lens.position.set(0,1,8)
+  lens.layers.set(layer)
+  const mark=root=>root.traverse(o=>{
+    if(!o.layers.isEnabled(layer)){o.layers.enable(layer);marked.push(o)}
+  })
+  function clip(rt){
+    renderer.setRenderTarget(rt)
+    renderer.setScissor(0,0,0,0)
+    renderer.setScissorTest(true)
+  }
+  const visible=spray.visible
+  try{
+    for(const o of scene.children)if(o.isLight)mark(o)
+    spray.visible=true
+    mark(ocean)
+    mark(spray)
+    wakes.forEach(mark)
+    clip(optics?.hdr??null)
+    renderer.render(scene,lens)
+    // Low alone uses different linear programs in the rear target.
+    // Linking without a draw still defers driver work to the splash.
+    if(!optics){
+      for(const name of ['Borealis swell','Borealis calving shelf','Drifting brash ice']){
+        mark(scene.getObjectByName(name))
+      }
+      if(rival)mark(rival)
+      clip(mirror)
+      renderer.render(scene,lens)
+    }
+    clip(null)
+    film.prepare(cockpit)
+    optics?.prepareBeads()
+  }finally{
+    for(const o of marked)o.layers.disable(layer)
+    spray.visible=visible
+    renderer.setScissor(scissor)
+    renderer.setScissorTest(enabled)
+    renderer.setRenderTarget(target)
   }
 }

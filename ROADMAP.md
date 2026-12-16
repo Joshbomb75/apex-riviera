@@ -2,11 +2,13 @@
 
 ## Release plan
 
-[4.10.2](releases/4.10.2.md) is the stable Windows release. It brings the [live circuit previews](releases/4.10.0.md) into Garage and includes the [4.10.1 security and memory fixes](docs/security-and-memory.md). [4.9.1](releases/4.9.1.md) remains available. The 4.11 and 4.11.1 rows have playtest notes. Later builds are proposed.
+[4.10.2](releases/4.10.2.md) is the stable Windows release. It brings the [live circuit previews](releases/4.10.0.md) into Garage and includes the [4.10.1 security and memory fixes](docs/security-and-memory.md). [4.9.1](releases/4.9.1.md) remains available. The 4.11 through 4.11.2 rows have playtest notes. Later builds are proposed.
 
 **First, make the same car feel familiar on all seven grids.** The [4.10.2 playtest assessment](docs/playtests/4.10.2.md) confirms that four circuits handle driver preferences and ground contact differently. Fix the controls before judging difficulty. Tune contact and rivals on the familiar layouts before changing grid sizes or moving corners.
 
 Each row is a separate playtest build. Keep the stable download available while collecting feedback. Compared with the [previous roadmap](https://github.com/Joshbomb75/apex-riviera/blob/1d8c3115004b7d2a399e05738fc1279cd58b038f/ROADMAP.md#release-plan), the original 4.11 field selector moves to 4.11.4. The 4.12 openings and finishes, 4.13 practice lines and 5.0 private racing keep their versions. Canyon and Earthrise gain separate route tests before 5.0. Record replay cuts, Garage changes, water entry and the Earthrise finish on 4.10.2 so we can compare the same moments later.
+
+**Louis playtest.** Keep every milestone, fix and check in the [4.11.1 plan](https://github.com/Joshbomb75/apex-riviera/blob/cbe1c41b18d22c60b55906119358725578dc1288/ROADMAP.md#release-plan). The [new work](docs/playtests/louis.md) starts with a shared countdown in 4.12. Fix menu errors and driving controls before judging the practice lines. Test the car and lighting on familiar routes before moving corners. Run the [code and test cleanup](docs/playtests/louis.md#code-and-test-cleanup) alongside 4.12–4.13. Keep the pit overhaul and the Borealis layout trial independent of the private racing schedule.
 
 | Build | What changes for drivers | What earns the next playtest |
 | --- | --- | --- |
@@ -16,9 +18,16 @@ Each row is a separate playtest build. Keep the stable download available while 
 | **4.11.3** | Consistent impacts on pavement and faster zero-G rivals. | Film both cars, compare wall riding with clean braking and time the run from launch to docking. |
 | **4.11.4** | Choose the field and find multi-race weekends in Series. | Run each grid size through replay and rematch. Resume a saved season and start a quick race without extra steps. |
 | **4.12** | Seven skippable openings, a cleaner finish and a separate opening music trial. | Compare two shorter Port Azur cuts, listen at the flag and keep the default menus quiet. |
+| **4.12.1** | Predictable menu navigation, reliable preset arrows and a chance to cancel leaving a race. | Change graphics and race settings without help. Cancel an exit and resume the same lap. |
+| **4.12.2** | A clear manual gear display, km/h or mph and optional keyboard piloting with arrows. | Call out the gear in every driving view. Fly, dive and land without a stray shift or brake input. |
+| **4.12.3** | Lighter steering and braking assistance. | A novice can still learn a bend. A deliberate steering input can take the car all the way to the barrier. |
+| **4.12.4** | Clear track limits, fair personal bests and a short race trial without pit stops. | Save a legal lap after a scrape. Show where the third warning changes the result. Check longer race strategy still works. |
 | **4.13** | Optional practice and time trial racing lines. | Compare quick legal laps in rain and dry conditions with identical physics and timing. |
+| **4.13.1** | Brake lights, exhaust flashes, front suspension and rival drivers. | Read a rival's braking point and inspect both cars at full steering lock in replay. |
+| **4.13.2** | Fewer streetlights and quieter water. | Compare night braking references and listen for the jets through a full dive. |
 | **4.14** | Canyon Flight gets a new return through the ridge. | Keep the manual landing and test two distinct places to pass. |
 | **4.15** | Earthrise gets a new orbital arc and station approach. | Fly all three gates, dock cleanly at racing speed and verify the level grid. |
+| **4.16** | Borealis Sound gets underwater bends and more visible sea life. | Race both channels, pass before the merge and recover at every gate. Keep the original until the new route passes. |
 | **5.0** | Private two-player racing with both live cars in the lobby. | Swap hosts, finish in both orders and rematch on two Windows PCs. Verify separate households before advertising internet play. |
 
 ### Decisions to test with drivers
@@ -138,6 +147,8 @@ The driver confirmed that turning on Windows Animation effects restored the menu
 
 #### 4.11.2 · Garage, water entry and camera comfort
 
+[4.11.2 playtest notes](docs/playtests/4.11.2.md) cover the four comparisons, reproduction steps and the remaining hardware checks.
+
 **Garage.** Compare a first paint change, repeat paint, first chassis change and rapid reversals through all three chassis and eight liveries from Home, Browse and Ready. Time input to visible change, frame gaps, CPU and GPU cost, memory and disposal. Try material-only colour changes. Prepare the next model while the current car stays visible, swap when ready and discard stale requests. Keep the cache bounded. Require uninterrupted camera motion, one car, the last selection on the grid and no growth after repeated visits.
 
 **Borealis.** Capture the first splash, repeated entry, underwater traffic and exit in cockpit and chase. Isolate first texture use, shader compilation, reflection passes, particles and audio. Preload only work shown to stall. Compare cold and warm runs on Low and Ultra+. On RTX 5060 at 1440p Ultra, repeat three times at fixed render scale. Keep the 60 fps target, 1% lows above 55 fps, GPU p95 below 14 ms where available and zero frames over 33.3 ms. Report the worst run. Keep cockpit clarity and gate cues.
@@ -168,13 +179,57 @@ Compare 3.5 and 4 seconds with the current 6.6-second Port Azur introduction bef
 
 **Starts.** Play on fresh starts, including series races. Allow immediate skip, ignore the held Skip input until release and honour Films off. Keep retries, Race again, practice, qualifying, time trials and benchmarks fast. On all seven circuits at 30 and 60 fps, test first starts and skips, night rain where available and off-centre grid slots. Reject clipping, camera jumps and lights or timing starting before the driver has control.
 
+**Countdown.** Once the driving camera is ready, put five lights at the top of the screen on every grid. Show a large **3, 2** in red, **1** in yellow and **GO** in green, with all five lights changing together. Use the final three seconds of the existing start clock. Match the launch prompt, tones and any trackside lights to it. Green must coincide with release for everyone. Check a muted start, HUD off, pause and resume, skip, restart and Race again. A first-time driver should know when to go without relying on colour, sound or a view of the gantry.
+
 **Finish and audio.** Follow the player across the line from a low trackside three-quarter angle. Widen to show the gap. Film a solo leader, a close second and a pack finish at both frame rates. Fall back to Chase if traffic or a wall blocks the view. Record sound from the final straight through standings to the next start. Try skip, Films off, Replay music on and off, and Race again. Fade the player and rivals quickly after the flag. Reject sustained revs, an automatic results tune, pops or a muted next start. Preserve normal driving audio and optional manual replay music.
 
 **Opening music trial.** Compare a short, understated instrumental on Home with the silent opening in a separate listening test. Keep silence as the default. Consider an opt-in only if the drivers want it. Keep selection sounds off, avoid chip tunes and leave the flag and standings quiet.
 
+#### 4.12.1 · Menus and leaving a race
+
+**Find and change a setting.** Map where each D-pad and left-stick direction, Select and Back go on Home, Series, Browse, Ready, Race setup, Garage, Settings, pause and results. Skip hidden and disabled options. Ask each driver to change a preset, edit conditions and field size, find a weekend, change an aid mid-race and return. Compare presses, backtracking, wrong turns and requests for help with 4.11.4. Remove repeated choices. Keep Browse confirmation, quick starts and silent navigation. Restore focus to the action that opened each screen. Repeat the [menu stability checks](#regression-checks-for-later-releases), including diagonal stick travel, held buttons and device changes.
+
+**Graphics.** Keep both arrow targets wide and stationary as labels change. Two clicks in the same spot on the left arrow must give High → Medium → Low. Cycle all five presets both ways with pointer, keys, D-pad and stick. Check one change per tap, controlled repeat, reversal, focus, pause and reload. Preserve legacy overrides until the driver changes preset. Check the saved value against the applied graphics on the next load.
+
+**Leave race?** Before abandoning an unfinished race for Main menu or a series screen, name the destination and explain which progress will be lost. Default to Stay. Back, Esc or Cancel returns to the same paused selection with time and wheel force stopped. Require a fresh confirmation to leave. Test both race menus, held inputs, saved grids and Tour points. Keep ordinary Back and completed results free of this prompt.
+
+#### 4.12.2 · Instruments and keyboard controls
+
+**Gear and speed.** Show the engaged gear, including R, prominently beside speed in Low chase, T-cam, High chase and rear view on all seven circuits. Check Manual at speed with telemetry on and off, from 800 × 450 to ultrawide. Verify a rejected shift, a camera change and the first frame back on tyres. Show the active flight, jet or dive controls while shifting is unavailable. Preserve cockpit instruments and the driver's HUD choice.
+
+Add **Settings → Speed units**. Save km/h by default or mph by choice. Switch during pause and relaunch. Check the wheel, HUD, pit limit, launch and docking advice, help, replay and lap comparison. A 60 km/h limit reads 37 mph. Keep the underlying speed, thresholds, timing, records and export units unchanged.
+
+**Arrow keys.** Offer a piloting layout with ↑/↓ for pitch or depth and ←/→ for yaw, bank or steering as appropriate. Use W/S or their remaps for power and braking. Preserve the existing arrow driving layout on upgrade. Show the active bindings in setup and help. Ignore held keys until release when their role changes at takeoff, landing, pause or recovery. Verify Q/E shifts, custom bindings, menu navigation, replay seeking and right-stick look independently.
+
+#### 4.12.3 · Driver control with aids on
+
+Repeat the [seven starts](docs/playtests/louis.md#steering-and-braking) on the completed 4.11.x contact model. Reduce steering correction as the driver holds a deliberate input. Tune automatic braking separately against early and late braking into the same bend. Compare requested and applied steering, throttle and brake, line and stopping distance. Have a new driver try small corrections and an experienced driver deliberately miss the apex on keyboard, pad and wheel, dry and wet.
+
+Keep ABS, traction control, pilot guidance and final approach choices independent. Check the aid history for records and compare aids-off runs with identical inputs. Retain the [throttle-only, wall-riding and recovery checks](#49--handling-and-visibility). Recheck landings, post-spin braking and deliberate reverse.
+
+#### 4.12.4 · Warnings, lap times and pit stops
+
+**Contact and track limits.** A wall hit alone must leave a lap eligible for a personal best. Keep the physical speed loss and damage. Suppress repeated alerts during a scrape. Separate proximity arrows and impact cues from track rulings. Count a sustained four-wheel excursion once, then wait for a clean rejoin. Show the reason, **1/3**, then **2/3 · next +3 s**. On the third race offence show **+3 s applied**, restart the count and carry the time into classification exactly once. Compare raw and adjusted times in a close finish. In solo driving explain any invalid lap without a race penalty.
+
+Save and reload a faster legal lap and ghost after a brush. A real cut, a cut followed by contact, recovery, reversing on a timed lap or pit service must still prevent a new best. Verify the same ruling in qualifying. Preserve gate and retry rules, previous bests and assistance classes. Check a second warning cycle, a lap boundary and a finish where the penalty changes position.
+
+**Pit trial.** Compare service on and off only in standalone three-lap road races with fixed weather and damage off. When off, hide strategy and requests, suppress radio calls and keep rivals out too. Check tyre wear and results before adopting the change. Retain service for long races, changing weather, repairs, weekends and series. Defer the full overhaul to a separate playtest covering call and cancel, safe entry, queuing, tyres and repairs, release into traffic, a single timing crossing and saved results.
+
 #### 4.13 · Practice lines
 
 Offer Off, Corners and Full lap in Practice and Time Trial on all three roads. Default to Off. Indicate braking, coasting and acceleration with both shape and colour. Calibrate legal entry, apex and exit paths against quick valid laps in dry and wet conditions, with different tyres and grip. Have each driver follow the line for a full lap on every road in both dry and wet conditions. Check track limits, the finish seam, braking distances and readability. Replaying identical inputs with the line on and off must preserve physics, timing and record eligibility.
+
+#### 4.13.1 · Reading the cars
+
+Light the rear lamps under braking and dim them on release. Keep the rain signal distinct. Give a loaded gear change or backfire one brief flame at the exhaust, timed to the sound. Check rejected shifts, reverse, jet propulsion and replay seeks for false flashes. Follow the player and rivals on dry and wet pavement, live and at quarter speed.
+
+Inspect the connection from each front hub to the chassis on all three cars. Make the uprights and wishbones visible through full lock, suspension travel and transformation. Check Garage and chase views. Refine rival helmets, visors, livery colours and seating under the canopy. Inspect the closest replay angle and a full grid on Low and Ultra+.
+
+#### 4.13.2 · Streetlights and underwater sound
+
+Compare current spacing with roughly half as many streetlights on busy night stretches. Match poles, light pools, rain and reflections. Keep the braking boards, apexes, rival silhouettes and start lights readable. Compare the same cockpit passes and frame times before choosing spacing per circuit.
+
+At Borealis, compare muting the continuous bubble sound with short, quieter bursts at entry and exit. Listen through both channels, in traffic, in reverse and in replay. Keep waterjet, wake and current cues audible. Repeat the 4.11.2 splash and frame-time checks.
 
 #### 4.14 · Canyon Flight
 
@@ -187,6 +242,12 @@ Fly a shallow dogleg into a rising outer arc through three offset rings. Line up
 **Both layouts.** Prototype each route with simple geometry before detailing it. Compare the old and new laps with both drivers. Check that each new bend creates a decision about line, speed or passing. Verify metre distances, world-to-course projection, scenery, collisions, every gate and retry, AI, map, preview, cameras, replays, timing, weekend or Tour progress and performance. Give each new layout a separate record identity. Keep old times and ghosts archived and never run them against different geometry.
 
 Repeat the [uncoached approaches](#48--landings-and-checkpoints). After a warm-up, each driver gets five Direct + Manual attempts per course. Aim for at least three clean landings per driver with every miss explained. Repeat with guidance and with traffic. Retain the old layout until the new one passes.
+
+#### 4.16 · Borealis Sound
+
+Prototype linked underwater bends between the slipways. Give the shallow Ice Slot an early turn-in and the deeper Current Channel a sweeping approach that sets up a pass before the merge. Keep both depth choices, three gates and room to resurface. Race each route alone and in traffic, Direct and Assisted. Compare line choice, split times, overtakes and sightlines against the original before adding scenery.
+
+Stage small shoals close to the car and larger fish farther beyond the bends. Use the existing wildlife to judge scale and motion at race speed. Keep gates, rivals and the exit clear in daylight and Aurora. Repeat the 4.14–4.15 layout checks, including AI, map, previews, replay and Tour progress. Test reverse crossings, every retry, ghost splits and wet braking after resurfacing. Check the 4.11.2 performance targets. Give the layout its own record identity and keep existing times and ghosts with the original course.
 
 #### 5.0 · Private racing
 

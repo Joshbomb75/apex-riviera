@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {pressure,buoyancy,cavitation,resistance,wakeAt} from '../src/dive/hydrodynamics.js'
 import {length,waterIn,waterOut,landing} from '../src/dive/course.js'
 import {DiveRace} from '../src/dive/race.js'
-import {filmAt} from '../src/dive/immersion.js'
+import {filmAt,bowSpray,canopyFilm,prepareCrossing} from '../src/dive/immersion.js'
 import {causticTexture} from '../src/dive/refraction.js'
 
 const hull={air:true,id:1,x:0,y:-18,vx:0,vz:-46,vertical:0,
@@ -173,8 +173,8 @@ test('Humpbacks follow their heading, clear the racing corridor and rewind on a 
   assert.deepEqual(sample(7.43),ref)
 })
 
-import {Vector4,PointLight,HemisphereLight,DirectionalLight} from 'three'
-import {hullWakes} from '../src/dive/ocean.js'
+import {Vector4,PointLight,HemisphereLight,DirectionalLight,Group,PerspectiveCamera} from 'three'
+import {hullWakes,sea} from '../src/dive/ocean.js'
 import {stationLight,polarLamps} from '../src/dive/polar-light.js'
 
 test('Surface wakes follow visible hulls at both slipways and clear on a replay seek',()=>{
@@ -223,4 +223,89 @@ test('Station warmth rolls off along the straight and fully hands over to dive l
   assert.deepEqual([hemi.color,sun.color],before)
   assert.deepEqual(lamps.map(l=>l.color.getHex()),[0xffb990,0x67dfff])
   assert.ok(lamps.every(l=>l.intensity===58))
+})
+
+test('Prepare splash variants only for the selected targets and restore state even on failure',()=>{
+  const scene=new Scene(),camera=new PerspectiveCamera()
+  const ocean=new Group(),wake=new Group(),rival=new Group(),road=new Group(),sun=new DirectionalLight()
+  const edge=['Borealis swell','Borealis calving shelf','Drifting brash ice'].map(name=>Object.assign(new Group(),{name}))
+  const spray=bowSpray(scene,{value:0},0).first
+  scene.add(sun,ocean,wake,rival,road,...edge)
+  const original={},linear={},rear={}
+  for(const [hdr,cockpit,fail] of [[linear,false,false],[linear,true,false],[null,false,false],[null,true,false],[null,true,true]]){
+    const scissor=new Vector4(8,16,320,180)
+    let current=original,enabled=false
+    const passes=[]
+    const renderer={
+      getRenderTarget:()=>current,setRenderTarget:rt=>current=rt,
+      getScissor:v=>v.copy(scissor),setScissor:(x,y,w,h)=>x.isVector4?scissor.copy(x):scissor.set(x,y,w,h),
+      getScissorTest:()=>enabled,setScissorTest:x=>enabled=x,
+      render(stage,view){
+        passes.push(current)
+        assert.equal(stage,scene)
+        assert.ok(enabled&&scissor.z===0&&scissor.w===0)
+        assert.ok(spray.visible)
+        for(const o of [sun,ocean,wake,spray])assert.ok(o.visible&&view.layers.test(o.layers))
+        for(const o of [rival,...edge])assert.equal(view.layers.test(o.layers),current===rear)
+        assert.ok(!view.layers.test(road.layers))
+        if(fail&&current===rear)throw Error('mirror failed')
+      }
+    }
+    const film={prepare(reserve){assert.equal(reserve,cockpit);assert.equal(current,null);passes.push('film')}}
+    const optics=hdr&&{hdr,prepareBeads(){assert.equal(current,null);passes.push('beads')}}
+    const run=()=>prepareCrossing(renderer,scene,camera,{
+      ocean,spray,wakes:[wake],optics,mirror:rear,rival,film,cockpit
+    })
+    if(fail)assert.throws(run,/mirror failed/)
+    else run()
+    assert.deepEqual(passes,[hdr,...(!hdr?[rear]:[]),...(!fail?['film']:[]),...(hdr?['beads']:[])])
+    assert.equal(current,original)
+    assert.deepEqual(scissor.toArray(),[8,16,320,180])
+    assert.equal(enabled,false)
+    assert.equal(spray.visible,false)
+    scene.traverse(o=>assert.equal(o.layers.mask,1))
+    assert.equal(camera.layers.mask,1)
+  }
+})
+
+test('A prepared cockpit reuses the film texture and replaces it exactly once on resize',()=>{
+  let w=800,prepared,copied,disposals=0
+  const renderer={
+    getDrawingBufferSize:size=>size.set(w,450),
+    initTexture:texture=>{prepared??=texture;texture.addEventListener('dispose',()=>disposals++)},
+    copyFramebufferToTexture:texture=>copied=texture,
+    render(){}
+  }
+  const film=canopyFilm(renderer,null)
+  film.prepare(false)
+  assert.equal(prepared,undefined)
+  film.draw(1,{s:0,canopy:1},2)
+  assert.equal(copied,undefined)
+  assert.equal(prepared.image.width,w)
+  film.draw(2,{s:waterIn,canopy:1},0)
+  assert.equal(copied,prepared)
+  assert.equal(disposals,0)
+  w=960
+  film.draw(3,{s:waterOut,canopy:1},0)
+  assert.notEqual(copied,prepared)
+  assert.equal(copied.image.width,960)
+  assert.equal(disposals,1)
+  film.dispose()
+  assert.equal(disposals,2)
+})
+
+test('Only reflective presets reserve a slipway target, released with the sea',()=>{
+  for(const [detail,reflection] of [[0,0],[4,0],[4,1]]){
+    const stage=new Scene()
+    const ocean=sea(stage,null,{value:0},false,detail,reflection,null,null)
+    const init=[]
+    let releases=0
+    ocean.prepare({initRenderTarget(target){
+      init.push([target.width,target.height])
+      target.addEventListener('dispose',()=>releases++)
+    }})
+    assert.deepEqual(init,reflection?[[1408,792]]:[])
+    ocean.dispose()
+    assert.equal(releases,reflection)
+  }
 })

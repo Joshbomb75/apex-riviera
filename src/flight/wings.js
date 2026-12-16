@@ -30,22 +30,28 @@ const railZ=[-.172,.997],deck=.415,axle=.198;
 const knuckleDrive=.488;
 // One atlas over the whole planform, with independent stencils for each
 // side. Each sleeve carries its own piece of the artwork as it slides.
-function paint({color,number,model,scale}){
+function paint({color,number,model,scale},existing){
   if(typeof document==='undefined')return null;
-  const canvas=document.createElement('canvas');
+  const canvas=existing?.image??document.createElement('canvas');
   canvas.width=4096*scale;canvas.height=896*scale;
   const c=canvas.getContext('2d');
   c.scale(scale,scale);
+  // For Garage, reserve alpha for the painted sections. Blend the selected
+  // pigment under the printed stencil without uploading a new 4K atlas.
+  function ink(col){
+    c.globalCompositeOperation=col===null?'destination-out':'source-over';
+    c.fillStyle=col??'#fff';
+  }
   const night='#101823', orange=color, pearl='#fffbeb';
   function polygon(color,...p){
-    c.fillStyle=color;c.beginPath();c.moveTo(p[0],p[1]);
+    ink(color);c.beginPath();c.moveTo(p[0],p[1]);
     for(let i=2;i<p.length;i+=2)c.lineTo(p[i],p[i+1]);
     c.closePath();c.fill();
   }
-  function rect(col,x,y,w,h){c.fillStyle=col;c.fillRect(x,y,w,h);}
+  function rect(col,x,y,w,h){ink(col);c.fillRect(x,y,w,h);}
   function text(str,x,y,size,color,side,skew=0){
     c.save();c.translate(x,y);c.scale(side,1);c.transform(1,0,-skew,1,0,0);
-    c.font='900 '+size+'px Arial, sans-serif';c.textAlign='center';c.fillStyle=color;
+    c.font='900 '+size+'px Arial, sans-serif';c.textAlign='center';ink(color);
     c.fillText(str,0,0);c.restore();
   }
   for(const side of [-1,1]){
@@ -91,7 +97,7 @@ function paint({color,number,model,scale}){
     text('R I V I E R A',502,530,55,'#ffa347',side);
     // Keep the two digits on opposite sides of the moving seam.
     for(const [radius,color] of [[218,night],[205,pearl],[195,night]]){
-      c.fillStyle=color;c.beginPath();c.arc(1530,314,radius,0,2*Math.PI);c.fill();
+      ink(color);c.beginPath();c.arc(1530,314,radius,0,2*Math.PI);c.fill();
     }
     text(number,1514,382,236,pearl,side,.14);
     text(model,1530,448,37,orange,side);
@@ -129,8 +135,12 @@ function paint({color,number,model,scale}){
   }
   // Plain swatch for vertex-coloured hardware in the same draw.
   rect('#fff',0,0,32,32);
+  if(existing){existing.needsUpdate=true;return existing}
   const map=new T.CanvasTexture(canvas);
   map.colorSpace=T.SRGBColorSpace;
+  // Include stencil coverage once when filtering fine lettering and
+  // stripes. Multiplying the filtered texel by alpha again darkens edges.
+  map.premultiplyAlpha=color===null;
   map.anisotropy=8;
   return map;
 }
@@ -142,7 +152,7 @@ function batch(){
   const color=new T.Color();
   function vertex(p,tint,u=.003,v=.986){
     pos.push(...p);uv.push(u,v);
-    color.setHex(tint);
+    color.set(tint);
     col.push(color.r,color.g,color.b);
     return pos.length/3-1;
   }
@@ -662,12 +672,29 @@ function glow(){
  * travel (0..1 over 2.6 s), roll in radians, and elapsed seconds. Every
  * transform is evaluated from absolute inputs so playback can seek freely.
  */
-export function createWings(car,{color='#ff6108',number='27',model='AX-27',scale=1,body=null}={}){
+export function createWings(car,{color='#ff6108',number='27',model='AX-27',scale=1,body=null,palette}={}){
   const group=mount(car,'AX-27 flight kit');
   group.userData.glow=glow();
-  const skin=new T.MeshStandardMaterial({map:paint({color,number,model,scale}),vertexColors:true,
+  const atlas={color:palette?null:color,number,model,scale};
+  const skin=new T.MeshStandardMaterial({map:paint(atlas),vertexColors:true,
     roughness:.31,metalness:.27,side:T.DoubleSide});
-  const paintColor=new T.Color(color).getHex();
+  if(palette){
+    const pigment={value:new T.Color(color)};
+    skin.onBeforeCompile=shader=>{
+      shader.uniforms.pigment=pigment;
+      shader.fragmentShader='uniform vec3 pigment;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+        vec4 stencil=texture2D(map,vMapUv);
+        diffuseColor.rgb*=stencil.rgb+pigment*(1.-stencil.a);
+      `);
+    };
+    car.userData.wingPaint=(next,code)=>{
+      pigment.value.setHex(next.primary);
+      if(code===atlas.model)return;
+      atlas.model=code;
+      paint(atlas,skin.map);
+    };
+  }
+  const paintColor=palette?.primary??new T.Color(color).getHex();
   const wings=[mechanism(group,skin,-1,body,paintColor),mechanism(group,skin,1,body,paintColor)];
   const drive=hydraulics(group);
   // Pack one half of the symmetric mechanism for the velocity pass.

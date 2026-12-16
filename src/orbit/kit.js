@@ -93,8 +93,8 @@ function plume(parent,point,axis,radius,reverse=false){
 
 // The payload stays inside a through-opening in the sidepod. Keep the
 // shell and doors on the car even when the stowed drive is culled.
-function pod(model,kit,side,paint,alloy,ceramic,light){
-  const accent=material(liveries.find(l=>l.name===model.userData.livery)?.trim??0xffb459);
+function pod(model,kit,side,paint,alloy,ceramic,light,trim){
+  const accent=material(trim??liveries.find(l=>l.name===model.userData.livery)?.trim??0xffb459);
   const steel=material(0x94acc7,.83,.22),carbon=material(0x101c2a),brass=material(0xf29944);
   function mount(parent,name){
     const part=new T.Group();
@@ -513,7 +513,7 @@ function pod(model,kit,side,paint,alloy,ceramic,light){
   };
 }
 
-export function createOrbitalKit(model,color){
+export function createOrbitalKit(model,color,trim){
   const kit=new T.Group();
   kit.name='Orbital flight kit';
   model.add(kit);
@@ -522,7 +522,7 @@ export function createOrbitalKit(model,color){
   const paint=material(color,.27,.21),panels=[],jets=[];
   for(const side of [-1,1]){
     panels.push(pressureCycle(shell(kit,side,alloy,ceramic,light)));
-    jets.push(pod(model,kit,side,paint,alloy,ceramic,light));
+    jets.push(pod(model,kit,side,paint,alloy,ceramic,light,trim));
   }
   return (c,t)=>{
     model.userData.thrusters=c.jets>0;

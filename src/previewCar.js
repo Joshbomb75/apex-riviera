@@ -1,5 +1,6 @@
-import {Color,Group,MathUtils} from 'three';
-import {createCar,createHelmet} from './car.js';
+import {Group,MathUtils} from 'three';
+import {createHelmet} from './car.js';
+import {garageCars,channels,paintwork} from './garage.js';
 import {getChassis,getLivery} from './constructor.js';
 import {createWings} from './flight/wings.js';
 import {createOrbitalKit} from './orbit/kit.js';
@@ -58,35 +59,40 @@ function parked(){
   };
 }
 
-// Only the pose scalars carry over on a Garage edit. The old scene can
-// release its meshes and materials independently.
+// Each discipline keeps its own equipment on a common moving mount. The
+// current pose survives a chassis swap, including interrupted transitions.
 export function createPreviewCar(settings,previous){
   let motion=previous?.snapshot()??parked();
-  const {chassis,livery}=settings;
-  const {primary}=getLivery(livery);
   const root=new Group(),cars=new Map();
   let current,wet;
 
   function body(kit){
     if(cars.has(kit))return cars.get(kit);
-    const model=createCar(primary,true,0,chassis,livery,kit);
-    const helmet=createHelmet(livery,kit==='orbit'||kit==='dive');
+    const {chassis,livery}=settings;
+    const garage=garageCars(settings,kit);
+    const model=garage.update();
+    const equipment=new Group();
+    const helmet=createHelmet(livery,kit==='orbit'||kit==='dive',channels);
+    equipment.add(helmet);
     let pose;
     if(kit==='flight'){
-      const wings=createWings(model,{
-        body:model,color:'#'+new Color(primary).getHexString(),
+      const wings=createWings(equipment,{
+        body:equipment,color:getLivery(livery).primary,palette:channels,
         number:model.name.split('#').pop(),model:getChassis(chassis).code,
         scale:settings.quality>1?1:.5
       });
       pose=(state,t)=>wings(state.deploy,state.bank,t,state);
-    }else if(kit==='orbit')pose=createOrbitalKit(model,primary);
-    else if(kit==='dive')pose=createDiveKit(model,primary);
-    if(kit)model.traverse(node=>{if(node.renderOrder===-1)node.visible=false});
+    }else if(kit==='orbit')pose=createOrbitalKit(equipment,channels.primary,channels.trim);
+    else if(kit==='dive'){
+      equipment.userData.chassisRoot=()=>equipment.parent;
+      pose=createDiveKit(equipment,channels.primary);
+    }
+    const paint=paintwork(equipment,livery);
+    model.add(equipment);
     model.userData.haloPost.opacity=1;
-    model.add(helmet);
     model.visible=false;
-    root.add(model);
-    const entry={model,helmet,pose};
+    root.add(model,garage.cache);
+    const entry={model,helmet,pose,equipment,garage,paint,code:getChassis(chassis).code};
     cars.set(kit,entry);
     return entry;
   }
@@ -101,7 +107,22 @@ export function createPreviewCar(settings,previous){
     // This is a presentation weight, so an interrupted move is reversible.
     const free=1-smoothstep(gridWeight,0,.52);
     const lift=free*motion.lift,wing=free*motion.wing,dive=free*motion.dive,spin=free*motion.spin;
-    const {model,helmet,pose}=body(kit);
+    const entry=body(kit);
+    const {helmet,pose,equipment,garage,paint}=entry;
+    // Only the body on screen may stand in for a pending Garage edit.
+    // A previously prepared kit can still hold the chassis from an older
+    // visit. Match the selection before its first visible frame, including
+    // both layers of a blend with the live grid.
+    const model=garage.update(still||gridWeight>0||entry.model!==current);
+    if(model!==entry.model){
+      entry.model=model;
+      entry.code=getChassis(settings.chassis).code;
+      model.userData.haloPost.opacity=1;
+      model.add(equipment);
+      root.add(model);
+    }
+    paint(settings.livery);
+    equipment.userData.wingPaint?.(getLivery(settings.livery),entry.code);
     const rain=lighting==='wet';
     if(model!==current||rain!==wet){
       if(current)current.visible=false;
@@ -138,6 +159,7 @@ export function createPreviewCar(settings,previous){
       state.jetY=.13*trim*power;
       state.impeller=36*t;
       pose(state,t);
+      if(kit==='flight')model.userData.wingMotion=equipment.userData.wingMotion;
     }
     return model;
   }
@@ -157,7 +179,9 @@ export function createPreviewCar(settings,previous){
     current=null;
     motion=parked();
   }
-  return {root,prepare,update,restore,park,
-    get settled(){return motion.phase===1},
+  function stop(){for(const {garage} of cars.values())garage.stop()}
+  function warmGarage(){cars.get(motion.kit)?.garage.warm()}
+  return {root,prepare,update,restore,park,stop,warmGarage,
+    get settled(){return motion.phase===1&&!cars.get(motion.kit)?.garage.pending},
     snapshot:()=>({...motion})};
 }

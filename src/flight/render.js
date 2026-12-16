@@ -217,7 +217,7 @@ export function createFlightGraphics(canvas,settings){
     wheel.visible=cockpit;
     cockpitAppearance(canvas,car,cockpit,settings);
     if(cockpit)wheel.userData.update(p.steer,Math.round(p.speed*3.6),p.gear,p.rpm,race.lap,p,t,wet,route.gates.length,settings.motion);
-    if(photo.active||view===4)frameCamera(camera,models,p,'flight');
+    if(photo.active||view===4)frameCamera(camera,models,p,'flight',race.cars.length);
     else eventCamera('flight',route,camera,car,p,view,t,settings,glance,behind);
     clouds(t,car);
     if(terrain.mist){

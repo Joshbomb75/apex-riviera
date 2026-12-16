@@ -351,5 +351,7 @@ export function createVisor(renderer,source,glow){
     material.dispose();
     plane.dispose();
   }
-  return {render,dispose};
+  // The dive renderer can stage the exit beads without creating a
+  // race state, seeding drops or advancing the live visor.
+  return {render,dispose,prepareBeads:view=>renderer.render(mesh,view)};
 }

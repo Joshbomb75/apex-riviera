@@ -315,11 +315,12 @@ function faceTexture(controls, knobs) {
 
 // UV coordinates go around the glove and along its length, allowing piping
 // and panels to follow the hand from the knuckles back to the cuff.
-function gloveMap(scheme) {
+function gloveMap(scheme,existing) {
   const primary='#'+new THREE.Color(scheme.primary).getHexString();
   const trim='#'+new THREE.Color(scheme.trim).getHexString();
   const lining='#'+new THREE.Color(scheme.secondary).getHexString();
-  const ctx = canvas(1024, 768);
+  const ctx = existing?existing.image.getContext('2d'):canvas(1024, 768);
+  if(existing)ctx.reset();
   ctx.fillStyle = '#131e2c';
   ctx.fillRect(0, 0, 1024, 768);
   function path(points, fill, stroke, width) {
@@ -390,7 +391,8 @@ function gloveMap(scheme) {
   for (let y = 0; y < 768; y += 5) {
     for (let x = (y & 1) * 3; x < 1024; x += 6) ctx.fillRect(x, y, 2, 3);
   }
-  return map(ctx);
+  if(existing)existing.needsUpdate=true;
+  else return map(ctx);
 }
 
 // Procedural knitted fabric. The same thread normal field deforms the cuff,
@@ -538,8 +540,8 @@ function sleeveGeometry({primary,trim}) {
   return geometry;
 }
 
-export function createWheel(liveryIndex=0, customPage) {
-  const scheme=getLivery(liveryIndex);
+export function createWheel(liveryIndex=0, customPage, palette) {
+  const scheme=palette??getLivery(liveryIndex);
   const {primary,trim}=scheme;
   const column = new THREE.Group();
   const rotor = new THREE.Group();
@@ -558,7 +560,8 @@ export function createWheel(liveryIndex=0, customPage) {
     [0, -46, 'STRAT', '#00f9e9', turquoise],
     [49, -46, 'DIFF', '#9bb9ff', 0x5497ff],
   ];
-  const gl = gloveMap(scheme);
+  const gl = gloveMap(getLivery(liveryIndex));
+  if(palette)column.userData.repaint=next=>gloveMap(next,gl);
   const {normalMap,albedo}=fabric();
   const skin = new THREE.MeshStandardMaterial({ map:gl, normalMap, roughness: .76 });
   const cloth = new THREE.MeshStandardMaterial({ map:albedo,normalMap,vertexColors:true, roughness:.77 });

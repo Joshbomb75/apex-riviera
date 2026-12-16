@@ -33,10 +33,15 @@ window.advance=millis=>window.nextFrame(last+millis)
 const bundle=await build({
   bundle:true,write:false,stdin:{contents:main+probe,resolveDir:process.cwd()+'/src'},
   plugins:[{name:'observe-drive',setup(b){
-    b.onLoad({filter:/[\\/]src[\\/]flight[\\/]event\.js$/},({path})=>({
-      contents:read(path).replace('await graphics.prepare?.();','if(window.captures)await graphics.prepare?.();')
+    b.onLoad({filter:/[\\/]src[\\/]flight[\\/]event\.js$/},({path})=>{
+      // Leave every argument intact for rendered shots, including traffic.
+      const event=read(path),prepare='await graphics.prepare?.('
+      assert.equal(event.split(prepare).length,2,'expected one event preparation call')
+      const contents=event.replace(prepare,'if(window.captures)'+prepare)
         .replace(/race\.tick\(step,([^;]+)\);/,'const driveControls=$1;race.tick(step,driveControls);sampleStep(race.player,driveControls);')
-    }))
+      assert.ok(contents.includes('if(window.captures)'+prepare),'capture preparation probe')
+      return {contents}
+    })
     b.onLoad({filter:/[\\/]src[\\/](graphics|(?:flight|orbit|dive)[\\/]render)\.js$/},({path})=>({
       contents:read(path).replace('renderFrame(renderer,scene,camera,',`
         window.shot={view,behind:!!frame.behind,look:[glance.x,glance.y],pose:camera.matrixWorld.toArray(),fov:camera.fov,model:car.name,

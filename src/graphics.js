@@ -1,9 +1,10 @@
 import {photo} from './photo.js';
 import {FreeLook,apexOffset,rearCamera} from './freeLook.js';
 import {frameCamera,renderFrame} from './photoLens.js';
-import {menuCamera,menuTime} from './menuCamera.js';
+import {menuCamera,menuTime,reducedMotion} from './menuCamera.js';
 import {circuitPreview} from './circuitPreview.js';
-import {releaseScene,rendererDisposer} from './sceneResources.js';
+import {garageCars,channels,paintwork} from './garage.js';
+import {rendererDisposer} from './sceneResources.js';
 import {cloudVolume,cloudShader,configureAir} from './daylight.js';
 import {sunCascades} from './cascades.js';
 import {solarDirection,sunsetPhase} from './golden.js';
@@ -16,6 +17,7 @@ import {createReflection} from './reflection.js';
 import {createRain} from './rain.js';
 import {createCelebration} from './finish.js';
 import {shot} from './film.js';
+import {roadReplayCamera} from './replayCamera.js';
 import * as T from 'three';
 import { createCar, createHelmet } from './car.js';
 import { createWheel } from './wheel.js';
@@ -324,9 +326,10 @@ export function rearView(car){
   const rt=new T.WebGLRenderTarget(720,144);
   rt.texture.colorSpace=T.SRGBColorSpace;
   const shake=[new T.Vector2(),new T.Vector2()];
-  car.userData.mirrors.forEach((mat,i)=>{
-    mat.userData.bindGlass(rt.texture,shake[i]);
-  });
+  function bind(model){
+    model.userData.mirrors.forEach((mat,i)=>mat.userData.bindGlass(rt.texture,shake[i]));
+  }
+  bind(car);
   function vibrate(t,p,amount){
     const drive=amount*(Math.min(1,(p.speed/73)**2)+p.shock*.72+p.impact+.12*p.rpm);
     // UV shifts keep the glass vibrating at display rate even if the
@@ -338,7 +341,7 @@ export function rearView(car){
       shake[i].set(.0016*Math.sin(phase*.72)+flex,.008*Math.sin(phase)+.003*Math.sin(t*144+i)+.01*knock).multiplyScalar(drive);
     }
   }
-  return {rt,camera,vibrate};
+  return {rt,camera,vibrate,bind};
 }
 
 export function createGraphics(canvas,settings){
@@ -383,15 +386,19 @@ export function createGraphics(canvas,settings){
   const rain=createRain(scene);
   const celebration=createCelebration(scene);
   const ghost=createGhost(scene,track);
-  const models=colors.map((color,i)=>createCar(color,i===0,i,settings.chassis,settings.livery));
-  scene.add(...models);
-  let car=models[0], wheel=createWheel(settings.livery);
+  const garage=garageCars(settings);
+  let car=garage.update();
+  const models=colors.map((color,i)=>i?createCar(color,false,i):car);
+  scene.add(...models,garage.cache);
+  const wheel=createWheel(settings.livery,undefined,channels);
+  const dress=paintwork(wheel,settings.livery);
   car.add(wheel);
-  let rear=rearView(car);
+  const rear=rearView(car);
   const axis=new T.Matrix4(), pos=new V(), look=new V(), target=new V();
   let wasMenu=false,mirrorTime=0,headRoll=0,longG=0,latG=0,camAngle=0,signal=0;
   // A helmet is only visible when looking at the car from outside.
-  let helmet=createHelmet(settings.livery);
+  const helmet=createHelmet(settings.livery,false,channels);
+  const repaint=paintwork(helmet,settings.livery);
   car.add(helmet);
   const cascades=sunCascades(scene,sun);
   const driver=new HelmetMotion();
@@ -439,7 +446,8 @@ export function createGraphics(canvas,settings){
   addEventListener('resize',updateSettings);
   let lastRecovery=-1,lastFrameTime=-1,pendingCar=false;
   function draw(dt,t,race,lap,menu,behind,film=null,pad=null){
-    if(pendingCar)replaceCar();
+    if(pendingCar)replaceCar(!menu||preview.returning||reducedMotion());
+    if(!menu)garage.pause();
     if(menu)t=menuTime(t);
     renderer.info.reset();
     wind.value=t;
@@ -483,6 +491,9 @@ export function createGraphics(canvas,settings){
     helmet.visible=!cockpit;
     helmet.userData.update?.(p,dt);
     if(car.userData.haloPost)car.userData.haloPost.opacity=cockpit?[.17,1,0][settings.halo]:1;
+    // The hands and wheel are hidden in Garage. Update their final paint
+    // once on the next cockpit frame, even if the user skipped the preview.
+    if(cockpit)dress(settings.livery);
     if(cockpit)wheel.userData.update(p.steer,Math.round(speed*3.6),p.gear,p.rpm,lap,p,t,wet,0,settings.motion);
     const world=(v,x,y,z)=>v.set(x,y,z).applyQuaternion(car.quaternion).add(car.position);
     const fov=(angle)=>{
@@ -501,7 +512,9 @@ export function createGraphics(canvas,settings){
     } else if(menu){
       menuCamera(camera,look,t,car);
       headRoll=longG=latG=camAngle=signal=0;
-    } else if((view===4||movingCam)&&p.pitPhase==='service'){
+    } else if(film?.kind==='replay'&&(view===4||movingCam)){
+      roadReplayCamera(camera,track,race.cars,p,film.time,view===4,safeOffset);
+    } else if(movingCam&&p.pitPhase==='service'){
       // Overhead garage camera follows the jack and the near tyre crew.
       const elapsed=2.6-p.serviceLeft;
       world(camera.position,-4.15,3.42,-3.3+elapsed*.64);
@@ -510,17 +523,6 @@ export function createGraphics(canvas,settings){
       camera.lookAt(look);
       fov(61);
       avoidance=0;
-    } else if(view===4){
-      // Cameras are anchored above the outside wall of each short section.
-      // Use a shorter lens as the car crosses beneath the camera.
-      const post=(Math.floor((p.s+18)/54)+.39)*54;
-      const f=track.sample(post);
-      const side=Math.abs(track.curvature(post))>.001?-Math.sign(track.curvature(post)):Math.sign(Math.cos(post));
-      camera.position.copy(f.pos).addScaledVector(f.up,4.48).addScaledVector(f.right,side*8.44);
-      world(look,0,.66,-.5);
-      camera.up.copy(Y);
-      camera.lookAt(look);
-      fov(clamp(13+266/(camera.position.distanceTo(look)+1),18,64));
     } else if(movingCam){
       let [x,y,z,aimX,aimY,aimZ,angle]=shot(film.kind,film.time);
       if(film.kind!=='intro'){
@@ -664,40 +666,42 @@ export function createGraphics(canvas,settings){
       car.visible=true;
     }
   }
-  function changeCar(){
-    // Editing a flight car should only build that car. Defer the road
-    // copy until it will actually be seen, coalescing any further edits.
-    pendingCar=true;
-    if(!preview.offGrid)replaceCar();
+  function warmGarage(){
+    if(preview.offGrid)preview.warmGarage();
+    else garage.warm();
   }
-  function replaceCar(){
-    pendingCar=false;
-    const old=car;
-    scene.remove(old);
-    rear.rt.dispose();
-    car=models[0]=createCar(colors[0],true,0,settings.chassis,settings.livery);
-    wheel=createWheel(settings.livery);
-    helmet=createHelmet(settings.livery);
+  function changeCar(){
+    // Keyboard repeat and bursts of controller changes coalesce before draw.
+    pendingCar=true;
+    warmGarage();
+  }
+  function replaceCar(immediate){
+    const next=garage.update(immediate);
+    pendingCar=garage.pending;
+    repaint(settings.livery);
+    if(next===car)return;
+    car=models[0]=next;
     car.add(wheel,helmet);
-    rear=rearView(car);
+    rear.bind(car);
     scene.add(car);
     car.userData.setWet(wet);
-    rear.rt.setSize(profile.mirrorWidth,profile.mirrorWidth/5);
-    mirrorTime=0;
-    // Keep shared tyres, materials and texture atlases alive across changes.
-    releaseScene(old,scene);
+    // Mirror target, sky and lens all outlive a change of body.
     wasMenu=false;
     renderer.shadowMap.needsUpdate=true;
   }
   const preview=circuitPreview(renderer,scene,settings,
     ()=>track.id+'-'+(wet?'wet':golden?'golden':'dry'));
-  const dispose=rendererDisposer(renderer,scene,updateSettings,()=>{
+  function stopGarage(){
+    garage.stop();
     preview.clear();
+  }
+  const dispose=rendererDisposer(renderer,scene,updateSettings,()=>{
+    stopGarage();
     rear.rt.dispose();
     reflect.dispose();
     optics?.dispose();
     cascades.dispose();
     sky.dispose();
   });
-  return {renderer,track,draw,resetLook:()=>glance.reset(),updateSettings,scene,camera,changeCar,preview,dispose};
+  return {renderer,track,draw,resetLook:()=>glance.reset(),updateSettings,scene,camera,changeCar,warmGarage,stopGarage,preview,dispose};
 }

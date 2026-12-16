@@ -228,5 +228,8 @@ export function sea(scene,grain,clock,night,detail,reflection,shoreMap,focus){
     water.visible=true
   }
   function wakes(models,cars){uniforms.crossing.value=hullWakes(trails,models,cars)}
-  return {reflect,wakes,dispose(){target?.dispose()}}
+  // Allocate the existing slipway target once while loading. Keep the
+  // reflected camera and its draws confined to the live waterline.
+  function prepare(renderer){if(target)renderer.initRenderTarget(target)}
+  return {reflect,wakes,prepare,dispose(){target?.dispose()}}
 }

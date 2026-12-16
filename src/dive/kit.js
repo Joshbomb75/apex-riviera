@@ -62,7 +62,7 @@ function skin(section,steps,point){
 // shells park concentrically inside it; none translate through the tyre.
 function fairing(kit,mounts,model,side,front,color){
   const key=(front?'F':'R')+(side<0?'L':'R');
-  const upright=model.getObjectByName(key+' upright');
+  let body,upright;
   const half=front?.154:.196;
   const crown=new T.Group(),carrier=new T.Group();
   crown.name=key+' cassette';
@@ -133,6 +133,12 @@ function fairing(kit,mounts,model,side,front,color){
     panels.push({leaf,dir,end});
   }
   return amount=>{
+    // Garage keeps the moving cassettes when the body underneath changes.
+    const current=model.userData.chassisRoot?.()??model;
+    if(body!==current){
+      body=current;
+      upright=body.getObjectByName(key+' upright');
+    }
     crown.position.copy(upright.position);
     crown.quaternion.copy(upright.quaternion);
     carrier.visible=amount>0;
@@ -153,11 +159,19 @@ function fairing(kit,mounts,model,side,front,color){
 
 // Air entrained at the nozzle breaks up into a narrow, turbulent wake. The
 // analytic swirl, expansion, buoyancy and lifetime all rewind with the clock.
-function wake(parent,side){
+function wakeGeometry(side){
   const geo=new T.BufferGeometry(),n=608;
   const seeds=[],rand=random(5907+side);
   for(let i=0;i<n;i++)seeds.push(i/n,rand(),rand());
   geo.setAttribute('position',new T.Float32BufferAttribute(seeds,3));
+  return geo;
+}
+
+// The two seed fields are identical on every hull. Keep the buffers local
+// to one renderer and leave power, trim and cavitation per nozzle.
+function wake(parent,side,wakes){
+  if(!wakes.has(side))wakes.set(side,wakeGeometry(side));
+  const geo=wakes.get(side);
   const uniforms={clock:{value:0},power:{value:0},vapor:{value:0},trim:{value:new T.Vector2()}};
   const mat=new T.ShaderMaterial({
     uniforms,transparent:true,depthWrite:false,
@@ -425,7 +439,7 @@ function hydroplane(pump,side,color){
   };
 }
 
-function waterjet(kit,mounts,side,color){
+function waterjet(kit,mounts,side,color,wakes){
   const pump=new T.Group(),nozzle=new T.Group(),rotor=new T.Group();
   pump.name=(side<0?'Port':'Starboard')+' waterjet';
   nozzle.name='Vector nozzle';
@@ -514,7 +528,7 @@ function waterjet(kit,mounts,side,color){
   blades.finish();
   nozzle.position.z=.389;
   const hatch=bay(mounts,side,color),spar=yoke(kit,side);
-  const plane=hydroplane(pump,side,color),trail=wake(nozzle,side);
+  const plane=hydroplane(pump,side,color),trail=wake(nozzle,side,wakes);
   return (c,t)=>{
     const j=c.jets;
     hatch(j);
@@ -538,7 +552,7 @@ function waterjet(kit,mounts,side,color){
   };
 }
 
-export function createDiveKit(model,color){
+export function createDiveKit(model,color,wakes=new Map()){
   const kit=new T.Group();
   kit.name='Borealis dive kit';
   const mounts=new T.Group();
@@ -551,7 +565,7 @@ export function createDiveKit(model,color){
   for(const side of [-1,1]){
     canopy.push(pressureCycle(shell(kit,side,rim,collar,light)));
     skirts.push(fairing(kit,mounts,model,side,true,color),fairing(kit,mounts,model,side,false,color));
-    pumps.push(waterjet(kit,mounts,side,color));
+    pumps.push(waterjet(kit,mounts,side,color,wakes));
   }
   return (c,t)=>{
     // Include raised pressure panels and outboard pump jets in the car's

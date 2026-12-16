@@ -541,6 +541,7 @@ function garage(fromRace){
   pads.suspendRepeat();
   if(!fromRace)refreshRoad();
   garageFromRace=fromRace;
+  g.warmGarage?.();
   customize();
 }
 function closeGarage(){
@@ -1636,6 +1637,8 @@ const graphicsLost=watchGraphics({
     benchmark?.dispose();
     benchmark=null;
     photo.close();
+    // No pending body, panorama or upload should outlive the lost context.
+    g?.stopGarage?.();
   }
 });
 const flightOptions={settings,key,panel,keys,graphicsLost,showCourse,tyrePanel,toggleTelemetry,

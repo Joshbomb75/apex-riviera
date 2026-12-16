@@ -17,7 +17,7 @@ import {createOptics} from '../optics.js';
 import * as course from './course.js';
 import {sample,distance,landing,gates} from './course.js';
 import {createDiveKit,createDiveWheel} from './kit.js';
-import {canopyFilm,bowSpray} from './immersion.js';
+import {canopyFilm,bowSpray,prepareCrossing} from './immersion.js';
 import {createSound} from './sound.js';
 
 const {sin,cos,max}=Math;
@@ -26,11 +26,11 @@ const V=(...p)=>new T.Vector3(...p);
 const up=V(0,1,0);
 const colors=[0xff5d0a,0x0fe2c7,0xffb815,0x2a75f0,0xfafcfc];
 
-function makeCar(scene,id,settings){
+function makeCar(scene,id,settings,wakes){
   const player=id===0,primary=player?getLivery(settings.livery).primary:colors[id];
   const model=createCar(primary,player,id,settings.chassis,settings.livery,'dive');
 
-  const pose=createDiveKit(model,primary);
+  const pose=createDiveKit(model,primary,wakes);
   const helmet=createHelmet(player?settings.livery:0,true);
   model.add(helmet);
   const contacts=[];
@@ -91,9 +91,9 @@ export function createDiveGraphics(canvas,settings){
   let ghostHeight=0;
   const presentation={surface:{weather:false,damp:0,rain:0}};
   const optics=quality?createOptics(renderer):null;
-  const entries=[],models=[];
+  const entries=[],models=[],wakes=new Map();
   function appendCar(){
-    const entry=makeCar(scene,entries.length,settings);
+    const entry=makeCar(scene,entries.length,settings,wakes);
     entries.push(entry);models.push(entry.model);
   }
   appendCar();
@@ -139,7 +139,7 @@ export function createDiveGraphics(canvas,settings){
     wheel.visible=cockpit;
     cockpitAppearance(canvas,car,cockpit,settings);
     if(cockpit)wheel.userData.update(p.steer,Math.round(p.speed*3.6),p.gear,p.rpm,race.lap,p,t,false,gates.length,settings.motion);
-    if(photo.active||view===4)frameCamera(camera,models,p,'dive');
+    if(photo.active||view===4)frameCamera(camera,models,p,'dive',race.cars.length);
     else eventCamera('dive',course,camera,car,p,view,t,settings,glance,behind);
     if(budget.shadow){
       const grid=budget.shadow/(2*radius),q=light.shadow.camera.quaternion;
@@ -182,6 +182,18 @@ export function createDiveGraphics(canvas,settings){
     }
     lastView=behind?null:view;
   }
+  async function prepare({traffic=false}={}){
+    await prepareCar(renderer,scene,camera,car,sky,{cascades,budget,optics});
+    if(renderer.getContext().isContextLost())return;
+    sound.prepareReflection(renderer);
+    // A seat change can happen on the slipway itself. Use the first
+    // actual traffic car for the Low mirror, including on Chase starts.
+    if(!optics&&traffic&&models.length===1)appendCar();
+    prepareCrossing(renderer,scene,camera,{
+      ocean:sound.ocean,spray:spray.first,wakes:car.getObjectsByProperty('name','Waterjet wake'),
+      optics,film,cockpit:settings.view===0,mirror:rear.rt,rival:models[1]
+    });
+  }
   const dispose=rendererDisposer(renderer,scene,resize,()=>{
     film.dispose();
     sound.dispose();
@@ -190,6 +202,5 @@ export function createDiveGraphics(canvas,settings){
     cascades.dispose();
     sky.dispose();
   });
-  return {draw,resetLook:()=>glance.reset(),resize,dispose,renderer,scene,camera,
-    prepare:()=>prepareCar(renderer,scene,camera,car,sky,{cascades,budget,optics})};
+  return {draw,resetLook:()=>glance.reset(),resize,dispose,renderer,scene,camera,prepare};
 }

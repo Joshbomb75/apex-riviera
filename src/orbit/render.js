@@ -135,7 +135,7 @@ export function createOrbitGraphics(canvas,settings){
     wheel.visible=cockpit;
     cockpitAppearance(canvas,car,cockpit,settings);
     if(cockpit)wheel.userData.update(p.steer,Math.round(p.speed*3.6),p.gear,p.rpm,race.lap,p,t,false,gates.length,settings.motion);
-    if(photo.active||view===4)frameCamera(camera,models,p,'orbit');
+    if(photo.active||view===4)frameCamera(camera,models,p,'orbit',race.cars.length);
     else eventCamera('orbit',course,camera,car,p,view,t,settings,glance,behind);
     if(budget.shadow){
       const grid=budget.shadow/(2*radius),q=light.shadow.camera.quaternion;
