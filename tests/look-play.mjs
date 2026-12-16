@@ -74,7 +74,7 @@ function controller({course,asphalt,captures}){
     window.driver={s,x,y,speed,gear,bank,pitch,heading,steer,air,aided,resets,
       steering:input.steer,climb:input.pitch}
     const values=[s,x,y??0,speed,gear,bank,pitch,heading,steer,p.yaw??0,p.vertical??0,
-      input.steer,input.pitch??0,input.throttle,input.brake,input.shift??0]
+      input.steer,input.pitch??0,input.throttle,input.brake,input.shift??0,+input.digital]
     if(!values.every(Number.isFinite))throw Error('Invalid telemetry '+values)
     trace.push(values)
   }
@@ -178,9 +178,13 @@ async function drive(browser,course){
     const rear=await run({ms:250,step:125,buttons:[7]})
     checkRear(rear,look)
     assert.equal(rear.view,0)
+    const speed=page.locator(asphalt?'#speed':'.raceSpeed:visible b')
+    assert.equal(await speed.isVisible(),look,'Show speed when looking back hides the wheel')
+    if(look)assert.equal(await speed.textContent(),String(Math.round(rear.speed*3.6)))
     if(look)await page.keyboard.up('Space')
     const launch=await run({ms:(delay[course]??5750)-3500,step:125,buttons:[7]})
     checkRear(launch,false)
+    assert.ok(!await speed.isVisible(),'Cockpit instruments return after release')
     assert.ok(launch.view===0&&launch.helmet&&launch.fov===74)
     assert.ok(launch.speed>10&&launch.s>0,JSON.stringify(launch))
     if(asphalt)assert.equal(launch.gear,1)
@@ -260,6 +264,46 @@ async function drive(browser,course){
   await run({ms:50})
   checkRear(await run({ms:50,buttons:[4]}),true)
   assert.equal((await run({ms:50,disconnect:true})).mode,paused)
+  // Resuming with the mouse before plugging back in must not turn the
+  // first poll of an already-held LB or stick into a camera command.
+  await click('Resume')
+  const reconnected=await run({ms:100,buttons:[4],right:[1,0]})
+  checkRear(reconnected,false)
+  assert.deepEqual(reconnected.look,[0,0])
+  await run({ms:50})
+  checkRear(await run({ms:50,buttons:[4]}),true)
+  if(course==='azur'){
+    // Release the steering input while still accelerating. Switching the
+    // device used for prompts used to change the steering unwind rate.
+    for(const keyboard of [true,false])for(const action of ['none','rear','telemetry']){
+      await page.keyboard.press('Escape')
+      await mode(paused)
+      await run({ms:50})
+      await click('Restart')
+      await mode(live)
+      await page.evaluate(()=>{window.trace=[]})
+      const buttons=keyboard?[]:[7]
+      if(keyboard)await page.keyboard.down('w')
+      await run({ms:5500,step:125,buttons})
+      if(keyboard)await page.keyboard.down('d')
+      await run({ms:250,buttons,left:keyboard?[0,0]:[.65,0]})
+      if(keyboard)await page.keyboard.up('d')
+      if(action!=='none'){
+        if(keyboard)buttons.push(action==='rear'?4:13)
+        else await page.keyboard.down(action==='rear'?'Space':'t')
+      }
+      const state=await run({ms:1550,buttons})
+      checkRear(state,action==='rear')
+      if(keyboard)await page.keyboard.up('w')
+      else if(action!=='none')await page.keyboard.up(action==='rear'?'Space':'t')
+      const changed=await page.evaluate(baseline=>{
+        if(baseline)window.reference=trace
+        if(trace.length!==reference.length)throw Error('Mixed-device step count changed')
+        return trace.findIndex((row,i)=>row.some((v,k)=>v!==reference[i][k]))
+      },action==='none')
+      assert.equal(changed,-1,(keyboard?'Keyboard':'Gamepad')+' steering changed on '+action)
+    }
+  }
   assert.deepEqual(errors,[])
   console.log(courses[course],ticks,'identical physics steps,',asphalt?'four cameras and rear view':'four cameras and rear view in Direct')
   await page.close()

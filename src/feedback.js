@@ -106,22 +106,26 @@ export function gripDisplay(root){
   const ground=find('#onGround'),pilot=find('#offGround'),readings=find('#offGround dl');
   const wheels=root.querySelectorAll('#rubber div'),discs=root.querySelectorAll('#rotors span');
   const message=find('#handling'),forces=find('#loadG'),aero=find('#loadAero');
-  const pressure=find('#coldPressure'),road=find('#roadReadout');
+  const pressure=find('#coldPressure'),roadReadout=find('#roadReadout');
   const rotors=find('#rotors'),condition=find('#condition');
-  let last=-1,front=false,rear=false,course,previousDirection;
+  let last=-1,front=false,rear=false,course,previousDirection,previousRecovery;
   return (player,enabled,now,surface,race)=>{
     if(!enabled){root.hidden=true;return}
-    const id=race?.course;
+    const road=race?.road;
+    const id=road?race.course:undefined;
+    const recovery=player.resets??race?.recoveryTime;
     const kind=id==='orbit'||id==='dive'?id:'flight';
     const mode=player.air?kind:'road';
     const direction=mode==='dive'?(player.vz>0||player.waterReverse?'Reverse':player.vz<0?'Forward':'Stopped'):null;
-    const changed=root.hidden||id!==course||root.dataset.mode!==mode;
-    // A direction change should agree with the main HUD on that frame.
+    // Match the primary instruments immediately after a recovery, even
+    // when both sides of the cut are in the same flight or road mode.
+    const changed=root.hidden||id!==course||root.dataset.mode!==mode||recovery!==previousRecovery;
     if(!changed&&direction===previousDirection&&now-last<50)return;
     previousDirection=direction;
+    previousRecovery=recovery;
     last=now;
     if(changed){
-      const host=root.ownerDocument?.getElementById(race?kind+'HUD':'hud');
+      const host=root.ownerDocument?.getElementById(road?kind+'HUD':'hud');
       if(host&&root.parentElement!==host)host.append(root);
       root.hidden=false;
       root.dataset.mode=mode;
@@ -137,7 +141,7 @@ export function gripDisplay(root){
       });
       return;
     }
-    const car=race?race.road.cars[player.id]:player;
+    const car=road?road.cars[player.id]:player;
     set(pressure,Number.isFinite(car.pressure)?'Cold '+car.pressure+' psi':'');
     const target=targetTemperature(car.compound);
     rotors.hidden=!car.brakeTemp;
@@ -164,13 +168,13 @@ export function gripDisplay(root){
     const edge=front&&rear?'Grip limit':front?'Front limit':rear?'Rear limit':'';
     message.className=reason||edge?'warn':'';
     set(message,reason||(car.absActive?'ABS active':car.tcActive?'Traction control':edge||'Balanced'));
-    set(forces,'Lat '+car.latG.toFixed(1)+' G    Long '+car.longG.toFixed(1)+' G');
+    set(forces,'Lat '+fixed(car.latG,'G')+'    Long '+fixed(car.longG,'G'));
     set(aero,'Downforce   '+(car.downforce*.001).toFixed(1)+' kN');
     // The dive's surface sampler is shared across competitors. Read the
     // driver's four contact patches, never the last car to visit it.
     const film=car.water?Math.round(25*car.water.reduce((a,b)=>a+b,0)):
       surface?.wet?Math.round(100*surface.waterAt(car.s,car.x)):0;
-    set(road,(film?'Water '+film+'%':'Dry')+(race?'':'    Wake '+Math.round(car.dirtyAir*100)+'%'));
+    set(roadReadout,(film?'Water '+film+'%':'Dry')+(road?'':'    Wake '+Math.round(car.dirtyAir*100)+'%'));
     const notes=[];
     if(car.brakeTemp){
       if(car.brakeFade>.07)notes.push('Fade '+Math.round(car.brakeFade*100)+'%');

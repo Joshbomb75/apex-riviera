@@ -69,7 +69,7 @@ export function createHud(track){
     const rank=standings(rounds,rounds.length).findIndex(r=>r.id===0)+1;
     print('liveRank','P'+rank+'  /  +'+racePoints[order.indexOf(0)]+' pts');
   }
-  function display(s,settings,pad,best){
+  function display(s,settings,pad,best,behind=false){
     const {player:p,race,solo}=s;
     el('field').hidden=solo;
     print('rankLabel',solo?'Session':'Position');
@@ -103,7 +103,7 @@ export function createHud(track){
     championship(s);
     print('rank',solo?'Solo':'P'+s.position); print('lap',s.lap);
     print('time',duration(s.elapsed));print('best',duration(best));
-    el('dash').hidden=settings.view===0;
+    el('dash').hidden=settings.view===0&&!behind;
     print('speed',Math.round(p.speed*3.6));print('gear',p.gear<0?'R':p.gear);
     bar('tach',p.rpm);bar('throttle',p.throttle);bar('brake',p.brake);
     el('signals').hidden=s.countdown<=0;

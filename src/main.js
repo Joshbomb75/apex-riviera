@@ -1348,9 +1348,11 @@ function readPad(now){
   const menu=!['drive','sky','film','skyReplay'].includes(mode);
   const manual=pads.manual;
   const sample=pads.read(navigator.getGamepads?.()||[],menu,now,settings.nintendo);
+  const hadPad=!!pad;
   pad=sample.pad;
   padState=sample.buttons;
-  if(menu||sample.disconnected||!padState[4])padRear=false;
+  // The first poll after reconnect can report a held LB as a new edge.
+  if(menu||!hadPad||sample.disconnected||!padState[4])padRear=false;
   else if(sample.edges[4]&&(mode==='sky'||mode==='drive'))padRear=true;
   if(mode==='gamepad'){
     if(manual!==pads.manual)padMenu(selected);
@@ -1381,18 +1383,26 @@ function readPad(now){
     if(mode!==sourceMode)break;
   }
 }
+// Steering unwind depends on the last driving device. Looking back or
+// changing the HUD can switch button prompts without changing that device.
+let digitalSteering=true;
 function controls(){
   const key=(a,b)=>Number(keys.has(a)||keys.has(b));
   const kb=key('KeyD','ArrowRight')-key('KeyA','ArrowLeft');
   const analog=wheel.input;
   const x=pad?.axes[0]||0;
   const axis=Math.sign(x)*Math.max(0,Math.abs(x)-settings.deadzone)/(1-settings.deadzone);
+  const throttle=key('KeyW','ArrowUp'),brake=key('KeyS','ArrowDown');
+  const rt=pad?.buttons[7]?.value||0,lt=pad?.buttons[6]?.value||0;
+  if(kb||axis||analog)digitalSteering=!!kb;
+  else if(throttle||brake)digitalSteering=true;
+  else if(rt>.08||lt>.08)digitalSteering=false;
   return {
     manual:settings.manual,setup:settings,shift,deploy:!!(keys.has('ShiftLeft')||keys.has('ShiftRight')||padState[5]),
     wheel:!!analog && !kb && !axis,
-    steer:kb||axis||analog?.steer||0,throttle:Math.max(analog?.throttle||0,key('KeyW','ArrowUp'),pad?.buttons[7]?.value||0),
-    brake:Math.max(analog?.brake||0,key('KeyS','ArrowDown'),pad?.buttons[6]?.value||0),
-    digital:kb!==0||(axis===0&&!padUsed&&!analog),assist:settings.assist,abs:settings.abs,tc:settings.tc
+    steer:kb||axis||analog?.steer||0,throttle:Math.max(analog?.throttle||0,throttle,rt),
+    brake:Math.max(analog?.brake||0,brake,lt),
+    digital:digitalSteering,assist:settings.assist,abs:settings.abs,tc:settings.tc
   };
 }
 let recording,film;
@@ -1569,9 +1579,9 @@ function loop(now){
     const caption=settings.radio&&!benchmark?audio.caption:'';
     el('radio').hidden=!caption;
     if(caption&&el('transcript').textContent!==caption)el('transcript').textContent=caption;
-    hud(session,settings,padUsed,best);
+    hud(session,settings,padUsed,best,!benchmark&&lookingBack());
     lab.hud(session);
-    tyrePanel(session.player,settings.hud&&settings.telemetry&&!benchmark,now,session.race.surface);
+    tyrePanel(session.player,settings.hud&&settings.telemetry&&!benchmark,now,session.race.surface,session.race);
     wheel.updateForce(!benchmark && input.wheel && session.countdown<=0 && session.finishTime===null && document.hasFocus()?session.player:null,delta);
     if(!benchmark)feedback.update(pad,session.player,now,settings.rumble);
     if(benchmark){

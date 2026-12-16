@@ -160,12 +160,14 @@ on the Camera row to drive from it. Settings > Race cinematics lets you
 turn the flyover and finish sequence on or off.
 
 Hold Space or LB to look straight back on any circuit, even in flight,
-in orbit or underwater. Release to return to your saved camera. Use
-the right stick to look around. The left stick still steers and controls
-pitch or depth. In replay, Space toggles playback and LB toggles the HUD.
+in orbit or underwater. With the HUD on, speed and road gear stay
+visible when the wheel is out of sight. Release to return to your saved
+camera. Use the right stick to look around. The left stick still steers
+and controls pitch or depth. In replay, Space toggles playback and LB
+toggles the HUD.
 
 When you pause, recover or reconnect a controller, centre the sticks.
-Release held keys, triggers, pedals and paddles before using them again.
+Release LB, held keys, triggers, pedals and paddles before using them again.
 
 LAP ANALYSIS
 In Time trial, cross the line and complete a clean lap to record a ghost.
@@ -252,9 +254,11 @@ Build up power as you straighten the wheel. In rain, start braking earlier.
 TELEMETRY
 Press T or D-pad Down on any circuit to toggle the panel. On pavement,
 check each tyre's load, tread temperature and wear. Blue means cold,
-orange means hot. Aim near 71 C on wets and 94 C on slicks. Wear is
-the percentage used. Cold pressure shows the value you set in Garage.
-Tyre loads, tread temperatures and brake readings update live.
+orange means hot. Aim near 71 C on wets, 90 C on softs, 94 C on mediums
+and 99 C on hards. Wear is the percentage used. Cold pressure shows
+the value you set in Garage. Tyre loads and tread temperatures update
+live. Port Azur, Col du Vent and Sirocco Park also show the temperature
+of each brake disc.
 
 When the wheels leave the ground, the panel marks the tyres unloaded.
 Check your approach in flight, drift in orbit or depth underwater.
@@ -472,8 +476,10 @@ merge and follow the lights up the slipway. Brake early for the hairpin.
 Grip recovers as the tyres dry.
 
 For reverse thrust underwater, brake to a stop in either gearbox.
-Release the brake, then hold it again to back up slowly. Steer normally.
-Hold Space or LB to look behind. Press the throttle to cancel reverse.
+Let sideways and vertical drift settle until you see Release brake.
+Lift off the brake. At Reverse ready, aim the fins and hold the brake
+again to back up. Full brake gives 4 m/s along the channel. Hold Space
+or LB to look behind. Press the throttle to slow down and move forward.
 Reverse thrust is unavailable once the car locks onto the return ramp.
 
 Press R or X to retry from a safe checkpoint. The clock keeps running.

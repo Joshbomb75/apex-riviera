@@ -132,7 +132,10 @@ function selectJets(c,input){
     return
   }
   if(c.waterReverse)return
-  if(c.vz!==0||hypot(c.vx,c.vertical)>.35){
+  // The first press must settle all three axes before arming. Once
+  // stopped, let the driver aim the fins before squeezing the brake
+  // again. A push along the channel still cancels the gesture.
+  if(c.vz!==0){
     clearReverse(c)
     return
   }

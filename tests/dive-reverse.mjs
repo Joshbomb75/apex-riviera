@@ -142,6 +142,27 @@ test('sideways drift, continuous braking, assisted braking and pausing cannot se
   assert.ok(field.cars.every(c=>!c.reverseHeld&&!c.reverseReady&&!c.waterReverse))
 })
 
+test('steering or setting depth after a stop keeps reverse ready in both channels',()=>{
+  for(const route of [1,2])for(const assist of [false,true]){
+    const r=underwater(955,{route,assist}),p=r.player
+    const aim={steer:.8,pitch:-.4,manual:!assist}
+    p.vz=-12
+    run(r,{...brake,manual:!assist},360)
+    assert.ok(p.reverseHeld&&!p.waterReverse)
+    const stop=p.s
+    run(r,aim,24)
+    assert.ok(p.reverseReady&&!p.waterReverse&&p.vx>.35&&p.vertical<0)
+    assert.equal(p.s,stop)
+    run(r,{...aim,brake:.5},90)
+    assert.ok(p.waterReverse&&p.vz===2&&p.s<stop&&p.x>0&&!p.resets)
+  }
+  const r=underwater(955)
+  ready(r)
+  r.player.vz=-1
+  run(r,brake,1)
+  assert.ok(!r.player.reverseReady&&!r.player.waterReverse)
+})
+
 test('the launch lip stops reverse, ramp capture locks it out and resurfacing restores road gears',()=>{
   const r=underwater(launch+14,{assist:true}),p=r.player
   ready(r)

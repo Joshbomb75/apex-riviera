@@ -63,5 +63,5 @@ export function eventHud(kind,course,reticles=''){
     set(film.children[1],specialHelp(replay,pad))
     film.lastElementChild.firstElementChild.style.width=100*(time-clip.start)/(clip.end-clip.start)+'%'
   }
-  return {start,showReplay,hide:()=>hud.hidden=true,hud,speed,detail,cue,aim,views}
+  return {start,showReplay,hide:()=>hud.hidden=true,hud,speed,detail,cue,aim,views:{...views,rear:'Rear'}}
 }

@@ -227,3 +227,25 @@ test('the contact handoff bypasses sampling and reads player water, setup and re
   frame(5);
   assert.equal(wheels[0].children[1].textContent,'4.8');
 });
+
+test('a same-mode recovery refreshes the wheel and pilot instruments on the first frame',()=>{
+  const {display,car,wheels,fields}=tyrePanel();
+  const road={recoveryTime:0};
+  display(car,true,1,null,road);
+  car.loads[0]=2540;
+  car.latG=-.01;
+  car.longG=-.049;
+  road.recoveryTime=.5;
+  display(car,true,2,null,road);
+  assert.equal(wheels[0].children[1].textContent,'2.5');
+  assert.equal(fields['#loadG'].textContent,'Lat 0.0 G    Long 0.0 G');
+  assert.match(fields['#roadReadout'].textContent,/Wake/);
+  const pilot={air:true,y:3.6,x:0,vertical:0,speed:50,heading:0,climb:0,load:1,resets:0};
+  const event={course:'fjord',road};
+  display(pilot,true,3,null,event);
+  assert.equal(fields['#offGround dl'].children[1].textContent,'3.6 m');
+  pilot.y=20.3;
+  pilot.resets++;
+  display(pilot,true,3,null,event);
+  assert.equal(fields['#offGround dl'].children[1].textContent,'20.3 m');
+});

@@ -490,10 +490,13 @@ export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onSt
       groundForce?.(onRoad?race.road.cars[0]:null,delta);
     }
     sound.update(dt,race,view,settings.volume/100);
+    const rear=!sample&&behind;
     sample?.beginFrame(race);
-    graphics.draw(dt,race,view,sample?null:pad,!sample&&behind);
+    graphics.draw(dt,race,view,sample?null:pad,rear);
     sample?.endFrame();
-    hud.drive(race,view,hidden,padUsed,key,!sample&&behind?null:graphics.camera);
+    // Looking aft hides the steering wheel and its instruments. Use the
+    // full HUD until the driver releases the button, without changing view.
+    hud.drive(race,rear?'rear':view,hidden,padUsed,key,rear?null:graphics.camera);
     tyrePanel(race.player,settings.telemetry&&!hidden&&!sample,performance.now(),race.road.surface,race);
     trace?.show(race);
     if(!sample&&race.finishTime!==null)finish();
