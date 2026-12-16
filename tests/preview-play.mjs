@@ -156,6 +156,12 @@ try{
       await page.evaluate(()=>document.getAnimations().forEach(a=>a.finish()));
       await page.screenshot({path:join(out,preset+'-'+name+'.jpg'),quality:94});
     };
+    const choose=name=>page.evaluate(name=>{
+      const button=[...document.querySelectorAll('#choices button:enabled:not([hidden])')]
+        .find(b=>b.textContent.startsWith(name));
+      if(!button)throw Error('Missing '+name+' on '+document.querySelector('#panel').className);
+      button.click();
+    },name);
     const settle=()=>page.waitForFunction(()=>settled(),null,{polling:30,timeout:120000});
     const home=await sample();
     assert.equal(home.mode,'home');
@@ -214,6 +220,45 @@ try{
       }
       previous=frame;
     }
+    // Entering Sessions releases the selector scene. Do this before the
+    // uninterrupted camera, car identity and texture checks, then start
+    // the sweep with the weekend forecast and its dry qualifying scene.
+    const readyRoad=await sample('Enter');
+    await choose('Race setup');
+    await choose('Sessions');
+    const weekend=await sample();
+    assert.equal(weekend.mode,'weekend');
+    assert.ok(weekend.resources.textures<readyRoad.resources.textures);
+    assert.equal((await frameStep('Escape')).mode,'raceSetup');
+    await frameStep('Escape');
+    await settle();
+    const sunny=await sample();
+    verify(sunny);
+    assert.equal(sunny.condition,'dry');
+    assert.equal(sunny.writes,readyRoad.writes);
+    const format=()=>page.locator('#choices .option').filter({hasText:/^Format/}).locator('i').textContent();
+    assert.equal(await format(),'Weekend race');
+    await choose('Conditions');
+    await settle();
+    const forecast=await sample();
+    verify(forecast);
+    assert.equal(forecast.condition,'changing');
+    assert.equal(forecast.live,'azur-dry');
+    assert.match(await page.textContent('#note'),/Dry qualifying/);
+    await save('forecast');
+    const restored=await sample('ArrowLeft');
+    verify(restored);
+    assert.equal(restored.condition,'dry');
+    for(const expected of ['Grand Prix','Time trial','Grand Prix']){
+      await choose('Format');
+      const selected=await sample();
+      verify(selected);
+      assert.equal(await format(),expected);
+      assert.equal(selected.condition,'dry');
+      assert.equal(selected.writes,restored.writes);
+    }
+    verify(await sample('Escape'));
+    console.log(preset,'Sessions, changing forecast, dry qualifying and quick formats passed.');
     // Slow inspection, both weather choices on the special events and
     // all three road conditions. Return each course to its starting light.
     for(const [i,id] of ids.entries()){
@@ -232,18 +277,6 @@ try{
           await settle();
           verify(await sample());
         }
-      }
-      if(!i){
-        await page.evaluate(()=>document.querySelector('#choices .option').click());
-        await page.evaluate(()=>document.querySelector('#choices .option').click());
-        await page.evaluate(()=>document.querySelector('#choices button.option:last-child').click());
-        await settle();
-        const forecast=await sample();
-        verify(forecast);
-        assert.equal(forecast.condition,'changing');
-        await save('forecast');
-        await sample('ArrowLeft');
-        await settle();
       }
       verify(await sample('Escape'));
       console.log(preset,id,'reviewed',row.ms.toFixed(1)+'ms');
