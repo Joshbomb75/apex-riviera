@@ -38,9 +38,6 @@ export function instruments(){
     const reverse=reverseCue(r)
     if(reverse){
       label=reverse.label;guide=reverse.guide;warn=!!reverse.warn
-    }else if(r.countdown>0){
-      label='Hold '+(pad?'RT':key('KeyW'))+' to launch';
-      guide=String(Math.ceil(r.countdown));
     }else if(!air&&recovery){
       label='Recovery';guide=r.message;
     }else if(p.stall){

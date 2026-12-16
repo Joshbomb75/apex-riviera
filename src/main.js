@@ -24,6 +24,8 @@ import {presetName,cyclePreset,activeProfile} from './profile.js';
 import {performanceReport,tourReport} from './report.js';
 import {Feedback,gripDisplay} from './feedback.js';
 import {Recorder,introLength,finishLength} from './film.js';
+import {drawOpening,endOpening} from './opening.js';
+import {finishFrame} from './finishCamera.js';
 import {Benchmark} from './benchmark.js';
 import {createGraphics} from './graphics.js';
 import {Music} from './music.js';
@@ -212,7 +214,7 @@ function panel(id,title,sub,options,extra='',note='',which=0){
     const sheet=el('panel').querySelector('.sheet');
     sheet.animate([{opacity:.72},{opacity:1}],{duration:150,easing:'ease-out'});
   }
-  el('hud').hidden=true;
+  el('hud').hidden=el('signals').hidden=true;
   el('grip').hidden=true;
   el('brand').hidden=id!=='home';
   el('event').hidden=id!=='home';
@@ -733,7 +735,13 @@ function pause(){
   photo.close();
   if(mode==='sky'||mode==='skyReplay'){flight.pause();return}
   if(mode==='film'){
-    if(film.kind==='intro')pauseMenu();
+    if(film.kind==='intro'){
+      endOpening(film);
+      keys.clear();
+      music.stop();
+      if(flight.active)flight.pause();
+      else pauseMenu();
+    }
     else stopFilm();
     return;
   }
@@ -744,6 +752,7 @@ function pause(){
 }
 function pauseMenu(){
   g?.resetLook?.();
+  g.track.setLights(0);
   // A brake pedal held while resuming must never complete a reverse gesture.
   session.player.reverseReady=session.player.reverseHeld=false;
   prev='pause';
@@ -857,7 +866,6 @@ function testPerformance(){
   start(false,true,undefined,null,true);
   benchmark=new Benchmark(g.renderer.getContext(),settings.goal);
   session.player.manual=false;
-  session.countdown=0;
   el('hud').hidden=false;
 }
 function report(){
@@ -1161,10 +1169,10 @@ function help(fromSettings){
   const items=[
     ['Steer',key('KeyA')+' / '+key('KeyD')+' or ← / →','Left stick'],['Accelerate',key('KeyW')+' or ↑','RT'],['Brake',key('KeyS')+' or ↓','LT'],
     ['Change camera',key('KeyC'),'Y'],['Look around','Right stick'],['Look back',key('Space'),'LB'],['Recover car',key('KeyR'),'X'],
-    ['Shift down / up',key('KeyQ')+' / '+key('KeyE'),'B / A'],['Deploy energy',key('ShiftLeft'),'RB'],['Call / cancel pit',key('KeyX'),'D-pad right'],['Tear-off',key('KeyV'),'D-pad up'],['Skip intro','Enter','A'],['HUD / telemetry',key('KeyH')+' / '+key('KeyT'),'D-pad left / down'],['Pause','Esc','Start'],['Navigate','Arrows','LS / D-pad'],['Confirm / Back','Enter / Esc','A / B']
+    ['Shift down / up',key('KeyQ')+' / '+key('KeyE'),'B / A'],['Deploy energy',key('ShiftLeft'),'RB'],['Call / cancel pit',key('KeyX'),'D-pad right'],['Tear-off',key('KeyV'),'D-pad up'],['Skip intro','Enter / Space','A / X'],['HUD / telemetry',key('KeyH')+' / '+key('KeyT'),'D-pad left / down'],['Pause','Esc','Start'],['Navigate','Arrows','LS / D-pad'],['Confirm / Back','Enter / Esc','A / B']
   ];
   if(prev==='skyPause'){
-    const hidden=['Deploy energy','Call / cancel pit','Skip intro'];
+    const hidden=['Deploy energy','Call / cancel pit'];
     for(let i=items.length-1;i>=0;i--)if(hidden.includes(items[i][0]))items.splice(i,1);
     items.splice(8,0,[flight===diveEvent?'Dive / rise':'Descend / climb',key('KeyQ')+' / '+key('KeyE'),'Left stick ↕']);
     if(flight===diveEvent)items.splice(9,0,['Reverse underwater','Stop, release brake, brake again','']);
@@ -1179,16 +1187,24 @@ function help(fromSettings){
 // A held pedal must continue to brake in first, but it cannot finish
 // the pre-pause reverse gesture. Discard shifts until a fresh press.
 function clearDriveCommands(){
+  // Only carry a deliberate throttle hold from the opening. A key
+  // inherited from a menu, pause, disconnect or capture cannot launch.
+  const grid=mode==='film'&&film.kind==='intro';
   padRear=false;
-  for(const key of keys)if(key!=='KeyS'&&key!=='ArrowDown')keys.delete(key);
+  for(const key of keys){
+    if(key==='KeyS'||key==='ArrowDown'||grid&&(key==='KeyW'||key==='ArrowUp'))continue;
+    keys.delete(key);
+  }
   shift=0;
 }
 function drive(){
   document.body.classList.remove('tuning');
-  mode='drive';clearDriveCommands();acc=0;last=performance.now();
+  clearDriveCommands();mode='drive';acc=0;last=performance.now();
   if(!benchmark&&!session.player.pitting)session.race.configureCar(session.player,controls());
   el('film').hidden=true;
-  hud(session,settings,padUsed,best);
+  g.track.setLights(session.signal);
+  if(session.onGrid)g.draw(0,clock,session.race,session.lap,false,false);
+  hud(session,settings,padUsed,best,false,!!wheel.input);
   lab.hud(session);
   el('hud').hidden=!settings.hud&&!benchmark;el('panel').hidden=true;
   el('radio').hidden=true;
@@ -1211,6 +1227,7 @@ function start(solo,short=false,stage,round=null,timing=false){
     stage&&stage!=='cup'?new WeekendSession(g.track,settings.wet,stage,validGrid(grid)?grid:undefined,round!=null?season.distance:settings.distance,{dynamic:settings.dynamic&&round==null}):
     new Session(g.track,solo,settings.wet,3,rivals);
   audio.setWet(settings.wet);
+  if(timing)session.countdown=0;
   session.round=round;
   if(settings.golden)session.race.sunsetLaps=stage==='qualifying'?1:session.totalLaps;
   if(round!=null&&stage==='race'){
@@ -1224,8 +1241,10 @@ function start(solo,short=false,stage,round=null,timing=false){
   shift=0;
   recording=timing?null:new Recorder(session.race);
   g.track.setLights(0);
-  drive();
-  if(!solo&&!short&&settings.films)playFilm('intro');
+  if(!solo&&!short&&settings.films){
+    audio.start();
+    playFilm('intro');
+  }else drive();
 }
 function changeView(){
   settings.view=(settings.view+1)%cameras.length;
@@ -1337,8 +1356,10 @@ addEventListener('keydown',e=>{
     return;
   }
   const action=keyboard.action(e.code);
-  if(action&&!e.repeat)keys.add(action);
-  if(!e.repeat)press(mode==='drive'||mode==='sky'?action:e.code);
+  // Physical Space confirms or skips even if it doubles as a pedal.
+  const driving=mode==='drive'||mode==='sky';
+  if(action&&!e.repeat&&(driving||e.code!=='Space'))keys.add(action);
+  if(!e.repeat)press(driving?action:e.code);
 });
 addEventListener('keyup',e=>keys.delete(keyboard.action(e.code)));
 addEventListener('blur',()=>{keys.clear();wheel.stop(true);if(!photo.active)pause()});
@@ -1453,36 +1474,54 @@ function linkReplay(){
 }
 function playFilm(kind){
   wheel.stop();
-  const replay=kind==='replay';
+  const replay=kind==='replay',special=flight.active;
+  const s=special?flight.race:session;
+  const count=special?s.cars.length:s.race.cars.length;
+  if(kind==='intro'){
+    clearDriveCommands();
+    if(!special)session.race.configureCar(session.player,controls());
+  }
   const length=replay?recording.end-recording.start:kind==='intro'?introLength:finishLength;
   film={kind,length,time:0,view:replay&&settings.replayChase?1:-1,rate:1,paused:false};
   mode='film';
-  el('panel').hidden=el('hud').hidden=true;
+  el('panel').hidden=el('hud').hidden=el('signals').hidden=true;
   el('film').hidden=false;
   el('film').className=kind;
+  el('film').style.opacity=1;
+  el('grip').hidden=el('radio').hidden=true;
   document.body.classList.add('driving');
-  el('filmTitle').textContent=kind==='intro'?g.track.name:replay?'Replay':'P'+session.position+'  /  '+session.race.cars.length;
-  el('filmSub').textContent=kind==='intro'?'Riviera Grand Prix   /   '+conditions():
-    replay?(replayCameras[film.view]||'Director'):'Chequered flag   /   '+duration(session.finishTime);
+  const course=special?courseCard(flight.course).name:g.track.name;
+  el('filmTitle').textContent=kind==='intro'?course:replay?'Replay':count===1?'Solo':'P'+s.position+'  /  '+count;
+  el('filmSub').textContent=kind==='intro'?'Grand Prix   /   '+(special?flight.conditions():conditions()):
+    replay?(replayCameras[film.view]||'Director'):'Chequered flag   /   '+duration(s.finishTime);
   updateFilmHints();
-  if(kind==='finish')audio.fadeFinish();
-  else audio.setVolume(settings.volume/100);
+  if(!special){
+    if(kind==='finish')audio.fadeFinish();
+    else audio.setVolume(settings.volume/100);
+  }
+  if(!replay)drawFilm(0);
   last=performance.now();
 }
 function updateFilmHints(){
   el('filmHelp').innerHTML=film.kind==='replay'?
     hint([playLabel(film.paused,film.time,film.length),padUsed?'X':'Space'],['Seek','←','→'],['Camera',padUsed?'Y':'C'],
       ['Speed',padUsed?'A':'Enter'],['HUD',padUsed?'LB':'H'],['Photo',padUsed?'RB':'F'],['Back',padUsed?'B':'Esc']):
-    hint(['Skip',padUsed?'A':'Enter']);
+    hint(['Skip',padUsed?'A':wheel.input?'Enter / Paddle':'Enter']);
 }
 function stopFilm(){
   photo.close();
-  if(film.kind==='intro')drive();
+  if(film.kind==='intro'){
+    endOpening(film);
+    music.stop();
+    if(flight.active)flight.resume();
+    else drive();
+  }
+  else if(flight.active)flight.results();
   else if(session.finishTime!==null)results();
   else pauseMenu();
 }
 function filmInput(code){
-  if(code==='Escape'||code==='KeyP'){stopFilm();return}
+  if(code==='Escape'||code==='KeyP'){pause();return}
   if(film.kind!=='replay'){
     if(code==='Enter'||code==='Space')stopFilm();
     return;
@@ -1510,7 +1549,7 @@ function drawFilm(dt){
   if(film.paused&&!dirty&&film.lastDraw===film.time&&film.lastView===film.view&&film.lastRate===film.rate&&film.lastPaused)return;
   const advance=film.paused?0:dt*film.rate;
   film.time+=advance;
-  if(film.time>=film.length&&!film.paused){
+  if(film.time+1e-8>=film.length&&!film.paused){
     if(!replay){stopFilm();return}
     film.time=film.length;
     film.paused=true;
@@ -1519,15 +1558,23 @@ function drawFilm(dt){
   }
   dirty=false;
   film.lastDraw=film.time;film.lastView=film.view;film.lastRate=film.rate;film.lastPaused=film.paused;
-  const time=replay?recording.start+film.time:recording.end-(film.length-film.time)*.54;
-  const race=intro?session.race:recording.at(time);
+  el('playhead').style.transform='scaleX('+film.time/film.length+')';
+  if(intro){
+    clock+=advance;
+    return drawOpening(film,cut=>{
+      if(flight.active)return flight.frameOpening(cut,advance);
+      const {race}=session;
+      if(advance>0)audio.update(advance,race.cars[0],race.cars,{race},false,cut?-1:settings.view);
+      g.draw(advance,clock,race,session.lap,false,false,cut);
+    });
+  }
+  if(flight.active)return flight.frameFilm(film,advance);
+  const race=replay?recording.at(recording.start+film.time):finishFrame(g.track,recording,film);
   if(replay)hud.replay(race);
   if(advance>0&&filmAudio(film)!=='off')audio.update(advance,race.cars[0],race.cars,{race},false,film.view,film.rate);
-  el('playhead').style.transform='scaleX('+film.time/film.length+')';
   if(replay)el('filmTime').textContent=duration(film.time).slice(0,6)+'  /  '+duration(film.length).slice(0,6)+'    '+film.rate+'×'+(film.paused?'    Paused':'');
-  if(intro)clock+=advance;
   const lap=Math.max(1,1+Math.floor((race.cars[0].s-85)/g.track.length));
-  g.draw(advance,intro?clock:race.time,race,session.solo?lap:Math.min(session.totalLaps,lap),false,false,film);
+  g.draw(advance,race.time,race,session.solo?lap:Math.min(session.totalLaps,lap),false,false,film);
 }
 
 function soundtrack(){
@@ -1538,8 +1585,9 @@ function soundtrack(){
 }
 function loop(now){
   if(graphicsLost())return;
-  music.update(soundtrack(),settings);
+  music.update(soundtrack(),settings,flight.active?flight.course:settings.venue);
   if(mode==='loading'||document.hidden){requestAnimationFrame(loop);return}
+  const opening=mode==='film'&&film.kind==='intro';
   readPad(now);
   if(routeHover&&++routeHover.frames>=2&&now>=routeHover.after){
     const {apply}=routeHover;
@@ -1547,12 +1595,24 @@ function loop(now){
     apply();
   }
   if(photo.tick(now,pad))dirty=true;
-  wheel.poll(mode==='sky'||mode==='drive'&&!benchmark,press,()=>{
+  // Consume a simultaneous paddle and pad skip together even if the pad
+  // already switched to the grid on this frame.
+  const skippable=opening||mode==='film'&&film.kind!=='replay';
+  wheel.poll(skippable||mode==='sky'||mode==='drive'&&!benchmark,skippable?code=>{
+    if(mode==='film'&&code==='KeyE')press('Enter');
+  }:press,()=>{
     pause();
     el('note').textContent='Wheel disconnected. Motor off. Reconnect or resume with keyboard or gamepad.';
   });
   if(['wheel','calibrate','motor'].includes(mode))wheelUI.display();
   if(mode==='loading'){requestAnimationFrame(loop);return}
+  // A button edge consumed on this animation frame already drew the
+  // complete first grid frame. Don't charge the preceding interval to it.
+  if(opening&&(mode==='drive'||mode==='sky')){
+    last=now;
+    requestAnimationFrame(loop);
+    return;
+  }
   const delta=Math.max(0,(now-last)*.001);
   const dt=Math.min(delta,.125);
   last=now;
@@ -1567,10 +1627,12 @@ function loop(now){
       const input=mode==='sky'?flightInput(controls(),pad,wheel.input,keys,settings.deadzone):null;
       const preview=mode==='seating'?(selected===0?settings.view:0):null;
       if(preview!=null)el('liveView').textContent=preview===0&&settings.helmet?'Helmet':cameras[preview];
-      flight.frame(dt,input,padUsed,dirty,delta,pad,preview,mode==='sky'&&lookingBack());
+      if(mode==='film')drawFilm(dt);
+      else flight.frame(dt,input,padUsed,dirty,delta,pad,preview,mode==='sky'&&lookingBack());
       dirty=false;
     }catch(error){
       console.error(error);
+      endOpening(film);
       flight.failed();
     }
     requestAnimationFrame(loop);
@@ -1608,11 +1670,11 @@ function loop(now){
         session.notify('Personal best   '+duration(best),2.3);
       }
     }
-    audio.update(dt,session.player,session.race.cars,session,!benchmark&&settings.radio,settings.view);
+    if(session.finishTime===null)audio.update(dt,session.player,session.race.cars,session,!benchmark&&settings.radio,settings.view);
     const caption=settings.radio&&!benchmark?audio.caption:'';
     el('radio').hidden=!caption;
     if(caption&&el('transcript').textContent!==caption)el('transcript').textContent=caption;
-    hud(session,settings,padUsed,best,!benchmark&&lookingBack());
+    hud(session,settings,padUsed,best,!benchmark&&lookingBack(),input.wheel);
     lab.hud(session);
     tyrePanel(session.player,settings.hud&&settings.telemetry&&!benchmark,now,session.race.surface,session.race);
     wheel.updateForce(!benchmark && input.wheel && session.countdown<=0 && session.finishTime===null && document.hasFocus()?session.player:null,delta);
@@ -1624,8 +1686,12 @@ function loop(now){
       if(done){report();requestAnimationFrame(loop);return}
     }else if(session.finishTime!==null){
       scoreSeason(session);
-      if(settings.films&&!session.solo)playFilm('finish');
-      else results();
+      if(settings.films&&!session.solo){
+        playFilm('finish');
+        requestAnimationFrame(loop);
+        return;
+      }
+      results();
     }
   }
   if(g?.preview&&(inPicker(mode)||menuScene(mode)&&g.preview.returning)){
@@ -1658,7 +1724,9 @@ function loop(now){
 const graphicsLost=watchGraphics({
   nintendo:()=>settings.nintendo,
   stop(){
+    endOpening(film);
     mode='loading';
+    el('signals').hidden=true;
     keys.clear();
     wheel.stop(true);
     wheel.bridge?.enable(false);
@@ -1673,22 +1741,26 @@ const graphicsLost=watchGraphics({
     g?.stopGarage?.();
   }
 });
-const flightOptions={settings,key,panel,keys,graphicsLost,showCourse,tyrePanel,toggleTelemetry,
+const flightOptions={playFilm,settings,key,panel,keys,graphicsLost,showCourse,tyrePanel,toggleTelemetry,
   groundForce:(car,dt)=>wheel.updateForce(document.hasFocus()?car:null,dt),
   saveDriver:save,tearOff:()=>++tear,openSettings(){prev='skyPause';settingsMenu()},
   onStart:id=>recent.remember(id),
   home:(quick=false)=>paddock(quick?primary:setupRow),
   activate(id){
-    mode=id;dirty=true;clearDriveCommands();
+    clearDriveCommands();mode=id;dirty=true;
     el('panel').hidden=el('hud').hidden=el('film').hidden=true;
     document.body.classList.add('driving');
     wheel.stop();
+    if(id==='sky'&&flight.onGrid){
+      flight.frame(0,flightInput(controls(),pad,wheel.input,keys,settings.deadzone),padUsed,true);
+    }
     last=performance.now();
   },
   swap(title,ready,failed,returning=false){
     if(graphicsLost())return;
     g?.preview?.clear();
     mode='loading';
+    el('film').hidden=true;
     keys.clear();wheel.stop();audio.setVolume(0);
     el('loading').hidden=false;
     el('panel').hidden=el('hud').hidden=true;

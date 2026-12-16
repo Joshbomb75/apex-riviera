@@ -1,3 +1,4 @@
+import {gridSignal} from './countdown.js';
 import {Surface} from './surface.js';
 import { Race } from './physics.js';
 import {compounds,allCompounds,updatePitAdvice,prepareOfficials,requestPit,pits,trackLimits,settlePenalties,crossedAt} from './stewards.js';
@@ -27,7 +28,7 @@ export class Session {
     this.bestLap=Infinity;
     this.lap=1;
     this.start=null;
-    this.lights=0;
+    this.signal='SET';
     this.countdown=3.95;
     this.finishTime=null;
     this.results=new Map();
@@ -85,6 +86,7 @@ export class Session {
     });
   }
   get position(){return this.order.indexOf(this.player)+1}
+  get onGrid(){return this.countdown>0||this.signal==='GO'}
   get elapsed(){return this.start===null?0:this.race.time-this.start}
   notify(text,period=1.6){
     this.message=text;
@@ -94,12 +96,11 @@ export class Session {
     const p=this.player;
     if(this.countdown>0){
       this.countdown-=step;
-      const n=this.countdown<=0?0:Math.max(0,Math.min(5,Math.floor((4.12-this.countdown)/.59)));
-      if(n!==this.lights){
-        this.lights=n;
-        this.track.setLights?.(n);
-        audio.beep(n===0);
-        if(!n)this.notify('GO',.72);
+      const beat=gridSignal(this);
+      if(beat!==this.signal){
+        this.signal=beat;
+        this.track.setLights?.(beat);
+        audio.beep(beat==='GO');
       }
       p.rpm+=(.26+input.throttle*.5-p.rpm)*.12;
       return;
@@ -109,6 +110,10 @@ export class Session {
     for(const car of this.race.cars)old[car.id]=car.s;
     pits(this,step);
     this.race.step(step,input);
+    if(this.signal==='GO'&&!gridSignal(this)){
+      this.signal='';
+      this.track.setLights?.('');
+    }
     this.race.surface.step(this.race.cars,step);
     trackLimits(this,step);
     // Race progress is the unwrapped distance travelled around the course.

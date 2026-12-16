@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 4.11.4 | Offline
+Windows x64 | 4.12.0 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -8,9 +8,10 @@ No installation or internet connection is needed. This build has no
 publisher signature. Only run a download from a source you trust.
 
 For a first race, choose Race > Port Azur > Start Grand Prix with
-Enter or A. You'll start seventh on a new save. Press Enter or A to
-skip the flyover. Hold W or RT as the five lights come on. The race
-clock starts at lights out and the lap clock at the first gantry.
+Enter or A. You'll start seventh on a new save. Press Enter or A again
+to skip the flyover. Hold W or RT to launch. On the grid you'll see SET,
+then five lights with 3 and 2 in red, 1 in yellow and GO in green.
+The cars release together on GO. Lap timing begins at the first gantry.
 Red arrows at the edges of the screen warn about nearby cars.
 
 Settings, records and series progress save on this PC when storage is
@@ -63,6 +64,18 @@ Race setup > Sessions for one weekend, or Series > Championship on
 the main menu for a season of weekends. Use Conditions to preview the
 weather. Changing shows dry qualifying before the shower in the race.
 Earthrise uses orbital lighting.
+
+Each new race, including a Series round, opens with a four-second view
+of the circuit and your grid. The picture settles into your chosen
+camera before the countdown starts. Skip with Enter, Space, A, X or
+the upshift paddle. Release before using the same button to drive.
+You can hold the accelerator through the end of the flyover. Esc or
+Start pauses the race. Resume takes you straight to the grid.
+
+On roads, SET gives you a moment to get ready. Flight, Zero-G and Dive
+begin at 3. Watch for GO even if you hide the HUD or turn sound off.
+Restart and Race again skip the flyover. Practice, qualifying, time
+trials and performance tests go straight to the track.
 
 After visiting Sessions or returning to your last weekend race,
 Start race repeats the race with its weekend grid. On Format, press
@@ -163,6 +176,7 @@ Request / cancel pit   X                           D-pad Right
 Visor tear-off         V                           D-pad Up
 Toggle driving HUD     H                           D-pad Left
 Telemetry              T                           D-pad Down
+Skip race film         Enter / Space               A / X
 Pause                  Esc / P                     Start / Menu
 
 On pavement, Q / E and wheel paddles shift in Manual. In flight, orbit
@@ -561,8 +575,11 @@ tests hide the captions.
 Menu navigation and Pause are silent. Saved tracks and favourites
 carry over from older versions.
 
-At the flag, the engine and rivals fade out. The automatic finish film
-and standings are silent. Replays you open still have driving sounds.
+At the flag, the engine and rivals fade out. The camera follows your
+car over the line, then widens to show the gap. It switches to Chase
+for a blocked view. Skip with Enter or A to see the results immediately.
+The automatic finish film and standings are silent. Replays you open
+still have driving sounds.
 Switch Replay music on for a quieter half-time arrangement. Pausing
 stops both music and race sounds. Vehicle, traffic and environmental
 sounds follow the replay speed. Set Music volume to 0% to silence the

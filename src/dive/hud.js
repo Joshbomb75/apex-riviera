@@ -30,9 +30,6 @@ export function diveHud(){
     const reverse=p.ghost>0&&r.message?null:waterReverseCue(p)??reverseCue(r)
     if(reverse){
       label=reverse.label;text=reverse.guide;warn=!!reverse.warn
-    }else if(r.countdown>0){
-      label='Hold '+(pad?'RT':key('KeyW'))+' to start'
-      text=String(Math.ceil(r.countdown))
     }else if(p.ghost>0&&r.message){
       label='Recovery'
       text=r.message

@@ -101,7 +101,8 @@ export class Recorder {
   }
 }
 
-export const introLength=6.6;
+export {introLength} from './openingTime.js';
+import {arrival} from './openingTime.js';
 export const finishLength=5.4;
 // C1 interpolation across authored keyframes. Time, lateral, height, distance
 // behind driver, aim offsets x/y/z and vertical field of view, in degrees.
@@ -118,23 +119,63 @@ function pose(keys,t){
     return (1+2*u)*v*v*x + u*v*v*m + u*u*(1+2*v)*b[k] - u*u*v*r;
   });
 }
-// Flight over the bay, then drop inside the lighting arches, skimming the grid.
-const intro=[
-  [0,-121,109,153, -22,3,-35, 48],
-  [1.5,-43,67,113, -9,1,-38, 53],
-  [2.9,-4,25,66, 0,1,-36, 61],
-  [3.9,-2,6.5,31, -.8,1,-24, 59],
-  [4.9,-.8,1.6,9.7, -.2,.76,-4, 52],
-  [5.65,-.3,1,4.85, 0,.69,1.6, 49],
-  [6.6,.1,1.32,4.25, 0,.65,1.8, 50]
+// Coordinates relative to the player's actual grid box. The airborne
+// courses pull back from the crossing to the field. Stay above the start
+// gantries until well clear, then lower the camera behind the player.
+const roadTail=[
+  [.60,-6,25,57,-2,1,-30,58],
+  [.80,-1.4,8,27,-.5,1,-19,60],
+  [.93,-.5,3.75,13,-.2,.97,-7,57],
+  [1,0,2.36,8,0,.78,-2.5,56]
 ];
+const flightTail=[
+  [.61,-8,34,-35,6,3,-162,58],
+  [.79,-2,15,15,0,1,-64,59],
+  [.92,-.6,6.1,16,0,.9,-18,56],
+  [1,0,3.6,10,0,.9,-5,54]
+];
+const openings={
+  azur:[
+    [0,-106,87,138,-26,2,-31,48],
+    [.30,-47,59,101,-14,2,-34,53],...roadTail
+  ],
+  summit:[
+    [0,76,97,165,-45,107,-126,47],
+    [.30,30,66,109,-19,32,-78,51],...roadTail
+  ],
+  dune:[
+    [0,36,74,154,-39,52,-126,43],
+    [.30,11,55,109,-18,23,-80,51],...roadTail
+  ],
+  canyon:[
+    [0,5,115,-335,197,24,-622,38],
+    [.32,-20,83,-174,87,9,-396,48],...flightTail
+  ],
+  fjord:[
+    [0,-17,147,-446,175,41,-690,38],
+    [.32,-34,98,-229,86,20,-479,49],...flightTail
+  ],
+  orbit:[
+    [0,-3,5,-294,0,9,-333,41],
+    [.27,2,6,-223,0,7,-327,47],
+    [.54,2,5.7,-117,0,3,-215,51],
+    [.78,.7,5,-27,0,1,-83,55],
+    [.93,.1,4,6,0,.9,-20,54],
+    [1,0,3,11,0,.9,-4,53]
+  ],
+  dive:[
+    [0,36,169,-458,-9,-16,-772,45],
+    [.32,18,99,-241,-7,-7,-500,50],...flightTail
+  ]
+};
+// Trackside rail measured from the centreline. Ease in towards the front
+// quarter, hold low through the stripe, then open up to the cars behind.
 const finish=[
-  [0,0,1.52,5.65,0,.7,.55,52],
-  [1.3,-.68,.61,3.34,-.48,.47,1.57,55],
-  [2.25,-3.3,.87,3.1,0,.45,.28,55],
-  [3.6,-5.65,2.88,2.8,0,.53,-.45,49],
-  [4.55,-6.3,4.4,5.7,0,.5,-.65,51],
-  [5.4,-6.48,5.65,7.8,0,.5,-1.34,52]
+  [0,7.48,1.42,-9.4,0,.68,0,34],
+  [1.8,7.48,.86,-5.75,0,.59,0,31.5],
+  [3,7.48,.99,-5.92,0,.58,0,32],
+  [4.05,7.48,1.58,-7.31,0,.56,0,34],
+  [5.4,7.48,3.64,-10.8,0,.5,0,38]
 ];
 // Sweep between rear quarters without crossing over the driver. Maintain
 // a longitudinal gap even when the wall removes the full lateral offset.
@@ -147,8 +188,8 @@ const reel=[
   [25.5,4.8,2.4,6.2,0,.72,-.7,42],
   [30,0,3.2,8,0,.72,-.7,45]
 ];
-export function shot(kind,t){
-  if(kind==='intro')return pose(intro,t);
+export function shot(kind,t,course='azur'){
+  if(kind==='intro')return pose(openings[course],t/arrival);
   if(kind==='finish')return pose(finish,t);
   return pose(reel,t%30);
 }

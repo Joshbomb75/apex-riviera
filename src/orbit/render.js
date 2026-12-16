@@ -1,3 +1,5 @@
+import {openingCamera} from '../opening.js';
+import {finishCamera} from '../finishCamera.js';
 import {photo} from '../photo.js';
 import {FreeLook} from '../freeLook.js';
 import {frameCamera,renderFrame} from '../photoLens.js';
@@ -107,7 +109,7 @@ export function createOrbitGraphics(canvas,settings){
   }
   resize();
   addEventListener('resize',resize);
-  function draw(dt,race,view=1,pad=null,behind=false){
+  function draw(dt,race,view=1,pad=null,behind=false,cutscene=null){
     behind=behind&&!photo.active&&!race.replay&&!replayOnly(view);
     glance.update(behind||photo.active||race.replay||replayOnly(view)?null:pad,dt,settings.deadzone,race);
     if(photo.active){dt=0;view=1}
@@ -136,6 +138,8 @@ export function createOrbitGraphics(canvas,settings){
     cockpitAppearance(canvas,car,cockpit,settings);
     if(cockpit)wheel.userData.update(p.steer,Math.round(p.speed*3.6),p.gear,p.rpm,race.lap,p,t,false,gates.length,settings.motion);
     if(photo.active||view===4)frameCamera(camera,models,p,'orbit',race.cars.length);
+    else if(cutscene?.kind==='intro')openingCamera(camera,car,'orbit',cutscene);
+    else if(cutscene?.kind==='finish')finishCamera(camera,course,race,cutscene);
     else eventCamera('orbit',course,camera,car,p,view,t,settings,glance,behind);
     if(budget.shadow){
       const grid=budget.shadow/(2*radius),q=light.shadow.camera.quaternion;
@@ -150,7 +154,7 @@ export function createOrbitGraphics(canvas,settings){
     renderer.shadowMap.needsUpdate=true;
     // Never blend the frame before a recovery with the new gate position.
     const cut=race.cutTime??p.resets;
-    renderFrame(renderer,scene,camera,optics,dt,settings,'orbit-'+(behind?'rear':view)+'-'+cut,0,frame);
+    renderFrame(renderer,scene,camera,optics,dt,settings,'orbit-'+(cutscene?.kind??(behind?'rear':view))+'-'+cut,0,frame);
     if(cockpit){
       if(view!==lastView||cut!==lastCut)mirror=0;
       rear.vibrate(t,p,settings.motion);

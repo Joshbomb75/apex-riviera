@@ -1,3 +1,4 @@
+import {gridTone} from '../countdown.js'
 import {pinStrike} from '../cabin.js'
 // Airborne sound is attenuated through the pressure canopy. Pump vibration
 // and turbulent water coupled into the hull bypass the exterior low-pass.
@@ -191,8 +192,6 @@ export class DiveAudio{
       this.clearTails()
       this.flexAfter=0
     }
-    const lamps=Math.ceil(race.countdown)
-    if((first&&lamps>0)||(live&&lamps<this.lamps))this.mix.beep(!lamps)
     this.travel=0
     // The cockpit crosses the waterline before the wheels leave the ramp.
     const immersed=p.depth>1
@@ -244,7 +243,6 @@ export class DiveAudio{
     this.time=race.time
     this.depth=p.depth
     this.cutTime=race.cutTime
-    this.lamps=lamps
     this.immersed=immersed
     for(const key of ['s','resets','canopy','covers','jets','fins','impact','air'])this[key]=p[key]
     return live
@@ -253,6 +251,7 @@ export class DiveAudio{
   update(dt,race,view=0,volume=1,playback=1){
     const mix=this.mix
     if(!mix)return
+    gridTone(this,race,volume)
     if(!(volume>0)||!race?.player||!(playback>0)||race.paused)return this.mute()
     if(!(dt>0))return
     const p=race.player
@@ -334,6 +333,11 @@ export class DiveAudio{
     set(passing.gain.gain,.32*clamp(Math.sqrt(energy)))
     set(passing.source.playbackRate,(energy?pitch/energy:1)*playback)
     set(pan.pan,energy?side/energy:0)
+  }
+
+  fadeFinish(){
+    this.muted=true
+    this.mix?.fadeFinish()
   }
 
   mute(){

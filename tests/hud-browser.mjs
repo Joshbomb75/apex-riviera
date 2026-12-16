@@ -32,8 +32,13 @@ export async function hudGame(probe=''){
         import {createTrack} from './track.js';
         export function createGraphics(canvas,settings){
           const track=createTrack(null,settings.venue);
-          track.setLights=()=>{};
-          return {renderer:{domElement:canvas,getContext:()=>null},track,draw(dt,t,race){window.roadFrame=race},updateSettings(){},dispose(){}};
+          let lights;
+          track.setLights=beat=>lights=beat;
+          return {renderer:{domElement:canvas,getContext:()=>null},track,draw(dt,t,race,lap,menu,behind,film){
+            window.roadFrame=race;
+            window.drawnLights=lights;
+            window.drawnView=film?.view??settings.view;
+          },updateSettings(){},dispose(){}};
         }`}));
       builder.onLoad({filter:/[\\/](flight|orbit|dive)[\\/]render\.js$/},()=>({contents:`
         export {createFlightGraphics as createOrbitGraphics,createFlightGraphics as createDiveGraphics};
@@ -41,6 +46,7 @@ export async function hudGame(probe=''){
           return {renderer:{getContext:()=>null,domElement:canvas},draw(dt,race,view){
             if(!race.replay)window.gridRace=race;
             window.eventFrame=race;
+            window.drawnView=view;
             window.flightFrame={p:{...race.player},count:race.cars.length,laps:race.totalLaps,
               view,wet:settings.wet,time:race.time,replay:!!race.replay};
           },dispose(){window.flightFrame=null}};

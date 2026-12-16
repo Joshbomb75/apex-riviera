@@ -18,6 +18,15 @@ try {
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,600))});
   const {version}=JSON.parse(extractFile(resolve('windows-check/resources/app.asar'),'package.json'));
   assert.equal(version,JSON.parse(readFileSync('package.json','utf8')).version);
+  async function skipOpening(course){
+    await page.waitForSelector('#film.intro:not([hidden])');
+    assert.equal(await page.textContent('#filmTitle'),course);
+    assert.equal(await page.locator('#signals').isVisible(),false);
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('#film.intro',{state:'hidden'});
+    await page.waitForSelector('#signals');
+    assert.equal(await page.locator('#lamps i').count(),5);
+  }
   await page.waitForSelector('#panel.home');
   assert.equal(await page.locator('#choices button').last().innerText(),'QUIT');
   assert.ok(page.url().endsWith('/resources/app.asar/index.html'));
@@ -66,8 +75,7 @@ try {
   assert.equal(await active(),'Field2 cars · 1 rival');
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('Enter');
-  await page.waitForSelector('#film.intro:not([hidden]), #hud:not([hidden])');
-  if(await page.locator('#film.intro').isVisible())await page.keyboard.press('Enter');
+  await skipOpening('Port Azur');
   await page.waitForSelector('#hud');
   assert.equal(await page.textContent('#field'),'/ 2');
   await page.keyboard.press('Escape');await click('Main menu');
@@ -117,7 +125,7 @@ try {
   await click('Race');await click('Port Azur');await click('Race setup');await click('Sessions');
   await click('Race distance');
   await click('Start race');
-  if(await page.locator('#film.intro').count())await page.keyboard.press('Enter');
+  await skipOpening('Port Azur');
   await page.waitForSelector('#hud');
   assert.match(await page.locator('#laps').textContent(),/9/);
   assert.equal(await page.locator('#field').textContent(),'/ 7');
@@ -140,7 +148,7 @@ try {
   await click('Race weekend');
   await page.waitForSelector('#panel.round');
   await click('Start race');
-  if(await page.locator('#film.intro').count())await page.keyboard.press('Enter');
+  await skipOpening('Port Azur');
   await page.waitForSelector('#hud');
   await page.waitForSelector('#projection');
   assert.match(await page.locator('#liveRank').textContent(),/P[1-7]/);
@@ -157,8 +165,7 @@ try {
   assert.equal(await page.locator('.calendarEntry').count(),7);
   assert.match(await page.locator('.calendarEntry.current').textContent(),/Port Azur/);
   await click('Start round');
-  await page.waitForSelector('#film.intro:not([hidden]), #hud:not([hidden])');
-  if(await page.locator('#film.intro').isVisible())await page.keyboard.press('Enter');
+  await skipOpening('Port Azur');
   await page.waitForSelector('#hud');
   assert.equal(await page.locator('#field').textContent(),'/ 5');
   assert.match(await page.textContent('#stint'),/^Medium\s*\//);
@@ -229,6 +236,7 @@ try {
     await click(course);
     assert.equal(await page.locator('#survey strong').textContent(),course);
     await click('Start');
+    await skipOpening(course);
     await page.waitForSelector('#flightHUD #flightPlace');
     assert.match(await page.locator('#flightPlace').textContent(),/P[1-5]\s*\/\s*5\s*Lap 1/);
     await page.keyboard.press('Escape');
@@ -241,6 +249,7 @@ try {
       await click('Field');
       assert.equal(await active(),'Field2 cars · 1 rival');
       await click('Start Grand Prix');
+      await skipOpening(course);
       await page.waitForSelector('#flightHUD #flightPlace');
       assert.equal(await page.textContent('#flightPlace b'),'P2 / 2');
       await page.keyboard.press('Escape');await click('Leave race');
@@ -261,6 +270,7 @@ try {
   await click('Race');await click('Earthrise');await click('Race setup');
   if(/Distance\s*1\s*lap/i.test(await page.locator('#choices').textContent()))await click('Distance');
   await click('Start Grand Prix');
+  await skipOpening('Earthrise');
   await page.waitForSelector('#orbitHUD #orbitPlace');
   assert.match(await page.locator('#orbitPlace').textContent(),/Earthrise\s*P[1-5]\s*\/\s*5\s*Lap 1\s*\/\s*3/i);
   assert.equal(await page.locator('#orbitProgress em').count(),3);
@@ -286,6 +296,7 @@ try {
   await click('Conditions');
   await click('Distance');
   await click('Start Grand Prix');
+  await skipOpening('Borealis Sound');
   await page.waitForSelector('#diveHUD #divePlace');
   assert.match(await page.locator('#divePlace').textContent(),/Borealis Sound.*P[1-5].*Lap 1.*3/);
   // The telemetry setting from the first time trial follows us onto the ice.

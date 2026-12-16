@@ -1,3 +1,4 @@
+import {gridTone} from '../countdown.js'
 import {pinStrike,seatLoad} from '../cabin.js'
 // The station deck carries the regular car and its reflections. Only sounds
 // coupled to the cabin cross the airlock: feed pumps, steering jets through
@@ -84,11 +85,10 @@ export class OrbitAudio {
   }
 
   events(race,p,dt){
-    const lamps=Math.ceil(race.countdown),rate=this.playback
+    const rate=this.playback
     const first=this.race!==race||race.time<this.time
     const reset=!first&&p.resets!==this.resets
     const live=!first&&!reset&&!this.muted&&abs(p.s-this.s)<max(18,dt*130)
-    if((first&&lamps>0)||(live&&lamps<this.lamps))this.mix.beep(!lamps)
     this.travel=0
     if(!live){
       this.mix.prevPlayer=null
@@ -140,7 +140,6 @@ export class OrbitAudio {
     }
     this.race=race
     this.time=race.time
-    this.lamps=lamps
     this.s=p.s
     this.resets=p.resets
     this.canopy=p.canopy
@@ -155,6 +154,7 @@ export class OrbitAudio {
   update(dt,race,view=0,volume=1,rate=1){
     const mix=this.mix
     if(!mix)return
+    gridTone(this,race,volume)
     if(!(volume>0)||!race?.player)return this.mute()
     this.playback=race.replay?rate:1
     dt*=this.playback
@@ -227,6 +227,11 @@ export class OrbitAudio {
     set(locking.source.playbackRate,(.22+.73*field)*this.playback)
     set(trim.gain.gain,.295*jets,.022)
     set(trim.filter.frequency,840+870*abs(p.jetY)+316*jets)
+  }
+
+  fadeFinish(){
+    this.muted=true
+    this.mix?.fadeFinish()
   }
 
   mute(){

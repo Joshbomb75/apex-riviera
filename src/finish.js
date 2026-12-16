@@ -36,6 +36,9 @@ export function createCelebration(scene){
       p.z+=.24*cos(angle*1.1);
       vec2 fragment=position.xy*vec2(.13,.047*cos(2.5*angle));
       vec4 eye=viewMatrix*vec4(p,1.);
+      // A strip crossing the low trackside lens can otherwise cover the
+      // cockpit. Ease it away before it grows beyond the distant shower.
+      fragment*=smoothstep(4.,9.,-eye.z);
       eye.xy+=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*fragment;
       gl_Position=projectionMatrix*eye;
       if(p.y<4.02||age<0.)gl_Position=vec4(0.,0.,2.,1.);

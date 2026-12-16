@@ -42,9 +42,8 @@ const crossing = [
   [[0,61,6],[12,64,3,.6]], [[0,68,7]]
 ]
 
-// Four bars at 120 BPM. The first three travel with the flyover, the
-// fourth lands at 6 s. A held final chord leaves the last second clear for
-// the grid. In the browser the same finale overlaps the first menu bar.
+// Write at the 120 BPM export tempo. Music scales the notes for the
+// in-game opening, landing the final chord at the camera transition.
 const scenes={
   azur:   ['pan',   [D,S,V,F], [[69,73,76],[71,69,68],[68,71,77],78], [0,3,6,10,13]],
   summit: ['stack', [B,D,V,F], [[59,66,71],[62,69,66],[61,65,68],66], [0,6,8,14]],
@@ -145,7 +144,7 @@ export function score(scene, index, course) {
   if(scene==='intro' && local){
     fanfare(course,bar,add,chordAt,drums,swell)
   } else if (scene==='intro') {
-    // Three bars for the flyover, impact at 6.0 s as the camera settles.
+    // Three bars of travel and a final chord at the transition.
     if (bar<3) {
       chordAt('pad',0,15,.87)
       add('sub',0,root,14,.85)

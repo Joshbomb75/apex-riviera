@@ -1,0 +1,263 @@
+# APEX Riviera test inventory
+
+[Build and test guide](development.md) · [Windows CI](../.github/workflows/windows.yml) · [Security CI](../.github/workflows/security.yml) · [Playtest commitments](playtests/louis.md#code-and-test-cleanup)
+
+## Choose a local check
+
+Use Node.js 24 and run `npm ci` from the project root. These two shortcuts run complete files from the [default suite](#default-node-suite) without a build or browser. They are for local feedback only. Run `npm test` before review and keep the separate checks below for the areas you changed.
+
+| Change | First pass | Follow up |
+| --- | --- | --- |
+| Menu | `npm run quick:menu` covers remapping, pads, event selection, preset cycles, saved preferences, music, menu camera and preview loading | Check Garage models and poses with `node --test tests/garage.mjs tests/preview-poses.mjs`. For buttons and focus, build and run `node tests/gamepad-menu.mjs`. For layout, actual pointer moves, menu motion and WebGL, use `npm run test:menu` and `npm run test:preview`. |
+| Handling | `npm run quick:handling` covers tyres, steering and braking, impact and recovery, 24 clean versus wall-riding pairs, spins and reverse | Run `node --test tests/physics.mjs tests/pavement.mjs` for full road races and contact across transformations, `npm run test:handling` for long throttle-only runs and `npm run test:look` for controller input isolation. |
+
+For browser work, run `npm run build` after source changes and set `CHROME` to a Chromium executable with WebGL 2. Commands use Bash syntax. See the [cloud setup](../CLOUD.md) for Linux prerequisites. Use an ordinary display and real devices for the [physical checks](#still-open-on-hardware).
+
+## Default Node suite
+
+Every row runs in `npm test` locally and in the **regression** job of Security CI. Run a single file with `node --test tests/handling.mjs`, substituting the linked file. The full command in [package.json](../package.json) uses one shared process. The [optional runs](#optional-runs) add cases to some of the same files.
+
+| Regression risk | Test modules |
+| --- | --- |
+| Legacy or corrupt saves overwrite progress, settings or backups | [saves](../tests/saves.mjs), [driver-profile](../tests/driver-profile.mjs), [guidance](../tests/guidance.mjs) |
+| A changed field or assistance setting admits the wrong ghost, record or Tour result | [field-records](../tests/field-records.mjs), [assist-history](../tests/assist-history.mjs), [approach](../tests/approach.mjs) |
+| A binding conflicts, a held button survives disconnect or a menu shows the wrong event, field or weather | [controls](../tests/controls.mjs), [gamepads](../tests/gamepads.mjs), [paddock-unit](../tests/paddock-unit.mjs) |
+| A stale image, camera jump, second car or leaked Garage model during rapid changes | [menu-continuity](../tests/menu-continuity.mjs), [preview-images](../tests/preview-images.mjs), [preview-poses](../tests/preview-poses.mjs), [garage](../tests/garage.mjs) |
+| Wrong landmark, opening fanfare length or camera jump at handoff | [opening](../tests/opening.mjs) |
+| Incorrect signal, tone, gantry or release tick for any car | [countdown](../tests/countdown.mjs) |
+| Lost sightlines, wrong fallback or altered race and replay state at the flag | [finish412](../tests/finish412.mjs) |
+| Incorrect lap, classification or benchmark timing, forward and reverse crossings | [session](../tests/session.mjs), [reverse](../tests/reverse.mjs) |
+| Road joins, opponent races, launch, assist authority and wet handling | [circuits](../tests/circuits.mjs), [physics](../tests/physics.mjs) |
+| Transmission, brake heat, grip, tyre contact, suspension, feedback and instrument readings | [dynamics](../tests/dynamics.mjs), [ride](../tests/ride.mjs) |
+| A wet or rubbered line resets, a forecast diverges or sunset aliases a timed record | [surface](../tests/surface.mjs), [weather](../tests/weather.mjs), [golden](../tests/golden.mjs) |
+| Barrier gains, bad glances, pair impulses, squeezes, pileups or unsafe recoveries | [handling](../tests/handling.mjs), [contact](../tests/contact.mjs), [sport10](../tests/sport10.mjs), [spin-recovery](../tests/spin-recovery.mjs) |
+| Draft, overtakes, DRS, hybrid energy, wing damage, pit entry and service, warnings and time penalties | [racecraft](../tests/racecraft.mjs), [damage](../tests/damage.mjs), [stewards](../tests/stewards.mjs) |
+| Practice and qualifying eligibility, wrong grid or season, interrupted Tour scoring and standings | [weekend](../tests/weekend.mjs), [championship](../tests/championship.mjs), [world-tour](../tests/world-tour.mjs) |
+| Time trial sector totals, stale ghosts, setup and weather comparisons or unbounded history | [lab](../tests/lab.mjs) |
+| Gearbox, braking, tyre or steering choices change at launch or touchdown, or pavement contact breaks on a special course | [transform-driving](../tests/transform-driving.mjs), [special-reverse](../tests/special-reverse.mjs), [pavement](../tests/pavement.mjs) |
+| A gate, landing mark, approach cue or retry on Canyon or Frostfjord is wrong, or a rival blocks recovery | [canyon](../tests/canyon.mjs), [aero15](../tests/aero15.mjs), [landing-guidance](../tests/landing-guidance.mjs), [flight-retry](../tests/flight-retry.mjs) |
+| Earthrise grid tilt, finish seam, coasting, drifting or unreachable rival pace | [grid-orbit](../tests/grid-orbit.mjs), [orbit-finish](../tests/orbit-finish.mjs), [orbit](../tests/orbit.mjs), [orbit-steering](../tests/orbit-steering.mjs), [orbit-pace](../tests/orbit-pace.mjs) |
+| Wrong docking speed, retry, guidance or recovery in traffic | [orbit-guidance](../tests/orbit-guidance.mjs), [orbit-retry](../tests/orbit-retry.mjs) |
+| Borealis slipways, fork choice, jet thrust, hydrodynamics, recovery or reverse | [dive](../tests/dive.mjs), [dive-race](../tests/dive-race.mjs), [abyss](../tests/abyss.mjs), [dive-reverse](../tests/dive-reverse.mjs) |
+| Replay wrap, seek, teleport, gear, moving parts or recorded result changes | [film](../tests/film.mjs), [flight-replay](../tests/flight-replay.mjs), [orbit-replay](../tests/orbit-replay.mjs), [dive-replay](../tests/dive-replay.mjs) |
+| Driving and replay cameras confused, look changes control, a cut obscures the car or photo focus drifts | [event-camera](../tests/event-camera.mjs), [free-look](../tests/free-look.mjs), [replay-camera](../tests/replay-camera.mjs), [photo](../tests/photo.mjs) |
+| Effects, radio, replay music, muted scenes or rumble behave at the wrong time | [audio](../tests/audio.mjs), [music](../tests/music.mjs), [tactile](../tests/tactile.mjs), [deployment](../tests/deployment.mjs) |
+| Wrong car, service pose, linkage, glove or canopy position | [chassis](../tests/chassis.mjs), [mechanisms39](../tests/mechanisms39.mjs), [gloves](../tests/gloves.mjs), [canopy](../tests/canopy.mjs), [cabin](../tests/cabin.mjs), [pressure-shell](../tests/pressure-shell.mjs) |
+| Folding, sealing, motion vectors or control surfaces fail under load | [wings](../tests/wings.mjs), [wing-motion](../tests/wing-motion.mjs), [clouds24](../tests/clouds24.mjs), [dive-kit](../tests/dive-kit.mjs) |
+| Terrain interferes with a route, sky or foliage flickers, lighting or traffic fails to rewind | [terrain29](../tests/terrain29.mjs), [roadside](../tests/roadside.mjs), [coverage](../tests/coverage.mjs), [living](../tests/living.mjs), [materials22](../tests/materials22.mjs) |
+| Missing atlas, discontinuous eclipse, starfield, jets or orbital hardware | [orbit25](../tests/orbit25.mjs), [orbit29](../tests/orbit29.mjs) |
+| Shadow or optical resources grow across preset changes, reproject incorrectly or leak on exit | [cascades](../tests/cascades.mjs), [optics](../tests/optics.mjs) |
+| A stalled performance test, timer leak, poor preset advice, incorrect CSV or lost race state | [lap-test](../tests/lap-test.mjs), [telemetry](../tests/telemetry.mjs), [alpha](../tests/alpha.mjs), [refinement](../tests/refinement.mjs) |
+| Wheel calibration, consent, focus, disconnect, helper identity and desktop navigation restrictions | [wheelInput](../tests/wheelInput.mjs), [driving-wheel](../tests/driving-wheel.mjs), [wheel-bridge](../tests/wheel-bridge.mjs), [desktop-policy](../tests/desktop-policy.mjs) |
+| Audit, CodeQL, release evidence or download verification accepts an incomplete or mismatched result | [security-automation](../tests/security-automation.mjs) |
+
+## Optional runs
+
+These switches add cases that do **not** run in plain `npm test`. Set them only for the command shown. An omitted conditional test does not appear in Node’s skipped count.
+
+| Risk | Command | Where |
+| --- | --- | --- |
+| Losing the nine-lap storm strategy comparison, radio, tyre sequence or rival stops | `WEATHER_FULL=1 node --test tests/weather.mjs` | Local |
+| Early versus late wing damage, skipping service, stopping now or waiting in a nine-lap storm | `DAMAGE_FULL=1 node --test tests/damage.mjs` | Local |
+| Qualifying references diverge or a rival strikes a wall in clear air | `RETIME=1 node --test tests/weekend.mjs` | Local |
+| Docking and retry advice overlaps in cockpit, Chase or T-cam | `ORBIT_LAYOUT=1 node --test tests/orbit-guidance.mjs` with Chromium | Local and package CI |
+
+## Other test commands
+
+**Package** means the Linux `package` job in Windows CI. **Regression** means the Linux `regression` job in Security CI. Both are reproducible locally with the same dependencies. **Windows** means the extracted game on the Windows runner. **Local** means outside those jobs. A successful run of a capture script still requires inspection of the images, film or sound.
+
+### Starts, sessions and controls
+
+| Risk | Local command | Where | Modules |
+| --- | --- | --- | --- |
+| Opening playback, skip, first frame, held input, series, offset grid, resize or context loss | `node tests/opening-browser.mjs` | Package | [opening-browser](../tests/opening-browser.mjs) |
+| Grid prompt, lights, tones, sealed cabin levels, pause or restart diverge from the countdown clock | `node tests/countdown-play.mjs` | Package | [countdown-play](../tests/countdown-play.mjs) |
+| Clipped controls, pointer movement changes focus, wrong pad, held inputs, menu sound or unwanted motion | `npm run test:menu` | Package runs individual files. Gamepad runs through `bash scripts/cloud-setup.sh --check` | [menu-layout](../tests/menu-layout.mjs), [menu-pointer](../tests/menu-pointer.mjs), [gamepad-menu](../tests/gamepad-menu.mjs), [motion-preference](../tests/motion-preference.mjs) |
+| Shipped HTML fails to load, live grid stalls or weather and Garage changes never draw | `npm run test:menu` | Package runs `WIDTH=960 SCALE=.7 node tests/menu-live.mjs` | [menu-live](../tests/menu-live.mjs) |
+| Preview and grid differ, stale scene retained or failed image displaces current selection | `npm run test:preview` | Package. Controlled grid starts plus real WebGL selector on Low and Ultra+ | [preview-grid](../tests/preview-grid.mjs), [preview-play](../tests/preview-play.mjs) |
+| HUD, maps, gear, telemetry or replay information missing on real DOM, including controlled draws | `npm run test:hud` | Package | [race-hud](../tests/race-hud.mjs), [hud-integration](../tests/hud-integration.mjs), [telemetry-play](../tests/telemetry-play.mjs) |
+| Free look changes physics or spin camera becomes unstable | `npm run test:look` | Package. Includes [spin-camera](../scripts/playtest/4.11.1/spin-camera.mjs) | [look-play](../tests/look-play.mjs) |
+| Reverse bypasses shift, pause or timing protections with keyboard, pad or wheel | `npm run test:reverse` | Package | [reverse-play](../tests/reverse-play.mjs) |
+| Simulated wheel setup, menus or disconnection leave force armed | `npm run test:wheel` | Regression | [wheel-menu](../tests/wheel-menu.mjs) |
+| Throttle-only wall ride wins, player cannot recover or rivals stall | `npm run test:handling` | Package, Node only | [wall-play](../tests/wall-play.mjs) |
+| Broken fields, standings, landings, map or rematches across 38 grids | `npm run test:field` | Package. Node and browser, `FIELD_REPORT=1` adds diagnostics | [field-race](../tests/field-race.mjs), [field-landings](../tests/field-landings.mjs), [field-play](../tests/field-play.mjs) |
+| Incorrect guidance, records, transitions, replays or manual gear return on four special courses | `npm run test:flight` | Package | [flight-play](../tests/flight-play.mjs) |
+| Calendar, scoring, restore or archive failures | `npm run test:season` | Package | [season-play](../tests/season-play.mjs) |
+| Lost Tour progress, wrong record or player settings | `npm run test:world` | Package | [world-tour-play](../tests/world-tour-play.mjs) |
+| Weekend weather, pit calls, tyre choice or repairs | `node tests/strategy-play.mjs` | Package | [strategy-play](../tests/strategy-play.mjs) |
+| Two timed laps compared against the wrong setup or ghost | `node tests/lab-play.mjs` | Package | [lab-play](../tests/lab-play.mjs) |
+| Performance test menus, CSV, preset and binding changes corrupt race settings | `node tests/tour.mjs` | Package | [tour](../tests/tour.mjs) |
+| Offline race, settings, replay and time trial | `npm run test:play` | Local | [play](../tests/play.mjs) |
+| Distribution loses car edits, pit request, weekend, time trial or Cup | `node tests/paddock.mjs` | Local | [paddock](../tests/paddock.mjs) |
+| Offline WebGL context swap, dive grid or pause screen fails | `node tests/dive-play.mjs` | Local. Repeat with `NIGHT=1` | [dive-play](../tests/dive-play.mjs) |
+
+### Audio, rendering and resource lifetime
+
+| Risk | Local command | Where | Modules |
+| --- | --- | --- | --- |
+| Mute, deployment, landing or propulsion mix | `node tests/flight-audio.mjs` | Package | [flight-audio](../tests/flight-audio.mjs) |
+| Orbital and deck sound | `node tests/orbit-audio.mjs` | Package | [orbit-audio](../tests/orbit-audio.mjs) |
+| Underwater sound and transitions | `node tests/dive-audio.mjs` | Package | [dive-audio](../tests/dive-audio.mjs) |
+| Replay playback, speed or levels | `node tests/replay-audio.mjs` | Package | [replay-audio](../tests/replay-audio.mjs) |
+| Music playback, arrangement, levels and transitions | `node tests/music-audio.mjs` | Package | [music-audio](../tests/music-audio.mjs) |
+| Persistent engine or music after flag, manual replay or muted next start | `node tests/finish-sound.mjs` | Package | [finish-sound](../tests/finish-sound.mjs) |
+| Finish fade, transients, replay settings and restart in the real Web Audio graph | `node tests/finish412-sound.mjs`, set `AUDIO_DIR` to keep the stereo PCM | Package | [finish412-sound](../tests/finish412-sound.mjs) |
+| Race audio graph at fixed times | `node tests/render-audio.mjs` | Local | [render-audio](../tests/render-audio.mjs) |
+| Idle audio stays active | `node tests/audio-idle.mjs` | Regression | [audio-idle](../tests/audio-idle.mjs) |
+| Scene or renderer survives disposal | `npm run test:disposal` | Regression | [scene-disposal](../tests/scene-disposal.mjs) |
+| Restarts retain races, renderers or long histories | `node tests/race-retention.mjs` | Regression | [race-retention](../tests/race-retention.mjs) |
+| Context loss in selector or race leaves an unsafe session | `npm run test:recovery` | Regression. Real loss events with small renderers | [recovery](../tests/recovery.mjs) |
+| Photo controls, capture or repeated exports | `node tests/photo-play.mjs` | Package | [photo-play](../tests/photo-play.mjs) |
+| Lighting transport or preset changes | `node tests/transport-play.mjs` | Package | [transport-play](../tests/transport-play.mjs) |
+| Shadow transition artifacts | `node tests/shadow-fade.mjs` | Package | [shadow-fade](../tests/shadow-fade.mjs) |
+| Moving parts intersect under load | `node tests/mechanical-clearance.mjs` | Package runs with `CHASSIS=0`, `1`, `2`. Leave `REPORT` and `MATCH` unset | [mechanical-clearance](../tests/mechanical-clearance.mjs) |
+| Cold or missing deployment materials | `node tests/prewarm.mjs` | Local | [prewarm](../tests/prewarm.mjs) |
+
+### Controlled captures and WebGL review
+
+| Risk | Local command | Where | Modules |
+| --- | --- | --- | --- |
+| Camera jumps between Home, Race, circuits and Garage | `npm run test:menu-motion` with FFmpeg, `PRESET=0` then `PRESET=8` | Local | [menu-motion](../tests/menu-motion.mjs) |
+| Wrong viewpoint, pose or sound during a road incident | `npm run test:contact-views` with `REEL=1` for sequences | Local | [contact-views](../tests/contact-views.mjs) |
+| Incorrect road views, stripe crossing, post-flag motion or quality settings | `npm run test:render` | Local, also Extras in dry conditions | [render](../tests/render.mjs) |
+| Road weather, scenery, motion and presets | `npm run test:landscapes` | Local | [landscapes](../tests/landscapes.mjs) |
+| HUD framing and controls in real scenes | `node tests/driver-views.mjs` | Local | [driver-views](../tests/driver-views.mjs) |
+| Canyon and Frostfjord cameras, rain and replays | `npm run test:canyon` then repeat with `COURSE=fjord` | Local | [canyon-views](../tests/canyon-views.mjs) |
+| Direct approaches, dry and wet captures, all five Earthrise slots | `npm run test:approaches` then repeat with `COURSE=orbit GRID=all` | Local | [approach-views](../tests/approach-views.mjs) |
+| Wing appearance and temporal artifacts | `node tests/wing-views.mjs` | Local | [wing-views](../tests/wing-views.mjs) |
+| Underside visibility during deployment | `node tests/wing-underside.mjs` | Local | [wing-underside](../tests/wing-underside.mjs) |
+| Orbital cameras, approach and burns | `node tests/orbit-views.mjs` | Local, selected shots in Extras | [orbit-views](../tests/orbit-views.mjs) |
+| Dive cameras and light, both routes | `node tests/dive-views.mjs` with `NIGHT=1` or `DEEP=1` for alternatives | Local, selected shots in Extras | [dive-views](../tests/dive-views.mjs) |
+| Underwater visibility | `node tests/dive-clarity.mjs` | Local | [dive-clarity](../tests/dive-clarity.mjs) |
+| Water entry, exit, restart or preset change | `node tests/dive-entry.mjs` then `SWITCH=1` and `SWITCH=wet` | Local | [dive-entry](../tests/dive-entry.mjs) |
+| Wrong gate credit, route or ramp cue | `node tests/slipway-view.mjs` then repeat with `DEEP=1` | Local | [slipway-view](../tests/slipway-view.mjs) |
+
+For extended selector stress run `WIDTH=960 STRESS_WIDTH=384 CYCLES=50 node tests/preview-play.mjs`. Keep both presets and inspect the results beside the actual game in `dist/menu-live/`. The [controlled entry and camera comparisons](playtests/4.11.2.md) include the before/after commands and renderer requirements.
+
+### Packaged applications
+
+| Risk | Local command | Where | Modules |
+| --- | --- | --- | --- |
+| Unexpected ZIP content, unsafe Electron settings, changed ASAR or wheel helper | `node tests/package.mjs` after `npm run package` | Package, with explicit ZIP path | [package](../tests/package.mjs) |
+| Wrong game, browser-only features or lost settings in the actual Windows build | `node tests/windows.mjs` on Windows after extraction into `windows-check` | Windows | [windows](../tests/windows.mjs) |
+| Linux Electron, fullscreen, start, skip or pause fails | `node tests/desktop.mjs` | Local with matching `runtime/linux/electron` and `dist/app.asar` | [desktop](../tests/desktop.mjs) |
+| Performance test cannot complete, display results or return Home | `node tests/benchmark.mjs` | Local, same Linux Electron prerequisites | [benchmark](../tests/benchmark.mjs) |
+
+## Fixtures and comparison scripts
+
+These helpers are imported by their callers. Running a helper alone does not exercise the scenario.
+
+| Fixture | Exercise through |
+| --- | --- |
+| [contact-scenes](../tests/contact-scenes.mjs) | `npm test` for road and transformed contacts, `npm run test:contact-views` for road footage |
+| [pavement-scenes](../tests/pavement-scenes.mjs), [dive-incident-scenes](../tests/dive-incident-scenes.mjs) | `npm test` through the pavement tests and the [4.11.3 incident film](playtests/4.11.3-film.md) for the matching visual cases |
+| [hud-browser](../tests/hud-browser.mjs) | `npm run test:hud`, `npm run test:field`, `node tests/opening-browser.mjs`, `node tests/countdown-play.mjs` and `node tests/finish412-sound.mjs` for DOM, maps, simulated drawing and clock |
+| [launch-archive](../tests/launch-archive.mjs) | `node tests/windows.mjs` for the extracted launcher, temporary profile and loopback connection |
+
+The following command paths are relative to [scripts/playtest/](../scripts/playtest/). Keep reference and candidate output separate, with the same inputs, hardware, renderer and settings. These historical probes run locally unless specified above.
+
+- For the [4.10.2 baseline](../scripts/playtest/4.10.2/README.md), use the documented `launch`, `post-spin`, `contact`, `earthrise` and `trackside` probes against that source.
+- Run `node scripts/playtest/4.11.1/spin-stops.mjs` for stopping distance through a spin. `spin-camera.mjs` runs in `test:look`.
+- For [4.11.2](playtests/4.11.2.md), use `garage-mesh.mjs`, `garage-wings.mjs`, `garage.mjs` and `garage-report.mjs` for meshes, paint and switching, `replay-camera.mjs` for matched shots and `orbit-finish.mjs` followed by `orbit-finish-motion.mjs` for line flicker.
+- For [4.11.3](playtests/4.11.3.md), use `pavement.mjs`, `wall-sweep.mjs` and `impact.mjs` for contacts, steering, effects and sound. `incident-film.mjs` uses `incident-render.js`. Use `landing-views.mjs` to inspect traffic at touchdown and `orbit-trials.mjs` followed by `orbit-views.mjs` for rivals from launch through capture.
+
+Other local comparison tools generate assets for inspection. `bash scripts/refinement-views.sh <directory>` on each checkout supplies the views for `node scripts/gallery31.mjs <before> <after>`. The older [daylight](../scripts/daylight.mjs) and [gallery](../scripts/gallery22.mjs) tools use their own inputs. See the [studio and music exports](development.md#reproduce-the-checks-and-previews), [preview scenery](development.md#410-live-circuit-selection) and [Canyon preview](../scripts/canyon-preview.mjs) with its [own score](../scripts/canyon-audio.mjs). Changes to these exports need visual or listening review.
+
+## Separate network prototype
+
+Use [the private LAN instructions](../prototype/lan/README.md) on trusted endpoints only. These checks are separate from the offline game.
+
+| Risk | Command | Where |
+| --- | --- | --- |
+| Seat mix-up, lost heartbeat, stale inputs, reconciliation or disagreement about results | `npm run test:lan` runs [loopback tests](../prototype/lan/test.mjs) with both finishing orders, direct and forced relay | Local and Package |
+| Cameras, HUD, input or connection route belong to the wrong seat | `node prototype/lan/browser.mjs` then repeat with `--relay` | Local, two browser contexts on one machine |
+| Live control, latency, rejoin or reachability fails on distinct machines | `node prototype/lan/host.mjs` and optional `node prototype/lan/relay.mjs` per the private instructions | Physical trials pending |
+
+## CI and delivery checks
+
+[Windows CI](../.github/workflows/windows.yml) runs on listed development branches and listed release tags. It calls [Security CI](../.github/workflows/security.yml) alongside packaging. Security also runs on pull requests, main pushes, Tuesdays and manual dispatch. [Dependabot](../.github/dependabot.yml) checks npm and Actions updates weekly. Check job results against the same commit and ZIP digest. A map of the checks cannot certify that they passed.
+
+| Job | Risk and required evidence |
+| --- | --- |
+| Security · dependencies | `node scripts/security-check.mjs audit` checks the lockfile and separate Electron version against registry advisories. On schedules and dispatch it checks the current public release manifests again with `audit stable`. Network access required. |
+| Security · source | CodeQL analyses JavaScript/TypeScript on Linux and C/C++ on Windows, excluding `tests/`. `node scripts/security-check.mjs codeql <scan-directory> js` or `cpp` checks the reports. Incomplete scans and findings fail the job. |
+| Security · regression | `npm test` and a fresh build, followed by the wheel, disposal, recovery, race retention and idle audio commands above. |
+| Windows · package | On Ubuntu, check the inventory, build, run the Package checks above and the LAN prototype. Verify the Electron download, cross-compile, check the ZIP manifest and contents, run `unzip -tq`, compute SHA-256 and upload the tested files. See [local packaging](development.md#windows-packaging). |
+| Windows · windows | After Security and Package pass, check the downloaded SHA-256, extract, check launcher and helper signatures (both expected unsigned), and run the Windows test on the actual executable with software graphics. |
+| Windows · evidence | `node scripts/release-evidence.mjs record <ZIP>` binds successful prerequisite jobs, Windows digest, runner, signature states and commit to the external `.checks.json` record. |
+| Windows · publish | Eligible release tags in the upstream repository only. `node scripts/release-evidence.mjs verify <ZIP>` precedes attestation of ZIP and record, publication and byte comparisons after download. Development branch playtests do not publish. |
+| Windows · extras | Only on `engineering-atmosphere`. `bash scripts/release-media.sh photos` and `bash scripts/release-media.sh music` render and decode optional media. |
+| [Public download · download](../.github/workflows/windows-release.yml) | Selected main-branch changes or manual dispatch. `node scripts/check-download.mjs` checks the README, release assets and evidence. See [offline verification](development.md#check-the-published-download) and the [report procedure](development.md#4101-security-and-memory-stability). |
+
+## Still open on hardware
+
+Record pass, failure or pending with the exact build, device, settings and evidence at the next applicable session. Hosted Windows and software WebGL leave the physical questions open.
+
+- **Windows gaming GPU.** Follow the [60-minute procedure](security-and-memory.md#evidence-before-release) on a fresh profile and an upgrade. Sample frame times, private bytes, GPU memory, handles, threads and audio at comparable returns Home. Check cold and warm selection, paint changes, water entry, Earthrise line, interrupted graphics, preset changes, replay seeks, exports and all seven circuits. Publisher signing and timestamping remain open.
+- **Wheel and controller.** Test a real DirectInput wheel, pedals and paddles through calibration, reconnect, focus loss, interruption, sleep and quit. Verify that force stays off until fresh consent. Repeat with physical gamepads for rumble, stick and trigger behavior, held presses, rapid reversals and mixed input at different frame rates.
+- **Driver judgement.** Repeat [navigation, saved race, reverse and distribution checks](../ROADMAP.md#regression-checks-for-later-releases) without coaching. Test a novice and an experienced driver for braking, spins, impact recovery, manual approaches, gear and tyre readability at speed, contact, passing and camera comfort.
+- **Opening and finish.** Compare first-start and skip at 30 and 60 fps across all grids, views, weather and field positions. Can a new driver identify release without colour, sound or a gantry view? Inspect solo, close second and pack finishes. Listen through skip, flag, standings, replay and next start on speakers and headphones. Compare the separate Home music trial with silence. Keep navigation quiet.
+- **Two PCs, then two homes.** Repeat live throttle on a trusted LAN, swap hosts and finish in both orders with contact off. Record both screens. On a private network between homes test direct and forced relay, latency, visible corrections, both results and a mid-lap rejoin. Review [security and operation](security-and-memory.md#before-wider-multiplayer-tests) before wider testing. Loopback cannot establish network readiness. Hosting, costs and maintenance remain open.
+
+## 4.12 measurement record
+
+The [4.11.1 observation](playtests/louis.md#code-and-test-cleanup) was one run. For a repeatable baseline we used [4.11.4 at 8b424d4](https://github.com/Joshbomb75/apex-riviera/tree/8b424d4e1c32184beb5266eeb55b9e5d9b069ad0). It had 156 modules under `tests/`, 91 in the default command. The 4.12.0 checkpoint added three default files and three browser checks, bringing those counts to 162 and 94. No test file was retired.
+
+Each row uses one frozen set of inputs, three fresh processes in sequence and a wall clock in seconds. The 4.11.4 shortcut rows ran the same explicit Node file selections before the aliases existed. Machine limits were four shared CPUs and 16 GiB on Debian 13 x86-64, Node 24.22.3 and npm 11.19.1. Other rendering work varied throughout. Compare scenarios and failures before interpreting differences in elapsed time.
+
+| Revision and command | Cases per run | First | Second | Third | Median |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 4.11.4 · `npm test` | 684 | 137.60 | 187.28 | 180.43 | 180.43 |
+| 4.11.4 · menu selection | 56 | 4.15 | 4.13 | 3.38 | 4.13 |
+| 4.11.4 · handling selection | 62 | 14.13 | 11.10 | 9.47 | 11.10 |
+| 4.12.0 · `npm test` | 715 | 520.79 | 477.12 | 557.18 | 520.79 |
+| 4.12.0 · `npm run quick:menu` | 56 | 8.07 | 12.31 | 11.61 | 11.61 |
+| 4.12.0 · `npm run quick:handling` | 62 | 23.52 | 24.49 | 23.43 | 23.52 |
+| 4.12.0 · `npm run test:lan` | 8 | 67.62 | 67.42 | 44.55 | 67.42 |
+
+All runs in this table passed with no cancellations or skips. The default command retained all 684 earlier test names and added 31. The 4.12.0 timing snapshot (source manifest SHA-256 prefix `2d9da5b2`) predates final camera, audio and browser refinements. Check the final commit separately in CI. The shared Linux cgroup reported CPU throttling in 98.8–99.5% of scheduling periods during the three full 4.12.0 runs, compared with 29.7–91.0% for the baseline. This sample cannot isolate the cost of the changes.
+
+The interrupted seven-round Tour standings comparison alone took 15.67, 30.80 and 22.72 seconds on 4.11.4, then 56.90, 48.28 and 68.53 seconds at the 4.12.0 checkpoint. Retain it for the resumed versus continuous standings check. A first draft of the menu shortcut spent most of its time constructing Garage geometry. Moving that work to the explicit Garage follow-up and keeping it in the full suite made room in the shortcut for preset cycling, migration and silent music checks.
+
+Each extended Node command also passed once on the 4.12.0 checkpoint. The weather file ran 7 cases in 79.25 s, damage 8 in 284.49 s and qualifying references 10 in 31.42 s. Each total includes the ordinary cases in that file. The same nine-lap storm took 572.77 simulated seconds with weather stops and 595.51 staying out.
+
+The later 4.12.0 snapshot (offline HTML SHA-256 prefix `82d0640e`) added the wide-straight finish comparison. The three new Node files then passed 32 cases together. Three independent `ORBIT_LAYOUT=1` runs with Chromium 156 passed all 6 cases in 13.90, 13.18 and 16.70 s.
+
+### Intermittent observations
+
+- **4.12.0 finish audio.** With Chromium 156 and PCM capture enabled, `node tests/finish412-sound.mjs` completed Canyon, then exceeded the 30 s page load timeout before Frostfjord. The machine was busy and the process ran at reduced priority. An independent run on the same game, test and HTML (SHA-256 prefix `291926a7`) at normal priority passed all seven routes in 303.19 s. The newer build `82d0640e` also passed all seven. The cause remains unconfirmed. The timeout and assertions stayed unchanged.
+- **4.11.4 resize.** Two earlier preset probes missed a step after resizing. Repeats with event logging or a settled viewport passed. Resizing between press and release can remove the clicked button, but the original probes did not record the device. Keep that cause unconfirmed. Track the reproducible [stationary arrow error](playtests/louis.md#starts-menus-and-instruments) separately. The quick menu selection checks preset order and save logic. It cannot reproduce a pointer miss in the browser.
+
+## Keeping the inventory current
+
+Run `node scripts/check-test-inventory.mjs` after adding, moving or changing test entry points. The package job also runs this [check](../scripts/check-test-inventory.mjs). Link each `tests/` module once in its primary table. For additional entry points, put the executable command first in the command column. Name the risk, variants and actual job, or mark it local. Check helpers against their callers. Review workflow changes separately, including setup scripts and conditional cases.
+
+For comparisons, use an unchanged checkout with locked dependencies. Record revision or input digest, Node and browser versions, machine limits, competing work and environment switches. Rebuild browser inputs once and keep the HTML digest. Even changes to npm commands can alter the bundled package metadata. Keep each full log, wall time, exit code, test totals and slow cases. Record failures even after a passing rerun. Repeat identical inputs before varying one condition. Separate test fixture errors, product failures and infrastructure interruptions.
+
+This Bash example keeps all three attempts and returns a failure if any command failed. Use a clean checkout. For another case, change the command list and record any environment switches with the results.
+
+```bash
+(
+  out=$(mktemp -d) || exit 1
+  echo "Logs in $out"
+  git rev-parse HEAD > "$out/revision"
+  node --version > "$out/node"
+  status=0
+  for check in test quick:menu quick:handling
+  do
+    for attempt in 1 2 3
+    do
+      result=0
+      (time npm run "$check") > "$out/$check-$attempt.log" 2>&1 || result=$?
+      echo "$check $attempt $result" >> "$out/status"
+      if [ "$result" -ne 0 ]
+      then
+        status=1
+      fi
+    done
+  done
+  exit "$status"
+)
+```
+
+At the [coverage review](playtests/louis.md#code-and-test-cleanup), compare the same scenarios, assertions, timings and failures against this record. Require a link from each proposed retirement to its replacement and show the replacement still catches the original failure. Preserve real WebGL alongside simulated drawing. Keep the migration, timing, recovery, replay, wheel safety, security, delivery and physical checks visible.

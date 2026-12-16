@@ -12,6 +12,17 @@ npm test
 npm run build
 ```
 
+For a quick local pass use `npm run quick:menu` or `npm run quick:handling`. Both run selected files from `npm test`. The [test inventory](test-inventory.md) maps regression risks to the full suite, optional runs, browser checks, CI jobs, packaging and outstanding hardware trials.
+
+## 4.12.0 race films and lights
+
+Set `CHROME` to a Chromium executable after building. Run these checks alongside the field and season runs below. The [playtest report](playtests/4.12.0.md) separates software tests, rendered footage and driver checks.
+
+- `npm test` includes [opening cameras and fanfares](../tests/opening.mjs), [grid timing](../tests/countdown.mjs) and [finish shots](../tests/finish412.mjs). The camera and fanfare share a [four-second clock](../src/openingTime.js). The last part uses the regular driving camera with one temporary picture of the outgoing view.
+- `node tests/opening-browser.mjs` drives fresh starts and skips at 30 and 60 Hz. It checks held keys, triggers and paddles, race setup, Series, fast retries, device changes and interruptions. `node tests/countdown-play.mjs` checks the five lamps, text, launch hint and tones against the existing release ticks.
+- `node tests/finish412-sound.mjs` exercises real race audio and manual replay around the flag on all seven circuits. Set `AUDIO_DIR` for captured samples. The browser checks above use a controlled clock and replace 3D rendering. They cannot establish image quality or physical input latency.
+- For the picture, run the offline build in a WebGL 2 browser, then inspect the [opening, countdown and finish routes](playtests/4.12.0.md). Check the last aerial frame, the transition, the first grid frame and the crossing at full size. Check a low and a high preset. Repeat with night lighting, an exterior view, an offset qualifying position and a window resize during the transition.
+
 ## 4.11.4 field and season checks
 
 After building, set `CHROME` to a Chromium executable. Run these from the repository root.
@@ -179,7 +190,7 @@ Run `node scripts/check-download.mjs` from the repository root. It streams both 
 - src/physics.js, src/tyres.js, src/compound.js and src/transmission.js implement the driving model, traffic and contact logic. src/suspension.js handles ride and helmet movement. src/feedback.js provides gamepad vibration and tyre telemetry.
 - src/session.js, src/stewards.js and src/weekend.js handle sessions, pit service, track limits and race classification. src/racecraft.js handles driving styles, overtaking, DRS and energy use.
 - src/graphics.js handles rendering, lighting and cameras. src/profile.js sets pixel budgets and graphics presets.
-- src/film.js stores the last 30 seconds and provides director camera paths. src/finish.js generates the celebration.
+- src/film.js stores the last 30 seconds of road racing and provides director camera paths. src/opening.js controls the flyover and transition. src/finishCamera.js frames the crossing. src/finish.js generates the celebration.
 - src/reflection.js, src/wetroad.js, src/rain.js, src/visor.js and src/optics.js handle road reflections, precipitation, spray, visor water, tone mapping and speed blur.
 - src/track.js and src/scenery.js create the circuit and surroundings. src/surface.js tracks water and rubber. src/temporal.js handles motion vectors and temporal filtering.
 - src/car.js and src/wheel.js build the car, driver and instruments.

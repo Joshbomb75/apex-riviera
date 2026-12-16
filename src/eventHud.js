@@ -31,7 +31,7 @@ export function eventHud(kind,course,reticles=''){
   const drawMap=raceMap(hud)
   let active
   function start(r,view,hidden){
-    hud.hidden=hidden&&!r.countdown
+    hud.hidden=hidden
     if(hud.hidden)return false
     hud.classList.remove('review')
     readout.classList.toggle('cockpit',view===0)

@@ -2,7 +2,7 @@
 
 ## Release plan
 
-[4.10.2](releases/4.10.2.md) is the stable Windows release. It brings the [live circuit previews](releases/4.10.0.md) into Garage and includes the [4.10.1 security and memory fixes](docs/security-and-memory.md). [4.9.1](releases/4.9.1.md) remains available. The 4.11 through 4.11.4 rows have playtest notes. Later builds are proposed.
+[4.10.2](releases/4.10.2.md) is the stable Windows release. It brings the [live circuit previews](releases/4.10.0.md) into Garage and includes the [4.10.1 security and memory fixes](docs/security-and-memory.md). [4.9.1](releases/4.9.1.md) remains available. Playtest notes now cover 4.11 through [4.12](docs/playtests/4.12.0.md). Later builds are proposed.
 
 **First, make the same car feel familiar on all seven grids.** The [4.10.2 playtest assessment](docs/playtests/4.10.2.md) confirms that four circuits handle driver preferences and ground contact differently. Fix the controls before judging difficulty. Tune contact and rivals on the familiar layouts before changing grid sizes or moving corners.
 
@@ -178,6 +178,8 @@ Start and finish a race at every supported size. Match the count in setup, on th
 **Race Weekend.** Keep Race quick. Remove Weekend from the list of individual race types. Put the multi-race experience under Series → Championship, using the existing three- or six-round calendar of weekends. Preview practice → qualifying → race, points and the next round. Retain a single weekend under road Race setup → Sessions. Preserve Riviera Cup, World Tour, qualifying grids, saved seasons and last-race shortcuts. Have each driver find a sprint, a one-off weekend and a season without help. Keep the Home menu the same size.
 
 #### 4.12 · Seven openings and a better finish
+
+[4.12.0 playtest notes and remaining driver checks](docs/playtests/4.12.0.md) · [Test inventory](docs/test-inventory.md)
 
 Compare 3.5 and 4 seconds with the current 6.6-second Port Azur introduction before making the other six. Reveal the harbour, trim the lingering close-up and retime any retained audio cue. Match the final shot to the first playable frame in the chosen seat, helmet, field of view or external camera. Frame the Col du Vent ridge, Sirocco skyline, Canyon bridge, Frostfjord glacier, Earthrise spaceport doors and Borealis ice channel with the actual grid and chosen weather.
 

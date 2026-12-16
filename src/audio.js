@@ -374,6 +374,20 @@ export class RaceAudio {
 
   setVolume(v) {
     this.volume = clip(v)
+    // A rapid restart can reopen the master before the previous GO tone
+    // has ended. Fade that cue independently and retire its envelope.
+    if (!this.volume && this.startCue) {
+      const t = this.ctx.currentTime
+      const cue = this.startCue
+      if (cue.cancelAndHoldAtTime) cue.cancelAndHoldAtTime(t)
+      else {
+        const level = cue.value
+        cue.cancelScheduledValues(t)
+        cue.setValueAtTime(level, t)
+      }
+      cue.setTargetAtTime(0, t, .008)
+      this.startCue = null
+    }
     if (this.ctx) this.output.gain.setTargetAtTime(this.volume, this.ctx.currentTime, .02)
     this.activity?.setActive(this.volume > 0)
   }
@@ -392,7 +406,7 @@ export class RaceAudio {
     this.releaseSession()
     if (!this.ctx) return
     const now = this.ctx.currentTime
-    for (const gain of this.loopGains) gain.setTargetAtTime(0, now, .05)
+    for (const gain of this.loopGains) gain.setTargetAtTime(0, now, .028)
   }
 
   beep(go) {
@@ -405,7 +419,11 @@ export class RaceAudio {
     gain.gain.setValueAtTime(0, t)
     gain.gain.linearRampToValueAtTime(.16, t + .006)
     gain.gain.setTargetAtTime(0, t + (go ? .24 : .075), .016)
-    osc.connect(gain).connect(this.mix)
+    this.startCue = gain.gain
+    osc.onended = () => { if (this.startCue === gain.gain) this.startCue = null }
+    // The first 3 is on the handoff frame, before the cabin opens its
+    // exterior gain. Send the instrument cue through the shared limiter.
+    osc.connect(gain).connect(this.limiter)
     osc.start(t)
     osc.stop(t + .4)
   }

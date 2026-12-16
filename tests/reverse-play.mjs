@@ -61,7 +61,7 @@ function devices(kind){
     }
     const text=id=>document.getElementById(id).textContent;
     return {...window.position,dash:text('gear'),kmh:Number(text('speed')),lap:text('lap'),timer:text('time'),
-      lights:!document.getElementById('signals').hidden,notice:document.getElementById('toast').hidden?'':text('toast')};
+      lights:!document.getElementById('signals').hidden,beat:text('count'),hint:text('hint'),notice:document.getElementById('toast').hidden?'':text('toast')};
   };
 }
 
@@ -99,9 +99,14 @@ async function drive(browser,kind){
   }
   await step(50);
   await click('Race','Port Azur','Race setup','Time trial');
-  assert.ok((await hold('down',500)).lights);
+  const set=await hold('down',500);
+  assert.ok(set.lights);
+  assert.equal(set.beat,'SET');
+  assert.equal(set.hint,'Hold '+({keyboard:'W',gamepad:'RT',wheel:'throttle'})[kind]+' to launch');
   const grid=await step(4000);
-  assert.ok(!grid.lights);
+  assert.ok(grid.lights);
+  assert.equal(grid.beat,'GO');
+  assert.equal(grid.hint,set.hint.replace(' to launch',''));
   check(grid,1,'downshift held through the lights');
   assert.ok(await page.locator('#dash').isVisible());
   await hold('',100);

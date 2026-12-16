@@ -296,7 +296,7 @@ try{
   await page.keyboard.press('Enter');
   await page.waitForFunction(()=>window.mix().recorded>2);
   assert.deepEqual(await page.evaluate(()=>window.sounds.filter(hz=>hz===740||hz===1280)),
-    [740,740,740,740,740,1280],'Five countdown tones and lights out');
+    [740,740,740,1280],'Three countdown tones and release');
   const waitForSilence=()=>page.waitForFunction(()=>{
     const {scene,fading,volume}=window.mix();
     return scene==='off'&&!fading&&volume<.001;

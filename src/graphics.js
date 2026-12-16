@@ -16,7 +16,8 @@ import {createGhost} from './lab/ghost.js';
 import {createReflection} from './reflection.js';
 import {createRain} from './rain.js';
 import {createCelebration} from './finish.js';
-import {shot} from './film.js';
+import {finishCamera} from './finishCamera.js';
+import {openingCamera} from './opening.js';
 import {roadReplayCamera} from './replayCamera.js';
 import * as T from 'three';
 import { createCar, createHelmet } from './car.js';
@@ -403,7 +404,7 @@ export function createGraphics(canvas,settings){
   const cascades=sunCascades(scene,sun);
   const driver=new HelmetMotion();
   const glance=new FreeLook();
-  let wet=null,golden=false,avoidance=0,profile,lastRace=null;
+  let wet=null,golden=false,profile,lastRace=null;
   renderer.info.autoReset=false;
   const updateSettings=()=>{
     const evening=!!settings.golden&&!settings.wet;
@@ -514,44 +515,10 @@ export function createGraphics(canvas,settings){
       headRoll=longG=latG=camAngle=signal=0;
     } else if(film?.kind==='replay'&&(view===4||movingCam)){
       roadReplayCamera(camera,track,race.cars,p,film.time,view===4,safeOffset);
-    } else if(movingCam&&p.pitPhase==='service'){
-      // Overhead garage camera follows the jack and the near tyre crew.
-      const elapsed=2.6-p.serviceLeft;
-      world(camera.position,-4.15,3.42,-3.3+elapsed*.64);
-      world(look,0,.44,.26+.91*Math.min(0,elapsed));
-      camera.up.copy(Y);
-      camera.lookAt(look);
-      fov(61);
-      avoidance=0;
-    } else if(movingCam){
-      let [x,y,z,aimX,aimY,aimZ,angle]=shot(film.kind,film.time);
-      if(film.kind!=='intro'){
-        // Keep the lens on the track side of the barriers, even on exits,
-        // and lift it above traffic that would pass through the camera.
-        world(camera.position,x,y,z);
-        const ref=track.sample(p.s-z);
-        const offset=ref.right.dot(pos.subVectors(camera.position,ref.pos));
-        camera.position.addScaledVector(ref.right,safeOffset(offset,8.19)-offset);
-        const rise=ref.up.dot(pos.subVectors(camera.position,ref.pos));
-        const local=pos.subVectors(camera.position,car.position).applyQuaternion(car.quaternion.clone().invert());
-        const overCar=clamp(2.32-Math.abs(local.x),0,1)*clamp(3.36-Math.abs(local.z),0,1);
-        let height=Math.max(.39,overCar*1.95);
-        for(let i=1;i<models.length;i++)if(models[i].visible){
-          const dist=pos.subVectors(models[i].position,camera.position);
-          const gap=Math.abs(ref.right.dot(dist)),length=Math.abs(ref.forward.dot(dist));
-          const proximity=clamp(2.45-gap,0,1)*clamp(4.9-length,0,1);
-          height=Math.max(height,1.85*proximity);
-        }
-        avoidance=Math.max(height-rise,damp(avoidance,0,5,dt));
-        camera.position.addScaledVector(ref.up,avoidance);
-      }else{
-        avoidance=0;
-        world(camera.position,x,y,z);
-      }
-      world(look,aimX,aimY,aimZ);
-      camera.lookAt(look);
-      camera.rotateZ(film.kind==='intro'?.084*Math.sin(film.time*.94):.016*Math.sin(film.time*.9));
-      fov(angle);
+    } else if(film?.kind==='finish'){
+      finishCamera(camera,track,race,film);
+    } else if(film?.kind==='intro'){
+      openingCamera(camera,car,track.id,film);
     } else {
       latG=damp(latG,clamp(p.latG,-5,5),9,dt);
       longG=damp(longG,clamp(p.longG,-5,3),9,dt);

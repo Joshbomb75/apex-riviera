@@ -1,3 +1,4 @@
+import {gridSignal,showSignals} from '../countdown.js';
 import {photo} from '../photo.js';
 import {mechanismFraming} from '../photoLens.js';
 import {EventRumble} from './rumble.js';
@@ -18,7 +19,7 @@ import {LapTest,lapReport} from './lapTest.js';
 import {Benchmark} from '../benchmark.js';
 import {performanceReport} from '../report.js';
 import {OrbitRace} from '../orbit/race.js';
-import {launch,landing,gates as orbitalGates,length as orbitalLength} from '../orbit/course.js';
+import * as orbit from '../orbit/course.js';
 import {OrbitAudio} from '../orbit/audio.js';
 import {orbitHud} from '../orbit/hud.js';
 import {createOrbitGraphics} from '../orbit/render.js';
@@ -27,6 +28,7 @@ import {flightCourse} from './course.js';
 import {nextSpeed} from '../replayControls.js';
 import {exportResults,exportButton} from '../exports.js';
 import {FlightReplay} from './replay.js';
+import {finishFrame} from '../finishCamera.js';
 import {createFlightGraphics} from './render.js';
 import {instruments} from './instruments.js';
 import {FlightAudio} from './audio.js';
@@ -35,7 +37,7 @@ import {step,duration} from '../session.js';
 import {object,readSlot,writeProgress} from '../storage.js';
 import {eventFields,eventSize,fieldItem,fieldLabel} from '../field.js';
 
-const station={name:'Earthrise',launch,landing,length:orbitalLength,gates:orbitalGates};
+const station={...orbit,name:'Earthrise'};
 // Keep the old Solo flag in saves for earlier builds. World Tour and
 // performance tests always borrow the full grid, even on a Solo profile.
 const field=cars=>({cars,solo:cars===1});
@@ -75,7 +77,7 @@ export function restoreEvent(slot,orbital,dive,storage){
   return {config,records};
 }
 
-export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onStart,swap,activate,keys,showCourse,openSettings,saveDriver,tearOff,groundForce,tyrePanel,toggleTelemetry,orbital=false,dive=false}){
+export function flightEvent({playFilm,graphicsLost=()=>false,settings,key,panel,home,onStart,swap,activate,keys,showCourse,openSettings,saveDriver,tearOff,groundForce,tyrePanel,toggleTelemetry,orbital=false,dive=false}){
   const slot=dive?'riviera-borealis-19':orbital?'riviera-earthrise-16':'riviera-flight-11';
   const {config,records}=restoreEvent(slot,orbital,dive);
   if(dive){
@@ -249,8 +251,10 @@ export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onSt
       graphics=create(canvas,live);
       await graphics.prepare?.({traffic:!!test||!config.solo});
       if(graphicsLost())return;
-      if(test)runTest(test);else restart();
-      graphics.draw(0,race,drivingView(config.view));
+      if(test){
+        runTest(test);
+        graphics.draw(0,race,drivingView(config.view));
+      }else restart(settings.films);
       // A failed shader warmup or first draw must keep the last playable race.
       if(!test&&!round){
         save();
@@ -306,7 +310,7 @@ export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onSt
   function updateCamera(){
     for(const k of ['helmet','seat','reach','apex','halo','motion','dirt','fov','view','deadzone','tear','blur'])live[k]=settings[k];
   }
-  function restart(){
+  function restart(intro=false){
     refreshDriver();
     race=new Race(config);
     race.assistHistory=new AssistHistory();
@@ -314,10 +318,10 @@ export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onSt
     trace=dive?new DiveGhost(race,!!round):null;
     clip=new FlightReplay();
     record=false;
-    resume();
+    resume(intro===true);
     clip.record(race);
   }
-  function resume(){
+  function resume(intro=false){
     pilot.reset();
     if(!sample){
       refreshDriver();
@@ -328,7 +332,13 @@ export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onSt
     disarmReverse(race);
     replay=null;acc=0;
     sound.start();
-    activate('sky');
+    if(intro===true)playFilm('intro');
+    else activate('sky');
+  }
+  function frameOpening(film,advance){
+    // Keep the clock and the gate logic still. The same view function and
+    // renderer draw both sides of the handoff (including visor and mirrors).
+    graphics.draw(advance,race,film?-1:drivingView(config.view),null,false,film);
   }
   function leave(){
     photo.close();
@@ -361,8 +371,8 @@ export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onSt
     disarmReverse(race);
     replay=null;
     photo.close();
-    hud.hide();rumble.stop();sound.mute();keys.clear();
     if(race.finishTime!==null){results();return}
+    hud.hide();rumble.stop();sound.mute();keys.clear();
     refreshDriver();
     if(round)round.signature=pilotSettings();
     panel('skyPause','Paused',(round?'World Tour':'Grand Prix')+'   /   '+route().name,[
@@ -375,21 +385,27 @@ export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onSt
       (round?'':row('Record',race.player.resets?'Ineligible after recovery':drivingMode(race.assistHistory.classify(projected(config))))),brief(config));
   }
   function finish(){
+    hud.hide();rumble.stop();keys.clear();
     trace?.save();
-    if(round){
-      round.receipt=round.award(race,race.assistHistory.classify(config));
-      results();
-      return;
+    const driven=race.assistHistory.classify(config);
+    if(round)round.receipt=round.award(race,driven);
+    else{
+      const id=eventKey(driven);
+      if(!race.player.resets&&(!records[id]||race.finishTime<records[id])){
+        records[id]=race.finishTime;record=true;
+      }
+      save();
     }
-    const id=eventKey(race.assistHistory.classify(config));
-    if(!race.player.resets&&(!records[id]||race.finishTime<records[id])){
-      records[id]=race.finishTime;record=true;
-    }
-    save();
-    results();
+    if(settings.films)playFilm('finish');
+    else results();
+  }
+  function frameFilm(film,advance){
+    const frame=film.frame??={};
+    Object.assign(frame,finishFrame(route(),clip,film));
+    graphics.draw(advance,frame,-1,null,false,film);
   }
   function results(){
-    hud.hide();rumble.stop();sound.mute();keys.clear();
+    hud.hide();rumble.stop();sound.fadeFinish();keys.clear();
     const headline=race.cars.length===1?'Solo complete':'P'+race.position+'  /  '+race.cars.length;
     const status=!saved?'Storage unavailable. This time is kept in memory.':race.player.resets?'Recovered '+race.player.resets+(race.player.resets===1?' time':' times')+'. Complete a clean race to set a record.':
       record?'New personal best for this field, distance, weather and guidance level.':'All gates cleared on every lap.';
@@ -498,17 +514,22 @@ export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onSt
         !race.player.air&&!race.player.capture&&!race.player.ghost;
       groundForce?.(onRoad?race.road.cars[0]:null,delta);
     }
-    sound.update(dt,race,view,settings.volume/100);
+    if(!sample&&race.finishTime!==null){
+      sound.fadeFinish();
+      if(settings.films){finish();return}
+    }
+    else sound.update(dt,race,view,settings.volume/100);
     const rear=!sample&&behind;
     sample?.beginFrame(race);
     graphics.draw(dt,race,view,sample?null:pad,rear);
     sample?.endFrame();
     // Looking aft hides the steering wheel and its instruments. Use the
     // full HUD until the driver releases the button, without changing view.
+    if(!sample)showSignals(gridSignal(race),padUsed,key,input.wheel);
     hud.drive(race,rear?'rear':view,hidden,padUsed,key,rear?null:graphics.camera);
     tyrePanel(race.player,settings.telemetry&&!hidden&&!sample,performance.now(),race.road.surface,race);
     trace?.show(race);
     if(!sample&&race.finishTime!==null)finish();
   }
-  return {interrupt(){stopTest();rumble.stop();sound.dispose()},menu,selectCourse,cycleWeather,measure,summary,briefing,surveyLap,startRound,home,press,exit,pause,resume,frame,failed,get course(){return config.course},get active(){return !!graphics},get replayRunning(){return !!replay&&!replay.paused}};
+  return {interrupt(){stopTest();rumble.stop();sound.dispose()},menu,selectCourse,cycleWeather,measure,summary,briefing,surveyLap,startRound,home,press,exit,pause,resume,frame,failed,frameFilm,frameOpening,results,conditions,get race(){return race},get onGrid(){return !sample&&!!gridSignal(race)},get course(){return config.course},get active(){return !!graphics},get replayRunning(){return !!replay&&!replay.paused}};
 }

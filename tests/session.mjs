@@ -11,7 +11,7 @@ function simulate(solo){
   const input={assist:true,throttle:1,steer:0,brake:0,digital:true};
   const p=s.player;
   while(s.countdown>0)s.tick(input,sound);
-  assert.deepEqual(buzz,[false,false,false,false,false,true]);
+  assert.deepEqual(buzz,[false,false,false,true]);
   assert.equal(p.s,0);
   for(let i=0;i<215/step;i++){
     if(i%30===0){

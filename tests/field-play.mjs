@@ -71,7 +71,10 @@ try{
           .filter(el=>el.getClientRects().length)
           .map(el=>({name:el.getAttribute('aria-label'),dots:el.getContext('2d').dots})));
         assert.deepEqual(map,[{name:name+' circuit map',dots:n-1}]);
+        const signal=page.locator('#signals');
+        assert.equal(await signal.isVisible(),!replay);
         if(replay)return;
+        assert.equal(await text('#count'),road?'SET':'3');
         assert.ok(state.countdown>0);
         assert.equal(state.position,n);
         const place=road?await text('#rank')+' '+await text('#field'):await text('.racePlace:visible b');
@@ -101,7 +104,12 @@ try{
       await key('ArrowRight');await advance(.125);await checkRender(true);
       await back();await mode(results);
       await click('Race again');await mode(live);await advance(.125);await checkRender();
+      await advance(road?3.875:2.875);
+      assert.ok((await inspect(road)).countdown<=0);
+      assert.ok(await page.locator('#signals').isVisible());
+      assert.equal(await text('#count'),'GO');
       await back();
+      assert.ok(await page.locator('#signals').isHidden());
       if(road)await click('Main menu');
       else{
         await click('Leave race');await mode('hangar');

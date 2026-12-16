@@ -1,3 +1,4 @@
+import {gridTone} from '../countdown.js'
 // Share the road car's V6, driveline, wet ambience and soft limiter. The
 // canyon has a much longer echo and the tyre paths fall away at the lip.
 import {RaceAudio} from '../audio.js'
@@ -74,12 +75,11 @@ export class FlightAudio {
   }
 
   events(race,p,dt) {
-    const mix=this.mix, lamps=Math.ceil(race.countdown), rate=this.playback
+    const mix=this.mix, rate=this.playback
     const first=race!==this.race || race.time<this.time
     const recovered=!first && p.resets!==this.resets
     const continuous=!first && !this.muted && !recovered &&
       abs(p.s-this.station)<max(20,dt*125)
-    if ((first && lamps>0) || (continuous && lamps<this.lamps)) mix.beep(lamps===0)
     if (!continuous) {
       mix.prevPlayer=null
       this.stallAt=0
@@ -119,7 +119,6 @@ export class FlightAudio {
     this.motion=continuous ? clamp((p.deploy-this.deploy)/dt*2.6,-1,1) : 0
     this.race=race
     this.time=race.time
-    this.lamps=lamps
     this.resets=p.resets
     this.station=p.s
     this.air=p.air
@@ -165,6 +164,7 @@ export class FlightAudio {
   update(dt,race,view=0,volume=1,rate=1) {
     const mix=this.mix
     if (!mix) return
+    gridTone(this,race,volume)
     if (!(volume>0) || !race?.player) return this.mute()
     // Derivatives use simulation seconds. The Web Audio clock stays in
     // real seconds, so change the pitch of each voice only once.
@@ -229,6 +229,11 @@ export class FlightAudio {
     const flutter=.85+.15*sin(race.time*83)
     set(this.shudder.gain.gain,(.12*speed**2*airborne+.78*buffet)*flutter,.022)
     set(this.shudder.filter.frequency,148+125*buffet)
+  }
+
+  fadeFinish() {
+    this.muted=true
+    this.mix?.fadeFinish()
   }
 
   mute() {

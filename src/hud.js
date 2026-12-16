@@ -1,3 +1,4 @@
+import {showSignals} from './countdown.js';
 import {raceMap} from './raceMap.js';
 import {nextCorner} from './coach.js';
 import {standings,racePoints} from './weekend.js';
@@ -11,7 +12,6 @@ function bar(id,f){el(id).style.width=Math.max(0,Math.min(100,100*f))+'%'}
 
 export function createHud(track){
   const drawMap=raceMap(el('hud'),el('map'));
-  const lamps=Array.from(el('lamps').children);
   let drawReplay;
   let projectedOrders,lastOrder,guideTime=-1;
   const coach=el('coach');
@@ -69,7 +69,7 @@ export function createHud(track){
     const rank=standings(rounds,rounds.length).findIndex(r=>r.id===0)+1;
     print('liveRank','P'+rank+'  /  +'+racePoints[order.indexOf(0)]+' pts');
   }
-  function display(s,settings,pad,best,behind=false){
+  function display(s,settings,pad,best,behind=false,wheel=false){
     const {player:p,race,solo}=s;
     el('field').hidden=solo;
     print('rankLabel',solo?'Session':'Position');
@@ -106,9 +106,7 @@ export function createHud(track){
     el('dash').hidden=settings.view===0&&!behind;
     print('speed',Math.round(p.speed*3.6));print('gear',p.gear<0?'R':p.gear);
     bar('tach',p.rpm);bar('throttle',p.throttle);bar('brake',p.brake);
-    el('signals').hidden=s.countdown<=0;
-    lamps.forEach((lamp,i)=>lamp.classList.toggle('on',i<s.lights));
-    print('hint',pad?'Hold RT to launch':'Hold '+settings.key('KeyW')+' to launch');
+    showSignals(s.onGrid?s.signal:'',pad,settings.key,wheel);
     const active=race.time<s.messageTime;
     if(s.countdown>0)driven=false;
     const reverse=reverseHint(s,settings,pad);

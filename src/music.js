@@ -1,4 +1,5 @@
 import {barSeconds, cueBars, score, hasFanfare} from './score.js'
+import {arrival} from './openingTime.js'
 import {songs, songBar, songLength} from './songs.js'
 export {songNames} from './songs.js'
 import {Instruments} from './instruments.js'
@@ -6,11 +7,22 @@ import {AudioActivity} from './audioActivity.js'
 
 // Use the audio clock for notes. Graphics frames only replenish a short
 // queue. Replay can run at any speed without pitching or stretching the music.
-const levels={menu:1, circuit:1, garage:.97, results:.94, intro:.76, replay:.53}
+const levels={menu:1, circuit:1, garage:.97, results:.94, intro:.62, replay:.53}
 const percent=x=>Number.isFinite(x)?Math.max(0,Math.min(1,x/100)):0
 export function cueVolume(scene,settings) {
   if(!Object.hasOwn(levels,scene) || (scene==='replay'&&!settings.replayMusic)) return 0
   return levels[scene]*percent(settings.volume??70)*percent(settings.music??60)
+}
+
+// Contract the four-bar score for the shorter film. Thin the percussion
+// and leave the melody intact. Resolve as the grid dissolves into view,
+// letting the short final chord ring out before the countdown.
+export const openingBarSeconds=arrival/(cueBars.intro-1)
+export function openingNotes(bar,course){
+  const scale=openingBarSeconds/barSeconds
+  return score('intro',bar,course)
+    .filter(n=>!['pluck','conga','tom'].includes(n.voice)||n.at*8%2===0)
+    .map(n=>({...n,at:n.at*scale,duration:n.duration*scale}))
 }
 
 class Cue {
@@ -29,7 +41,7 @@ class Cue {
     this.songIndex=songIndex
     const song=songs[songIndex]
     this.trim=song?.trim??1
-    this.seconds=song?240/song.bpm:barSeconds
+    this.seconds=song?240/song.bpm:scene==='intro'?openingBarSeconds:barSeconds
     this.bars=song?.bars??(scene==='intro'?cueBars.intro:Infinity)
     this.synth=palette.cue(highpass,song?.bpm)
     this.level=level
@@ -53,7 +65,8 @@ class Cue {
       if(this.next===this.queue.length) {
         if(this.bar+1>=this.bars || this.start+(this.bar+1)*this.seconds>until) return
         this.bar++
-        this.queue=this.songIndex===null?score(this.scene,this.bar,this.course):songBar(this.songIndex,this.bar)
+        this.queue=this.scene==='intro'?openingNotes(this.bar,this.course):
+          this.songIndex===null?score(this.scene,this.bar,this.course):songBar(this.songIndex,this.bar)
         this.next=0
       }
       const note=this.queue[this.next], at=this.start+this.bar*this.seconds+note.at

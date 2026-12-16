@@ -1012,18 +1012,18 @@ function buildCircuit(scene,track) {
   const at=sample(85)
   const panel=(x,y)=>location(at,x,y,-.75)
   beams.quad(panel(-2.03,5.02),panel(2.03,5.02),panel(2.03,6.64),panel(-2.03,6.64),0x14181a)
-  const lamps=[]
+  const dark=0x202733
+  const lamp=new THREE.MeshBasicMaterial({color:dark,toneMapped:false})
   const disk=new THREE.CircleGeometry(.303,20)
   for(let i=0;i<5;i++){
-    const m=new THREE.MeshBasicMaterial({color:0x321012,toneMapped:false})
-    lamps.push(m)
     for(const y of [5.43,6.14]){
-      const light=new THREE.Mesh(disk,m)
+      const light=new THREE.Mesh(disk,lamp)
+      light.name='Grid lamp'
       light.position.copy(location(at,(i-2)*.77,y,-.79))
       scene.add(light)
     }
   }
-  track.setLights=n=>lamps.forEach((m,i)=>m.color.set(i<n?0xff1717:0x321012))
+  track.setLights=beat=>lamp.color.set(beat==='GO'?0x2bff72:beat==='1'?0xffd629:beat==='2'||beat==='3'?0xff1717:dark)
   beams.finish()
   signs.finish()
 

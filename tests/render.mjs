@@ -13,7 +13,8 @@ const packageData=await build({
     import {createGraphics} from './src/graphics.js';
     import {Session} from './src/session.js';
     import {Benchmark} from './src/benchmark.js';
-    import {Recorder,finishLength} from './src/film.js';
+    import {Recorder} from './src/film.js';
+    import {finishFrame} from './src/finishCamera.js';
     const settings={wet:true,quality:2,scale:1,profile5060:true,view:0,halo:0,motion:1,fov:63,blur:.65,taa:true,tear:0,dirt:true};
     const g=createGraphics(document.querySelector('canvas'),settings);
     let s=new Session(g.track,false,true),rec=new Recorder(s.race),pilot=new Benchmark();
@@ -35,9 +36,9 @@ const packageData=await build({
         s.tick(pilot.control(s),{beep(){}});
         rec.record(s.race,s.finishTime!==null);
       }
-      const race=kind==='finish'?rec.at(rec.end-(finishLength-offset)*.54):s.race;
+      const race=kind==='finish'?finishFrame(g.track,rec,film):s.race;
       g.draw(1/60,race.time,race,s.lap,false,false,film);
-      return [race.cars[0].s,s.finishTime,g.renderer.getContext().getError(),document.querySelector('canvas').toDataURL('image/jpeg',.96)];
+      return [race.cars[0].s,s.finishTime,g.renderer.getContext().getError(),document.querySelector('canvas').toDataURL('image/jpeg',.96),s.finish];
     };
   `,resolveDir:process.cwd()},write:false,bundle:true,format:'iife'
 });
@@ -51,10 +52,14 @@ try {
   await page.setContent('<canvas></canvas>');
   await page.addScriptTag({content:packageData.outputFiles[0].text});
   async function take(name,params){
-    const [s,finish,error,url]=await page.evaluate(params=>window.take(params),params);
+    const [s,finish,error,url,line]=await page.evaluate(params=>window.take(params),params);
     assert.equal(error,0);
     assert.ok(Number.isFinite(s));
-    if(params.kind==='finish')assert.ok(finish>0);
+    if(params.kind==='finish'){
+      assert.ok(finish>0);
+      if(name==='stripe')assert.ok(Math.abs(s-line)<1);
+      if(name==='finish')assert.ok(s>line+4);
+    }
     if(name){
       const jpeg=Buffer.from(url.split(',')[1],'base64');
       assert.ok(jpeg.length>12000);
@@ -83,6 +88,7 @@ try {
     await take(null,{time:95,view:0,helmet:true});
     await take('drying',{time:95.016,view:0,helmet:true});
     await take('visor',{time:95.033,view:0,helmet:true,tear:1});
+    await take('stripe',{time:250,view:-1,kind:'finish',offset:4.2});
     await take('finish',{time:250,view:-1,kind:'finish',offset:5.38});
   }
   for(let i=0;i<3;i++)
