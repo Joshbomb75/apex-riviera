@@ -4,9 +4,15 @@
 
 The controls, menu names and images below describe the builds in which they appeared. For the current controls, see [PLAY.txt](../PLAY.txt).
 
+## [4.10.2 · One continuous menu camera](../releases/4.10.2.md)
+
+Watch the wings unfold over Canyon Flight as you browse. Open Garage with **G** or **Y** before or after picking a circuit. The game keeps your selection and lighting. This release includes the [4.10 live previews](../releases/4.10.0.md) and [4.10.1 fixes for long sessions, graphics recovery and wheel controls](../releases/4.10.1.md).
+
+[Windows release and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.10.2) · [Security checks](../releases/checks/4.10.2.md)
+
 ## [4.9.1 · Back on the grid](../releases/4.9.1.md)
 
-Steer in zero-g while coasting, carry racing speed onto the Earthrise deck and return to the same circuit with Back. The stable build also includes the [4.8 landing and recovery work](../releases/4.8.0.md), [4.8.1 driving preferences](../releases/4.8.1.md) and [4.9 contact physics and right-stick look](../releases/4.9.0.md).
+Steer in zero-g while coasting, carry racing speed onto the Earthrise deck and return to the same circuit with Back. This release also includes the [4.8 landing and recovery work](../releases/4.8.0.md), [4.8.1 driving preferences](../releases/4.8.1.md) and [4.9 contact physics and right-stick look](../releases/4.9.0.md).
 
 [Windows release and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.9.1)
 

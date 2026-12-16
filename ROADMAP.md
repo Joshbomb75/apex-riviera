@@ -2,7 +2,7 @@
 
 ## Release plan
 
-[4.9.1](releases/4.9.1.md) is the stable Windows release. It includes the [4.8 landing changes](releases/4.8.0.md), [4.8.1 preferences](releases/4.8.1.md) and [4.9 contact and visibility work](releases/4.9.0.md). Keep those playtests for comparison. [4.10](releases/4.10.0.md) is in playtesting. The local [4.10.2 candidate](releases/4.10.2.md) builds on [4.10.1](docs/security-and-memory.md). Hosted checks and hardware tests are still pending. The 4.11 and later milestones remain proposals.
+[4.10.2](releases/4.10.2.md) is the stable Windows release. It brings the [live circuit previews](releases/4.10.0.md) into Garage and includes the [4.10.1 security and memory fixes](docs/security-and-memory.md). The [previous release](releases/4.9.1.md) remains available. The 4.11 and later milestones remain proposals.
 
 | Version | Driver experience | What to verify |
 | --- | --- | --- |
@@ -57,15 +57,13 @@ Record slow and rapid passes across all seven circuits and 16 lighting variants.
 
 #### 4.10.1 · Security and memory stability
 
-The local candidate addresses the six [memory findings](docs/security-and-memory.md), wheel confirmation and shutdown, package integrity, idle audio and graphics recovery. Check every interrupted run for a safe return home without restoring wheel force. Verify saves, handling, replay and offline play against 4.9.1 and 4.10.
+The changes shipped in 4.10.2 address the six [memory findings](docs/security-and-memory.md), wheel confirmation and shutdown, package integrity, idle audio and graphics recovery. Check every interrupted run for a safe return home without restoring wheel force. Verify saves, handling, replay and offline play against 4.9.1 and 4.10.
 
 **Local results.** The shadow test held one light and one pair of cache records through 300 preset changes. Eight scene visits released all eight renderers and scene graphs. The restart check covered 20 retries on one renderer. Time Trial and Practice each kept 64 recent results across 5,000 simulated laps. Separate browser checks recovered from WebGL loss in the selector and on all seven courses.
 
-**Pending.** Run the packaged candidate on Windows, check force feedback with a physical wheel and record 60 minutes of mixed play on a real GPU. Decide how to sign and timestamp the game and helper. The local candidate is unsigned.
+**Release checks.** The [4.10.2 results](releases/checks/4.10.2.md) cover the exact ZIP launched on Windows. The [GitHub Actions workflow](docs/security-and-memory.md#github-actions) repeats the automated checks for release tags and scans for new advisories weekly.
 
-**GitHub Actions.** The branch includes [automated checks](docs/security-and-memory.md#github-actions) for changes, weekly reviews and release candidates. Confirm them on GitHub. Require a passing result for the exact Windows ZIP before publication. Verify the public download again. Record physical wheel and real GPU tests separately.
-
-**Public results.** Once the patched download is verified, add one **Security checks** link to the existing line under the README download. Link the same page from the release notes. The [reporting plan](docs/security-and-memory.md#public-results-for-players) covers what passed, the signing status and any remaining limits. Keep the existing verification instructions collapsed.
+**Pending.** Test force feedback with a physical wheel and record 60 minutes of mixed play on a gaming GPU. The game and helper are unsigned. Publisher signing and timestamping remain open.
 
 #### 4.10.2 · One continuous menu camera
 

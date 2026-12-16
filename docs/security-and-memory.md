@@ -1,10 +1,10 @@
-# 4.10.1 · Security and memory stability
+# Security and memory stability
 
-**In development between [4.10 and 4.11](../ROADMAP.md).** Keep the Windows game portable and offline. Preserve saves, wheel calibration, controller mappings, race handling, timing and replay. Keep 4.9.1 available while testing. The 4.10 playtest predates this work.
+[4.10.2 security checks](../releases/checks/4.10.2.md) · [Roadmap](../ROADMAP.md) · [Repeat the tests](development.md#4101-security-and-memory-stability)
 
-## Candidate status
+The [4.10.2 Windows release](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.10.2) includes the changes developed for 4.10.1. The release report covers the published ZIP. The local results below compare the development build with the 4.10.0 playtest.
 
-The local build contains the six memory fixes, graphics recovery, audio suspension, bounded save parsing, wheel authorization, clean packaging and checks for the release workflow. The comparison baseline below is 4.10.0. No 4.10.1 release or public security report has been posted.
+## Local test results
 
 | Area | Local evidence for 4.10.1 |
 | --- | --- |
@@ -17,7 +17,7 @@ The local build contains the six memory fixes, graphics recovery, audio suspensi
 | Packaging | Cross-built the unsigned Windows ZIP. Checked the file list, embedded archive metadata, hashes and blocks, Electron fuses, helper identity, import list and PE flags. The Node inspector stays off. Local ASAR loading requires Electron’s file handler. Navigation is confined to a reload of the same game document. |
 | Automation | Local regression tests cover missing reports, audit failures and mismatched download bytes. Workflow lint passed. The candidate has 43 locked dependencies. No known advisories were returned for those or the separate Electron 45.7.0 lookup on 16 December 2026. |
 
-**Still open.** Run the branch in GitHub Actions, including CodeQL and the extracted Windows launch. Confirm native wheel confirmation and focus, stalled output, unplugging and shutdown on Windows. Measure a 60-minute hardware session. Publisher signing requires a separate decision. Keep all unverified checks explicit. See the [repeatable test commands](development.md#4101-security-and-memory-stability).
+**Still open.** Confirm permission, focus changes, unplugging and shutdown on a physical wheel. Measure a 60-minute session on a Windows gaming GPU. The game and wheel helper are unsigned.
 
 ## What the reviews established
 
@@ -65,7 +65,7 @@ Keep a regression test for each of M1 through M6. Retain the older passing cases
 
 ## GitHub Actions
 
-The branch extends the Windows build and public download workflows. The hosted runs still need verification. Scheduled runs and Dependabot take effect on the default branch. Merge enforcement requires repository rules.
+GitHub Actions checks the Windows build and public download. Scheduled runs and Dependabot use the default branch. Merge enforcement requires repository rules.
 
 | When | Automated checks | What happens on failure |
 | --- | --- | --- |
@@ -82,9 +82,9 @@ Keep untrusted builds read-only and separate from credentials. Limit code scanni
 
 ## Public results for players
 
-Publish the results only after testing the fixes and verifying the public Windows ZIP against the tested archive. Keep the 4.9.1 page unchanged in the meantime.
+For each release, verify the public Windows ZIP against the tested archive before posting results. The [4.10.2 report](../releases/checks/4.10.2.md) is the first report for a stable release.
 
-**One link in the README.** Append a plain “Security checks” link to the existing size, offline and controls line below the download. Keep the game and download prominent. Skip badges, scores, safety claims and extra sections. Point to a short, versioned page such as `releases/checks/4.10.1.md`. Link that page from the GitHub release notes too. Keep the publisher warning accurate and the PowerShell instructions in the existing disclosure. Check the layout on mobile and desktop.
+**One link in the README.** Append a plain “Security checks” link to the existing size, offline and controls line below the download. Keep the game and download prominent. Skip badges, scores, safety claims and extra sections. Point to a short, versioned page such as `releases/checks/4.10.2.md`. Link that page from the GitHub release notes too. Keep the publisher warning accurate and the PowerShell instructions in the existing disclosure. Check the layout on mobile and desktop.
 
 **What players see on the page**
 

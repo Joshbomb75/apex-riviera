@@ -4,9 +4,9 @@
 
 **Slipstream through Port Azur. Unfold your wings over a canyon. Overtake in orbit.**
 
-### [Download APEX Riviera 4.9.1 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.9.1/Apex-Riviera-4.9.1-Windows-x64.zip)
+### [Download APEX Riviera 4.10.2 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.10.2/Apex-Riviera-4.10.2-Windows-x64.zip)
 
-157 MB · Offline · Keyboard, gamepad or wheel
+165 MB · Offline · Keyboard, gamepad or wheel · [Security checks](releases/checks/4.10.2.md)
 
 </div>
 
@@ -36,13 +36,13 @@ The game is unsigned, so Windows may show a publisher warning. Only run a copy y
 To verify the game ZIP, open PowerShell in the download folder and run
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\Apex-Riviera-4.9.1-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\Apex-Riviera-4.10.2-Windows-x64.zip
 ```
 
-The result should match the [published checksum](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.9.1/Apex-Riviera-4.9.1-Windows-x64.zip.sha256), ignoring letter case.
+The result should match the [published checksum](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.10.2/Apex-Riviera-4.10.2-Windows-x64.zip.sha256), ignoring letter case.
 
 ```text
-dce132b1f1537362d7fab034dfbc5e89ac2cc0e7637334e24a92eaa9985e096d
+b842af357baec1e288ca0f65179400e51378d926b39d7c3ddeb369981707cb05
 ```
 
 </details>
@@ -50,6 +50,6 @@ dce132b1f1537362d7fab034dfbc5e89ac2cc0e7637334e24a92eaa9985e096d
 <details>
 <summary>Release notes and development</summary>
 
-[4.9.1 release notes](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.9.1) · [Release archive](docs/archive.md) · [Build & test](docs/development.md) · [Cloud setup](CLOUD.md) · [Roadmap](ROADMAP.md)
+[4.10.2 release notes](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.10.2) · [Release archive](docs/archive.md) · [Build & test](docs/development.md) · [Cloud setup](CLOUD.md) · [Roadmap](ROADMAP.md)
 
 </details>
