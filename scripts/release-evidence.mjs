@@ -6,7 +6,7 @@ import {createReadStream,readFileSync,writeFileSync} from 'node:fs'
 
 const repo='https://github.com/Joshbomb75/apex-riviera'
 const archive=version=>'Apex-Riviera-'+version+'-Windows-x64.zip'
-const security=['dependencies','js','cpp','regression']
+const security=['dependencies','js','cpp','regression','memory']
 const mediaRef='refs/heads/engineering-atmosphere'
 const required=ref=>['security','package','menu','gameplay','windows',...(ref===mediaRef?['extras']:[])]
 const members=name=>name==='security'?security:name==='extras'?['photos','music']:[name]
@@ -45,6 +45,7 @@ export function checkEvidence(record,version,sha256){
   assert.match(sha256,/^[a-f0-9]{64}$/)
   // Read the two already published reports. Promotion always requires v2.
   if(record.schema===1){
+    for(const name of ['security','package','windows'])assert.equal(record.checks[name],'success','Missing or failed check: '+name)
     assert.ok((version==='4.10.2' && record.run==='49710487628') ||
       (version==='4.12.0' && record.run==='49850464664'))
   }else{
@@ -64,7 +65,6 @@ export function checkEvidence(record,version,sha256){
   assert.match(record.commit,/^[a-f0-9]{40}$/)
   assert.match(record.run,/^\d+$/)
   assert.equal(new Date(record.tested).toISOString(),record.tested)
-  for(const name of ['security','package','windows'])assert.equal(record.checks[name],'success','Missing or failed check: '+name)
   assert.equal(record.runner,'Windows-X64')
   assert.equal(record.launcher,'NotSigned')
   assert.equal(record.helper,'NotSigned')
@@ -137,6 +137,7 @@ if(import.meta.main){
     if(command==='report')process.stdout.write(playerReport(record))
     else{
       assert.equal(command,'verify')
+      assert.equal(digest,process.env.WINDOWS_SHA256,'Archive differs from Windows job output')
       assert.equal(record.schema,2)
       assert.equal(record.ref,process.env.GITHUB_REF)
       assert.equal(record.attempt,process.env.GITHUB_RUN_ATTEMPT)

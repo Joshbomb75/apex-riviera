@@ -11,6 +11,8 @@ on:
         value: ${{ jobs.source.outputs.cpp }}
       regression:
         value: ${{ jobs.regression.outputs.identity }}
+      memory:
+        value: ${{ jobs.memory.outputs.identity }}
   pull_request:
   push:
     branches: [main]
@@ -115,17 +117,39 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - name: Test saves, wheel limits, scene disposal and memory bounds
+      - name: Run the full Node suite, recovery, race retention and idle audio
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           npm test
           npm run build
           export CHROME="$(which google-chrome)"
-          npm run test:wheel
-          npm run test:disposal
           npm run test:recovery
           node tests/race-retention.mjs
           node tests/audio-idle.mjs
+      - id: receipt
+        shell: bash
+        run: echo "identity=$GITHUB_SHA/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+
+  memory:
+    outputs:
+      identity: ${{ steps.receipt.outputs.identity }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Test wheel setup and scene disposal
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+          export CHROME="$(which google-chrome)"
+          npm run test:wheel
+          npm run test:disposal
       - id: receipt
         shell: bash
         run: echo "identity=$GITHUB_SHA/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"

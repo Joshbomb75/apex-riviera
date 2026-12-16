@@ -47,7 +47,7 @@ const env={GITHUB_RUN_ID:'1234',GITHUB_SHA:'a'.repeat(40),GITHUB_RUN_ATTEMPT:'2'
 const identity=env.GITHUB_SHA+'/1234/2'
 const passed=outputs=>({result:'success',outputs})
 const statuses={
-  security:passed({dependencies:identity,js:identity,cpp:identity,regression:identity}),
+  security:passed({dependencies:identity,js:identity,cpp:identity,regression:identity,memory:identity}),
   package:passed({identity,digest}),menu:passed({identity}),gameplay:passed({identity}),
   windows:passed({identity,digest,runner:'Windows-X64',helper:'NotSigned',launcher:'NotSigned'})
 }
@@ -115,7 +115,7 @@ test('The download, checks and player report must all belong to one tested build
   }
   const run=(args,success=true,extra={})=>{
     const child=spawnSync(process.execPath,args,{cwd:root,encoding:'utf8',env:{...process.env,
-      ...env,CHECK_RESULTS:JSON.stringify(statuses),...extra}})
+      ...env,WINDOWS_SHA256:digest,CHECK_RESULTS:JSON.stringify(statuses),...extra}})
     assert.ifError(child.error)
     if(success)assert.equal(child.status,0,child.stderr)
     else assert.equal(child.status,1)
@@ -145,6 +145,7 @@ test('The download, checks and player report must all belong to one tested build
   run(release('verify'),false,{GITHUB_RUN_ID:'2345'})
   run(release('verify'),false,{GITHUB_RUN_ATTEMPT:'3'})
   run(release('verify'),false,{GITHUB_REF:'refs/heads/other'})
+  run(release('verify'),false,{WINDOWS_SHA256:''})
   run(check,false) // Missing page
   const page=run(release('report'))
   write(report,page)
@@ -158,4 +159,11 @@ test('The download, checks and player report must all belong to one tested build
   write(file,'different bytes')
   run(release('verify'),false)
   run(check,false)
+  // A coordinated swap of all three files still lacks the Windows output.
+  const other=createHash('sha256').update('different bytes').digest('hex')
+  write(file+'.sha256',other+'  '+file+'\n')
+  const record=readFileSync(join(root,file+'.checks.json'),'utf8')
+  write(file+'.checks.json',record.replaceAll(digest,other))
+  run(release('verify'),false)
+  run(release('verify'),true,{WINDOWS_SHA256:other})
 })

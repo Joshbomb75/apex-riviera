@@ -249,6 +249,9 @@ jobs:
         shell: bash
         run: echo "identity=$GITHUB_SHA/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
   evidence:
+    outputs:
+      # Keep an independent digest outside the downloaded artifact set.
+      digest: ${{ needs.windows.outputs.digest }}
     needs: [security, package, menu, gameplay, windows, extras]
     if: >-
       !cancelled() && needs.security.result == 'success' && needs.package.result == 'success' &&
@@ -313,6 +316,8 @@ jobs:
         with:
           name: security-checks
       - name: Recheck the exact archive and commit before publication
+        env:
+          WINDOWS_SHA256: ${{ needs.evidence.outputs.digest }}
         run: node scripts/release-evidence.mjs verify Apex-Riviera-*-Windows-x64.zip
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
