@@ -3,6 +3,23 @@ import {chromium} from 'playwright-core'
 import assert from 'node:assert/strict'
 import {host} from './host.mjs'
 import {relay} from './relay.mjs'
+import {keys} from './sprint.mjs'
+import {setTimeout as delay} from 'node:timers/promises'
+
+// Prediction can move the HUD before the relay has delivered the pedal.
+// Observe a real throttle packet and positive speed on the host as well.
+async function throttle(page,driver){
+  assert.equal(driver.race.cars[0].speed,0)
+  await page.keyboard.down('w')
+  const deadline=performance.now()+12000
+  while(performance.now()<deadline){
+    if((driver.buttons&keys.gas)&&driver.race.cars[0].speed>0)break
+    await delay(10)
+  }
+  assert.ok(driver.buttons&keys.gas,'The host did not receive throttle')
+  assert.ok(driver.race.cars[0].speed>0,'The host did not accelerate this driver')
+  await page.waitForFunction(()=>document.querySelector('#speed').textContent!=='1 · 0 km/h')
+}
 
 const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',
   args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-accelerated-2d-canvas']})
@@ -35,13 +52,9 @@ try{
   }
   console.log('Independent cameras passed')
   await Promise.all(pages.map(p=>p.keyboard.press('Enter')))
-  await a.keyboard.down('w')
-  await a.waitForFunction(()=>document.querySelector('#speed').textContent!=='1 · 0 km/h')
-  assert.ok(sprint.drivers[0].race.cars[0].speed>0)
+  await throttle(a,sprint.drivers[0])
   assert.equal(sprint.drivers[1].race.cars[0].speed,0)
-  await b.keyboard.down('w')
-  await b.waitForFunction(()=>document.querySelector('#speed').textContent!=='1 · 0 km/h')
-  assert.ok(sprint.drivers[1].race.cars[0].speed>0)
+  await throttle(b,sprint.drivers[1])
   assert.deepEqual(errors,[])
   console.log('Independent seat assignments, cameras, HUD and throttle passed.')
 }finally{
