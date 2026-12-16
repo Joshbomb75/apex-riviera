@@ -44,8 +44,24 @@ test('replays retain pit phases, compound change, hybrid state and wing activati
   assert.ok(b.drs&&b.deploying&&!b.pitting);
 });
 
-import {raceMemory,describeCircuit,homeCaption,roadDetails,formats} from '../src/raceMenu.js';
+import {raceMemory,describeCircuit,homeCaption,roadDetails,formats,launchLabel,discipline} from '../src/raceMenu.js';
 import {courses} from '../src/courseCards.js';
+test('every discipline starts a Grand Prix independently of pilot guidance',()=>{
+  assert.deepEqual(discipline,['Road','Road','Road','Flight','Flight','Zero-G','Dive']);
+  for(const [i,id] of courses.entries()){
+    const road=venues.includes(id);
+    for(const assist of [true,false]){
+      const info=road?roadDetails(formats[0],{wet:false}):
+        {format:assist?'Assisted':'Direct',conditions:'Day',field:'5 cars'};
+      assert.match(describeCircuit(i,info,true),/<header>Preview/);
+      assert.match(describeCircuit(i,info),/<header>Grand Prix/);
+      assert.equal(launchLabel(info),'Start Grand Prix');
+    }
+  }
+  assert.equal(launchLabel(roadDetails('Time trial',{})),'Start Time trial');
+  assert.equal(launchLabel(roadDetails('Race weekend',{})),'Start race');
+});
+
 test('only starting a race updates the shortcut, and course-specific modes survive reload',()=>{
   let slot='bad data';
   const storage={getItem:()=>slot,setItem:(_,value)=>{slot=value}};

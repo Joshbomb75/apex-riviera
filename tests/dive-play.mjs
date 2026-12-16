@@ -54,7 +54,7 @@ try{
   await layout()
   await click('Back')
   if(process.env.NIGHT)await click('Conditions')
-  await click('Start event')
+  await click('Start Grand Prix')
   await page.waitForSelector('#diveHUD #divePlace')
   await shot('grid')
   assert.match(await page.locator('#divePlace').textContent(),/Borealis Sound.*P[1-5].*Lap 1/)

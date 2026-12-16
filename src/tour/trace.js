@@ -50,18 +50,40 @@ function ghostAt(frames,t,p,origin){
 
 export class DiveGhost {
   constructor(race,inTour=false,storage){
-    this.key='riviera-dive-ghost-21-'+[+inTour,+race.wet,+race.assist,race.cars.length,race.totalLaps].join('')
-    try{
-      this.storage=storage??localStorage
-      const r=readSlot(this.storage,this.key,ghostLimit)
-      if(valid(r))this.best=reference(r)
-    }catch{this.unavailable=true}
+    this.inTour=inTour
+    this.storage=storage
+    this.load(race,race.assistHistory?.assisted??race.assist)
     this.before=race.player.s
     this.lap=race.lap
     this.resets=race.player.resets
+  }
+  load(race,assisted){
+    // Approach trim starts after the merge. The pre-merge ghost therefore
+    // shares the existing Direct key for Manual, Cues and approach Assist.
+    this.assisted=assisted
+    this.key='riviera-dive-ghost-21-'+[+this.inTour,+race.wet,+assisted,race.cars.length,race.totalLaps].join('')
     this.runs=[]
+    this.best=undefined
+    this.changed=false
+    try{
+      this.storage??=localStorage
+      const r=readSlot(this.storage,this.key,ghostLimit)
+      if(valid(r))this.best=reference(r)
+    }catch{this.unavailable=true}
   }
   tick(race){
+    if(!race.time)return
+    const assisted=race.assistHistory?.assisted??race.assist
+    // Before the first timed step either class may change. After that,
+    // switching on guidance can only promote the run to Assisted. Discard
+    // pending Direct writes and compare an active sector to its new rival.
+    if(assisted!==this.assisted&&(!this.started||assisted)){
+      this.load(race,assisted)
+      this.reference=this.best
+      if(!this.current)this.banner=null
+      race.ghostCar=null
+    }
+    this.started=true
     const p=race.player,origin=(race.lap-1)*length,s=p.s-origin
     const crossing=mark=>crossedAt(race.time,step,this.before,p.s,origin+mark)
     const start=crossing(launch),fork=crossing(split),end=crossing(merge)

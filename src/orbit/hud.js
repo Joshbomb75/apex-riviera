@@ -2,7 +2,8 @@ import * as course from './course.js'
 import {cabinState} from '../cabin.js'
 import {approachCue} from '../flight/approach.js'
 import {reverseCue} from '../flight/ground.js'
-import {eventHud} from '../eventHud.js'
+import {eventHud,roadGear} from '../eventHud.js'
+import {replayOnly} from '../flight/camera.js'
 import {Vector3} from 'three'
 import {length,launch,turnIn,turnOut,dock,ring,gates,distance,reference,sample} from './course.js'
 import {launchSpeed} from './race.js'
@@ -101,8 +102,8 @@ export function orbitHud(){
     const mode=r.assist?'Guided':'Direct'
     const final=onFinal(p)?dockForecast(p):null
     const recovery=p.ghost>0&&r.message
-    readDock(p,view<=2?final:null)
-    aim.hidden=!air||p.capture||!camera?.isCamera||view>2
+    readDock(p,replayOnly(view)?null:final)
+    aim.hidden=!air||p.capture||!camera?.isCamera||replayOnly(view)
     if(!aim.hidden){
       const yaw=p.heading-f.yaw
       bearing(aim.firstElementChild,camera,yaw,p.pitch)
@@ -170,7 +171,7 @@ export function orbitHud(){
     set(cue.children[1],guide)
 
     const pilot=r.assist?'Guided':r.approach==='assist'?'Assist':r.approach==='cues'?'Cues':'Manual'
-    set(speed.firstElementChild,final?'Dock   /   '+pilot:air?mode+'   /   Zero-g':mode+'   /   Gear '+(p.gear===-1?'R':p.gear))
+    set(speed.firstElementChild,final?'Dock   /   '+pilot:air?mode+'   /   Zero-g':roadGear(p))
     set(speed.children[1],String(kmh(final?p.vz:p.speed)))
     const vectoring=Math.abs(p.jetX)>.02||Math.abs(p.jetY)>.02
     const slow=final&&p.vz<dockLimits.minSpeed

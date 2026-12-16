@@ -1,8 +1,10 @@
 import {raceMap} from './raceMap.js'
 import {duration} from './session.js'
 import {specialHelp} from './replayControls.js'
+import {eventViews as views} from './flight/camera.js'
 
-const views=['Cockpit','Chase','T-cam','Flyby','Mechanism']
+export const roadGear=p=>(p.manual?'Manual':'Auto')+' · Gear '+(p.gear===-1?'R':p.gear)
+
 const set=(el,text)=>{if(el.textContent!==text)el.textContent=text}
 
 // The four gate events share their race shell, timing, map and replay.
@@ -45,7 +47,7 @@ export function eventHud(kind,course,reticles=''){
     }
     set(place.children[1],r.cars.length===1?'Solo':'P'+r.position+' / '+r.cars.length)
     set(place.children[2],'Lap '+r.lap+' / '+r.totalLaps)
-    set(timer.firstElementChild,r.player.resets&&!r.tourRound?'No record · Recovery':'Event time')
+    set(timer.firstElementChild,r.player.resets&&!r.tourRound?'No record · Recovery':'Race time')
     set(timer.lastElementChild,duration(r.time))
     progress.lastElementChild.style.left=100*route.distance(r.player.s)/route.length+'%'
     drawMap(route,r)

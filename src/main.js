@@ -1,6 +1,8 @@
 import {photo} from './photo.js';
-import {reducedMotion} from './menuCamera.js';
-import {raceMemory,discipline,homeCaption,describeCircuit,formats,roadDetails} from './raceMenu.js';
+import {driverDefaults,driverProfile,guidanceValues,approachValues,motionValues} from './driverProfile.js';
+import {guidanceOptions,approachLabels} from './flight/guidance.js';
+import {reducedMotion,setMenuMotion,onMenuMotionChange} from './menuCamera.js';
+import {raceMemory,discipline,launchLabel,homeCaption,describeCircuit,formats,roadDetails} from './raceMenu.js';
 import {courses,courseCard} from './courseCards.js';
 import {Gamepads,instruments,monitor,pulse} from './gamepad.js';
 import {roadLabel,roadKey,cycleConditions} from './golden.js';
@@ -40,10 +42,16 @@ const prefs='riviera-08';
 const music=new Music();
 addEventListener('pagehide',()=>{music.dispose();audio?.dispose()},{once:true});
 const feedback=new Feedback(),tyrePanel=gripDisplay(el('grip'));
-const defaults={...wheelDefaults,...baseline,venue:"azur",chassis:0,livery:0,distance:3,golden:false,dynamic:false,startingTyre:"Medium",manual:false,coach:false,radio:true,helmet:false,dirt:true,hud:true,
+const defaults={...driverDefaults,...wheelDefaults,...baseline,venue:"azur",chassis:0,livery:0,distance:3,golden:false,dynamic:false,startingTyre:"Medium",manual:false,coach:false,radio:true,helmet:false,dirt:true,hud:true,
   damage:false,preset:2,shadows:-1,mirrors:-1,reflections:-1,taa:true,goal:60,quality:2,profile5060:true,scale:1,seat:0,reach:0,apex:1,abs:true,tc:true,nintendo:false,rumble:.5,telemetry:false,deadzone:.08,view:0,motion:1,fov:63,assist:true,halo:0,volume:70,music:60,song:0,favourites:0,replayMusic:false,fps:false,wet:true,blur:.65,films:true};
 const loaded=loadSave({getItem:k=>localStorage.getItem(k)},prefs,defaults);
 const {settings,records,qualifications}=loaded;
+const driver=driverProfile({getItem:k=>localStorage.getItem(k)},prefs,settings);
+setMenuMotion(settings.menuMotion);
+onMenuMotionChange(()=>{
+  dirty=true;
+  if(mode==='display'&&settings.menuMotion==='system')setup('display',selected);
+});
 let {cup:history,season}=loaded;
 const keyboard=new Keyboard(),key=k=>keyboard.name(k);
 Object.defineProperty(settings,'key',{value:key});
@@ -140,7 +148,7 @@ function footer(){
       hint(['Navigate','↑','↓'],...extra,[action,'Enter'],['Back','Esc']);
     return;
   }
-  if(mode==='tests'||mode==='skyReport'||mode==='guidance'||mode==='confirmReset'||el('panel').classList.contains('benchmark')){
+  if(mode==='tests'||mode==='skyReport'||mode==='guidance'||mode==='tourProfile'||mode==='confirmReset'||el('panel').classList.contains('benchmark')){
     el('footer').innerHTML=padUsed?hint(['Navigate','LS / D-pad'],['Select','A'],['Back','B']):
       hint(['Navigate','↑','↓'],['Select','Enter'],['Back','Esc']);
     return;
@@ -166,7 +174,7 @@ function buttonLabel(button,name,art,value){
   arrows.insertAdjacentHTML('beforeend',icon('next'));
   button.append(name,arrows);
 }
-const inPicker=id=>id==='venues'||id==='raceSetup'||inRaceGarage(id);
+const inPicker=id=>['venues','raceSetup','hangar','flightHelp','guidance'].includes(id)||inRaceGarage(id);
 const menuScene=id=>inPicker(id)||id==='home'||id==='car'||(id==='garage'&&prev==='car');
 function panel(id,title,sub,options,extra='',note='',which=0){
   if(!menuScene(id)&&menuScene(mode))g?.preview?.clear();
@@ -230,6 +238,7 @@ function panel(id,title,sub,options,extra='',note='',which=0){
     b.onfocus=()=>{if(i!==selected)focus(i)};
     b.onclick=e=>{
       if(i!==selected)focus(i);
+      if(options[i].adjust&&e.target.closest('i')){options[i].adjust();return}
       action(value!==undefined&&e.target.closest('i svg:first-child')?-1:1);
     };
     commands.append(b);
@@ -290,7 +299,7 @@ function series(index=0){
     ['Championship',()=>championship.hub(),'trophy',undefined,season?
       next?'Round '+(season.results.length+1)+' of '+season.rounds+' · '+venueName(next.venue):'Season complete. Review the final standings.':
       'Run three or six full weekends with practice, qualifying and race strategy.'],
-    ['World Tour',()=>world.hub(),'trophy',undefined,world.description()],
+    ['World Tour',()=>resolveProfile(()=>world.hub(),()=>series(2)),'trophy',undefined,world.description()],
     ['Back',()=>home('Series'),'back']
   ],'','',index);
 }
@@ -394,7 +403,7 @@ function previewCircuit(i){
     info.lighting==='changing'?'Dry qualifying. A shower and a drying line during the race.':info.controls||courseCard(id).description;
   // Keep even the dimmed actions consistent with the course in view.
   const start=commands.children[primary],type=commands.children[formatRow],weather=commands.children[weatherRow];
-  buttonLabel(start,'Start '+(special?'event':info.weekend?'race':format),'race');
+  buttonLabel(start,launchLabel(info),'race');
   start.querySelector('i').prepend(info.distance);
   type.hidden=!!special;
   if(type.hidden)type.replaceChildren();
@@ -418,9 +427,7 @@ function pickerState(ready,index){
     button.disabled=i!==backRow&&i!==garageRow&&(i<primary?ready:!ready);
     if(i>=primary)return;
     button.setAttribute('aria-pressed',String(ready&&i===venueIndex));
-    // Keep a clear route back to the most recent road after a special event.
-    const returnRoad=courses[i]===recent.road&&!venues.includes(recent.last.course);
-    button.querySelector('i').textContent=returnRoad?'Grand Prix':discipline[i];
+    button.querySelector('i').textContent=discipline[i];
   });
   focus(index);
   // Chrome blurs a focused button when it becomes disabled.
@@ -465,11 +472,29 @@ function paddock(index){
   commands.children[garageRow].setAttribute('aria-keyshortcuts','G');
   pickerState(target>=primary,target);
 }
+// Resolve old conflicting views and pilot settings only on explicit entry.
+// Browsing, cancelling and running a performance test leave the save intact.
+function resolveProfile(proceed,cancel,id){
+  const choices=driver.choices;
+  if(!choices.length){proceed();return}
+  const items=choices.map(({sources,view,guidance,approach},i)=>{
+    const aid=guidance==='follow'?'Follow road':guidance==='assisted'?'Assisted':'Direct';
+    const guided=guidance==='follow'?settings.assist:guidance==='assisted';
+    const effective=guided?'Assisted':'Direct · '+approachLabels[approach];
+    const choose=()=>{driver.choose(i);save();proceed()};
+    const details=cameras[view]+'   /   '+aid+(guidance==='direct'?' · '+approachLabels[approach]:'');
+    return [details,choose,'go',undefined,sources.join(' + ')+'   /   '+effective+'. Change any time in Settings.'];
+  });
+  items.push(['Back',cancel,'back',undefined,'Return without choosing a profile.']);
+  panel(id?'guidance':'tourProfile','One driver','Saved preferences',items,
+    '<p>Older saves use different cameras or guidance. Choose one combination for every circuit. Your previous choices and times are kept.</p>');
+  if(id)showCourse(id,raceDetails(id));
+}
 function enterCircuit(launch){
   const id=courses[venueIndex],special=specialEvent(id);
   if(special){
     flight=special;
-    flight.selectCourse(id,launch);
+    resolveProfile(()=>flight.selectCourse(id,launch),()=>paddock(launch?primary:setupRow),id);
   }else if(launch){
     const {trial,weekend}=raceDetails(id);
     startRoad(trial,weekend);
@@ -558,7 +583,7 @@ const championship=seasonMenus({
 });
 // Only road races borrow the current venue. Restore the player's normal
 // weather, qualifying category and circuit on every path out of the tour.
-const world=worldTour({
+const world=worldTour({settings,
   panel,row,icon,home:()=>home('Series'),
   launchRoad(event){
     const {venue,wet,golden,dynamic}=settings;
@@ -688,12 +713,12 @@ function pauseMenu(){
   prev='pause';
   const s=session;
   const stats=row('Current lap',s.lap)+row('Best lap',duration(best))+row('Last lap',duration(s.laps.at(-1)));
-  panel('pause','Paused',(s.round!=null?'Round '+(s.round+1)+'   /   ':'')+stageName()+(s.solo?'':'   /   P'+s.position),[
+  panel('pause','Paused',(s.round!=null?'Round '+(s.round+1)+'   /   ':'')+stageName()+(s.solo?'':'   /   P'+s.position)+'   /   '+(settings.manual?'Manual':'Automatic'),[
     ['Resume',()=>drive(),'go'],['Restart',()=>start(s.solo,true,s.stage,s.round),'retry'],
     ...lab.options(s),
     ...(!s.solo&&!s.player.pitting?[['Pit strategy',()=>pitMenu(),'race']]:[]),
     ...(s.stage==='world'?[]:s.round!=null?[['Race weekend',()=>championship.round(s.stage==='practice'?1:2),'race'],['Championship',()=>championship.hub(),'trophy']]:s.stage==='cup'?[['Riviera Cup',()=>cup(),'go']]:s.stage?[['Race weekend',()=>weekend(s.stage==='practice'?1:2),'time']]:[]),
-    ...(recording.end>.3?[linkReplay]:[]),linkSettings,linkHelp,s.stage==='world'?tourLink:linkHome
+    ...(recording.end>.3?[linkReplay()]:[]),linkSettings,linkHelp,s.stage==='world'?tourLink:linkHome
   ],stats);
 }
 // Group conditions by circuit to avoid building each venue twice.
@@ -852,13 +877,13 @@ function results(){
   }).join('');
   if(s.stage==='world'){
     panel('finish','P'+s.position+' / '+s.race.cars.length,'World Tour   /   '+g.track.name,
-      [tourLink,linkReplay],finish,s.tourReceipt);
+      [tourLink,linkReplay()],finish,s.tourReceipt);
     return;
   }
   const title=s.round!=null?'Round '+(s.round+1)+'   /   '+g.track.name:s.stage==='cup'?'Riviera Cup':'Grand Prix';
   const earned=s.round==null?'':s.scored?'   /   +'+racePoints[s.position-1]+' pts':'   /   Round could not be recorded';
   panel('finish','P'+s.position+' / 7','Chequered flag   /   '+title,[
-    s.round!=null?['Championship',()=>championship.hub(),'trophy']:s.stage==='cup'?['Cup standings',()=>cup(),'go']:s.stage?['Race weekend',()=>weekend(0),'race']:['Race again',()=>start(false,true),'retry'],linkReplay,linkHome
+    s.round!=null?['Championship',()=>championship.hub(),'trophy']:s.stage==='cup'?['Cup standings',()=>cup(),'go']:s.stage?['Race weekend',()=>weekend(0),'race']:['Race again',()=>start(false,true),'retry'],linkReplay(),linkHome
   ],finish,'Best lap   /   '+duration(s.bestLap)+earned);
 }
 function back(){
@@ -869,7 +894,7 @@ function back(){
   else if(mode==='raceSetup')paddock(setupRow);
   else if(mode==='garage'&&prev==='car')customize(2);
   else if(mode==='confirmReset')list[0][1]();
-  else if(mode==='guidance')list.at(-1)[1]();
+  else if(mode==='guidance'||mode==='tourProfile')list.at(-1)[1]();
   else if(mode==='hangar')flight.home();
   else if(mode==='flightHelp')flight.briefing();
   else if(mode==='skyPause')flight.resume();
@@ -895,11 +920,12 @@ function back(){
   else if(mode==='finish'&&session.stage==='world')returnToWorld();
   else if(mode==='finish'&&session.round!=null)session.stage==='qualifying'?championship.round(2):championship.hub();
   else if(mode==='finish')session.stage==='cup'?cup():session.stage?weekend(2):home();
+  else if(mode==='pilot')setup('driving',10);
   else if(groups.includes(mode))prev==='report'?previousReport():settingsMenu(groups.indexOf(mode));
   else if(mode==='help'&&helpFromSettings)settingsMenu(10);
-  else if(mode==='settings'||mode==='help')prev==='pause'?pauseMenu():home('Settings');
+  else if(mode==='settings'||mode==='help')prev==='pause'?pauseMenu():prev==='skyPause'?flight.pause():home('Settings');
 }
-const groups=['driving','seating','display','garage','sound','advanced'];
+const groups=['driving','seating','display','garage','sound','advanced','pilot'];
 function resetPrompt(keysOnly){
   const cancel=()=>keysOnly?keyMenu(bindings.length):settingsMenu(9);
   const confirm=()=>{
@@ -907,7 +933,8 @@ function resetPrompt(keysOnly){
     if(keysOnly){keyMenu(bindings.length,ok?'Original bindings restored.':'Storage unavailable. Defaults restored for this session.');return}
     const {wet,golden,venue,chassis,livery}=settings;
     Object.assign(settings,defaults,{wet,golden,venue,chassis,livery});
-    pads.manual=null;wheel.connect();save();g.updateSettings();settingsMenu(9);
+    driver.choose();setMenuMotion(settings.menuMotion);
+    pads.manual=null;wheel.connect();save();g?.updateSettings();settingsMenu(9);
     if(!ok)el('note').textContent='Key bindings reset for this session only.';
   };
   panel('confirmReset',keysOnly?'Reset keys?':'Restore defaults?','Settings',[
@@ -936,7 +963,13 @@ function option(name,prop,values,labels,after,unit=''){
   const current=values.indexOf(settings[prop]);
   return [name,dir=>{
     settings[prop]=values[(current+dir+values.length)%values.length];
-    if(['scale','reflections','shadows','mirrors','taa'].includes(prop))g.updateSettings();
+    if(prop==='view')driver.choose('view');
+    if(prop==='menuMotion')setMenuMotion(settings.menuMotion);
+    if(prop==='guidance'||prop==='approach'){
+      if(prop==='approach')settings.guidance='direct';
+      driver.choose('guidance');
+    }
+    if(['scale','reflections','shadows','mirrors','taa'].includes(prop))g?.updateSettings();
     save();
     after();
   },null,labels?.[current]??String(settings[prop])+unit];
@@ -980,7 +1013,7 @@ function setup(id,index=0){
     change('Stick dead zone','deadzone',[.04,.08,.12,.16,.2],['4%','8%','12%','16%','20%']);
     change('Corner guide','coach');
     change('Collision damage','damage');
-    const notes=['Controls braking and steering help. Special events set to Follow road use this setting too.',
+    const notes=['Controls braking and steering help. Follow road uses this for flight, orbit and diving.',
       'Reduces brake pressure at a tyre about to lock.',
       'Limits torque when a driven tyre loses grip.',
       settings.manual?'Shift with '+key('KeyQ')+' / '+key('KeyE')+' or B / A. Stop in first and shift down for reverse.':
@@ -993,7 +1026,23 @@ function setup(id,index=0){
       'Road race contact can bend the wing and suspension. Tyre stops reset alignment.',
       'Driving aids are saved on this device.'];
     items.forEach((item,i)=>item[4]=notes[i]);
+    items.push(['Flight & dive',()=>setup('pilot'),'wing',undefined,'Choose guidance for flight, zero-G and diving, independently of your gearbox.']);
     note=notes.at(-1);
+  }else if(id==='pilot'){
+    title='Flight & dive';
+    change('Guidance','guidance',guidanceValues,guidanceOptions);
+    const assisted=settings.guidance==='follow'?settings.assist:settings.guidance==='assisted';
+    items[0][4]=settings.guidance==='follow'?'Follows braking & steering assist. Currently '+(assisted?'Assisted.':'Direct with manual approach.'):
+      assisted?'Guidance helps you steer and manage speed. Your road aids stay separate.':'You control pitch, direction and speed. Choose how much help to use on final approach.';
+    if(!assisted){
+      change('Approach','approach',approachValues,approachValues.map(v=>approachLabels[v]));
+      if(settings.guidance==='follow')items[1]=['Approach',dir=>{
+        settings.guidance='direct';settings.approach=dir<0?'assist':'cues';
+        driver.choose('guidance');save();setup(id,1);
+      },null,'Manual'];
+      items[1][4]='Changing approach selects Direct. Cues adds prompts. Assist helps line up and has a separate record.';
+    }
+    note='These preferences apply to all four circuits with a transformation.';
   }else if(id==='seating'){
     title='Camera & seat';
     change('Camera','view',[0,1,2,3],cameras);
@@ -1005,6 +1054,8 @@ function setup(id,index=0){
     change('Head movement','motion',[0,.5,1],amount);
     change('Look into turns','apex',[0,.5,1],amount);
     change('Visor debris','dirt');
+    change('Replay start','replayChase',[false,true],['Auto','Chase']);
+    items.at(-1)[4]='Chase starts behind the car. Auto uses the director on roads and chase on transforming circuits.';
     note='Adjust the cockpit with left / right. Press '+key('KeyV')+' or D-pad up to pull a tear-off.';
   }else if(id==='advanced'){
     title='Advanced';
@@ -1025,12 +1076,12 @@ function setup(id,index=0){
       change('Motion blur','blur',[0,.65,1.25],['Off','Subtle','Full']);
       items.at(-1)[4]='Adjust the streaks on moving objects. Turn off for a sharper view at speed.';
     }
-    note='Return to Graphics. Changes are saved on this device.';
+    note=prev==='skyPause'?'Rendering quality updates the next time the circuit loads.':'Return to Graphics. Changes are saved on this device.';
   }else{
     title='Graphics';
     items.push(['Preset',dir=>{
       cyclePreset(settings,dir);
-      g.updateSettings();save();setup(id,0);
+      g?.updateSettings();save();setup(id,0);
     },null,presetName(settings),'Changing preset resets anti-aliasing, reflections, shadows and mirrors.']);
     items.push(['Advanced',()=>setup('advanced'),'tune',undefined,settings.quality?
       'Adjust render scale and individual effects.':'Low offers render scale only. Choose Medium or higher for more effects.']);
@@ -1038,14 +1089,17 @@ function setup(id,index=0){
     items.at(-1)[4]='Show a live frame rate counter.';
     change('Test target','goal',[45,60,90,120],null,' FPS');
     items.at(-1)[4]='Score frame pacing against this target. The display refresh rate stays the same.';
-    if(prev!=='pause'&&prev!=='report')items.push(['Performance test',()=>testMenu(),'gauge',undefined,
+    if(!['pause','report','skyPause'].includes(prev))items.push(['Performance test',()=>testMenu(),'gauge',undefined,
       'Run a sample or compare circuits at the current settings.']);
-    note='Graphics settings are saved on this device.';
+    change('Menu motion','menuMotion',motionValues,['System · '+(reducedMotion()?'Reduced':'Full'),'Full','Reduced']);
+    items.at(-1)[4]='System follows Animation effects in Windows. Driving cameras are unchanged.';
+    note=prev==='skyPause'?'Rendering quality updates the next time the circuit loads.':'Graphics settings are saved on this device.';
   }
   items.push(['Back',back,'back',undefined,note]);
-  const canvas=g.renderer.domElement;
+  const canvas=el('world');
   const extra=id==='display'||id==='advanced'?row('Render size',canvas.width+' × '+canvas.height,true)+row('Display',screenSize()):id==='garage'?garageSheet():'';
-  const subtitle=id==='advanced'?'Graphics   /   '+presetName(settings):prev==='car'?'Garage':'Settings';
+  const subtitle=prev==='skyPause'&&['display','advanced'].includes(id)?'Quality applies on next load':
+    id==='advanced'?'Graphics   /   '+presetName(settings):prev==='car'?'Garage':'Settings';
   panel(id,title,subtitle,items,extra,note,index);
 }
 function screenSize(){return Math.round(innerWidth*devicePixelRatio)+' × '+Math.round(innerHeight*devicePixelRatio)}
@@ -1071,15 +1125,28 @@ function help(fromSettings){
     ['Change camera',key('KeyC'),'Y'],['Look around','Right stick'],['Look back',key('Space'),'LB'],['Recover car',key('KeyR'),'X'],
     ['Shift down / up',key('KeyQ')+' / '+key('KeyE'),'B / A'],['Deploy energy',key('ShiftLeft'),'RB'],['Call / cancel pit',key('KeyX'),'D-pad right'],['Tear-off',key('KeyV'),'D-pad up'],['Skip intro','Enter','A'],['Toggle HUD / tyres',key('KeyH')+' / '+key('KeyT'),''],['Pause','Esc','Start'],['Navigate','Arrows','LS / D-pad'],['Confirm / Back','Enter / Esc','A / B']
   ];
+  if(prev==='skyPause'){
+    const hidden=['Look back','Deploy energy','Call / cancel pit','Skip intro','Toggle HUD / tyres'];
+    for(let i=items.length-1;i>=0;i--)if(hidden.includes(items[i][0]))items.splice(i,1);
+    items.splice(7,0,[flight===diveEvent?'Dive / rise':'Descend / climb',key('KeyQ')+' / '+key('KeyE'),'Left stick ↕'],['Toggle HUD',key('KeyH'),'D-pad left']);
+  }
   if(app)items.push(['Full screen','F11','']);
   panel('help','Controls','Driving school',[['Back',back,'back']],
     items.map(([action,k,p])=>row(action,k+(p?'   ·   '+p:''))).join(''),
+    prev==='skyPause'?'Shift on pavement. In flight or underwater, use the paddles for pitch or depth. Release before switching.':
     settings.manual?'Reverse   /   Stop in 1st, shift down for R. Stop and shift up for 1st.':
       'Reverse   /   Stop, release the brake and press it again. Throttle returns to 1st.');
 }
+// A held pedal must continue to brake in first, but it cannot finish
+// the pre-pause reverse gesture. Discard shifts until a fresh press.
+function clearDriveCommands(){
+  for(const key of keys)if(key!=='KeyS'&&key!=='ArrowDown')keys.delete(key);
+  shift=0;
+}
 function drive(){
   document.body.classList.remove('tuning');
-  mode='drive';acc=0;last=performance.now();
+  mode='drive';clearDriveCommands();acc=0;last=performance.now();
+  if(!benchmark&&!session.player.pitting)session.race.configureCar(session.player,controls());
   el('film').hidden=true;
   hud(session,settings,padUsed,best);
   lab.hud(session);
@@ -1112,7 +1179,6 @@ function start(solo,short=false,stage,round=null,timing=false){
   if(stage==='cup')session.stage='cup';
   if(stage==='race'||stage==='cup'||stage==='world')session.setCompound(settings.startingTyre);
   if(settings.damage&&!solo)session.race.enableDamage();
-  session.player.manual=settings.manual;
   lab.start(timing?null:session);
   shift=0;
   recording=timing?null:new Recorder(session.race);
@@ -1122,6 +1188,7 @@ function start(solo,short=false,stage,round=null,timing=false){
 }
 function changeView(){
   settings.view=(settings.view+1)%cameras.length;
+  driver.choose('view');
   save();
   session.notify(cameras[settings.view],1);
 }
@@ -1152,7 +1219,7 @@ function press(code){
       if(code==='KeyE')shift=1;
     }
     if(code==='KeyR'&&session.countdown<=0){
-      session.recover();
+      shift=0;session.recover();
     }
     return;
   }
@@ -1168,7 +1235,8 @@ function press(code){
   }
   if(code==='ArrowLeft'||code==='ArrowRight'){
     const dir=code==='ArrowLeft'?-1:1;
-    if(list[selected]?.[3]!==undefined)list[selected][1](dir);
+    if(list[selected]?.adjust)list[selected].adjust();
+    else if(list[selected]?.[3]!==undefined)list[selected][1](dir);
     else if(el('panel').classList.contains('benchmark'))focus(selected+dir);
   }
   if(code==='Enter'||code==='Space')list[selected]?.[1](1);
@@ -1223,7 +1291,7 @@ addEventListener('keydown',e=>{
     return;
   }
   const action=keyboard.action(e.code);
-  if(action)keys.add(action);
+  if(action&&!e.repeat)keys.add(action);
   if(!e.repeat)press(mode==='drive'||mode==='sky'?action:e.code);
 });
 addEventListener('keyup',e=>keys.delete(keyboard.action(e.code)));
@@ -1307,12 +1375,23 @@ function controls(){
   };
 }
 let recording,film;
-const linkReplay=['Instant replay',()=>playFilm('replay'),'film'];
+function linkReplay(){
+  const label=()=>settings.replayChase?'Chase':'Director';
+  const item=['Instant replay',()=>playFilm('replay'),'film',label(),
+    'Choose the opening camera with ← / →. Chase stays behind your car. Select to play.'];
+  item.adjust=()=>{
+    settings.replayChase=!settings.replayChase;
+    save();
+    item[3]=label();
+    buttonLabel(commands.children[selected],item[0],item[2],item[3]);
+  };
+  return item;
+}
 function playFilm(kind){
   wheel.stop();
   const replay=kind==='replay';
   const length=replay?recording.end-recording.start:kind==='intro'?introLength:finishLength;
-  film={kind,length,time:0,view:-1,rate:1,paused:false};
+  film={kind,length,time:0,view:replay&&settings.replayChase?1:-1,rate:1,paused:false};
   mode='film';
   el('panel').hidden=el('hud').hidden=true;
   el('film').hidden=false;
@@ -1320,7 +1399,7 @@ function playFilm(kind){
   document.body.classList.add('driving');
   el('filmTitle').textContent=kind==='intro'?g.track.name:replay?'Replay':'P'+session.position+'  /  '+session.race.cars.length;
   el('filmSub').textContent=kind==='intro'?'Riviera Grand Prix   /   '+conditions():
-    replay?'Director':'Chequered flag   /   '+duration(session.finishTime);
+    replay?(replayCameras[film.view]||'Director'):'Chequered flag   /   '+duration(session.finishTime);
   updateFilmHints();
   if(kind==='finish')audio.fadeFinish();
   else audio.setVolume(settings.volume/100);
@@ -1422,7 +1501,9 @@ function loop(now){
   if(flight.active){
     try{
       const input=mode==='sky'?flightInput(controls(),pad,wheel.input,keys,settings.deadzone):null;
-      flight.frame(dt,input,padUsed,dirty,delta,pad);
+      const preview=mode==='seating'?(selected===0?settings.view:0):null;
+      if(preview!=null)el('liveView').textContent=preview===0&&settings.helmet?'Helmet':cameras[preview];
+      flight.frame(dt,input,padUsed,dirty,delta,pad,preview);
       dirty=false;
     }catch(error){
       console.error(error);
@@ -1438,7 +1519,7 @@ function loop(now){
   }
   const running=mode==='drive';
   const preview=mode==='seating';
-  const menu=menuScene(mode)||['weekend','cup','resetCup'].includes(mode)||(['settings','help','display','advanced','driving','garage','sound'].includes(mode)&&prev==='home');
+  const menu=menuScene(mode)||['weekend','cup','resetCup'].includes(mode)||(['settings','help','display','advanced','driving','pilot','garage','sound'].includes(mode)&&prev==='home');
   if(running){
     const input=controls();
     const laps=session.completedLaps;
@@ -1526,11 +1607,13 @@ const graphicsLost=watchGraphics({
     photo.close();
   }
 });
-const flightOptions={settings,key,panel,keys,graphicsLost,
+const flightOptions={settings,key,panel,keys,graphicsLost,showCourse,
+  groundForce:(car,dt)=>wheel.updateForce(document.hasFocus()?car:null,dt),
+  saveDriver:save,tearOff:()=>++tear,openSettings(){prev='skyPause';settingsMenu()},
   onStart:id=>recent.remember(id),
   home:(quick=false)=>paddock(quick?primary:setupRow),
   activate(id){
-    mode=id;dirty=true;
+    mode=id;dirty=true;clearDriveCommands();
     el('panel').hidden=el('hud').hidden=el('film').hidden=true;
     document.body.classList.add('driving');
     wheel.stop();

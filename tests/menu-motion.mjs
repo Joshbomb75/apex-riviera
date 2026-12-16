@@ -1,5 +1,6 @@
 // Record consecutive frames of the actual offline game. Set VIDEO=0 to
 // measure the same route without screen captures, or PRESET=8 for Ultra+.
+// MOTION=full OS_MOTION=reduce exercises the override on a quiet desktop.
 // SwiftShader timings are for regression checks on this runner only.
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
@@ -9,13 +10,15 @@ import {join} from 'node:path'
 import {chromium} from 'playwright-core'
 
 const {CHROME='/usr/bin/chromium',HTML='dist/index.html',WIDTH='960',FPS='12',PRESET='0',
-  OUT='dist/menu-motion/'+PRESET,VIDEO='1'}=process.env
+  OUT='dist/menu-motion/'+PRESET,VIDEO='1',MOTION='system',OS_MOTION='no-preference'}=process.env
 const width=Number(WIDTH),height=width*9/16,fps=Number(FPS),preset=Number(PRESET)
 assert.ok(width>=800&&Number.isInteger(height/2)&&Number.isInteger(fps)&&fps>=8&&[0,8].includes(preset))
+assert.ok(['system','full','reduced'].includes(MOTION)&&['no-preference','reduce'].includes(OS_MOTION))
+const still=MOTION==='system'?OS_MOTION==='reduce':MOTION==='reduced'
 const html=readFileSync(HTML)
 const settings={venue:'azur',wet:false,golden:false,chassis:1,livery:3,volume:0,music:0,
-  preset,quality:preset===8?3:0,scale:1}
-const report={html:createHash('sha256').update(html).digest('hex'),width,height,fps,settings,
+  preset,quality:preset===8?3:0,scale:1,menuMotion:MOTION}
+const report={html:createHash('sha256').update(html).digest('hex'),width,height,fps,settings,system:OS_MOTION,
   video:VIDEO==='1',frames:[]}
 mkdirSync(OUT,{recursive:true})
 
@@ -55,7 +58,7 @@ const browser=await chromium.launch({executablePath:CHROME,args:[
 const errors=[]
 try{
   const page=await browser.newPage({offline:true,userAgent:'Chrome/156.0.0 Electron/45.7.0',
-    viewport:{width,height},reducedMotion:'no-preference'})
+    viewport:{width,height},reducedMotion:OS_MOTION})
   page.setDefaultTimeout(180000)
   // Hold compositor animations from their first instant. On SwiftShader
   // a 150 ms fade could otherwise finish between a keydown and the next draw.
@@ -103,6 +106,7 @@ try{
   }
   report.boot=await step()
   assert.equal(report.boot.phase,'home')
+  assert.equal(await page.getAttribute('html','data-menu-motion'),still?'reduced':'full')
   const first=performance.now()
   let current
   for(let i=0;i<count;i++){

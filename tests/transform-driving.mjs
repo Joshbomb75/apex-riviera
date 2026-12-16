@@ -1,0 +1,164 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {Race} from '../src/physics.js'
+import {CanyonRace} from '../src/flight/race.js'
+import {OrbitRace} from '../src/orbit/race.js'
+import {DiveRace,diveCue} from '../src/dive/race.js'
+import {curvature} from '../src/dive/course.js'
+import {setDrivingMode} from '../src/flight/ground.js'
+import {FlightReplay} from '../src/flight/replay.js'
+
+const dt=1/120
+const courses=[['canyon',CanyonRace],['fjord',CanyonRace],['orbit',OrbitRace],['dive',DiveRace]]
+const manual={manual:true,assist:false,abs:false,tc:false,digital:true,steer:0,throttle:1,brake:0}
+const setup={frontWing:7,rearWing:8,bias:59,springs:6,pressure:22,chassis:2}
+const guided={assist:true},direct={assist:false,approach:'cues'}
+const paddle=(p,i)=>i%18?0:p.rpm>.96&&p.gear<8?1:p.rpm<.62&&p.gear>1?-1:0
+
+// Use the same inputs and distances on a straight test pad and all four
+// launch lanes. No changes to the vehicle speed, gear or wheel state.
+for(const [course,Type] of [['road',Race],...courses]){
+  test(course+' holds first at the limiter, accepts one shift and rejects a rolling over-rev',()=>{
+    const r=Type===Race?new Race({length:2000,width:40,curvature:()=>0},0):new Type({course,solo:true})
+    const d=(r.road??r).cars[0],p=r.player??d
+    r.countdown=0
+    p.x=0
+    function run(ticks,commands){
+      const input={...manual,...commands}
+      for(let i=0;i<ticks;i++)(r.tick??r.step).call(r,dt,input)
+    }
+    run(535)
+    assert.ok(p.manual&&p.gear===1&&p.speed>30&&p.speed<31.2)
+    assert.ok(!d.absEnabled&&!d.tcEnabled&&!d.stability)
+    run(1,{shift:1})
+    assert.ok(p.gear===2&&d.cut>0)
+    run(67)
+    assert.ok(p.gear===2&&p.speed>36)
+    run(1,{shift:-1})
+    assert.ok(p.gear===2&&d.shiftDenied>0)
+    run(56,{brake:1,throttle:0})
+    assert.ok(d.lockup>.8)
+    run(1,{shift:-1})
+    assert.ok(p.gear===1&&!d.shiftDenied)
+    run(180,{manual:false})
+    assert.ok(!p.manual&&p.gear>1)
+    const speed=p.speed
+    run(1)
+    assert.ok(p.manual&&p.gear>1&&Math.abs(p.speed-speed)<.25)
+  })
+}
+
+for(const [course,Type] of courses){
+  if(course!=='dive')test(course+' can recover a first-gear launch and try again with no aids',()=>{
+    const r=new Type({course,solo:true,assist:false}),p=r.player,d=r.road.cars[0]
+    for(let i=0;i<24/dt&&!p.resets;i++)r.tick(dt,manual)
+    assert.ok(p.resets===1&&p.gear===1&&p.manual&&p.rpm<=1&&!p.air)
+    assert.ok(!d.stability&&!d.absEnabled&&!d.tcEnabled&&!d.reverseReady)
+    for(let i=0;i<10/dt&&!p.air;i++)r.tick(dt,{...manual,shift:paddle(p,i)})
+    assert.ok(p.air&&!p.aided&&p.manual&&p.gear>1&&p.resets===1)
+  })
+
+  test(course+' keeps pilot guidance separate from driver aids, tuning and opponent settings',()=>{
+    const r=new Type({course}),p=r.player,[d,bot]=r.road.cars
+    setDrivingMode(r,direct,{...manual,...setup,assist:true,tc:true})
+    assert.equal(r.approach,'cues')
+    assert.ok(p.manual&&!p.aided&&d.stability&&d.tcEnabled&&!d.absEnabled)
+    r.tick(dt,{...manual,shift:-1})
+    assert.equal(p.gear,1)
+    r.countdown=0
+    r.tick(dt,{...manual,assist:true,tc:true,setup,shift:1})
+    assert.ok(p.gear===2&&!p.aided&&d.stability&&d.tcEnabled&&!d.absEnabled)
+    assert.equal(d.frontWing,7)
+    assert.equal(d.rearWing,8)
+    assert.equal(d.bias,.59)
+    assert.equal(d.springs,6)
+    assert.equal(d.pressure,22)
+    assert.ok(r.road.playerTyres.aeroGrip>r.road.tyres.aeroGrip)
+    assert.ok(!bot.manual&&bot.gear===1&&bot.stability&&bot.tcEnabled&&bot.absEnabled)
+    assert.equal(bot.pressure,23)
+    assert.equal(bot.frontWing,5)
+    const time=r.time
+    setDrivingMode(r,guided,{...manual,abs:true,manual:false})
+    assert.equal(r.time,time)
+    assert.ok(!p.manual&&p.gear===1&&p.aided&&!d.stability&&d.absEnabled&&!d.tcEnabled)
+    assert.equal(r.approach,'manual')
+    assert.equal(d.frontWing,5)
+    assert.equal(r.road.playerTyres.aeroGrip,r.road.tyres.aeroGrip)
+  })
+
+  test(course+' completes a manual lap, with no shifts from pitch or a pause during the crossing',()=>{
+    const r=new Type({course,solo:true}),p=r.player,d=r.road.cars[0]
+    const profile={...manual,assist:true,abs:true,tc:true}
+    const tape=new FlightReplay()
+    setDrivingMode(r,guided,profile)
+    let launchGear,paused=false,landed=false,shifted=false
+    for(let i=0;i<120*90 && r.finishTime===null;i++){
+      if(p.air&&p.gates>0&&!paused){
+        // Change the transmission while flying. Neither the setup menu nor
+        // the pitch paddles may advance the car or disturb a scored gate.
+        const before=[r.time,p.s,p.gates,p.gear]
+        setDrivingMode(r,direct,{...manual,...setup,manual:false})
+        assert.ok(!p.aided&&!p.manual&&r.approach==='cues')
+        assert.ok(!d.stability&&!d.absEnabled&&!d.tcEnabled&&d.frontWing===7)
+        setDrivingMode(r,guided,profile)
+        assert.ok(d.stability&&d.absEnabled&&d.tcEnabled&&d.frontWing===5)
+        assert.deepEqual([r.time,p.s,p.gates,p.gear],before)
+        paused=true
+      }
+      const air=p.air,gear=p.gear
+      // One paddle pulse at a time on pavement. Deliberately supply an
+      // invalid continuous downshift in flight, even on the tick of landing.
+      const shift=air?-1:paddle(p,i)
+      r.tick(dt,{...profile,shift})
+      if(air!==p.air)tape.record(r)
+      if(!air&&p.air)launchGear=p.gear
+      if(air&&p.air)assert.equal(p.gear,launchGear)
+      if(air&&!p.air){
+        landed=true
+        assert.ok(p.manual&&p.gear>1&&p.gear===d.gear&&p.rpm<=1)
+        assert.ok(!d.shiftDenied&&!d.shiftTime&&!d.cut&&!d.reverseReady)
+        const frame=tape.at(r.time).player
+        assert.ok(frame.manual&&!frame.air&&frame.gear===p.gear)
+      }else if(landed&&gear!==p.gear){
+        assert.equal(p.gear-gear,shift)
+        shifted=true
+      }
+    }
+    assert.ok(launchGear>1&&paused&&landed&&shifted)
+    assert.equal(p.resets,0)
+    assert.ok(r.finishTime>0&&p.manual)
+    assert.equal(r.laps.length,1)
+  })
+}
+
+test('Borealis Direct returns to an unassisted manual drive on wet tyres',()=>{
+  const r=new DiveRace({solo:true,assist:false}),p=r.player,d=r.road.cars[0]
+  const queue=[]
+  let command,landed=false
+  for(let i=0;i<100/dt&&!r.finishTime;i++){
+    if(i%18===0){
+      const {steer,pitch}=diveCue(p)
+      command={steer,pitch,throttle:1}
+    }
+    queue.push(command)
+    let input=queue.length>18?queue.shift():{throttle:1}
+    if(!p.air){
+      // Script the driver's stick and pedals, easing off for the wet
+      // hairpin. A full brake application here locks the unaided tyres.
+      const v=p.speed,side=v*Math.sin(d.heading)
+      const turn=curvature(p.s+.135*v)-(3.9*p.x+3.2*side)/Math.max(16,v)**2
+      const target=p.targetSpeed*(p.gates===3 ? .94 : 1)
+      input={steer:turn/r.road.tyres.steeringLock(v),shift:paddle(p,i),
+        brake:Math.min(.52,(v-target)*.21),throttle:Math.min(.8,(target+1-v)*.35)}
+    }
+    const diving=p.air
+    r.tick(dt,{...manual,digital:false,...input})
+    if(diving&&!p.air){
+      landed=true
+      assert.ok(p.wetTyres===1&&p.gear>1)
+    }
+    assert.ok(!p.aided&&p.manual)
+    if(landed)assert.ok(!d.stability&&!d.absEnabled&&!d.tcEnabled&&Math.abs(p.x)<2)
+  }
+  assert.ok(landed&&r.finishTime>0&&p.gates===3&&p.resets===0)
+})

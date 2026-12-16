@@ -5,7 +5,7 @@ import {getChassis} from './constructor.js'
 import {prepareRacecraft,zonesFor,detect,hybrid,planOpponent,pitTraffic,followingSpeed} from './racecraft.js'
 import {wheelbase,rearArm,inertia,resetTyres,tyreForces,wrap} from './tyres.js'
 import {prepareCompound} from './compound.js'
-import {resetTransmission,transmission,selectDirection,reverseLimit} from './transmission.js'
+import {resetTransmission,transmission,selectDirection,reverseLimit,changeGearbox} from './transmission.js'
 import {prepareRide,suspension} from './suspension.js'
 // Distances are metres, velocities m/s, angles radians, +x to the driver's right.
 // The centreline is a coordinate system only. The car's velocity is free to
@@ -230,7 +230,14 @@ export class Race {
   }
 
   reverseControls(car, dt, input) {
-    if (!selectDirection(car, input)) return false
+    const manual = !!input.manual
+    // Brake in the existing direction until it is safe to engage first.
+    // Do not turn a held reverse throttle into forward drive on that tick.
+    if (car.stopReverse) {
+      if (car.gear > 0 && input.throttle < .08 && input.brake < .08) car.stopReverse = false
+      else input = {...input,manual:false,throttle:1,brake:0,shift:0}
+    }
+    if (!selectDirection(car, input) && !car.stopReverse) return false
     // The brake pedal in automatic requests reverse torque. Throttle first
     // slows the car to rest, then selects first on the following tick.
     const reversing = car.gear < 0
@@ -249,7 +256,7 @@ export class Race {
     const steer = clamp(input.steer, -1, 1)
     car.lock = ease(car.lock, steer, dt, input.wheel ? 54 : input.digital ? 6 : 13)
     car.steer = atan(wheelbase * this.tyres.steeringLock(car.speed) * car.lock)
-    transmission(car, dt, !!input.manual, 0)
+    transmission(car, dt, manual, 0)
     return true
   }
 
@@ -261,9 +268,9 @@ export class Race {
     return true
   }
 
-  controls(car, dt, input) {
-    const v = car.speed
-    const { peakBraking, steeringLock } = this.tyres
+  // Share tuning and assists with the pavement on transforming circuits.
+  // Air, water and orbital forces use separate models after release.
+  configureCar(car, input) {
     const bot = car.id !== 0
     const setup = bot ? null : input.setup
     const chassis = getChassis(setup?.chassis)
@@ -273,9 +280,23 @@ export class Race {
     car.bias = clamp(setup?.bias ?? 61, 54, 66) / 100
     car.springs = clamp(setup?.springs ?? 5, 1, 9)
     car.pressure = clamp(setup?.pressure ?? 23, 20, 26)
+    car.dragFactor = (1 + .013 * (car.frontWing - 5) + .027 * (car.rearWing - 5)) * chassis.drag
     car.stability = bot || input.assist
     car.absEnabled = bot || (input.abs ?? input.assist)
     car.tcEnabled = bot || (input.tc ?? input.assist)
+    if (!bot) changeGearbox(car,!!input.manual)
+  }
+
+  groundDrag(car, extra = 0) {
+    const v = car.speed
+    return .00104 * v * v * (car.dragFactor - .115 * car.draft) + .32 * (23 / car.pressure) + extra * v * v
+  }
+
+  controls(car, dt, input) {
+    const v = car.speed
+    const { peakBraking, steeringLock } = this.tyres
+    const bot = car.id !== 0
+    this.configureCar(car,input)
     if (!bot && car.roadSpec && this.reverseControls(car, dt, input)) return .32
     detect(this, car, dt)
     let throttle = bot ? 1 : clamp(input.throttle)
@@ -316,8 +337,7 @@ export class Race {
     const target = this.limitFor(car,car.s,mu) * pace
     car.targetSpeed = target
     const waterDrag = this.wet || changing ? (.00013 * v * v + .08) * .5 * (car.water[0]+car.water[1]) : 0
-    const wingDrag = 1 + .013 * (car.frontWing - 5) + .027 * (car.rearWing - 5)
-    let drag = .00104 * v * v * (wingDrag * chassis.drag - .115 * car.draft) + .32 * (23 / car.pressure) + waterDrag
+    let drag = this.groundDrag(car) + waterDrag
     const power = min(12.2 + .0032 * v * v, 900 / max(v, 1))
     if (bot || input.assist) {
       // Leave room to recover grip before the outside wheels reach the

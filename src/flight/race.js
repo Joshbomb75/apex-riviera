@@ -1,7 +1,7 @@
 // The flight event uses the same four contact patches, transmission,
 // steering and dampers as the road circuits. Only the power and control
 // surfaces change at the ramp. No renderer or wall clock in this module.
-import {groundReverse} from './ground.js'
+import {groundReverse,groundFields,drivingInput,prepareGround,engageGround} from './ground.js'
 import {approachMode,approachBlend} from './approach.js'
 import {Race} from '../physics.js'
 import {transmission, resetTransmission} from '../transmission.js'
@@ -25,8 +25,7 @@ export const minimumFlightSpeed = sqrt(g/(liftScale(1)*(.2+4.7*separationAngle))
 const flightLane = id => id ? (id%2 ? -4.7 : 4.7) : 0
 const wall = (c,width) => width*.5-1.05-(halfSpan-1)*c.deploy
 const wrapGap = (a,b,length) => b.s - a.s - Math.round((b.s-a.s)/length)*length
-const roadFields = ['s','x','speed','steer','spin','gear','reverseReady','rpm','throttle','brake',
-  'impact','latG','longG','ride','shock','slip']
+const roadFields = [...groundFields,'spin']
 
 // Keep the exposed state flat, including the rivals. The road solver owns
 // the per-wheel arrays and thermal history, which need no interpolation.
@@ -34,7 +33,7 @@ function car(id) {
   return {
     id, s:12*id, x:id ? (id%2 ? -3 : 3) : 0, y:0, speed:0,
     heading:0, pitch:0, bank:0, steer:0, spin:0, brake:0, throttle:0,
-    gear:1,reverseReady:false, rpm:.26, ride:0, shock:0, slip:0, latG:0, longG:0, impact:0,
+    gear:1,manual:false,reverseReady:false,limiter:false,stopReverse:false, rpm:.26, ride:0, shock:0, slip:0, latG:0, longG:0, impact:0,
     air:false, deploy:0, gates:0, stall:false, vertical:0, alpha:0,
     load:0,flex:0,flexRate:0,aileron:0,contactTime:-10,sink:0,
     climb:0, ghost:0, wake:0, wind:0, resets:0, finishTime:null, lap:1, aided:false
@@ -208,17 +207,17 @@ export class CanyonRace {
       s:retry ? c.s-p+100 : c.s,x:0,gates:retry ? 0 : c.gates,
       speed:c.gear===-1?0:min(c.speed,retry ? 30 : 15)
     },{
-      lap:c.lap,resets:c.resets+1,ghost:2,aided:this.assist
+      lap:c.lap,resets:c.resets+1,ghost:2,aided:this.assist,manual:c.manual
     })
     const d = this.road.cars[c.id]
     Object.assign(d,{s:c.s,x:c.x,speed:c.speed,spin:0,heading:0,yaw:0,impact:0,wallTimer:0})
     resetTyres(d)
-    resetTransmission(d)
     if(saved){
+      resetTransmission(d)
       d.gear=c.gear
       d.rpm=c.rpm
       reason??=c.gates===gates.length?'Retrying landing':'Retrying gate '+(1+c.gates)
-    }
+    }else engageGround(c,d)
     prepareRide(d)
     this.notify(c,reason??'Back on track',2.5)
   }
@@ -266,11 +265,11 @@ export class CanyonRace {
   drive(c, dt, input) {
     const {distance,launch,lip,curvature,rampAngle,width}=this.route
     const extendAt=launch-225
-    const d = this.road.cars[c.id], v = c.speed
+    const d = prepareGround(this,c,input), v = c.speed
     const p = distance(c.s)
     if (p <= launch) c.deploy = clamp((p-extendAt)/(launch-extendAt-7))
     else c.deploy = max(0,c.deploy-dt/2.1)
-    const guide = c.id || c.aided
+    const guide = d.stability
     const sign = c.id%2 ? -1 : 1
     const lane = c.id ? sign*(3+1.7*c.deploy) : input.steer*(6-1.25*c.deploy)
     const traffic = this.traffic(c,lane)
@@ -279,7 +278,7 @@ export class CanyonRace {
     let throttle = c.id ? (this.time < d.reaction ? 0 : 1) : input.throttle
     let brake = c.id ? 0 : input.brake
     let steer = input.steer
-    const drag = .32+(.00104+(this.wet ? .00013 : 0)+.00015*c.deploy)*v*v
+    const drag = this.road.groundDrag(d,(this.wet ? .00013 : 0)+.00015*c.deploy)
     d.power = min(12.2+.0032*v*v,900/max(v,1))
     if (guide) {
       const target = min(this.speedLimit(c),traffic.limit)
@@ -293,19 +292,14 @@ export class CanyonRace {
         3.75*v*sin(d.heading))/max(13,v)**2
       steer = clamp(aim/lock,-1,1)
     }
-    d.s = c.s
-    d.x = c.x
-    d.speed = v
-    d.stability = !!guide
-    d.tcEnabled = d.absEnabled = true
     this.road.wall = wall(c,width)
     if(!groundReverse(this,c,d,dt,input,p,extendAt,this.route.touchdown)){
       d.brake = smooth(c.brake,brake,29,dt)
       d.throttle = smooth(c.throttle,throttle*(1-brake),18,dt)
       const rate = guide ? 21 : input.digital ? 6 : 14
       d.steer = smooth(c.steer, atan(wheelbase*lock*steer), rate, dt)
-      transmission(d,dt,false,0)
-      this.road.integrate(d,dt,drag)
+      transmission(d,dt,!c.id&&input.manual,input.shift)
+      this.road.integrate(d,dt,drag,max(97,v))
     }
     suspension(d,this.track,dt)
     for (const field of roadFields) c[field] = d[field]
@@ -361,6 +355,7 @@ export class CanyonRace {
     d.spin = c.spin
     d.impact = c.impact
     resetTyres(d)
+    engageGround(c,d)
     prepareRide(d)
     // Wheel contact absorbs most of the sink speed. The remaining impulse
     // excites the four dampers, producing a compression and rebound.
@@ -448,6 +443,7 @@ export class CanyonRace {
 
   tick(dt, controls={}) {
     if (!(dt>0) || this.finishTime!==null) return
+    const input = drivingInput(this,controls)
     if (this.countdown>0) {
       this.countdown = max(0,this.countdown-dt)
       if (this.countdown<1e-8) this.countdown = 0
@@ -457,10 +453,6 @@ export class CanyonRace {
     this.time += dt
     this.messageTime = max(0,this.messageTime-dt)
     if (!this.messageTime) this.message = ''
-    const input = {
-      steer:clamp(controls.steer||0,-1,1), pitch:clamp(controls.pitch||0,-1,1),
-      throttle:clamp(controls.throttle||0), brake:clamp(controls.brake||0), digital:controls.digital,wheel:controls.wheel
-    }
     for (const c of this.cars) {
       if (c.finishTime!==null) continue
       // A stranded car with extended wings can block the whole launch

@@ -7,7 +7,7 @@ const common = ['s','x','y','speed','heading','pitch','bank','steer','spin','bra
   'throttle','rpm','ride','shock','slip','latG','longG','impact','deploy','vertical',
   'alpha','climb','ghost']
 const discrete = ['id','resets']
-const flags = ['stall','aided','reverseReady']
+const flags = ['stall','aided','reverseReady','manual','limiter','stopReverse']
 
 // Each format retains only the channels its renderer and instruments use.
 // Discrete transitions need the time of the actual physics tick. In a four-

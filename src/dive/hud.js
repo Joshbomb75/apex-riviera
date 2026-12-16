@@ -2,7 +2,7 @@ import * as course from './course.js'
 import {cabinState} from '../cabin.js'
 import {approachCue} from '../flight/approach.js'
 import {reverseCue} from '../flight/ground.js'
-import {eventHud} from '../eventHud.js'
+import {eventHud,roadGear} from '../eventHud.js'
 import {length,gates,launch,split,merge,landing,waterIn,waterOut,hairpin,distance} from './course.js'
 import {diveCue} from './race.js'
 
@@ -78,7 +78,7 @@ export function diveHud(){
     put(depth.children[1],inWater?p.depth.toFixed(1)+' m':p.canopy>0?Math.round(100*p.canopy)+'%':p.wetTyres>0?'Wet':'Dry')
     put(depth.lastElementChild,inWater?signed(p.vertical)+' m/s  ·  '+m(p.targetDepth)+' target':
       p.canopy>0?seal+'   /   Jets '+Math.round(100*p.jets)+'%':views[view])
-    put(speed.firstElementChild,inWater?'Waterjets':'Gear   '+(p.gear===-1?'R':p.gear))
+    put(speed.firstElementChild,inWater?'Waterjets':roadGear(p))
     put(speed.children[1],String(Math.round(p.speed*3.6)))
     put(speed.lastElementChild,inWater&&p.current>.1?'Current  '+signed(p.current)+' m/s':assist)
   }

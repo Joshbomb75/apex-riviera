@@ -1,3 +1,65 @@
+import {resetTransmission} from '../transmission.js'
+import {approachMode} from './approach.js'
+
+const clamp=(n,low=0)=>Math.max(low,Math.min(1,n||0))
+const gearFields=['gear','manual','rpm','limiter','reverseReady','stopReverse']
+export const groundFields=['s','x','speed','steer',...gearFields,
+  'throttle','brake','impact','latG','longG','ride','shock','slip']
+
+// At the grid or on resume, update instruments before the first tick
+// without advancing a checkpoint, the clock or the approach controller.
+export function setDrivingMode(race,config,settings){
+  const p=race.player
+  race.assist=p.aided=!!config.assist
+  race.approach=approachMode(config)
+  race.overriding=false
+  disarmReverse(race)
+  if(!settings)return
+  const {manual,assist,abs,tc}=settings
+  const input=drivingInput(race,{manual,assist,abs,tc,setup:settings})
+  // Stage any changes on the detached road car too. Its speed and rpm
+  // must not replace the pilot's until the wheels make contact.
+  if(p.air)race.road.configureCar(race.road.cars[0],input)
+  else{
+    const d=prepareGround(race,p,input)
+    for(const key of gearFields)p[key]=d[key]
+  }
+}
+
+// The player's road assistance and pilot guidance can differ. Older callers
+// which supply only pilot controls retain their original pavement defaults.
+export function drivingInput(race,controls){
+  const p=race.player
+  p.manual=!!controls.manual
+  return {
+    steer:clamp(controls.steer,-1),pitch:clamp(controls.pitch,-1),
+    throttle:clamp(controls.throttle),brake:clamp(controls.brake),
+    digital:controls.digital,wheel:controls.wheel,setup:controls.setup,
+    manual:p.manual,shift:p.air?0:controls.shift,
+    assist:controls.assist??race.assist,abs:controls.abs??controls.assist??true,
+    tc:controls.tc??controls.assist??true,
+    keyboardDamping:controls.assist==null&&controls.digital
+  }
+}
+
+export function prepareGround(race,c,input){
+  const d=race.road.cars[c.id]
+  d.s=c.s
+  d.x=c.x
+  d.speed=c.speed
+  race.road.configureCar(d,input)
+  return d
+}
+
+// Wheel speed can differ radically from the launch speed. Match a safe
+// ratio once, including after a change in the air, then give shifts back
+// to the driver. Do not apply a pitch command on the contact tick.
+export function engageGround(c,d){
+  resetTransmission(d,true)
+  d.manual=!!c.manual
+  for(const key of gearFields)c[key]=d[key]
+}
+
 // The road gearbox is independent of retro thrust and waterjet braking.
 // Reserve a stopping distance before the hardware starts to move. Clear
 // the direction latch on both sides of a pause or device handover.
@@ -19,10 +81,9 @@ export function groundReverse(race,c,d,dt,input,p,deploy,clear){
   if(race.reverseRoom<=stopMargin){
     race.reverseRoom=0
     disarmReverse(race)
-    if(d.gear!==-1)return false
-    // Ask the normal reverse solver to brake to a standstill and select
-    // first. Never snap the speed or feed this pedal to forward drive.
-    input={...input,throttle:1,brake:0}
+    if(d.gear!==-1&&!d.stopReverse)return false
+    if(input.manual)d.stopReverse=true
+    else if(!d.stopReverse)input={...input,throttle:1,brake:0}
   }
   const handled=race.road.reverseGround(d,dt,input)
   if(d.gear===-1)race.reverseUsed=true
@@ -32,13 +93,19 @@ export function groundReverse(race,c,d,dt,input,p,deploy,clear){
 export function reverseCue(race){
   const p=race.player
   if(p.air||p.capture||race.countdown||race.finishTime!=null)return
+  if(p.stopReverse&&p.gear>0)return {label:'Gear 1',guide:'Release pedals'}
   if(p.gear===-1){
     if(race.reverseRoom<25)return {label:'Reverse limit',guide:race.reverseRoom?'Slow down':'Braking',warn:true}
-    return {label:'Gear R',guide:p.speed<=.25?'Throttle for first':'Reversing'}
+    if(p.stopReverse)return {label:'Gear R',guide:'Braking'}
+    return {label:'Gear R',guide:p.speed>.25?'Reversing':p.manual?'Shift up for first':'Throttle for first'}
   }
   if(p.speed>.25||p.ghost&&race.message)return
   if(!race.reverseRoom&&p.brake>.25)return {label:'Transition zone',guide:'Reverse unavailable'}
   if(race.reverseUsed)return
+  if(p.manual){
+    if(p.brake>.25)return {label:'Reverse',guide:p.gear>1?'Shift down to first':'Shift down for R'}
+    return
+  }
   if(p.reverseReady)return {label:'Reverse ready',guide:'Brake again for R'}
   if(p.brake>.25)return {label:'Release brake',guide:'Then brake again for R'}
 }

@@ -113,7 +113,7 @@ try{
     await back();
     if(road)await click('Main menu');
     else{
-      await click('Leave event');await page.waitForSelector('#panel.hangar');
+      await click('Leave race');await page.waitForSelector('#panel.hangar');
       await back();await back();await back();
     }
     await page.waitForSelector('#panel.home');

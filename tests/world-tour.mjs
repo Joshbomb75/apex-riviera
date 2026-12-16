@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {startTour,points,laps,schedule,next,roadRound,standings,score,restoreTour} from '../src/tour/series.js'
+import {startTour,points,laps,schedule,next,roadRound,standings,score,restoreTour,tourKey} from '../src/tour/series.js'
+import {worldTour} from '../src/tour/menu.js'
 import {DiveGhost} from '../src/tour/trace.js'
 import {DiveRace} from '../src/dive/race.js'
 import {distance,split,merge} from '../src/dive/course.js'
@@ -13,6 +14,112 @@ import {Benchmark} from '../src/benchmark.js'
 const memory=()=>({getItem(k){return this[k]},setItem(k,v){this[k]=v}})
 const reload=tour=>restoreTour(JSON.parse(JSON.stringify(tour)))
 const muted={beep(){}}
+
+function firstFlight(){
+  const tour=startTour()
+  tour.results=schedule.slice(0,3).map(({course})=>({
+    course,assist:null,order:[0,1,2,3,4],times:[90,91,92,93,94]
+  }))
+  return tour
+}
+function tourMenu(tour,settings){
+  const storage=memory()
+  storage.setItem(tourKey,JSON.stringify(tour))
+  let panel,special
+  function open(){
+    worldTour({settings,storage,icon:()=>'',panel:(_id,_title,_sub,actions,body,_note,selected)=>{
+      panel={actions,body,selected}
+    },launchSpecial:(type,config,award)=>{special={type,config,award}}}).hub()
+  }
+  open()
+  const action=name=>panel.actions.find(item=>item[0]===name)
+  return {open,action,click:(name,dir=1)=>action(name)[1](dir),
+    read:()=>JSON.parse(storage.getItem(tourKey)),get panel(){return panel},get launch(){return special}}
+}
+
+test('World Tour follows changing driver settings until a tour-only override is selected',()=>{
+  const settings={guidance:'follow',assist:false,manual:true,approach:'manual'}
+  const menu=tourMenu(firstFlight(),settings)
+  assert.equal(menu.action('Guidance')[3],'Profile')
+  assert.match(menu.action('Start round')[4],/Manual gears.*Direct/)
+  menu.click('Start round')
+  assert.deepEqual(menu.launch.config,{course:'canyon',wet:false,laps:3,solo:false,
+    followProfile:true,assist:false,approach:'manual'})
+  settings.assist=true
+  menu.open()
+  menu.click('Start round')
+  assert.equal(menu.launch.config.assist,true)
+  menu.click('Guidance')
+  assert.equal(menu.action('Guidance')[3],'Direct')
+  menu.open()
+  menu.click('Start round')
+  assert.equal(menu.launch.config.assist,false)
+  assert.equal(menu.launch.config.followProfile,false)
+  menu.click('Guidance')
+  Object.assign(settings,{guidance:'direct',approach:'cues'})
+  const shared={...settings}
+  menu.open()
+  menu.click('Start round')
+  assert.equal(menu.launch.config.assist,true)
+  menu.click('Guidance')
+  menu.click('Start round')
+  assert.equal(menu.launch.config.approach,'cues')
+  assert.equal(menu.launch.config.followProfile,true)
+  assert.deepEqual(settings,shared)
+  assert.equal(menu.read().results.length,3)
+})
+
+test('Legacy tours retain explicit Direct and ask once about conflicting Assisted',()=>{
+  const tour=firstFlight()
+  delete tour.followProfile
+  const settings={guidance:'follow',assist:false}
+  const menu=tourMenu(tour,settings)
+  menu.click('Start round')
+  assert.equal(menu.launch,undefined)
+  assert.equal(menu.panel.selected,1)
+  assert.equal(menu.action('Guidance')[3],'Choose')
+  assert.deepEqual(menu.read(),tour)
+  menu.click('Guidance')
+  menu.open()
+  menu.click('Start round')
+  assert.equal(menu.launch.config.assist,false)
+  assert.equal(menu.launch.config.followProfile,true)
+  const keep=tourMenu(tour,settings)
+  keep.click('Guidance',-1)
+  keep.open()
+  keep.click('Start round')
+  assert.equal(keep.launch.config.assist,true)
+  assert.equal(keep.launch.config.followProfile,false)
+  const direct=tourMenu({...tour,assist:false},{guidance:'assisted',assist:true})
+  direct.click('Start round')
+  assert.equal(direct.launch.config.assist,false)
+  assert.equal(reload({...tour,results:tour.results.slice(0,2)}).followProfile,true)
+  assert.equal(reload({...tour,followProfile:'no'}),null)
+})
+
+test('Tour results classify the strongest guidance used in a real round',()=>{
+  for(const mode of [{assist:true,approach:'manual'},{assist:false,approach:'assist'}]){
+    const menu=tourMenu(firstFlight(),{guidance:'direct',approach:'assist'})
+    menu.click('Start round')
+    assert.equal(menu.launch.config.approach,'assist')
+    const cars=Array.from({length:5},(_,id)=>({id,finishTime:90+id}))
+    const race={course:'canyon',wet:false,totalLaps:3,lap:3,laps:[30,30,30],position:1,
+      finishTime:90,player:cars[0],order:cars,cars,assist:false,approach:'manual'}
+    assert.match(menu.launch.award(race,mode),/not recorded/)
+    race.tourRound=true
+    for(const invalid of [undefined,{assist:false,approach:'invalid'},{assist:true,approach:'assist'}]){
+      assert.match(menu.launch.award(race,invalid),/not recorded/)
+    }
+    assert.match(menu.launch.award(race,mode),/Round 4 of 7 saved/)
+    assert.match(menu.launch.award(race,mode),/not recorded/)
+    const result=reload(menu.read()).results.at(-1)
+    assert.equal(result.assist,mode.assist)
+    assert.equal(result.approach??'manual',mode.approach)
+    menu.open()
+    menu.click('Round results')
+    assert.match(menu.panel.body,mode.assist?/Assisted/:/Direct · Assist/)
+  }
+})
 
 test('World Tour ranks all five drivers by points, then countback, then most recent result',()=>{
   const t=startTour()

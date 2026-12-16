@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {flightInput} from '../src/flight/event.js'
+import {flightInput,PilotInput} from '../src/flight/pilotInput.js'
 import {CanyonRace} from '../src/flight/race.js'
 import {OrbitRace} from '../src/orbit/race.js'
 import {DiveRace} from '../src/dive/race.js'
@@ -27,6 +27,61 @@ function reverse(r){
 }
 
 for(const [course,Race,deploy,clear] of courses){
+  test(course+' manual R requires a stopped shift and stays disarmed during transformation',()=>{
+    const r=new Race({course,solo:true}),p=r.player,d=r.road.cars[0]
+    const hold={manual:true,brake:1},up={manual:true,shift:1},down={manual:true,shift:-1}
+    r.countdown=0
+    tick(r,hold,24)
+    tick(r,{manual:true})
+    tick(r,hold,24)
+    assert.equal(p.gear,1)
+    assert.equal(reverseCue(r).guide,'Shift down for R')
+    tick(r,down)
+    assert.equal(p.gear,-1)
+    assert.equal(reverseCue(r).guide,'Shift up for first')
+    tick(r,{manual:true,throttle:1},150)
+    assert.ok(p.s<0&&p.speed>4)
+    tick(r,up)
+    assert.ok(d.shiftDenied&&p.gear===-1)
+    tick(r,hold,100)
+    tick(r,up)
+    assert.ok(p.gear===1&&!p.speed&&!p.reverseReady)
+    p.s=deploy+20
+    tick(r,hold,24)
+    tick(r,down)
+    assert.ok(p.manual&&p.gear===1&&!p.reverseReady)
+    assert.equal(reverseCue(r).guide,'Reverse unavailable')
+  })
+
+  test(course+' a gearbox change in R or the end of the road brakes safely before first',()=>{
+    for(const scenario of ['manual to auto','auto to manual','transition']){
+      const r=new Race({course,solo:true}),p=r.player
+      r.countdown=0
+      if(scenario==='transition')p.s=clear+28
+      if(scenario==='auto to manual'){
+        reverse(r)
+        tick(r,brake,140)
+      }else{
+        tick(r,{manual:true,shift:-1})
+        tick(r,{manual:true,throttle:1},140)
+      }
+      assert.ok(p.speed>4&&p.gear===-1)
+      const start=p.s,manual=scenario!=='manual to auto'
+      for(let i=0;i<500;i++){
+        const speed=p.speed
+        tick(r,{manual,throttle:1})
+        assert.ok(speed-p.speed<.4)
+        assert.ok(!p.deploy&&!p.air&&!p.capture)
+      }
+      assert.ok(p.s<start&&p.gear===1&&p.speed===0&&p.manual===manual)
+      assert.equal(reverseCue(r).guide,'Release pedals')
+      if(scenario==='transition')assert.ok(p.s>clear+4)
+      tick(r,{manual})
+      tick(r,{manual,throttle:1},60)
+      assert.ok(p.speed>2&&p.gear===1&&!p.stopReverse)
+    }
+  })
+
   test(course+' backs through the grid without moving the lap line or arming a rival',()=>{
     const r=new Race({course}),p=r.player,d=r.road.cars[0]
     tick(r,brake,360)
@@ -147,12 +202,33 @@ for(const [course,Race,deploy,clear] of courses){
   })
 }
 
-test('Pilot commands keep the paddles and Q/E for pitch, including manual road settings',()=>{
-  const road={steer:.1,throttle:0,brake:0,manual:true,shift:-1,wheel:true}
-  for(const [keys,analog,pitch] of [[[],{upshift:true},1],[[],{downshift:true},-1],
+test('Shifts are single-step road commands, then Q/E and paddles become pitch after release',()=>{
+  const road={steer:.1,throttle:0,brake:0,manual:true,assist:false,wheel:true}
+  const race={player:{air:false},countdown:0}
+  for(const [keys,analog,direction] of [[[],{upshift:true},1],[[],{downshift:true},-1],
     [['KeyE'],null,1],[['KeyQ'],null,-1]]){
+    const pilot=new PilotInput()
     const input=flightInput(road,null,analog,new Set(keys),.08)
-    assert.equal(input.pitch,pitch)
-    assert.ok(!input.manual&&!input.shift)
+    const neutral=flightInput(road,null,null,new Set(),.08)
+    const code=direction>0?'KeyE':'KeyQ'
+    race.player.air=false
+    pilot.press(code,race)
+    const start=pilot.tick(input,false)
+    assert.equal(start.pitch,0)
+    assert.equal(start.shift,direction)
+    assert.equal(start.manual,true)
+    assert.equal(start.assist,false)
+    assert.equal(pilot.tick(input,false).shift,0)
+    race.player.air=true
+    for(let n=0;n<6;n++)assert.equal(pilot.tick(input,true).pitch,0)
+    pilot.tick(neutral,true)
+    pilot.press(code,race)
+    assert.equal(pilot.tick(input,true).pitch,direction)
+    assert.equal(input.shift,0)
+    assert.equal(pilot.tick(input,false).shift,0)
+    pilot.reset()
+    assert.equal(pilot.tick(input,true).pitch,0)
+    const stick=flightInput(road,{axes:[0,-1]},null,new Set(),.08)
+    assert.equal(pilot.tick(stick,true).pitch,-1)
   }
 })

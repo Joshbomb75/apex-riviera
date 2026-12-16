@@ -79,11 +79,9 @@
 #panel #choices button.active{transform:none}
 #panel.venues button:disabled{cursor:default}
 #panel.venues button:disabled:not([aria-pressed=true]){opacity:.48;filter:saturate(.35)}
-@media(prefers-reduced-motion:no-preference){
-  #panel.venues button{transition:opacity .18s cubic-bezier(.2,.7,.3,1),filter .18s ease-out}
-  #panel.venues .route[aria-pressed=true] i::after{animation:confirmRoute .18s ease-out}
-  @keyframes confirmRoute{from{opacity:0;transform:translateY(-.1rem) rotate(-45deg) scale(.65)}}
-}
+:root[data-menu-motion=full] #panel.venues button{transition:opacity .18s cubic-bezier(.2,.7,.3,1),filter .18s ease-out}
+:root[data-menu-motion=full] #panel.venues .route[aria-pressed=true] i::after{animation:confirmRoute .18s ease-out}
+@keyframes confirmRoute{from{opacity:0;transform:translateY(-.1rem) rotate(-45deg) scale(.65)}}
 #panel.venues #note{min-height:4.2em;font-size:.95rem;color:#cfdfeb}
 #panel:is(.series,.raceSetup,.focusTest) .sheet{width:min(40vw,28rem)}
 #panel:is(.series,.raceSetup,.focusTest) h1{font:italic 700 3.5rem/1 var(--cond);letter-spacing:.005em}

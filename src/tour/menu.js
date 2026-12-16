@@ -1,11 +1,13 @@
 import {drivers,duration} from '../session.js'
 import {readSlot,writeProgress} from '../storage.js'
+import {syncDriver} from '../driverProfile.js'
+import {drivingMode} from '../flight/guidance.js'
 import {startTour,restoreTour,tourKey,points,schedule,laps,next,standings,roadRound,score} from './series.js'
 
 const symbols={road:'race',air:'wing',orbit:'orbit',dive:'dive'}
 const tint={road:'#40f0ce',air:'#92caff',orbit:'#d8b4ff',dive:'#ffbb65'}
 const pad=n=>String(n).padStart(2,'0')
-const guidance=assist=>assist?'Assisted':'Direct'
+const choices=['Profile','Direct','Assisted']
 const header=(title,value)=>'<header><small>'+title+'</small><small>'+value+'</small></header>'
 const board=(body,description,value)=>'<aside class="seasonBoard">'+body+'<footer>'+description+'<b>'+value+'</b></footer></aside>'
 const stats=items=>'<section class="seasonStats">'+items.map(([k,v])=>'<div><small>'+k+'</small><strong>'+v+'</strong></div>').join('')+'</section>'
@@ -32,20 +34,30 @@ function driversTable(results,table){
   return board(totals(results)+title+rows,'Race points',points.join('　'))
 }
 
-export function worldTour({panel,row,icon,home,launchRoad,launchSpecial}){
+export function worldTour({settings,panel,row,icon,home,launchRoad,launchSpecial,storage}){
   let state=startTour(),notice=''
   const unavailable='Storage unavailable. Tour progress lasts until you close the game.'
   const tourLimit=16*1024
   try{
-    const data=readSlot(localStorage,tourKey,tourLimit)
+    const data=readSlot(storage??localStorage,tourKey,tourLimit)
     if(data){
       const saved=restoreTour(data)
       if(saved)state=saved
       else notice='Previous tour could not be loaded. New progress lasts until you close the game.'
     }
   }catch{notice=unavailable}
+  function pilot(){
+    const profile=syncDriver({},settings)
+    const followProfile=state.followProfile!==false
+    const assist=followProfile?profile.assist:state.assist
+    const approach=followProfile?profile.approach:'manual'
+    const unresolved=state.followProfile===undefined&&!profile.assist
+    return {followProfile,assist,approach,unresolved}
+  }
   function save(){
-    try{writeProgress(localStorage,tourKey,state,tourLimit,restoreTour);notice=''}
+    // Keep the legacy boolean for older versions that share this slot.
+    if(state.followProfile)state.assist=pilot().assist
+    try{writeProgress(storage??localStorage,tourKey,state,tourLimit,restoreTour);notice=''}
     catch{notice=unavailable}
   }
   const leave=()=>home()
@@ -56,19 +68,31 @@ export function worldTour({panel,row,icon,home,launchRoad,launchSpecial}){
     const rank=1+table.findIndex(d=>d.id===0),me=table[rank-1]
     const actions=[]
     if(event){
-      const tip=event.type==='road'?'Start from P5. Your usual driving aids apply. Finish the race to bank points.':
-        event.type==='dive'?'Automatic gears. Use the pitch controls or shift paddles to dive and rise. Dive before the split to follow the current.':
-        event.type==='orbit'?'Seal the canopy, steer with thrust and slow down for magnetic capture.':
-        'Reach 188 km/h before takeoff. Pass through each gate and set up for landing.'
-      actions.push(['Start round',launch,'go',undefined,message||notice||tip])
-      if(event.type!=='road'){
-        actions.push(['Guidance',()=>{state.assist=!state.assist;save();hub(1)},null,guidance(state.assist),
-          'Assisted guides the car under power. Direct gives you full control. This choice only applies to the tour.'])
+      const road=event.type==='road',mode=pilot()
+      const gears=settings.manual?'Manual':'Automatic'
+      const tip=road?'Start from P5 with '+gears+' gears. Finish the Grand Prix to bank points.':
+        gears+' gears on road. '+drivingMode(mode)+'. '+(event.type==='dive'?
+          'Use pitch or paddles for depth. Shift again on land.':
+          event.type==='orbit'?'Line up with the deck and land at racing speed.':
+          'Reach 188 km/h before takeoff. Clear every gate.')
+      const conflict='Your old tour saved Assisted. Choose Profile for Direct or keep Assisted for this tour.'
+      actions.push(['Start round',launch,'go',undefined,message||notice||(!road&&mode.unresolved?conflict:tip)])
+      if(!road){
+        const choice=mode.unresolved?-1:mode.followProfile?0:mode.assist?2:1
+        actions.push(['Guidance',dir=>{
+          const selected=choice===-1?(dir<0?2:0):(choice+dir+choices.length)%choices.length
+          state.followProfile=selected===0
+          state.assist=selected===2
+          save()
+          hub(1)
+        },null,choices[choice]??'Choose',mode.unresolved?conflict:mode.followProfile?
+          'Using your driver profile. '+drivingMode(mode)+'. Choose Direct or Assisted for this tour only.':
+          'Tour only. '+drivingMode(mode)+'. Select Profile to follow your usual guidance and approach.'])
       }
     }
     if(n){
       actions.push(['Standings',tableMenu,'trophy',undefined,(!event&&(message||notice))||'Review every driver’s points, wins and podiums.'],
-        ['Round results',()=>archive(n-1),'time',undefined,'Compare the finishing order and points at each event.'],
+        ['Round results',()=>archive(n-1),'time',undefined,'Compare the finishing order and points for each Grand Prix.'],
         ['New tour',confirm,'retry',undefined,'Start over at Port Azur. Your road championship and best times stay saved.'])
     }
     actions.push(['Main menu',leave,'back',undefined,'Return to the main menu. The next round waits for you.'])
@@ -94,7 +118,7 @@ export function worldTour({panel,row,icon,home,launchRoad,launchSpecial}){
         '</span><strong>'+points[index]+'</strong></div>').join('')
     panel('worldArchive',event.name,'Riviera World Tour   /   Results',[
       ['Round',dir=>archive((i+dir+n)%n),null,pad(i+1)+' / '+pad(n)],['Standings',tableMenu,'trophy'],back
-    ],board(body,r.assist==null?'Road race':guidance(r.assist),'3 laps')+
+    ],board(body,r.assist==null?'Road':drivingMode({approach:'manual',...r}),'3 laps')+
       stats([['Finish','P'+(place+1)],['Time',duration(r.times[0])],['Points','+'+points[place]]]),
       'Use left and right to review races. Times include penalties. Drivers still on track at your finish are ranked by progress.')
   }
@@ -103,8 +127,8 @@ export function worldTour({panel,row,icon,home,launchRoad,launchSpecial}){
       ['Keep tour',()=>hub(),'back'],['Replace tour',()=>{state=startTour();save();hub()},'retry']
     ],'','Replace this tour and its results? Your championship, cup and ghosts are separate.')
   }
-  function record(n,race){
-    if(!score(state,n,race))return 'Round not recorded. Return to the tour to retry.'
+  function record(n,race,classification){
+    if(!score(state,n,race,classification))return 'Round not recorded. Return to the tour to retry.'
     save()
     return '+'+points[race.position-1]+' pts   /   '+(notice||'Round '+(n+1)+' of 7 saved')
   }
@@ -112,8 +136,10 @@ export function worldTour({panel,row,icon,home,launchRoad,launchSpecial}){
     const event=next(state),n=state.results.length
     if(event.type==='road'){launchRoad(event);return}
     const {course,wet}=event
-    launchSpecial(event.type,{course,wet,laps,assist:state.assist,solo:false},
-      race=>record(n,race),message=>hub(0,message))
+    const {assist,approach,followProfile,unresolved}=pilot()
+    if(unresolved){hub(1);return}
+    launchSpecial(event.type,{course,wet,laps,assist,approach,followProfile,solo:false},
+      (race,classification)=>record(n,race,classification),message=>hub(0,message))
   }
   function roadResult(s){
     if(!s.tourReceipt)s.tourReceipt=record(s.worldRound,s)

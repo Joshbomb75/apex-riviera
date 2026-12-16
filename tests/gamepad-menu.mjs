@@ -226,8 +226,14 @@ try{
       await shot(name==='Frostfjord'?'fjord-menu':'dive-menu');
       await click('Race setup');
       assert.equal(await page.textContent('#heading'),name);
-      await click('Guidance');await click('Approach');await click('Approach');
-      assert.match(await active(),/Assist/);
+      if(name==='Frostfjord'){
+        await click('Guidance');await click('Approach');await click('Approach');
+        assert.match(await active(),/Assist/);
+      }else{
+        assert.match(await page.textContent('#choices'),/GuidanceDirectApproachAssist/);
+        await page.locator('#choices button').filter({hasText:/^Approach/}).first().focus();
+        assert.match(await active(),/Assist/);
+      }
       await shot(name==='Frostfjord'?'fjord-event':'dive-event');
       await press(1,[1,0]);
       await page.waitForSelector('#panel.venues');

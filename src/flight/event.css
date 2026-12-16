@@ -95,3 +95,17 @@
   background:#ff3651;border-block:.09rem solid white;box-sizing:border-box
 }
 #flightLanding.late div:last-child strong{color:#ffba83}
+
+/* Keep the same moving car visible from Choose circuit through setup. */
+#panel:is(.hangar,.guidance,.flightHelp)[data-live]{
+  backdrop-filter:none;
+  background:linear-gradient(90deg,#06101cfa,#081729eb 24%,#07132224 58%,transparent 83%),
+    linear-gradient(0deg,#05111fdd,transparent 24%)
+}
+#panel.hangar #subtitle{letter-spacing:.09em}
+#panel:is(.guidance,.tourProfile) .sheet{width:30rem}
+#panel:is(.guidance,.tourProfile) p{font:500 1.06rem/1.45 var(--reg);color:#eef6ff}
+#panel:is(.guidance,.tourProfile) button{font-size:1.18rem}
+#panel:is(.skyPause,.skyResults) .sheet{width:27rem}
+#panel.skyResults h1{font-size:3.5rem}
+#panel.pilot #note{min-height:4.2em}

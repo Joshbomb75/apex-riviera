@@ -16,6 +16,16 @@ export function resetTransmission(c, rolling = false) {
   }
   c.cut = c.shiftTime = c.shiftDirection = c.shiftDenied = c.engineBrake = 0
   c.manual = c.limiter = false
+  c.reverseReady = c.reverseHeld = c.stopReverse = false
+}
+
+// A gearbox change in Pause must not swap the meaning of the pedals
+// while backing up. Keep a legal forward ratio when taking manual control.
+export function changeGearbox(c, manual) {
+  if (manual === c.manual) return
+  if (c.gear < 0) c.stopReverse = true
+  else if (!manual || c.speed <= .25 || c.speed > atRedline[c.gear]) resetTransmission(c,true)
+  c.manual = manual
   c.reverseReady = c.reverseHeld = false
 }
 

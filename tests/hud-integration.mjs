@@ -17,6 +17,15 @@ window.advance=(seconds=0)=>{
   return {mode,track:g?.track.id,records,settings,roadSpeed:session?.player.speed,...window.flightFrame};
 };
 window.currentMode=()=>mode;
+window.vehicle=()=>{
+  const road=mode==='drive'||mode==='pause';
+  const r=road?session.race:window.gridRace;
+  const d=(road?r:r.road).cars[0];
+  const {speed,gear,manual,absEnabled:abs,tcEnabled:tc,pressure,frontWing,rearWing,springs,bias,stability:assist,dragFactor}=d;
+  return {speed,gear,manual,abs,tc,assist,pressure,frontWing,rearWing,springs,bias,dragFactor,
+    view:road?settings.view:window.flightFrame.view,clock:r.time,
+    pilot:road?null:r.assist,position:d.s};
+};
 `;
 const bundle=await build({
   stdin:{contents:main+clock,resolveDir:process.cwd()+'/src'},bundle:true,write:false,
@@ -32,6 +41,7 @@ const bundle=await build({
       export {createFlightGraphics as createOrbitGraphics,createFlightGraphics as createDiveGraphics};
       export function createFlightGraphics(canvas,settings){
         return {renderer:{getContext:()=>null,domElement:canvas},draw(dt,race,view){
+          if(!race.replay)window.gridRace=race;
           window.flightFrame={p:{...race.player},count:race.cars.length,laps:race.totalLaps,
             view,wet:settings.wet,time:race.time,replay:!!race.replay};
         },dispose(){window.flightFrame=null}};
@@ -102,7 +112,7 @@ try{
     assert.deepEqual(await layout(),[]);
     if(road)await click('Main menu');
     else{
-      await click('Leave event');await mode('hangar');
+      await click('Leave race');await mode('hangar');
       await key('Escape');await mode('venues');
       await key('Escape');
       assert.ok((await text('#choices button.active')).startsWith(name));
@@ -137,7 +147,7 @@ try{
       assert.equal(await text('#panel.home #choices button:first-child i'),'Last race · Earthrise');
       await click('Race');await mode('venues');
       assert.equal(await text('#survey strong'),'Earthrise');
-      assert.match(await text('#choices button.route:nth-child(3)'),/^Sirocco ParkGrand Prix$/);
+      assert.match(await text('#choices button.route:nth-child(3)'),/^Sirocco ParkRoad$/);
       await click('Sirocco Park');
       assert.match(await text('#choices button.active'),/^Start Grand Prix3 laps/);
       await key('Escape');
@@ -149,5 +159,79 @@ try{
   await click('Race');await click('Port Azur');await key('Enter');
   await enter(true,'Port Azur','hud',false);
   console.log('Live map positions',maps);
+
+  // Follow two drivers through the actual menus, input router and physics.
+  // Use the same save while changing tracks, including one full relaunch.
+  for(const manual of [false,true]){
+    await page.evaluate(manual=>{
+      localStorage.clear();
+      const tuning={chassis:2,frontWing:9,rearWing:8,springs:7,pressure:26,bias:66};
+      const setup=manual?{...tuning,manual:true,view:3,assist:false,abs:false,tc:false}:{};
+      localStorage.setItem('riviera-08',JSON.stringify({settings:{...setup,volume:0,films:false}}));
+    },manual);
+    await page.reload();await mode('home');
+    for(const i of [1,6,3,5,0,2,4]){
+      const name=names[i],road=i<3,live=road?'drive':'sky',paused=road?'pause':'skyPause';
+      await click('Race');await click(name);
+      assert.match(await text('#choices button.active'),/^Start Grand Prix/);
+      if(!road){
+        await click('Race setup');await mode('hangar');
+        assert.match(await text('#extra'),manual?/GearboxManualGuidanceDirect · Manual/:/GearboxAutomaticGuidanceAssisted/);
+        assert.match(await text('#choices'),manual?/CameraHigh chase/:/CameraCockpit/);
+      }
+      await click('Start Grand Prix');await mode(live);
+      await page.keyboard.down('w');await advance(road?6.95:6);await page.keyboard.up('w');
+      const inspect=()=>page.evaluate(()=>window.vehicle());
+      const {speed,clock,position,gear,dragFactor,...car}=await inspect();
+      assert.ok(position>0&&clock>2.9,name);
+      // A wet grid can still be below the 31 m/s automatic shift point.
+      assert.ok(speed>15&&gear>0,name+' speed '+speed);
+      if(manual)assert.equal(gear,1,name);
+      else if(speed>31.5)assert.ok(gear>1,name+' gear '+gear);
+      if(!road){
+        const kind=i===6?'dive':i===5?'orbit':'flight';
+        assert.equal(await text('#'+kind+'Speed small'),(manual?'Manual':'Auto')+' · Gear '+gear);
+      }
+      assert.ok(Math.abs(dragFactor-(manual?1.06*(1+.013*4+.027*3):1))<1e-6);
+      assert.deepEqual(car,{manual,assist:!manual,tc:!manual,abs:!manual,
+        pressure:manual?26:23,frontWing:manual?9:5,rearWing:manual?8:5,
+        springs:manual?7:5,bias:manual?.66:.61,view:manual?(road?3:5):0,
+        pilot:road?null:!manual},name);
+      await key('Escape');await mode(paused);
+      if(!road)assert.match(await text('#extra'),manual?/GearboxManualGuidanceDirect.*CameraHigh chase/:/GearboxAutomaticGuidanceAssisted.*CameraCockpit/);
+      await click('Settings');await click('Driving aids');await click('Gearbox');
+      await advance(2);await key('Escape');await key('Escape');await mode(paused);
+      assert.equal((await inspect()).clock,clock);
+      assert.equal((await inspect()).position,position);
+      await click('Resume');await advance(.05);
+      assert.equal((await inspect()).manual,!manual);
+      await key('Escape');await click('Settings');await click('Driving aids');await click('Gearbox');
+      await key('Escape');await key('Escape');await mode(paused);
+      if(i===1&&manual){
+        const replay=page.locator('#choices button').filter({hasText:/^Instant replay/});
+        await replay.focus();await key('ArrowRight');assert.match(await replay.textContent(),/Chase/);
+        await key('Enter');await mode('film');await advance(.125);
+        await key('ArrowRight');await advance(.125);assert.equal(await text('#filmSub'),'Low chase');
+        await key('ArrowLeft');await advance(.125);await key('Escape');await mode(paused);
+        await click('Instant replay');await mode('film');assert.equal(await text('#filmSub'),'Low chase');
+        await key('Escape');await mode(paused);
+      }
+      await click('Restart');await mode(live);await advance(.1);
+      assert.equal((await inspect()).manual,manual,name+' restart');
+      await key('Escape');await mode(paused);
+      if(road)await click('Main menu');
+      else{
+        await click('Leave race');await mode('hangar');
+        await key('Escape');await key('Escape');await key('Escape');
+      }
+      await mode('home');
+      if(i===6){await page.reload();await mode('home')}
+      const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('riviera-08')).settings);
+      assert.equal(saved.view,manual?3:0);
+      assert.equal(saved.replayChase,manual);
+      assert.equal(saved.manual,manual);
+      console.log('Verified',name,manual?'Manual':'Automatic','gear',gear,'paused settings, restart and saved view');
+    }
+  }
   assert.deepEqual(errors,[]);
 }finally{await browser.close()}

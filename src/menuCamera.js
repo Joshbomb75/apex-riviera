@@ -19,8 +19,34 @@ export function menuCamera(camera,look,time,car){
   camera.updateProjectionMatrix();
 }
 
-const motion=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
-export const reducedMotion=()=>!!motion?.matches;
+// One preference drives the grid, selector, Garage and menu transitions.
+// Keep the OS signal live without overwriting a saved choice or changing
+// the driving camera, replay or in-race warnings.
+const system=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+const listeners=new Set();
+let choice='system',applied;
+export const reducedMotion=()=>choice==='system'?!!system?.matches:choice==='reduced';
+function syncMotion(){
+  const still=reducedMotion();
+  if(still===applied)return;
+  applied=still;
+  const doc=globalThis.document;
+  if(doc?.documentElement)doc.documentElement.dataset.menuMotion=still?'reduced':'full';
+  if(still){
+    // A sheet fade started before a live preference change uses Web Animations.
+    for(const effect of doc?.querySelector('#panel .sheet')?.getAnimations()??[])effect.cancel();
+  }
+  for(const notify of listeners)notify(still);
+}
+export function setMenuMotion(value){
+  choice=value==='full'||value==='reduced'?value:'system';
+  syncMotion();
+}
+export function onMenuMotionChange(notify){
+  listeners.add(notify);
+  return ()=>listeners.delete(notify);
+}
+system?.addEventListener('change',syncMotion);
 export function menuTime(time){
   return reducedMotion()?0:time;
 }

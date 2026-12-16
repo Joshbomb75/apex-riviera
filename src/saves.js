@@ -10,11 +10,13 @@ import {qualifyingGrid, validGrid} from './weekend.js'
 import {sanitizeWheel} from './wheelInput.js'
 import {trackChoices,shuffle,favourites} from './music.js'
 import {object,readSlot,writeProgress} from './storage.js'
+import {guidanceValues,approachValues,motionValues,preserveDriver,roadSlots} from './driverProfile.js'
 
 const roadLimit = 64 * 1024
 const indices = items => items.map((_, i) => i)
 const amounts = [0, .5, 1]
 const choices = {
+  guidance:guidanceValues, approach:approachValues, menuMotion:motionValues, profileEdited:['none','view','guidance'],
   venue:venues, chassis:indices(chassis), livery:indices(liveries), distance:[3, 9], startingTyre:compounds,
   wheelSource:['Off', 'Gamepad API', 'DirectInput'], wheelDead:[0, .01, .02, .05],
   preset:indices(profiles), quality:[0, 1, 2, 3], scale:[.7, .8, .9, 1], goal:[45, 60, 90, 120],
@@ -95,6 +97,7 @@ function read(storage, key) {
 }
 
 export function saveRoad(storage, prefs, value) {
+  if (typeof value.settings?.profileResolved === 'boolean') preserveDriver(storage,prefs)
   writeProgress(storage, prefs, value, roadLimit, old =>
     (old.season == null || restoreSeason(old.season)) &&
     (old.cup == null || (Array.isArray(old.cup) && old.cup.length <= venues.length && old.cup.every(validGrid))))
@@ -102,9 +105,7 @@ export function saveRoad(storage, prefs, value) {
 
 export function loadSave(storage, prefs, defaults) {
   let settings, records, qualifications, cup, season
-  const slots = new Set([prefs, 'riviera-09', 'riviera-08', 'riviera-07', 'riviera-06',
-    'riviera-05', 'riviera-04', 'riviera-03'])
-  for (const key of slots) {
+  for (const key of roadSlots(prefs)) {
     const data = read(storage, key)
     if (!data) continue
     settings ??= preferences(data.settings, defaults)

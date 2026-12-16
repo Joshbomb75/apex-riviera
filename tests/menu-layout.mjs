@@ -228,7 +228,7 @@ try{
          if(n===0)await shot(i===courses.length-1?'setup':'setup-'+id)
          if(id==='dive'&&n===0){
            await option('Guidance','Follow road')
-           assert.match(await page.textContent('#extra'),/In useAssisted/)
+           assert.match(await page.textContent('#extra'),/GearboxAutomaticGuidanceAssisted/)
            const guidance=button('Guidance'),box=await guidance.boundingBox()
            for(const next of ['Direct','Assisted','Follow road']){
              await page.mouse.click(box.x+18,box.y+box.height/2)

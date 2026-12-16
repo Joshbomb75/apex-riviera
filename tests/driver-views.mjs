@@ -47,7 +47,7 @@ try{
   await click('Back');await click('Back');
   await click('Earthrise');await click('Race setup');
   await capture('hangar');await click('Flight controls');await capture('help');
-  await page.keyboard.press('Escape');await click('Start event');
+  await page.keyboard.press('Escape');await click('Start Grand Prix');
   await page.waitForFunction(()=>window.state()==='sky');
   await page.keyboard.down('w');
   let t=0;

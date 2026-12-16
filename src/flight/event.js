@@ -1,9 +1,14 @@
 import {photo} from '../photo.js';
 import {mechanismFraming} from '../photoLens.js';
 import {EventRumble} from './rumble.js';
-import {disarmReverse} from './ground.js';
+import {AssistHistory} from './assistHistory.js';
+import {drivingView,eventViews} from './camera.js';
+import {guidanceValues,syncDriver,preserveDriver} from '../driverProfile.js';
+import {PilotInput} from './pilotInput.js';
+export {flightInput} from './pilotInput.js';
+import {disarmReverse,setDrivingMode} from './ground.js';
 import {approaches,eventKey} from './approach.js';
-import {followsRoad,needsChoice,syncGuidance,guidanceOptions,guidanceIndex,chooseGuidance,approachLabels,drivingMode} from './guidance.js';
+import {followsRoad,guidanceOptions,guidanceIndex,approachLabels,drivingMode} from './guidance.js';
 import {DiveRace} from '../dive/race.js';
 import * as strait from '../dive/course.js';
 import {DiveAudio} from '../dive/audio.js';
@@ -31,7 +36,7 @@ import {object,readSlot,writeProgress} from '../storage.js';
 
 const station={name:'Earthrise',launch,landing,length:orbitalLength,gates:orbitalGates};
 const defaults={course:'canyon',approach:'manual',wet:false,assist:true,followRoad:true,solo:false,laps:1,view:1};
-const views=['Cockpit','Chase','T-cam'];
+const views=[0,1,2,3].map(view=>eventViews[drivingView(view)]);
 const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
 const row=(name,value)=>'<div class="row"><span>'+name+'</span><b>'+value+'</b></div>';
 const presets=['wet','assist','solo','laps','view'];
@@ -47,7 +52,7 @@ export function restoreEvent(slot,orbital,dive,storage){
     if(config.followRoad===false)config.assist=false;
     for(const k of presets){
       const v=saved[k];
-      if(k==='view'?[0,1,2].includes(v):k==='laps'?[1,3].includes(v):typeof v==='boolean')config[k]=v;
+      if(k==='view'?[0,1,2,3].includes(v):k==='laps'?[1,3].includes(v):typeof v==='boolean')config[k]=v;
     }
     // 1.9 stored a forced solo field. Keep its records and other choices,
     // but introduce the full grid once, until a driver picks a field.
@@ -64,17 +69,7 @@ export function restoreEvent(slot,orbital,dive,storage){
   return {config,records};
 }
 
-// The driver retains the same controls on the ground and in the air.
-// Pull the left stick back to climb. A wheel can use its two paddles.
-export function flightInput(input,pad,analog,keys,deadzone){
-  const y=pad?.axes[1]||0;
-  const pitch=Math.sign(y)*Math.max(0,Math.abs(y)-deadzone)/(1-deadzone);
-  const up=keys.has('KeyE')||analog?.upshift,down=keys.has('KeyQ')||analog?.downshift;
-  return {steer:input.steer,brake:input.brake,throttle:input.throttle,digital:input.digital,wheel:input.wheel,
-    pitch:up||down?Number(!!up)-Number(!!down):pitch};
-}
-
-export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onStart,swap,activate,keys,orbital=false,dive=false}){
+export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onStart,swap,activate,keys,showCourse,openSettings,saveDriver,tearOff,groundForce,orbital=false,dive=false}){
   const slot=dive?'riviera-borealis-19':orbital?'riviera-earthrise-16':'riviera-flight-11';
   const {config,records}=restoreEvent(slot,orbital,dive);
   if(dive){
@@ -89,16 +84,15 @@ export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onSt
   const indicator=document.getElementById('flightSample');
   const thrust={steer:0,pitch:0,throttle:1,brake:0,digital:true};
   let sample=null,survey=null;
+  const pilot=new PilotInput();
+  let live;
   let race,graphics,clip,replay,acc=0,hidden=false,saved=true,record=false;
   const route=()=>dive?{...strait,name:'Borealis Sound'}:orbital?station:flightCourse(config.course);
   const fjord=()=>config.course==='fjord';
   const lighting=()=>orbital?'station':config.wet?(dive?'aurora':'wet'):'day';
-  function decorate(){
-    const {dataset}=document.getElementById('panel');
-    dataset.course=config.course;
-    dataset.condition=lighting();
-  }
-  const personal=(options=config)=>duration(records[eventKey(options)]);
+  function decorate(){showCourse(config.course,{lighting:lighting()})}
+  const personal=options=>duration(records[eventKey(options)]);
+  const projected=options=>settings.assist?{...options,assist:true}:options;
   const conditions=()=>dive?(config.wet?'Aurora':'Polar day'):orbital?'Orbital station':config.wet?'Night rain':'Sunny day';
   const finalName=dive?'slipway':orbital?'dock':'runway';
   const landingAssist=()=>!config.assist&&config.approach==='assist';
@@ -108,15 +102,13 @@ export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onSt
     dive?'Control the fins yourself. Choose Cues for alerts or Assist for steering and pitch correction.':
     orbital?'Line up over the deck at racing speed. Keep the nose straight and cancel sideways drift.':
     'Fly the approach yourself. The distance counts down to the end of the landing zone.';
-  const hint=()=>landingAssist()?finalHint():dive?(config.assist?'Hold '+key('KeyW')+' or RT. Stay shallow or tap '+key('KeyQ')+' underwater to pass in the deep current.':
-    'Follow the depth cues. Use '+key('KeyE')+' to rise, '+key('KeyQ')+' to dive. Brake early after the ramp.'):config.assist?'Hold '+key('KeyW')+' or RT. Keep steering and pitch neutral for a guided first lap.':
-    orbital?'Steer even while coasting. Fly through all three rings and line up over the deck at racing speed.':
-    'Clear each ring. Aim for the touchdown marks and land before the end stripe.';
   let round=null,trace=null;
   function startRound(request,award,done){
     // Temporary tour settings must never replace the standalone event.
-    round={original:{...config},award,done};
-    Object.assign(config,request,{approach:'manual'});
+    const {followProfile,...options}=request;
+    round={original:{...config},award,done,override:!followProfile};
+    Object.assign(config,options);
+    config.view=settings.view;
     start(false);
   }
   function surveyLap(options,number,done){
@@ -133,17 +125,23 @@ export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onSt
   }
   function save(){
     if(round||survey||focused)return;
-    syncGuidance(config,settings.assist);
-    try{writeProgress(localStorage,slot,{config,records},eventLimit);saved=true}catch{saved=false}
+    syncDriver(config,settings);
+    try{
+      preserveDriver(localStorage);
+      writeProgress(localStorage,slot,{config,records,sharedProfile:true},eventLimit);
+      saved=true;
+    }catch{saved=false}
   }
   // Previewing a circuit in the picker must not replace the saved choice.
   const courseId=id=>dive?'dive':orbital?'orbit':id==='fjord'?'fjord':'canyon';
-  const depthTip=()=>'Automatic gears. Use '+key('KeyQ')+' / '+key('KeyE')+' or the shift paddles to dive and rise.';
+  const gearbox=()=>settings.manual?'Manual':'Automatic';
+  const brief=options=>gearbox()+' gears · '+drivingMode(options)+'. '+key('KeyQ')+' / '+key('KeyE')+
+    ', paddles or left stick ↕ for '+(dive?'depth':'pitch')+'. Gears resume on the road.';
   function summary(id){
     const preview={...config,course:courseId(id)};
-    syncGuidance(preview,settings.assist);
-    return {conditions:conditions(),lighting:lighting(),best:personal(preview),field:config.solo?'Solo':'5 cars',
-      controls:dive?depthTip():null,format:preview.assist?'Assisted':'Direct',distance:config.laps===1?'1 lap':'3 laps'};
+    syncDriver(preview,settings);
+    return {conditions:conditions(),lighting:lighting(),best:personal(projected(preview)),field:config.solo?'Solo':'5 cars',
+      controls:brief(preview),format:'Grand Prix',distance:config.laps===1?'1 lap':'3 laps'};
   }
   function cycleWeather(){
     if(orbital)return;
@@ -152,8 +150,8 @@ export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onSt
   }
   function selectCourse(id,launch=false){
     config.course=courseId(id);
-    syncGuidance(config,settings.assist);
-    if(launch)launchEvent(true);
+    syncDriver(config,settings);
+    if(launch)start(false);
     else menu();
   }
   // A targeted run borrows the same camera and weather as that event.
@@ -162,54 +160,43 @@ export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onSt
   function measure(id,test,done){
     focused={original:{...config},done};
     config.course=courseId(id);
+    syncDriver(config,settings);
     start(test);
   }
-  // Both Start buttons pass through here. A Tour or a graphics test borrows
-  // its own settings and never resolves a standalone preference.
-  function launchEvent(quick=false){
-    if(!needsChoice(config,settings.assist)){start(false);return}
-    const choose=index=>{
-      // Commit this choice with the rest of the setup after the first draw.
-      chooseGuidance(config,index,settings.assist);
-      start(false);
-    };
-    const scope=orbital||dive?route().name:'Canyon Flight + Frostfjord';
-    panel('guidance','Choose guidance',scope,[
-      ['Follow road settings',()=>choose(0),'go',undefined,'Start in Direct with Manual approach. Future starts follow your road assist setting.'],
-      ['Keep Assisted',()=>choose(2),'go',undefined,'Start with guidance on, even when road assists are off. Change this later in Race setup.'],
-      ['Back',()=>quick?home(true):menu(),'back',undefined,'Return without changing your saved settings.']
-    ],row('Road braking & steering','Off')+row('Saved guidance','Assisted'));
-    decorate();
-  }
   function menu(index=0,error=''){
-    syncGuidance(config,settings.assist);
+    syncDriver(config,settings);
     const items=[];
     const change=(k,values,index=items.length)=>dir=>{
-      if(k==='approach')config.followRoad=false;
-      config[k]=values?values[(values.indexOf(config[k])+dir+values.length)%values.length]:!config[k];
+      const value=values?values[(values.indexOf(config[k])+dir+values.length)%values.length]:!config[k];
+      if(k==='view'||k==='approach'){
+        if(k==='approach')settings.guidance='direct';
+        settings[k]=value;
+        saveDriver();
+      }else config[k]=value;
       save();menu(index);
     };
     const {length,name,gates}=route();
-    items.push(['Start event',()=>launchEvent(),'go',undefined,error||(dive?depthTip():hint())]);
+    items.push(['Start Grand Prix',()=>start(false),'go',undefined,error||brief(config)]);
     items.push(['Field',change('solo'),null,config.solo?'Solo':'5 cars','Race four rivals or practise alone. Each field has its own records.']);
     items.push(['Distance',change('laps',[1,3]),null,config.laps===1?'1 lap':'3 laps',dive?'Each lap combines a dive, the wet hairpin and a run along the seawall.':'Each lap combines one flight with a road section.']);
     if(!orbital)items.push(['Conditions',change('wet'),null,conditions(),dive?'Drive in polar daylight or follow the station lights under the aurora.':'Night rain reduces grip on the road and strengthens crosswinds.']);
     const guidanceRow=items.length,choice=guidanceIndex(config);
-    const scope=orbital||dive?'':'Both flights share this. ';
+    const scope='Flight, orbit and dive. ';
     const guideHelp=config.followRoad?'Road assist on gives Assisted. Off gives Direct + Manual.':
       config.assist?'Assisted guides steering and speed regardless of your road setting.':
       'Steer and control pitch yourself. Approach sets help for the final section.';
     items.push(['Guidance',dir=>{
-      chooseGuidance(config,(choice+dir+guidanceOptions.length)%guidanceOptions.length,settings.assist);
+      settings.guidance=guidanceValues[(choice+dir+guidanceValues.length)%guidanceValues.length];
+      saveDriver();
       save();menu(guidanceRow);
     },null,guidanceOptions[choice],scope+guideHelp]);
     if(!config.assist)items.push(['Approach',change('approach',approaches),null,
       approachLabels[config.approach],finalHint()]);
-    items.push(['Camera',change('view',[0,1,2]),null,views[config.view],dive?'Watch the pressure canopy from inside or see the waterjets and fins unfold in chase view.':orbital?'See the canopy seal from the cockpit or watch the jets swing out in chase view.':'Chase shows the wing deployment. You can change views throughout the race.']);
+    items.push(['Camera',change('view',[0,1,2,3]),null,views[config.view],dive?'Watch the pressure canopy from inside or see the waterjets and fins unfold in chase view.':orbital?'See the canopy seal from the cockpit or watch the jets swing out in chase view.':'Chase shows the wing deployment. You can change views throughout the race.']);
     const controls=dive?'Dive controls':'Flight controls';
     items.push([controls,help,'help',undefined,'Review the controls and guidance for '+name+'.'],
       ['Back',()=>home(),'back',undefined,'Return to circuit selection.']);
-    panel('hangar',name,(dive?'Arctic Grand Prix':orbital?'Orbital station':'Flight')+'   /   '+(length/1000).toFixed(2)+' km   /   '+gates.length+' gates',items,row('In use',drivingMode(config))+row('Best event',personal()),'',index);
+    panel('hangar',name,'Race setup   /   Grand Prix'+'   /   '+(length/1000).toFixed(2)+' km   /   '+gates.length+' gates',items,row('Gearbox',gearbox())+row('Guidance',drivingMode(config))+row(settings.assist&&!config.assist?'Best · road aids':'Best time',personal(projected(config))),'',index);
     decorate();
     document.getElementById('panel').classList.toggle('assisted',config.assist);
     if(!saved)document.getElementById('note').textContent='Storage unavailable. Choices and times last only for this session.';
@@ -218,7 +205,8 @@ export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onSt
   function help(){
     const lines=[
       ['Throttle / brake',key('KeyW')+' / '+key('KeyS')+'   ·   RT / LT'],
-      ['Reverse on road','Stop, release brake, brake again'],
+      ['Road gears',gearbox()+' · '+key('KeyQ')+' / '+key('KeyE')+' · B / A'],
+      ['Reverse on road',settings.manual?'Stop in first, shift down':'Stop, release brake, brake again'],
       [dive?'Steer / fins':orbital?'Steer / jets':'Steer / bank',key('KeyA')+' / '+key('KeyD')+'   ·   Left stick or wheel'],
       [dive?'Rise':'Climb',key('KeyE')+'   ·   Pull left stick or upshift'],
       [dive?'Dive':'Descend',key('KeyQ')+'   ·   Push left stick or downshift'],
@@ -240,18 +228,19 @@ export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onSt
       '<p>'+finalInstructions+' Brake for the left sweeper, follow the viaduct through the double bend and slow down for the last hairpin.</p>':
       '<p>Stay straight and reach 188 km/h before the ramp. The wings extend automatically. Clear both rings with both wing tips.</p>'+
       '<p>In Direct, tap climb as you leave the ramp, then aim right and left. '+finalInstructions+'</p>'),
-      dive?(config.assist?'Recovery keeps the clock running. Only clean events set records.':finalHint()):
-        key('KeyR')+' or X retries from your last ring in flight. The clock runs on. Only clean events set records.');
+      dive?(config.assist?'Recovery keeps the clock running. Only clean races set records.':finalHint()):
+        key('KeyR')+' or X retries from your last ring in flight. The clock runs on. Only clean races set records.');
     decorate();
   }
   function start(test){
     sound.start();
     swap('Preparing '+route().name,async canvas=>{
-      graphics=create(canvas,{...settings,golden:false,course:config.course,wet:config.wet,view:config.view,tear:0});
+      live={...settings,golden:false,course:config.course,wet:config.wet,view:config.view,tear:settings.tear};
+      graphics=create(canvas,live);
       await graphics.prepare?.();
       if(graphicsLost())return;
       if(test)runTest(test);else restart();
-      graphics.draw(0,race,config.view);
+      graphics.draw(0,race,drivingView(config.view));
       // A failed shader warmup or first draw must keep the last playable race.
       if(!test&&!round){
         save();
@@ -296,16 +285,36 @@ export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onSt
     document.getElementById('panel').classList.add('benchmark');
     if(full)document.getElementById('panel').classList.add('comparison');
   }
+  function refreshDriver(){
+    // An explicit series rule applies to this round only. Editing pilot
+    // settings in pause deliberately takes over for the remainder of it.
+    if(round?.override&&round.signature!==undefined&&round.signature!==pilotSettings())round.override=false;
+    if(round?.override)config.view=settings.view;
+    else syncDriver(config,settings);
+  }
+  const pilotSettings=()=>[settings.guidance,settings.approach].join('/');
+  function updateCamera(){
+    for(const k of ['helmet','seat','reach','apex','halo','motion','dirt','fov','view','deadzone','tear','blur'])live[k]=settings[k];
+  }
   function restart(){
+    refreshDriver();
     race=new Race(config);
+    race.assistHistory=new AssistHistory();
     race.tourRound=!!round;
     trace=dive?new DiveGhost(race,!!round):null;
     clip=new FlightReplay();
-    clip.record(race);
-    record=false;hidden=!settings.hud;
+    record=false;
     resume();
+    clip.record(race);
   }
   function resume(){
+    pilot.reset();
+    if(!sample){
+      refreshDriver();
+      updateCamera();
+      setDrivingMode(race,config,settings);
+      hidden=!settings.hud;
+    }
     disarmReverse(race);
     replay=null;acc=0;
     sound.start();
@@ -318,7 +327,7 @@ export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onSt
     rumble.stop();sound.dispose();
     graphics?.dispose();
     if(trace)document.getElementById('diveDelta')?.remove();
-    graphics=clip=race=replay=trace=null;
+    live=graphics=clip=race=replay=trace=null;
   }
   function failed(){returnToMenu('Unable to load this course. Try a lower graphics preset.')}
   function exit(){returnToMenu('')}
@@ -343,21 +352,25 @@ export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onSt
     photo.close();
     hud.hide();rumble.stop();sound.mute();keys.clear();
     if(race.finishTime!==null){results();return}
-    panel('skyPause','Paused',route().name+'   /   '+conditions(),[
+    refreshDriver();
+    if(round)round.signature=pilotSettings();
+    panel('skyPause','Paused',(round?'World Tour':'Grand Prix')+'   /   '+route().name,[
       ['Resume',resume,'go'],['Restart',restart,'retry'],
       ...(clip.end-clip.start>.25?[['Instant replay',watch,'film']]:[]),
-      [round?'World Tour':'Leave event',exit,'back']
-    ],row('Guidance',drivingMode(race))+row('Lap',race.lap+' / '+race.totalLaps)+row('Time',duration(race.time))+
-      (round?'':row('Event record',race.player.resets?'Ineligible after recovery':'Eligible')),hint());
+      ['Settings',openSettings,'tune',undefined,'Change gearbox, guidance, camera or controls without leaving this race.'],
+      [round?'World Tour':'Leave race',exit,'back']
+    ],row('Gearbox',gearbox())+row('Guidance',drivingMode(config))+row('Camera',views[config.view])+
+      row('Lap',race.lap+' / '+race.totalLaps)+row('Time',duration(race.time))+
+      (round?'':row('Record',race.player.resets?'Ineligible after recovery':drivingMode(race.assistHistory.classify(projected(config))))),brief(config));
   }
   function finish(){
     trace?.save();
     if(round){
-      round.receipt=round.award(race);
+      round.receipt=round.award(race,race.assistHistory.classify(config));
       results();
       return;
     }
-    const id=eventKey(config);
+    const id=eventKey(race.assistHistory.classify(config));
     if(!race.player.resets&&(!records[id]||race.finishTime<records[id])){
       records[id]=race.finishTime;record=true;
     }
@@ -366,15 +379,16 @@ export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onSt
   }
   function results(){
     hud.hide();rumble.stop();sound.mute();keys.clear();
-    const headline=config.solo?'Event complete':'P'+race.position+'  /  '+race.cars.length;
-    const status=!saved?'Storage unavailable. This time is kept in memory.':race.player.resets?'Recovered '+race.player.resets+(race.player.resets===1?' time':' times')+'. Complete a clean event to set a record.':
+    const headline=config.solo?'Grand Prix complete':'P'+race.position+'  /  '+race.cars.length;
+    const status=!saved?'Storage unavailable. This time is kept in memory.':race.player.resets?'Recovered '+race.player.resets+(race.player.resets===1?' time':' times')+'. Complete a clean race to set a record.':
       record?'New personal best for this field, distance, weather and guidance level.':'All gates cleared on every lap.';
     const replayButton=['Watch replay',watch,'film'];
     const buttons=round?[['World Tour',exit,'trophy'],replayButton]:
-      [replayButton,['Race again',restart,'retry'],['Leave event',exit,'back']];
-    panel('skyResults',headline,route().name+'   /   '+conditions(),buttons,
-      row('Event time',duration(race.finishTime))+(round?'':row('Best event',personal()))+
-      race.laps.map((t,i)=>row('Lap '+(i+1),duration(t))).join('')+(trace?.report(row)??''),
+      [replayButton,['Race again',restart,'retry'],['Leave race',exit,'back']];
+    const driven=race.assistHistory.classify(config);
+    panel('skyResults',headline,(round?'World Tour':'Grand Prix')+'   /   '+route().name+'   /   '+conditions(),buttons,
+      row('Race time',duration(race.finishTime))+row('Guidance',drivingMode(driven))+(round?'':row('Best time',personal(driven)))+
+      race.laps.map((t,i)=>row('Lap '+(i+1)+' · '+drivingMode(race.assistHistory.classify(config,i+1)),duration(t))).join('')+(trace?.report(row)??''),
       round?.receipt??status);
   }
   function watch(){
@@ -403,7 +417,7 @@ export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onSt
         if(r.paused)sound.mute();else sound.start();
       }
       if(code==='Enter')r.speed=nextSpeed(r.speed);
-      if(code==='KeyC')r.view=(r.view+1)%5;
+      if(code==='KeyC')r.view=(r.view+1)%eventViews.length;
       if(code==='ArrowLeft'||code==='ArrowRight'){
         sound.mute();
         r.time=clamp(r.time+(code==='ArrowLeft'?-3:3),clip.start,clip.end);
@@ -411,11 +425,15 @@ export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onSt
       return;
     }
     if(code==='Escape'||code==='KeyP')pause();
-    else if(code==='KeyR')race.recover();
-    else if(code==='KeyC'){config.view=(config.view+1)%3;save()}
-    else if(code==='KeyH')hidden=!hidden;
+    else if(code==='KeyR'){pilot.reset();race.recover()}
+    else if(code==='KeyE'||code==='KeyQ')pilot.press(code,race);
+    else if(code==='KeyV'&&config.view===0&&live.quality)live.tear=tearOff();
+    else if(code==='KeyC'){
+      settings.view=config.view=live.view=(config.view+1)%views.length;
+      saveDriver();
+    }else if(code==='KeyH'){hidden=!hidden;settings.hud=!hidden;saveDriver()}
   }
-  function frame(dt,input,padUsed,refresh,delta=dt,pad){
+  function frame(dt,input,padUsed,refresh,delta=dt,pad,preview=null){
     if(replay){
       if(!replay.paused){
         replay.time+=dt*replay.speed;
@@ -433,7 +451,14 @@ export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onSt
       hud.showReplay(replay,replay.hidden,padUsed);
       return;
     }
-    if(!input){if(refresh)graphics.draw(0,race,config.view);return}
+    if(!input){
+      if(refresh){
+        updateCamera();
+        graphics.draw(0,race,drivingView(preview??settings.view));
+      }
+      return;
+    }
+    const view=drivingView(config.view);
     if(sample){
       const canvas=graphics.renderer.domElement;
       if(sample.width!==canvas.width||sample.height!==canvas.height)runTest(sample.kind);
@@ -441,25 +466,31 @@ export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onSt
       indicator.textContent=sample.kind==='lap'?sample.status(race):'Test flight   /   '+Math.ceil(22-sample.elapsed)+' s';
       if(survey)indicator.textContent=survey.number+' / 7   '+route().name+'   /   '+indicator.textContent;
       if(sample.kind==='lap'&&!sample.ready){
-        graphics.draw(dt,race,config.view);
+        graphics.draw(dt,race,view);
         return;
       }
       input=thrust;
     }
     acc+=dt;
     while(acc+1e-10>=step&&race.finishTime===null){
-      race.tick(step,input);
+      race.assistHistory?.tick(race,input);
+      race.tick(step,sample?input:pilot.tick(input,race.player.air));
       trace?.tick(race);
       clip?.record(race);
       acc-=step;
     }
     trace?.pose(race,!hidden);
-    if(!sample)rumble.update(pad,race.player,performance.now(),settings.rumble);
-    sound.update(dt,race,config.view,settings.volume/100);
+    if(!sample){
+      rumble.update(pad,race.player,performance.now(),settings.rumble);
+      const onRoad=input.wheel&&race.countdown<=0&&race.finishTime===null&&
+        !race.player.air&&!race.player.capture&&!race.player.ghost;
+      groundForce?.(onRoad?race.road.cars[0]:null,delta);
+    }
+    sound.update(dt,race,view,settings.volume/100);
     sample?.beginFrame(race);
-    graphics.draw(dt,race,config.view,sample?null:pad);
+    graphics.draw(dt,race,view,sample?null:pad);
     sample?.endFrame();
-    hud.drive(race,config.view,hidden,padUsed,key,graphics.camera);
+    hud.drive(race,view,hidden,padUsed,key,graphics.camera);
     trace?.show(race);
     if(!sample&&race.finishTime!==null)finish();
   }

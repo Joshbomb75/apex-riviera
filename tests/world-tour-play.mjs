@@ -183,22 +183,32 @@ try{
   for(const [index,event] of schedule.entries()){
     const road=event.type==='road',live=road?'drive':'sky',pause=road?'pause':'skyPause'
     const final=road?'finish':'skyResults'
-    if(index===3){
-      await click('Guidance')
-      assert.equal((await get(tourKey)).assist,false)
-      await click('Guidance')
-      assert.equal((await get(tourKey)).assist,true)
-    }
     if(index===0||index===3){
+      if(!road){
+        assert.match(await page.locator('#choices').textContent(),/Guidance\s*Profile/)
+        assert.match(await page.locator('#note').textContent(),/Direct · Manual/)
+      }
       await go('Start round',live)
-      await advance(36)
+      const started=await advance(36)
+      if(!road)assert.equal(started.special.assist,false,'Tour should inherit the saved Direct choice')
       await page.keyboard.press('Escape')
       await go('Restart',live)
-      await advance(2)
+      const restarted=await advance(2)
+      if(!road)assert.equal(restarted.special.assist,false)
       await page.keyboard.press('Escape')
       await mode(pause)
       await go('World Tour','worldTour')
       assert.equal((await get(tourKey))?.results.length||0,index)
+    }
+    if(index===3){
+      await click('Guidance')
+      const direct=await get(tourKey)
+      assert.equal(direct.followProfile,false)
+      assert.equal(direct.assist,false)
+      await click('Guidance')
+      const assisted=await get(tourKey)
+      assert.equal(assisted.followProfile,false)
+      assert.equal(assisted.assist,true)
     }
     await go('Start round',live)
     const state=await advance(1)
@@ -211,7 +221,13 @@ try{
       assert.equal(await page.locator('#field').textContent(),'/ 5')
     }else{
       assert.deepEqual(state.special,{course:event.course,field:5,assist:true,wet:event.wet})
+      // A deliberate camera change follows the driver. The forced Tour
+      // guidance must never replace the shared Direct preference.
+      const before=(await get('riviera-08')).settings
       await page.keyboard.press('c')
+      const after=(await get('riviera-08')).settings
+      assert.equal(after.view,(before.view+1)%4)
+      assert.equal(after.guidance,'direct')
       await page.keyboard.down('w')
     }
     if(index===6){
@@ -223,6 +239,7 @@ try{
     const saved=await get(tourKey)
     assert.equal(saved.results.length,index+1)
     assert.equal(saved.results.at(-1).course,event.course)
+    assert.equal(saved.results.at(-1).assist,road?null:true)
     assert.match(await page.locator('#note').textContent(),/pts/)
     if(index===6){
       await layout()

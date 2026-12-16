@@ -5,7 +5,7 @@ import {prepareCar} from '../flight/prepare.js';
 import {rendererDisposer} from '../sceneResources.js';
 import {sunCascades} from '../cascades.js';
 import * as T from 'three';
-import {headMotion} from '../helmet.js';
+import {cockpitAppearance,eventCamera,replayOnly} from './camera.js';
 import {createCar,createHelmet} from '../car.js';
 import {createWheel} from '../wheel.js';
 import {getChassis,getLivery} from '../constructor.js';
@@ -24,7 +24,7 @@ import {cloudBank} from './clouds.js';
 import {contactEffects} from './contact.js';
 
 const {sin,cos,abs,max}=Math;
-const {clamp,smoothstep,lerp}=T.MathUtils;
+const {clamp,smoothstep}=T.MathUtils;
 const V=(...p)=>new T.Vector3(...p);
 const up=V(0,1,0);
 const colors=[0xff5d0a,0x0fe2c7,0xffb815,0x2a75f0,0xfafcfc];
@@ -63,69 +63,6 @@ function makeCar(scene,id,settings,{sample,rampAngle}){
   }
   scene.add(model);
   return {model,update};
-}
-
-function setCamera(camera,car,p,view,t,s,{sample,curvature},glance){
-  const world=(out,x,y,z)=>out.set(x,y,z).applyQuaternion(car.quaternion).add(car.position);
-  const motion=s.motion??1,zoom=motion*clamp((p.speed-18)*.049,0,4.1);
-  const bob=motion*(view===0 ? headMotion(p,t,s.helmet) : .0013*p.rpm*sin(t*102)+.006*p.shock*sin(t*51)+.026*p.impact*sin(t*81));
-  const {yaw}=sample(p.s);
-  const inFlight=smoothstep(p.deploy,.17,.99);
-  const air=p.air?smoothstep(p.y,.01,4):0;
-  const seek=clamp(p.steer*.4+.039*curvature(p.s+p.speed*.36)*p.speed,-.093,.093)*(s.apex??1);
-  if(view===0||view===2){
-    const cockpit=view===0;
-    const seat=(s.seat??0)/100,reach=(s.reach??0)/100;
-    const helmet=cockpit&&s.helmet;
-    if(cockpit)world(camera.position,clamp(-.004*p.latG*motion,-.02,.02),
-      1.02+seat+bob+(helmet?.026:0),.30+reach+.003*p.longG*motion+(helmet?.038:0));
-    else world(camera.position,0,1.54+bob,.78);
-    camera.quaternion.copy(car.quaternion);
-    camera.rotateY(-seek*(1-air));
-    camera.rotateX((cockpit?-.065-.66*seat+.17*reach:-.129)
-      +.005*p.longG*motion-(p.air?.55*p.alpha:.37*p.pitch));
-    // Stabilise the driver's horizon, keeping enough roll to read the bank.
-    camera.rotateZ(-p.bank*(cockpit?.57:.25)+.005*p.latG*motion);
-    glance.turn(camera,cockpit);
-    camera.fov=(cockpit?s.fov+(helmet?3:0):68)+zoom;
-  }else{
-    const director=view===3;
-    const heading=yaw-clamp(p.heading,-.34,.34)*(p.air?.85:.64);
-    const side=V(cos(heading),0,-sin(heading)),forward=V(-sin(heading),0,-cos(heading));
-    const angle=t*.57+.63;
-    const lateral=director?sin(angle)*(6.15+4.1*inFlight):0;
-    // Extend the chase boom as the panels unfold. On narrow screens keep
-    // both wing tips in frame without changing the vertical cockpit FOV.
-    const height=director?2.52+1.08*cos(angle*.72)+inFlight*1.53:
-      lerp(2.26,4.36,inFlight)+bob+motion*.03*p.longG;
-    const gap=director?(7.85+3.12*inFlight)*cos(angle):
-      lerp(6.28,max(10.59+1.77*abs(p.bank),13.1/camera.aspect),inFlight)+p.speed*.003;
-    camera.position.copy(car.position).addScaledVector(side,lateral).addScaledVector(forward,-gap);
-    camera.position.y+=height;
-    const look=car.position.clone().addScaledVector(forward,director?.16:lerp(2.7,3.46,inFlight));
-    look.y+=director?.56:.89+air*(.28+1.5*p.climb);
-    const distance=glance.orbit(car.position,camera.position,look,up,gap);
-    if(!air){
-      const f=sample(p.s-distance);
-      const cross=(camera.position.x-f.x)*cos(f.yaw)-(camera.position.z-f.z)*sin(f.yaw);
-      const edge=director?8.4:9.27;
-      camera.position.addScaledVector(V(cos(f.yaw),0,-sin(f.yaw)),clamp(cross,-edge,edge)-cross);
-      camera.position.y=max(camera.position.y,1.85);
-      glance.clear(car.position,camera.position,look,up,gap);
-      if(director){
-        // If the orbit runs out of lateral clearance at a wall, lift the
-        // lens into a high pass instead of looking through the cockpit.
-        const span=Math.hypot(camera.position.x-car.position.x,camera.position.z-car.position.z);
-        camera.position.y+=5.1*(1-smoothstep(span,0,5.8));
-      }
-    }
-    camera.up.copy(up);
-    camera.lookAt(look);
-    camera.rotateZ(p.bank*(director?.13:.24));
-    camera.fov=director?45+11*inFlight:lerp(54,49,inFlight)+zoom;
-  }
-  camera.updateProjectionMatrix();
-  camera.updateMatrixWorld();
 }
 
 // A thin condensation filament behind each loaded wing tip. Integrating
@@ -258,7 +195,7 @@ export function createFlightGraphics(canvas,settings){
   resize();
   addEventListener('resize',resize);
   function draw(dt,race,view=1,pad=null){
-    glance.update(photo.active||view>=3?null:pad,dt,settings.deadzone,race);
+    glance.update(photo.active||replayOnly(view)?null:pad,dt,settings.deadzone,race);
     if(photo.active){dt=0;view=1}
     const p=race.cars[0],t=race.time-(race.countdown||0),cockpit=view===0;
     renderer.info.reset();
@@ -277,10 +214,10 @@ export function createFlightGraphics(canvas,settings){
     contrails?.update(race.cars,t);
     terrain(t);track.setTime(t);track.gates(t);
     wheel.visible=cockpit;
-    if(car.userData.haloPost)car.userData.haloPost.opacity=cockpit?[.17,1,0][settings.halo]:1;
+    cockpitAppearance(canvas,car,cockpit,settings);
     if(cockpit)wheel.userData.update(p.steer,Math.round(p.speed*3.6),p.gear,p.rpm,race.lap,p,t,wet,route.gates.length,settings.motion);
     if(photo.active||view===4)frameCamera(camera,models,p,'flight');
-    else setCamera(camera,car,p,view,t,settings,route,glance);
+    else eventCamera('flight',route,camera,car,p,view,t,settings,glance);
     clouds(t,car);
     if(terrain.mist){
       const cover=terrain.mist(camera.position);
@@ -290,7 +227,7 @@ export function createFlightGraphics(canvas,settings){
     touchdown(race,camera);
     if(budget.shadow){
       const grid=budget.shadow/(2*radius),q=light.shadow.camera.quaternion;
-      shadow.set(0,0,view>=3||photo.active?0:-radius*.39).applyQuaternion(car.quaternion).add(car.position);
+      shadow.set(0,0,replayOnly(view)||photo.active?0:-radius*.39).applyQuaternion(car.quaternion).add(car.position);
       // Anchor the shadow map to texel increments on its own axes.
       shadow.applyQuaternion(inverse.copy(q).invert()).multiplyScalar(grid).round().divideScalar(grid).applyQuaternion(q);
       light.target.position.copy(shadow);

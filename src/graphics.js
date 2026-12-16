@@ -440,6 +440,7 @@ export function createGraphics(canvas,settings){
   let lastRecovery=-1,lastFrameTime=-1,pendingCar=false;
   function draw(dt,t,race,lap,menu,behind,film=null,pad=null){
     if(pendingCar)replaceCar();
+    if(menu)t=menuTime(t);
     renderer.info.reset();
     wind.value=t;
     track.setTime?.(t);
@@ -498,7 +499,7 @@ export function createGraphics(canvas,settings){
     if(photo.active){
       frameCamera(camera,models,p,'road');
     } else if(menu){
-      menuCamera(camera,look,menuTime(t),car);
+      menuCamera(camera,look,t,car);
       headRoll=longG=latG=camAngle=signal=0;
     } else if((view===4||movingCam)&&p.pitPhase==='service'){
       // Overhead garage camera follows the jack and the near tyre crew.

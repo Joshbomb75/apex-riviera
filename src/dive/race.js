@@ -1,12 +1,12 @@
 // Borealis Sound. Contact with a slipway uses the normal four-tyre model.
 // Between the slipways the car can move on three independent axes. World
 // +Y is up and -Z points down the channel. Distances and speeds are SI.
-import {groundReverse} from '../flight/ground.js'
+import {groundReverse,groundFields,drivingInput,prepareGround,engageGround} from '../flight/ground.js'
 import {approachMode,approachBlend} from '../flight/approach.js'
 import {resistance,buoyancy,wakeAt} from './hydrodynamics.js'
 import {Race} from '../physics.js'
 import {resetTyres,wheelbase,wrap} from '../tyres.js'
-import {transmission,resetTransmission} from '../transmission.js'
+import {transmission} from '../transmission.js'
 import {prepareRide,suspension} from '../suspension.js'
 import {
   width,length,curvature,distance,slope,reference,launch,landing,split,merge,
@@ -18,8 +18,7 @@ const clamp=(x,low=0,high=1)=>max(low,min(x,high))
 const ease=t=>clamp(t)**2*(3-2*clamp(t))
 const approach=(v,target,k,dt)=>v+(target-v)*(1-exp(-k*dt))
 const track={length,width,curvature}
-const roadFields=['s','x','speed','steer','gear','reverseReady','rpm','throttle','brake',
-  'impact','latG','longG','ride','shock','slip']
+
 const pace=[1,.982,.953,1.006,.968]
 const g=9.81,seal=104,lane=id=>id?(id%2?-4:4):0
 const roadSlope=slope(landing)
@@ -28,7 +27,7 @@ const deep=s=>ease(min(s-split,merge-s)/200)
 function car(id){
   return {
     id,s:id*13,x:lane(id),y:quay,speed:0,heading:0,pitch:0,bank:0,
-    spin:0,wheelOmega:0,impeller:0,steer:0,brake:0,throttle:0,gear:1,reverseReady:false,rpm:.26,ride:0,shock:0,
+    spin:0,wheelOmega:0,impeller:0,steer:0,brake:0,throttle:0,gear:1,manual:false,reverseReady:false,limiter:false,stopReverse:false,rpm:.26,ride:0,shock:0,
     slip:0,latG:0,longG:0,impact:0,air:false,deploy:0,stall:false,
     vertical:0,climb:0,alpha:0,ghost:0,resets:0,gates:0,finishTime:null,
     lap:1,aided:false,canopy:0,jets:0,capture:false,thrust:0,reverse:0,
@@ -202,10 +201,8 @@ export class DiveRace {
     Object.assign(d,{s:c.s,x:c.x,speed:c.speed,spin:c.spin,
       heading:c.heading,yaw:c.heading,impact:c.impact,wallTimer:0})
     resetTyres(d)
-    resetTransmission(d)
+    engageGround(c,d)
     prepareRide(d)
-    transmission(d,0,false,0)
-    d.rpm=c.rpm
   }
 
   // Retry at the last clear sector with a collision grace period. No
@@ -223,7 +220,7 @@ export class DiveRace {
     const air=checkpoint>=launch&&checkpoint<landing,s=c.s-p+checkpoint
     const y=reference(s,route).y,depth=max(0,-y),speed=c.gear===-1?0:min(c.speed,air?25:19)
     Object.assign(c,car(c.id),{s,y,speed,lap:c.lap,gates,air,route,depth,targetDepth:depth,
-      wetTyres:c.wetTyres,ghost:2.5,resets:c.resets+1})
+      wetTyres:c.wetTyres,ghost:2.5,resets:c.resets+1,manual:c.manual})
     if(air){
       c.vz=-speed
       c.jets=c.deploy=c.canopy=c.covers=c.fins=c.wetTyres=1
@@ -294,10 +291,10 @@ export class DiveRace {
   }
 
   drive(c,dt,input){
-    const d=this.road.cars[c.id],v=c.speed
-    const bot=!!c.id,guide=c.aided,t=this.road.tyres,lock=t.steeringLock(v)
+    const d=prepareGround(this,c,input),v=c.speed
+    const bot=!!c.id,guide=d.stability,t=this.road.tyres,lock=t.steeringLock(v)
     this.film=.53*c.wetTyres
-    const drag=.32+.00104*v*v+.0022*v*v*clamp(-c.y)
+    const drag=this.road.groundDrag(d)+.0022*v*v*clamp(-c.y)
     d.power=min(12.2+.0032*v*v,900/max(1,v))
     let throttle=bot?+(this.time>d.reaction):input.throttle
     let brake=bot?0:input.brake,steer=input.steer
@@ -311,23 +308,19 @@ export class DiveRace {
       steer=clamp(aim/lock,-1,1)
     }else if(input.digital){
       const k=abs(curvature(c.s+v*.16))
-      const aim=steer*min(lock,max(.005,k+.0002))-d.heading/max(9,v*.43)
+      const aim=steer*min(lock,max(.005,k+.0002))-(input.keyboardDamping?d.heading/max(9,v*.43):0)
       steer+=(clamp(aim/lock,-1,1)-steer)*clamp((v-12)/17)
     }
-    d.x=c.x
-    d.s=c.s
-    d.speed=v
-    d.stability=!!guide||input.digital
-    d.tcEnabled=d.absEnabled=true
+    if(input.keyboardDamping)d.stability=true
     if(!groundReverse(this,c,d,dt,input,distance(c.s),seal,waterOut+180)){
       d.throttle=approach(c.throttle,throttle*(1-brake),18,dt)
       d.brake=approach(c.brake,brake,29,dt)
       d.steer=approach(c.steer,atan(wheelbase*lock*steer),guide?20:input.digital?9:14,dt)
-      transmission(d,dt,false,0)
+      transmission(d,dt,!c.id&&input.manual,input.shift)
       this.road.integrate(d,dt,drag)
     }
     suspension(d,track,dt)
-    for(const k of roadFields)c[k]=d[k]
+    for(const k of groundFields)c[k]=d[k]
     roll(c,dt,true)
     c.heading=d.yaw
     c.bank=d.roll
@@ -466,6 +459,7 @@ export class DiveRace {
 
   tick(dt,controls={}){
     if(!(dt>0)||this.finishTime!==null)return
+    const input=drivingInput(this,controls)
     if(this.countdown>0){
       this.countdown=max(0,this.countdown-dt)
       if(this.countdown<1e-8)this.countdown=0
@@ -474,8 +468,6 @@ export class DiveRace {
     this.time+=dt
     this.messageTime=max(0,this.messageTime-dt)
     if(!this.messageTime)this.message=''
-    const input={steer:clamp(controls.steer||0,-1,1),pitch:clamp(controls.pitch||0,-1,1),
-      throttle:clamp(controls.throttle||0),brake:clamp(controls.brake||0),digital:controls.digital,wheel:controls.wheel}
     for(const c of this.cars){
       this.starts[c.id]=c.s
       if(c.finishTime!==null)continue

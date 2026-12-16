@@ -40,7 +40,9 @@ const bundle=await build({
             window.failFirstDraw=false;
             throw new Error('Simulated flight draw failure');
           }
-          window.flightFrame={p:{...race.player},count:race.cars.length,laps:race.totalLaps,approach:race.approach,
+          const ground=race.road?.cars[0];
+          const aids=ground&&[ground.stability,ground.absEnabled,ground.tcEnabled];
+          window.flightFrame={aids,p:{...race.player},count:race.cars.length,laps:race.totalLaps,approach:race.approach,
             view,wet:settings.wet,time:race.time,replay:!!race.replay};
         },dispose(){window.flightFrame=null}};
       }`}));
@@ -89,11 +91,26 @@ try{
     assert.equal(await option('Guidance'),value);
   };
   const save=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('riviera-flight-11')));
+  const expected={...road.settings};
+  const changeAids=async(gearboxOnly=false)=>{
+    await click('Settings');await click('Driving aids');
+    await click('Gearbox');
+    expected.manual=!expected.manual;
+    assert.equal(await option('Gearbox'),expected.manual?'Manual':'Automatic');
+    if(!gearboxOnly){
+      for(const [name,field] of [['Braking','assist'],['Anti-lock','abs'],['Traction control','tc']]){
+        await click(name);
+        expected[field]=!expected[field];
+        assert.equal(await option(name),expected[field]?'On':'Off');
+      }
+    }
+    await key('Escape');await mode('settings');await key('Escape');
+  };
   const checkRoad=async()=>{
     const state=await advance();
     assert.equal(state.track,'summit');
     assert.deepEqual(state.records,road.records);
-    for(const [k,v] of Object.entries(road.settings))assert.deepEqual(state.settings[k],v,k);
+    for(const [k,v] of Object.entries(expected))assert.deepEqual(state.settings[k],v,k);
     assert.equal(await page.locator('canvas#world').count(),1);
     assert.equal(await page.locator('#flightHUD').count(),1);
     assert.ok(!(await visible('#flightHUD')));
@@ -149,6 +166,27 @@ try{
   await key('Escape');await key('Escape');await mode('home');
   await setupEvent('Canyon Flight');
   await followRoad();
+  // A real gear change with the road profile, then use Pause to enable
+  // the automatic gearbox and aids needed for the throttle-only recordings.
+  await click('Start Grand Prix');await mode('sky');
+  await page.keyboard.down('j');
+  const first=await advance(6);
+  assert.deepEqual(first.aids,[false,false,false]);
+  assert.ok(first.p.manual&&!first.p.aided&&first.p.gear===1&&first.view===2);
+  await key('e');
+  const second=await advance(.25);
+  assert.equal(second.p.gear,2);
+  await page.keyboard.up('j');
+  await key('Escape');await mode('skyPause');
+  await changeAids();await mode('skyPause');
+  assert.match(await text('#extra'),/GearboxAutomatic.*GuidanceAssisted/);
+  assert.equal((await advance(3)).time,second.time,'The pause screen must not advance the lap');
+  await click('Resume');
+  const auto=await advance(.125);
+  assert.deepEqual(auto.aids,[true,true,true]);
+  assert.ok(!auto.p.manual&&auto.p.aided&&auto.p.gear>0);
+  await key('Escape');await click('Leave race');await mode('hangar');
+  await checkRoad();
   // Changing modes hides and reveals Approach. Never move the target
   // under the pointer, even on the shorter setup screen.
   const guideButton=page.locator('#choices button').filter({hasText:/^Guidance/});
@@ -158,13 +196,13 @@ try{
     assert.equal(await option('Guidance'),next);
     assert.deepEqual(await guideButton.boundingBox(),box);
   }
-  // The full-throttle recording needs an explicit override on this profile.
+  // An explicit Assisted override is shared across all transforming circuits.
   await guidance('Assisted');await key('Home');
-  assert.match(await text('#note'),/Hold J/);
+  assert.match(await text('#note'),/Automatic gears.*Assisted.*pitch/);
   await click('Flight controls');await mode('flightHelp');
   assert.match(await text('#extra'),/J .* S/);
   await key('Escape');await mode('hangar');
-  await click('Start event');await mode('sky');
+  await click('Start Grand Prix');await mode('sky');
   await page.keyboard.down('j');
   let state=await advance(15);
   assert.equal(state.count,5);
@@ -175,7 +213,10 @@ try{
   await key('h');await advance();
   assert.ok(!(await visible('#flightHUD')));
   await key('h');await key('c');
-  assert.equal((await advance()).view,2);
+  expected.view=3;
+  const high=await advance();
+  assert.equal(high.view,5);
+  assert.equal(high.settings.view,3);
   await page.keyboard.up('j');
   await key('Escape');await mode('skyPause');
   await advance(2);
@@ -261,20 +302,24 @@ try{
   await advance(75);await page.keyboard.up('j');await mode('skyResults');
   assert.match(await text('#note'),/Recovered/);
   assert.deepEqual((await save()).records,dry.records);
-  await click('Leave event');await mode('hangar');await checkRoad();
+  await click('Leave race');await mode('hangar');await checkRoad();
 
   await click('Field');await click('Distance');await click('Conditions');
-  await guidance('Follow road');await followRoad();
-  await click('Start event');await mode('sky');
+  await guidance('Direct');
+  assert.equal(await option('Approach'),'Manual');
+  await click('Start Grand Prix');await mode('sky');
   state=await pad([7],12,[0,1]);
   assert.ok(state.wet && state.laps===3 && state.count===1 && !state.p.aided);
   assert.equal(state.approach,'manual');
   assert.ok(state.p.air && state.p.vertical>8 && state.p.throttle>.95);
   state=await pad([7,3],.25,[1,-1]);
   assert.ok(state.p.bank<-.5 && state.p.vertical<10);
+  expected.view=0;
   assert.equal(state.view,0);
   await pad([14]);
   assert.ok(!(await visible('#flightHUD')));
+  await pad([]);await pad([14]);
+  assert.ok(await visible('#flightHUD'));
   await pad([2]);
   assert.equal((await pad([])).p.resets,1);
   await pad([9]);await mode('skyPause');await pad([]);
@@ -301,15 +346,15 @@ try{
   await pad([1]);await mode('skyPause');await pad([]);
   await click('Resume');await pad([7]);
   await input(null);await mode('skyPause');
-  await click('Leave event');await mode('hangar');
+  await click('Leave race');await mode('hangar');
   await input(null);await checkRoad();
 
-  await followRoad();
+  assert.equal(await option('Guidance'),'Direct');
   await click('Approach');
   assert.equal(await option('Guidance'),'Direct');
   assert.equal(await option('Approach'),'Cues');
   await guidance('Assisted');
-  await click('Start event');await mode('sky');
+  await click('Start Grand Prix');await mode('sky');
   state=await wheel([0,-1,1],[],12.5);
   assert.ok(state.p.air && state.p.aided && state.p.throttle>.95);
   const climb=state.p.vertical;
@@ -338,7 +383,7 @@ try{
   await click('Distance');
   assert.match(await text('#heading'),/Frostfjord/);
   assert.match(await text('#subtitle'),/3 gates/);
-  await click('Start event');await mode('sky');
+  await click('Start Grand Prix');await mode('sky');
   await page.keyboard.down('j');
   state=await advance(16);
   assert.ok(state.p.air&&state.p.deploy===1);
@@ -349,7 +394,7 @@ try{
   assert.ok((await save()).records['fjord-1111']>50);
   await click('Watch replay');await advance(18);
   assert.ok((await advance()).p.air);
-  await key('Escape');await click('Leave event');await mode('hangar');
+  await key('Escape');await click('Leave race');await mode('hangar');
   await reselect();
   await click('Canyon Flight');
   assert.equal((await save()).records['0101'],dry.records['0101']);
@@ -365,14 +410,18 @@ try{
   await key('Escape');await click('Main menu');await mode('home');await checkRoad();
   await setupEvent('Earthrise');
   assert.match(await text('#heading'),/Earthrise/);
-  await followRoad();
+  assert.equal(await option('Guidance'),'Assisted','Earthrise inherits the flight preference');
+  await guidance('Direct');
+  assert.equal(await option('Approach'),'Cues');
+  await click('Approach');await click('Approach');
+  assert.equal(await option('Approach'),'Manual');
   await click('Flight controls');
   assert.match(await text('#extra'),/side jets, even while coasting/);
   assert.match(await text('#extra'),/land at racing speed/);
   assert.doesNotMatch(await text('#extra'),/187 km/);
   await key('Escape');
   // Test the actual stick and trigger mapping before the first ring.
-  await click('Start event');await mode('sky');
+  await click('Start Grand Prix');await mode('sky');
   const launch=await pad([7],12);
   assert.ok(launch.p.air&&!launch.p.aided&&launch.approach==='manual');
   const right=await pad([],.25,[1,0]);
@@ -384,13 +433,13 @@ try{
   for(const {p} of [right,coast,left]){
     assert.ok(!p.throttle&&!p.brake&&Math.abs(p.speed-launch.p.speed)<.1);
   }
-  await pad([]);await key('Escape');await click('Leave event');await mode('hangar');
+  await pad([]);await key('Escape');await click('Leave race');await mode('hangar');
   await guidance('Assisted');
   assert.match(await text('#choices'),/5 cars.*1 lap.*Assisted.*Cockpit/);
   await click('Flight controls');
   assert.doesNotMatch(await text('#extra'),/187 km/);
   await key('Escape');
-  await click('Start event');await mode('sky');
+  await click('Start Grand Prix');await mode('sky');
   await page.keyboard.down('j');
   state=await advance(9);
   assert.ok(state.p.canopy>0&&state.p.canopy<1);
@@ -399,6 +448,7 @@ try{
   state=await advance(14);
   assert.ok(state.p.air&&state.p.canopy===1&&state.p.jets===1);
   await key('c');assert.equal((await advance()).view,1);
+  expected.view=1;
   await page.keyboard.up('j');
   await key('Escape');await click('Instant replay');
   state=await advance(16);
@@ -410,12 +460,12 @@ try{
   await page.keyboard.up('j');
   assert.equal(state.mode,'skyResults');
   assert.match(await text('#note'),/personal best/);
-  await click('Leave event');await mode('hangar');
+  await click('Leave race');await mode('hangar');
   const orbitSave=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('riviera-earthrise-16')));
   const pb=await orbitSave();
   assert.ok(pb.records['0101']>40);
   assert.equal((await save()).records['0101'],dry.records['0101']);
-  await click('Start event');await mode('sky');
+  await click('Start Grand Prix');await mode('sky');
   const close=await pad([7],34);
   assert.ok(close.p.air&&!close.p.capture&&close.p.gates===3);
   assert.ok(await visible('#orbitDock'));
@@ -460,34 +510,43 @@ try{
   await leaveTest();
   const diveSave=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('riviera-borealis-19')));
   await setupEvent('Borealis Sound');
-  await followRoad();
-  // A fresh dive inherits Direct, but the transmission stays automatic.
-  // The road downshift key changes depth without changing gear.
-  await click('Start event');await mode('sky');
+  assert.equal(await option('Guidance'),'Assisted','Borealis inherits the Earthrise preference');
+  assert.equal(await option('Camera'),'Low chase');
+  await guidance('Direct');
+  // Change to manual while submerged. The road downshift key changes
+  // depth without changing gear. Return to automatic for the recorded laps.
+  await click('Start Grand Prix');await mode('sky');
   await page.keyboard.down('j');
   const submerged=await advance(13);
   assert.ok(submerged.p.air&&!submerged.p.aided&&submerged.p.gear>1);
   assert.equal(submerged.approach,'manual');
+  await page.keyboard.up('j');
+  await key('Escape');await mode('skyPause');await changeAids(true);await mode('skyPause');
+  assert.match(await text('#extra'),/GearboxManual.*Direct · Manual/);
+  await click('Resume');await page.keyboard.down('j');await advance(.125);
   await page.keyboard.down('q');
   const deeper=await advance(.5);
   await page.keyboard.up('q');await page.keyboard.up('j');
   assert.ok(deeper.p.depth>submerged.p.depth&&deeper.p.vertical<submerged.p.vertical);
   assert.equal(deeper.p.gear,submerged.p.gear);
+  assert.ok(deeper.p.manual&&!deeper.p.aided);
   await key('Escape');await mode('skyPause');
-  await click('Leave event');await mode('hangar');await checkRoad();
-  await followRoad();
+  await changeAids(true);await mode('skyPause');
+  await click('Leave race');await mode('hangar');await checkRoad();
+  assert.equal(await option('Guidance'),'Direct');
   await guidance('Assisted');
   assert.match(await text('#choices'),/5 cars.*1 lap/);
   await click('Field');
   await click('Dive controls');assert.match(await text('#extra'),/Current Channel/);
   assert.match(await text('#footer'),/Rise.*Dive/);
-  await key('Escape');await click('Conditions');await click('Start event');await mode('sky');
+  await key('Escape');await click('Conditions');await click('Start Grand Prix');await mode('sky');
   await page.keyboard.down('j');
-  state=await advance(13);assert.equal(state.wet,true);assert.equal(state.view,0);
+  state=await advance(13);assert.equal(state.wet,true);assert.equal(state.view,1);
   assert.equal(state.count,1);assert.ok(state.p.air&&state.p.canopy===1&&state.p.aided);
   await page.keyboard.down('q');state=await advance(5);await page.keyboard.up('q');
   assert.equal(state.p.route,2);assert.match(await text('#divePlace'),/Solo/);
-  await key('c');state=await advance(3);assert.equal(state.view,1);
+  await key('c');state=await advance(3);assert.equal(state.view,2);
+  expected.view=2;
   assert.ok(state.p.depth>40&&state.p.fins===1);
   await key('h');await advance();assert.ok(!(await visible('#diveHUD')));await key('h');
   state=await advance(24);assert.ok(!state.p.air&&state.p.canopy===0);
@@ -497,7 +556,7 @@ try{
   assert.ok(state.replay&&state.p.air&&state.p.route===2&&state.p.jets===1);
   await key('Space');await key('ArrowLeft');await key('c');await advance();
   assert.match(await text('#diveFilm'),/Paused/);
-  await key('Escape');await click('Leave event');await mode('hangar');
+  await key('Escape');await click('Leave race');await mode('hangar');
   const divePB=await diveSave();assert.ok(divePB.records['1111']>50);
   await openTest('Borealis Sound');
   assert.doesNotMatch(await text('#choices'),/Test flight/);
@@ -508,7 +567,7 @@ try{
   assert.deepEqual(await orbitSave(),pb);
   await setupEvent('Borealis Sound');
   assert.equal(await option('Guidance'),'Assisted');
-  await click('Field');await click('Distance');await click('Start event');await mode('sky');
+  await click('Field');await click('Distance');await click('Start Grand Prix');await mode('sky');
   await page.keyboard.down('j');
   state=await advance(23);
   assert.equal(state.count,5);
@@ -522,6 +581,9 @@ try{
   assert.equal(grandPrix.records['1111'],divePB.records['1111']);
   await key('Escape');await mode('hangar');await leaveSetup();
   console.log('Borealis Sound deep dive, replay, full lap, records and road return passed.');
+
+  await changeAids();await mode('home');await checkRoad();
+  assert.deepEqual(expected,road.settings);
 
   // A changing weekend has dry qualifying, but only the race gets a shower.
   const shortcut=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('riviera-last-race')));
@@ -554,7 +616,7 @@ try{
   // independent flight save must still describe the last playable starts.
   await click('Race');await click('Canyon Flight');
   await page.evaluate(()=>{window.failFirstDraw=true});
-  await click('Start event');await mode('hangar');
+  await click('Start Grand Prix');await mode('hangar');
   assert.match(await text('#note'),/Unable to load/);
   assert.deepEqual(await shortcut(),lastRace);
   assert.deepEqual(await save(),lastFlight);
@@ -569,14 +631,20 @@ try{
   await key('Enter');await checkWeekend();
   console.log('A failed first draw preserves the changing nine-lap weekend across reload and repeat.');
 
-  // Old saves may have written Assisted just by changing weather. Both
-  // starts must ask, and cancelling must preserve the exact original slot.
+  // Re-create a pre-4.11 save, including the original camera conflict.
+  // Merely changing weather could have written Assisted in those versions.
   const roadSave=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('riviera-08')));
-  const beforeMigration=await roadSave();
+  const backup=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('riviera-before-4.11')));
   const legacy={config:{course:'dive',hasField:true,assist:true,approach:'manual',wet:false,solo:false,laps:1,view:0},
     records:{'0101':90.21,'1001':92.4}};
+  const beforeMigration={...road,settings:{...road.settings,view:3}};
+  const originals={'riviera-08':JSON.stringify(beforeMigration),'riviera-borealis-19':JSON.stringify(legacy)};
   const loadLegacy=async()=>{
-    await page.evaluate(data=>localStorage.setItem('riviera-borealis-19',JSON.stringify(data)),legacy);
+    await page.evaluate(({originals,lastRace})=>{
+      localStorage.clear();
+      for(const [key,raw] of Object.entries(originals))localStorage.setItem(key,raw);
+      localStorage.setItem('riviera-last-race',JSON.stringify(lastRace));
+    },{originals,lastRace});
     await page.reload();await mode('home');
     await click('Race');await click('Borealis Sound');
   };
@@ -585,42 +653,53 @@ try{
     if(process.env.GUIDANCE_SHOTS)await page.screenshot({path:process.env.GUIDANCE_SHOTS+'/'+name+'.jpg',quality:92});
   };
   await loadLegacy();
-  await click('Start event');await mode('guidance');
+  await click('Start Grand Prix');await mode('guidance');
   await page.evaluate(()=>{window.failFirstDraw=true});
-  await click('Follow road settings');await mode('hangar');
+  await click('High chase');await mode('hangar');
   assert.match(await text('#note'),/Unable to load/);
   assert.deepEqual(await diveSave(),legacy);
   assert.deepEqual(await shortcut(),lastRace);
+  assert.deepEqual(await backup(),originals);
   await loadLegacy();
-  assert.match(await text('#note'),/Automatic gears/);
+  assert.match(await text('#note'),/Manual gears/);
   await key('Enter');await mode('guidance');
-  assert.match(await current(),/^Follow road settings/);
+  assert.match(await current(),/^High chase.*Follow road/);
+  assert.match(await text('#note'),/Road.*Direct · Manual/);
   await shot('choice');
   await key('Escape');await mode('venues');
-  assert.match(await current(),/^Start event/);
-  assert.deepEqual(await diveSave(),legacy);
-  assert.deepEqual(await shortcut(),lastRace);
-  await click('Race setup');await click('Conditions');
-  const nowWet=await diveSave();
-  assert.equal(nowWet.config.wet,true);
-  assert.equal(nowWet.config.followRoad,undefined);
-  await click('Start event');await mode('guidance');
-  await click('Back');await mode('hangar');
-  assert.match(await current(),/^Start event/);
-  assert.deepEqual(await diveSave(),nowWet);
+  assert.match(await current(),/^Start Grand Prix/);
+  await click('Race setup');await mode('guidance');
   await click('Back');await mode('venues');
   assert.match(await current(),/^Race setup/);
+  assert.deepEqual(await diveSave(),legacy);
+  assert.deepEqual(await roadSave(),beforeMigration);
+  assert.deepEqual(await shortcut(),lastRace);
+  assert.equal(await backup(),null);
+  // An unrelated change must preserve both choices across a relaunch.
+  await click('Conditions');
+  const nowWet=await diveSave();
+  assert.equal(nowWet.config.wet,true);
+  assert.deepEqual(nowWet.records,legacy.records);
+  assert.deepEqual(await backup(),originals);
   await page.reload();await mode('home');
-  await click('Race');await click('Borealis Sound');await click('Start event');await mode('guidance');
-  await click('Follow road settings');await mode('sky');
-  assert.equal((await advance(4)).p.aided,false);
+  await click('Race');await click('Borealis Sound');await click('Start Grand Prix');await mode('guidance');
+  assert.match(await text('#choices'),/High chase.*Follow road.*Cockpit.*Assisted/);
+  await click('High chase');await mode('sky');
+  const direct=await advance(4);
+  assert.equal(direct.p.aided,false);
+  assert.equal(direct.view,5);
+  assert.equal(direct.p.manual,true);
   await key('Escape');await mode('skyPause');
   assert.match(await text('#extra'),/Direct · Manual/);
   assert.equal((await diveSave()).config.followRoad,true);
   assert.deepEqual((await diveSave()).records,legacy.records);
-  await click('Leave event');await mode('hangar');await followRoad();
+  await click('Leave race');await mode('hangar');await followRoad();
   await backHome();
-  assert.deepEqual(await roadSave(),beforeMigration);
+  const migrated=await roadSave();
+  assert.deepEqual(migrated.records,beforeMigration.records);
+  for(const [k,v] of Object.entries(beforeMigration.settings))assert.deepEqual(migrated.settings[k],v,k);
+  assert.equal(migrated.settings.profileResolved,true);
+  assert.deepEqual(await backup(),originals);
   // Changing the gearbox alone must have no effect. A live change to
   // braking and steering assist must update the shortcut and actual race.
   async function changeRoad(option){
@@ -631,23 +710,34 @@ try{
   await backHome();
   await changeRoad('Braking');await click('Race');
   await key('Enter');
-  assert.match(await text('#survey header'),/Assisted/);
+  assert.match(await text('#survey header'),/Grand Prix/);
+  assert.match(await text('#note'),/Automatic gears.*Assisted/);
   await key('Enter');await mode('sky');
   assert.equal((await advance(4)).p.aided,true);
   await key('Escape');await mode('skyPause');
   assert.match(await text('#extra'),/GuidanceAssisted/);
-  await click('Leave event');await mode('hangar');
+  await click('Leave race');await mode('hangar');
   await backHome();
   await changeRoad('Braking');await changeRoad('Gearbox');
 
-  await loadLegacy();await click('Race setup');await click('Start event');await mode('guidance');
-  await key('ArrowDown');await shot('keep');await key('Enter');await mode('sky');
+  await loadLegacy();await click('Race setup');await mode('guidance');
+  await key('ArrowDown');await shot('keep');
+  assert.match(await text('#note'),/Borealis.*Assisted/);
+  await key('Enter');await mode('hangar');
+  assert.equal(await option('Camera'),'Cockpit');
+  assert.equal(await option('Guidance'),'Assisted');
+  await click('Start Grand Prix');await mode('sky');
   assert.equal((await advance(4)).p.aided,true);
   assert.equal((await diveSave()).config.followRoad,false);
   await page.reload();await mode('home');
   await click('Race');await key('Enter');await key('Enter');await mode('sky');
-  assert.equal((await advance(4)).p.aided,true,'Keeping Assisted resolves the conflict across reloads');
+  const assisted=await advance(4);
+  assert.equal(assisted.p.aided,true,'Keeping Assisted resolves the conflict across reloads');
+  assert.equal(assisted.view,0);
+  assert.equal(assisted.p.manual,true);
+  assert.deepEqual(assisted.aids,[false,false,false]);
   assert.deepEqual((await diveSave()).records,legacy.records);
+  assert.deepEqual(await backup(),originals);
   console.log('Legacy choices, cancellation, mixed saves and immediate road changes passed.');
   assert.deepEqual(errors,[]);
   console.log('Frostfjord and Earthrise, transformation, docking, seeking and record isolation passed.');

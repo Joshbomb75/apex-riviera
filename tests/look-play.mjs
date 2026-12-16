@@ -35,11 +35,13 @@ const bundle=await build({
   plugins:[{name:'observe-drive',setup(b){
     b.onLoad({filter:/[\\/]src[\\/]flight[\\/]event\.js$/},({path})=>({
       contents:read(path).replace('await graphics.prepare?.();','if(window.captures)await graphics.prepare?.();')
-        .replace('race.tick(step,input);','race.tick(step,input);sampleStep(race.player,input);')
+        .replace(/race\.tick\(step,([^;]+)\);/,'const driveControls=$1;race.tick(step,driveControls);sampleStep(race.player,driveControls);')
     }))
     b.onLoad({filter:/[\\/]src[\\/](graphics|(?:flight|orbit|dive)[\\/]render)\.js$/},({path})=>({
       contents:read(path).replace('renderFrame(renderer,scene,camera,',`
-        window.shot={view,pose:camera.matrixWorld.toArray()}
+        window.shot={view,pose:camera.matrixWorld.toArray(),fov:camera.fov,model:car.name,
+          seat:camera.position.clone().sub(car.position).applyQuaternion(car.quaternion.clone().invert()).toArray(),
+          paint:car.userData.livery,helmet:canvas.classList.contains('helmet'),halo:car.userData.haloPost.opacity}
         if(!window.paint)return
         renderFrame(renderer,scene,camera,`)
     }))
@@ -55,7 +57,8 @@ function controller({course,asphalt,captures}){
   performance.now=()=>Math.round(time())
   window.captures=captures
   window.special=!asphalt
-  const settings={venue:asphalt?course:'azur',manual:true,assist:false,wet:course==='summit',
+  const settings={venue:asphalt?course:'azur',manual:asphalt,assist:false,wet:course==='summit',
+    chassis:2,livery:4,helmet:true,seat:2,reach:-2,fov:71,motion:0,halo:2,
     preset:0,view:0,volume:0,films:false,rumble:0}
   localStorage.setItem('riviera-08',JSON.stringify({settings}))
   for(const key of ['riviera-flight-11','riviera-earthrise-16','riviera-borealis-19']){
@@ -129,7 +132,7 @@ async function drive(browser,course){
   await click(courses[course])
   await staticMenu('venues')
   if(asphalt){await click('Race setup');await click('Time trial')}
-  else await click('Start event')
+  else await click('Start Grand Prix')
   const live=asphalt?'drive':'sky',paused=asphalt?'pause':'skyPause'
   await mode(live)
   const baseline={}
@@ -140,6 +143,11 @@ async function drive(browser,course){
       const state=await run({ms,right:look?right:[0,0],left,buttons,capture})
       assert.equal(state.mode,live)
       assert.equal(state.view,view)
+      assert.match(state.model,/RX-8/)
+      assert.equal(state.paint,'Vermilion')
+      assert.equal(state.helmet,view===0)
+      assert.equal(state.halo,view===0?0:1)
+      if(view===0)assert.equal(state.fov,74)
       if(!asphalt)assert.ok(state.air&&!state.resets&&!state.aided,JSON.stringify(state))
       if(capture)await page.screenshot({path:SHOTS+'/'+course+'-'+label+(look?'-look':'-neutral')+'.jpg',quality:94})
       if(look)compare(baseline[label],state,label)
@@ -151,19 +159,21 @@ async function drive(browser,course){
     const launch=await run({ms:delay[course]??5750,step:125,buttons:[7]})
     assert.ok(launch.speed>10&&launch.s>0,JSON.stringify(launch))
     if(asphalt)assert.equal(launch.gear,1)
-    const first=await sample('cockpit',0,400,[.85,-.45],[7,0],[.23,-.36])
-    const second=await sample('chase',1,350,[-.95,0],[7,3],[-.23,.33])
+    // Compare the four poses before reaching the first gate. These input
+    // pairs deliberately exercise both sticks, not a route through the ring.
+    const first=await sample('cockpit',0,asphalt?400:300,[.85,-.45],[7,0],[.23,-.36])
+    const second=await sample('chase',1,asphalt?350:300,[-.95,0],[7,3],[-.23,.33])
     assert.ok(first.steering>.1&&second.steering<-.1)
     if(asphalt)assert.equal(first.gear,2)
     else assert.ok(first.climb<-.2&&second.climb>.2,'Pull left stick back to climb')
     await run({ms:50,buttons:[7]})
-    await sample('tcam',2,350,[0,.9],[3,asphalt?6:7])
+    await sample('tcam',2,asphalt?350:300,[0,.9],[3,asphalt?6:7])
     await run({ms:50,buttons:[7]})
+    await sample('high',asphalt?3:5,asphalt?350:300,[.9,0],[3,asphalt?6:7])
     if(asphalt){
-      await sample('high',3,350,[.9,0],[3,6])
       const behind=await sample('behind',3,150,[-1,0],[4,1])
       assert.equal(behind.gear,1)
-    }
+    }else await run({ms:50,buttons:[7]})
     await sample('centre',0,700,[.02,.01],[3,7])
     ticks=await page.evaluate(look=>{
       if(look){
@@ -190,11 +200,23 @@ async function drive(browser,course){
   await run({ms:50})
   await run({ms:50,buttons:[1]})
   await mode(paused)
+  // Update the live cockpit without leaving the race or rebuilding its car.
+  await click('Settings')
+  await click('Camera & seat')
+  for(const option of ['Perspective','Seat height','Seat position','Field of view','Halo pillar'])await click(option)
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await mode(paused)
   await click('Resume')
-  await run({ms:150,right:[1,0]})
+  const resumed=await run({ms:150,right:[1,0]})
+  assert.equal(resumed.view,0)
+  assert.equal(resumed.helmet,false)
+  assert.equal(resumed.halo,.17)
+  assert.equal(resumed.fov,75)
+  assert.ok(Math.abs(resumed.seat[1]-1.05)<1e-7&&Math.abs(resumed.seat[2]-.3)<1e-7)
   assert.equal((await run({ms:50,disconnect:true})).mode,paused)
   assert.deepEqual(errors,[])
-  console.log(courses[course],ticks,'identical physics steps,',asphalt?'four cameras and rear view':'three cameras in Direct')
+  console.log(courses[course],ticks,'identical physics steps,',asphalt?'four cameras and rear view':'four cameras in Direct')
   await page.close()
 }
 

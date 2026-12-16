@@ -1,7 +1,7 @@
 // The ring and its approach decks rotate together. The ground model uses
 // the road car's contact patches and springs. Free flight advances a point
 // mass in an inertial frame before projecting it back onto the course map.
-import {groundReverse} from '../flight/ground.js'
+import {groundReverse,groundFields,drivingInput,prepareGround,engageGround} from '../flight/ground.js'
 import {approachMode,approachBlend} from '../flight/approach.js'
 import {dockIssue,dockLimits,dockSpeed,borderline,captureEnd} from './dock.js'
 import {orient,magnet} from './systems.js'
@@ -33,13 +33,12 @@ function flightIssue(c){
   return ''
 }
 
-const roadFields=['s','x','speed','steer','spin','gear','reverseReady','rpm','throttle','brake',
-  'impact','latG','longG','ride','shock','slip']
+const roadFields = [...groundFields,'spin']
 
 function vehicle(id){
   return {
     id,x:lane(id),s:id*13,y:0,speed:0,heading:0,pitch:0,bank:0,
-    spin:0,steer:0,brake:0,throttle:0,gear:1,reverseReady:false,rpm:.26,ride:0,shock:0,
+    spin:0,steer:0,brake:0,throttle:0,gear:1,manual:false,reverseReady:false,limiter:false,stopReverse:false,rpm:.26,ride:0,shock:0,
     slip:0,latG:0,longG:0,impact:0,air:false,deploy:0,stall:false,
     vertical:0,climb:0,alpha:0,ghost:0,resets:0,gates:0,finishTime:null,
     lap:1,aided:false,canopy:0,jets:0,capture:false,thrust:0,reverse:0,
@@ -248,7 +247,7 @@ export class OrbitRace {
     const s=retry ? c.s-p+sealAt : c.s
     const speed=c.gear===-1?0:min(c.speed,retry?30:16)
     Object.assign(c,vehicle(c.id),{
-      s,speed,lap:c.lap,ghost:2,resets:c.resets+1,gates:retry?0:c.gates
+      s,speed,lap:c.lap,ghost:2,resets:c.resets+1,gates:retry?0:c.gates,manual:c.manual
     })
     if(retry&&saved?.lap===c.lap)Object.assign(c,saved)
     this.starts[c.id]=c.s
@@ -262,7 +261,8 @@ export class OrbitRace {
     Object.assign(d,{s:c.s,x:c.x,speed:c.speed,spin:c.spin,
       heading:0,yaw:0,impact:c.impact,wallTimer:0})
     resetTyres(d)
-    resetTransmission(d,true)
+    if(c.air)resetTransmission(d,true)
+    else engageGround(c,d)
     prepareRide(d)
   }
 
@@ -286,7 +286,7 @@ export class OrbitRace {
   }
 
   drive(c,dt,input){
-    const p=distance(c.s),d=this.road.cars[c.id],v=c.speed
+    const p=distance(c.s),d=prepareGround(this,c,input),v=c.speed
     if(p<=launch){
       c.canopy=ease((p-sealAt)/155)
       c.jets=ease((p-185)/215)
@@ -295,9 +295,9 @@ export class OrbitRace {
       if(c.jets<.55)c.canopy=max(0,c.canopy-dt*.62)
     }
     c.deploy=c.jets
-    const bot=!!c.id,guide=bot||this.assist
+    const bot=!!c.id,guide=d.stability
     const t=this.road.tyres,lock=t.steeringLock(v)
-    const drag=.32+.00104*v*v
+    const drag=this.road.groundDrag(d)
     d.power=min(12.2+.0032*v*v,900/max(1,v))
     let throttle=bot?(this.time>d.reaction?1:0):input.throttle
     let brake=bot?0:input.brake,steer=input.steer
@@ -314,19 +314,15 @@ export class OrbitRace {
       // At racing speed a held key commands the station's turning radius.
       // Damping fades at low speed so a trapped car can turn off the wall.
       const maxK=min(lock,1/radius+.00015)
-      const turn=steer*maxK-d.heading/max(12,v*.42)
+      const turn=steer*maxK-(input.keyboardDamping?d.heading/max(12,v*.42):0)
       steer+=(clamp(turn/lock,-1,1)-steer)*clamp((v-18)/28)
     }
-    d.x=c.x
-    d.s=c.s
-    d.speed=v
-    d.stability=!!guide||input.digital
-    d.tcEnabled=d.absEnabled=true
+    if(input.keyboardDamping)d.stability=true
     if(!groundReverse(this,c,d,dt,input,p,sealAt,touchdown+12)){
       d.throttle=smooth(c.throttle,throttle*(1-brake),18,dt)
       d.brake=smooth(c.brake,brake,29,dt)
       d.steer=smooth(c.steer,atan(wheelbase*lock*steer),guide?20:input.digital?6:14,dt)
-      transmission(d,dt,false,0)
+      transmission(d,dt,!c.id&&input.manual,input.shift)
       // Flight can exceed the road limiter. Let drag and the driver's
       // brakes shed that speed instead of clipping it on the first tick.
       this.road.integrate(d,dt,drag,max(97,v))
@@ -444,8 +440,6 @@ export class OrbitRace {
     c.impact=.18+.6*clamp(-c.vertical/8)
     this.attach(c)
     const d=this.road.cars[c.id]
-    c.gear=d.gear
-    c.rpm=d.rpm
     d.dampers.fill(-.32-max(0,-c.vertical)*.25,4)
     c.vertical=0
     this.notify(c,'Deck contact',.55)
@@ -498,6 +492,7 @@ export class OrbitRace {
 
   tick(dt,controls={}){
     if(!(dt>0)||this.finishTime!==null)return
+    const input=drivingInput(this,controls)
     if(this.countdown>0){
       this.countdown=max(0,this.countdown-dt)
       if(this.countdown<1e-8)this.countdown=0
@@ -506,8 +501,6 @@ export class OrbitRace {
     this.time+=dt
     this.messageTime=max(0,this.messageTime-dt)
     if(!this.messageTime)this.message=''
-    const input={steer:clamp(controls.steer||0,-1,1),pitch:clamp(controls.pitch||0,-1,1),
-      throttle:clamp(controls.throttle||0),brake:clamp(controls.brake||0),digital:controls.digital,wheel:controls.wheel}
     for(const c of this.cars){
       this.starts[c.id]=c.s
       if(c.finishTime!==null)continue

@@ -5,7 +5,7 @@ import {venues} from './paddock.js';
 import {roadKey,roadLabel} from './golden.js';
 import {readSlot} from './storage.js';
 const slot='riviera-last-race';
-export const discipline=['Road','Road','Road','Flight','Flight','Zero-G','Dive'];
+export {discipline} from './courseCards.js';
 
 export function raceMemory(venue,storage){
   let road=venues.includes(venue)?venue:venues[0];
@@ -39,6 +39,10 @@ export function homeCaption(track){
 }
 
 export const formats=['Grand Prix','Time trial','Race weekend'];
+// The course discipline and pilot guidance never replace the race format.
+export function launchLabel({trial,weekend}){
+  return 'Start '+(weekend?'race':trial?formats[1]:formats[0]);
+}
 export function roadDetails(format,settings){
   const trial=format==='Time trial',weekend=format==='Race weekend';
   const changing=weekend&&settings.dynamic&&!settings.wet;
@@ -52,8 +56,9 @@ export function roadDetails(format,settings){
 
 export function describeCircuit(index,details,preview=false){
   const id=courses[index],card=courseCard(id);
+  const format=venues.includes(id)?details.format:formats[0];
   const label=(card.length/1000).toFixed(2)+' km　 ·　 '+card.feature+'　 ·　 '+details.field;
-  return '<aside id="survey"><header>'+(preview?'Preview':details.format)+'　 /　 '+
+  return '<aside id="survey"><header>'+(preview?'Preview':format)+'　 /　 '+
     (details.lighting==='changing'?'Sun → Rain → Sun':details.conditions)+'</header>'+
     '<strong>'+card.name+'</strong><div>'+label+'</div><div class="personal">'+
     (details.best?'Best　'+details.best:'')+'</div>'+card.outline+'</aside>';

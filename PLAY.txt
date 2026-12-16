@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 4.10.2 | Offline
+Windows x64 | 4.11.0 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -35,6 +35,10 @@ Garage     Select a chassis and livery or tune the car.
 Settings   Adjust controls, aids, camera, sound or graphics. Open
            Graphics > Performance test here to measure frame rates.
 
+For less movement while browsing, try Settings > Graphics > Menu motion.
+System follows Animation effects in Windows and shows the current mode.
+Full and Reduced override it. Driving cameras stay the same.
+
 CONTROLLER
 Use the left stick or D-pad to navigate. Left and right adjust values.
 A selects and B backs out. Settings > Gamepad shows live inputs, an
@@ -43,15 +47,16 @@ Automatic follows the last pad used in a menu. Racing locks the active
 pad. Manual device selection lasts for the session.
 
 RACE
-Choose Race to browse all seven circuits. Use Up / Down or hover with
-your mouse. Click a circuit or press Enter / A to confirm it. A green
-check marks your choice and the cursor jumps to Start. Press again to
-drive or open Race setup. Esc, B or Back returns to the same circuit
-in the list. Press Back again to go Home.
+All seven circuits offer Grand Prix. Road, Flight, Zero-G and Dive tell
+you what to expect on each lap. Choose Race and use Up / Down or hover
+to preview a circuit. Click or press Enter / A to confirm. A green check
+marks your choice and the cursor jumps to Start. Press again to drive
+or open Race setup. Esc, B or Back returns to the highlighted circuit.
+Press Back again to go Home.
 
 Open Garage with G, Y or the Garage button before or after confirming.
 You can change paint, chassis and setup against the circuit you see.
-On return, you can keep browsing or start the event you confirmed.
+On return, you can keep browsing or start the race you confirmed.
 
 Format switches between Grand Prix, Time trial and Race weekend on
 the road. Browse to see your Garage car with each circuit’s equipment.
@@ -68,7 +73,7 @@ Borealis Sound    4.37 km    3 gates   Two channels under the ice
 
 The red mark is the start line. Colour marks DRS zones on road circuits
 and the gate sector on the other four. Check the card for conditions,
-field and best time. Use Race setup to change the event on this circuit.
+field and best time.
 
 Race highlights your last standalone circuit. Confirm and choose Start
 to run it again. On roads, it remembers Grand Prix, Time trial or the
@@ -76,11 +81,10 @@ race itself from a Race weekend. Choose a different road circuit for a
 three-lap Grand Prix with six rivals. Browsing, practice, qualifying,
 series and performance tests leave the shortcut alone. After a flight,
 dive or orbital race, Last race on Home identifies the repeat shortcut.
-The banner identifies the road you see. In Choose circuit, look for
-Grand Prix beside your previous road to return to it.
+The banner identifies the road you see.
 
 GARAGE
-Open Garage from Home or after confirming a circuit. Use Chassis and
+Open Garage from Home or Choose circuit. Use Chassis and
 Livery to change the car and Car setup to tune it. Done takes you back
 to where you came from, keeping your selected circuit.
 
@@ -124,8 +128,8 @@ press a free key. Esc cancels. Arrow keys always work. Menus and replays
 keep their original bindings. The table shows defaults for an Xbox pad.
 
 A turn cue gives direction and distance. Settings > Driving aids >
-Corner guide adds braking advice and a suggested apex speed. It uses the car's current grip. Brake
-early in traffic. The guide is independent of the automatic assists.
+Corner guide suggests a braking point and apex speed based on your
+grip. Brake early in traffic. The guide works even with all aids off.
 
 DRIVE
                        Keyboard                    Controller
@@ -214,6 +218,16 @@ In a Grand Prix, you must be within one second of the car ahead at detection
 and on lap two or later. Solo runs do not have that restriction. Hold Shift
 or RB under throttle to deploy energy. Braking recovers some charge.
 
+ONE DRIVER
+Your gearbox, road aids and driving camera follow you across all seven
+circuits. Use Settings from Home or Pause. Changes apply on resume.
+Choose Driving aids > Flight & dive for guidance on all four circuits
+where the car transforms. Performance tests leave your choices intact.
+
+If an older save has conflicting cameras or guidance, One driver asks
+which combination to keep. Check the source and active aids below each
+choice. Back leaves the decision open. Your best times carry over.
+
 DRIVING AIDS
 Shifting defaults to automatic. Braking & steering assist, anti-lock
 brakes (ABS) and traction control (TC) start on. You still choose the
@@ -266,12 +280,11 @@ The road lap timer keeps running. Backing up during a timed lap rules
 out a personal best for that lap. Reverse is unavailable during the
 starting lights and automatic pit service.
 
-The four special events use automatic reverse on open tarmac. Near
-transformation zones, the car warns you and brakes before the limit.
-Pitch controls still operate the wings, jets and fins.
+Both reverse methods work on open tarmac across all seven circuits.
+Near a transformation, the car warns you and brakes before the limit.
 
 Open Garage > Car setup to tune the wings, front brake bias, springs
-and cold tyre pressure. During a road event use Pause > Settings >
+and cold tyre pressure. During a race use Pause > Settings >
 Car setup. Changes take effect when driving resumes. Try a little more
 rear wing in the wet. If you bottom out at speed, try stiffer springs.
 Use Standard setup to reset the five adjustments. Performance tests use
@@ -316,43 +329,49 @@ Choose Series > World Tour > Start round. Race all seven circuits for
 three laps each. Start fifth. Finish to bank 25, 18, 15, 12 or 10 points.
 Each finish saves automatically. Leave an unfinished round to try it
 again later. Standings and Round results let you review the season.
-Your road championship and Riviera Cup are separate. Set Guidance to
-Assisted or Direct for the special events beginning with Canyon Flight
-in round four. This choice applies only to the tour.
+Your road championship and Riviera Cup are separate.
+
+From Canyon Flight onward, Guidance defaults to Profile. This uses
+your usual guidance and approach. Choose Direct (Manual approach) or
+Assisted to override them for this tour. Select Profile to switch back.
+If an older tour saved Assisted and your profile uses Direct, choose
+which to keep on the Guidance row before starting.
 
 FLIGHT, ORBIT AND DIVE SETUP
-In Race, select Canyon Flight, Frostfjord, Earthrise or Borealis Sound.
-Choose Start to use your saved settings or Race setup to change them.
-New events follow Settings > Driving aids > Braking & steering assist.
-With that on, hold W or RT for an Assisted lap. With it off, you start
-in Direct with Manual approach. Changing gearbox alone has no effect.
-Check In use in Race setup or Guidance on the pause screen.
-
-If an older Assisted setting conflicts with your road aids, choose
-Follow road settings or Keep Assisted before the first start. Back
-leaves the choice open. Existing Direct and approach choices carry
-over. Canyon Flight and Frostfjord share guidance. Earthrise and
-Borealis Sound each remember their own choice. Graphics tests and
-World Tour keep their settings separate.
+Choose Canyon Flight, Frostfjord, Earthrise or Borealis Sound in Race.
+Open Race setup to check your gearbox, guidance and controls. Start
+Grand Prix uses these settings. Pause > Leave race returns to setup.
 
 Field       Choose 5 cars to race four rivals or Solo to practise.
 Distance    Select 1 lap or 3 laps.
 Conditions  Choose Sunny day or Night rain for either flight. Borealis
             Sound offers Polar day or Aurora. Earthrise is always in orbit.
-Guidance    Follow road tracks your road assist. Choose Direct or
-            Assisted to override it. Changing Approach selects Direct.
-Camera      Cockpit, Chase or T-cam. Change with C or Y during the event.
+Guidance    Follow road uses Assisted with Braking & steering assist on
+            and Direct with Manual approach when off. Choose Direct or
+            Assisted to set guidance independently of the road aids.
+Camera      C or Y cycles Cockpit, Low chase, T-cam and High chase.
 
-Open Flight controls or Dive controls for a briefing. Choose Start event
-to drive. Pause > Leave event returns to the event settings. Use Back to
-return to the selected circuit. Canyon Flight and Frostfjord share setup
-options and have separate records.
+On tarmac, shift with Q / E, B / A or calibrated paddles in Manual.
+Once airborne or underwater, push the left stick to descend or pull to
+climb. Q or the downshift paddle lowers the nose. E or the upshift
+paddle raises it. Rebinding shift keys changes pitch and depth too.
+Release and press again after a transition. Gears resume on pavement.
 
-Press H or D-pad left to hide the HUD. R or the controller's X button
-recovers the car. Wait a second between recoveries. The clock keeps
-running and a recovery rules out a new event record. You can still finish
-and score World Tour points. Standalone records depend on the circuit,
-field, distance, conditions and guidance.
+For an assisted lap, use Automatic, turn on Braking & steering assist
+and choose Follow road. Hold W or RT. With Manual you still shift on
+tarmac. Open Flight controls or Dive controls in Race setup for a
+briefing. The wheel motor stays off on these tracks.
+
+Press H or D-pad left to hide the HUD. R or X recovers the car. Wait a
+second between recoveries. The clock keeps running. Recovery rules out
+a personal best, but you can still finish and score World Tour points.
+
+Records depend on circuit, field, distance, conditions and the strongest
+help you used. Braking & steering assist on pavement or Assisted
+guidance puts you in Assisted, even if you switch to Direct later.
+Automatic gears, ABS and traction control do not change this category.
+Check Record in Pause during a standalone race. At the finish you can
+see the category for each lap.
 
 In Canyon Flight, Frostfjord and Earthrise, a missed landing or a reset
 in the air takes you back to the last ring you cleared this lap. Before
@@ -366,16 +385,14 @@ Keep throttle on and ease the stick towards centre. Push firmly on
 either axis to override that axis. Amber marks the handoff. Red warns
 of an unsafe approach. This works for both airstrips, Earthrise and
 both channels at Borealis Sound. It cannot rescue a missed gate.
-Manual and Cues share records. Assist has its own times. Direct World
-Tour rounds always use Manual.
+Manual and Cues share records. Assist has its own times. Changing
+Approach selects Direct across all four circuits.
 
 CANYON FLIGHT AND FROSTFJORD
 Select either circuit directly in Race. Chase shows the wings extending
 before the ramp. A / D, the left stick or the wheel steers and banks.
 Use E to climb and Q to descend. On a controller pull the left stick
-back to climb or push forward to descend. A calibrated upshift paddle
-climbs and a downshift paddle descends. Rebinding the road shift keys
-also changes pitch keys. Gears are automatic. The wheel motor stays off.
+back to climb or push forward to descend.
 
 In Direct, reach at least 188 km/h before the ramp. Tap climb at launch.
 Expect rising air and gusts. Leave room behind other cars and bank out
@@ -393,9 +410,9 @@ landing. Frostfjord goes left, right, left. Brake for the left sweeper,
 follow the viaduct through the double bend and slow for the last hairpin.
 
 EARTHRISE
-Choose Race > Earthrise > Start. Watch the canopy seal and the jets
-swing out. The launch doors open automatically for the approaching
-field. Look through the opening to line up with the first gate.
+Choose Race > Earthrise > Start Grand Prix. Watch the canopy seal and
+the jets swing out. The launch doors open as the field approaches.
+Look through the opening to line up with the first gate.
 
 In the cockpit, the wheel shows the next gate, height,
 vertical speed and drift. Pressure difference rises in the airlock and
@@ -421,12 +438,10 @@ of the straight. Watch for the brake marker for the banked right turn
 once you're back on the road. Use S or LT to slow down as needed.
 
 BOREALIS SOUND
-Choose Race > Borealis Sound > Start. The car seals automatically.
+Choose Race > Borealis Sound > Start Grand Prix. The car seals itself.
 The steering wheel shows depth and vertical speed under water. Chase
 shows the waterjets and fins unfolding. Pass gate one at 18 m depth.
 
-Gears shift automatically here. The shift keys or wheel paddles control
-depth instead. Your road gearbox, ABS and traction control stay saved.
 In Assisted, stay shallow for the mint Ice Slot or tap Q after entering
 the water and before gate one for the amber Current Channel at 50 m.
 Tap E to change back before gate one. Both routes merge at 18 m.
@@ -503,12 +518,17 @@ sounds follow the replay speed. Set Music volume to 0% to silence the
 soundtrack.
 
 INSTANT REPLAY
-Drive for at least a second and choose Pause > Instant replay. You can
-also choose Instant replay from road race results or Watch replay from
-special event results. Review up to 30 seconds of your latest road drive
-or five minutes of a special event. The live race stays frozen. Replays
-pause at the end. Press Space or X to play again. Exiting the game clears
-the recording.
+Choose Settings > Camera & seat > Replay start > Chase for a steady
+view behind the car on all seven circuits. Auto opens in Director on
+roads and Chase elsewhere. On roads, highlight Instant replay and use
+Left / Right to change its opening view before playing. Your driving
+camera stays independent.
+
+Drive for at least a second and choose Pause > Instant replay. At the
+finish, choose Instant replay on roads or Watch replay elsewhere.
+Review up to 30 seconds on roads or five minutes on Flight, Zero-G
+and Dive circuits. The live race stays frozen. Press Space or X at
+the end to play again. Exiting the game clears the recording.
 
                        Keyboard                    Controller
 Play / pause           Space                       X
@@ -520,9 +540,8 @@ Photo mode             F                           RB
 Back                   Esc                         B
 
 Speed cycles through 1x, 0.5x, 0.25x and 2x.
-Road replay starts in Director view. Cycle through the driving cameras
-to find Trackside, then cycle again for Director. Visor rain resets
-when seeking.
+On roads, cycle through the driving cameras to find Trackside, then
+cycle again for Director. Visor rain resets when seeking.
 
 WINGS AND CANOPY
 After takeoff on Canyon Flight or Frostfjord, open Instant replay.
@@ -602,7 +621,7 @@ warms up for two seconds and measures 20 seconds. Resizing restarts it.
 All seven
 Allow about seven minutes. Compare three road samples and full five-car
 laps of Canyon Flight, Frostfjord, Earthrise and Borealis Sound. The
-report highlights the special event section with the highest Frame p99.
+report highlights the section with the highest Frame p99.
 
 Road comparison
 Allow about three minutes for six cockpit runs, one dry and one in night
@@ -610,8 +629,8 @@ rain on each road circuit. Resizing restarts the series. The original
 circuit, conditions and camera return after a comparison.
 
 Circuit test
-Use Circuit to select a special event. Set the camera and applicable
-conditions beforehand in Race > Race setup. Both tests drive five cars.
+Choose a Flight, Zero-G or Dive circuit. Set the camera and conditions
+in Race setup beforehand. Both tests drive five cars.
 Test flight measures a 20-second guided launch after a two-second warm-up
 at Canyon Flight, Frostfjord or Earthrise. Test full lap runs a complete
 lap after warm-up at any of the four and reports each phase separately.

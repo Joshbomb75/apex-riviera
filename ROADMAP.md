@@ -109,6 +109,8 @@ The driver confirmed that turning on Windows Animation effects restored the menu
 
 #### 4.11 · One Grand Prix on every circuit
 
+[4.11.0 playtest notes and remaining checks](docs/playtests/4.11.0.md) cover the shared profile, controls and record classes. The public stable release remains 4.10.2.
+
 **What the driver sees.** Replace the Special Event label with Grand Prix on every circuit, from Choose circuit and Start Grand Prix through race setup, pause, results, last race, help and the controls guide. Keep Road, Flight, Zero-G and Dive as descriptions of the course. Use one set of shared controls and settings across standalone races, weekends and series, including every World Tour round. Keep weather, lap count and series progress with the race. Preserve the live car in Race setup on each circuit, including the four that currently switch to a still image.
 
 **One profile.** Make gearbox, steering and braking assistance, ABS, traction control, bindings, camera (including high chase), seat, field of view, motion, HUD and telemetry preferences follow the driver. Audit setup, audio, graphics and every other shared option from save through the simulation, including after landing. Carry over approach guidance wherever relevant. Show guidance separately from transmission. On old saves, preserve records and an untouched copy of the previous choices. Explain conflicting explicit selections once, let the driver choose the common preference and never silently enable an aid. Keep wheel force confirmation per session. Performance tests, replay and series rules must leave the profile alone.
