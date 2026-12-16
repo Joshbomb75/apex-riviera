@@ -180,7 +180,7 @@ async function play(width,height){
   await choose('Back');await focused('Earthrise')
   await choose('Port Azur');await sweep('venues[data-ready]')
   await choose('Race setup');await sweep('raceSetup')
-  await choose('Race weekend');await sweep('weekend');await back()
+  await choose('Sessions');await sweep('weekend');await back()
   await choose('Grand Prix',true);await page.waitForSelector('#hud')
   await back();await sweep('pause')
   await choose('Resume');await page.evaluate(()=>window.finishRace())

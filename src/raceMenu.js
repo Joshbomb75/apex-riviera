@@ -1,5 +1,6 @@
 // The last standalone start is independent of the road renderer. A tour,
 // benchmark or visit to another circuit must never replace this shortcut.
+import {fieldLabel} from './field.js';
 import {courses,courseCard} from './courseCards.js';
 import {venues} from './paddock.js';
 import {roadKey,roadLabel} from './golden.js';
@@ -38,16 +39,17 @@ export function homeCaption(track){
     '<small>'+(track.length/1000).toFixed(2)+' km　 /　 '+track.turns.length+' turns</small></div>';
 }
 
-export const formats=['Grand Prix','Time trial','Race weekend'];
+export const formats=['Grand Prix','Time trial'];
+export const weekendFormat='Race weekend';
 // The course discipline and pilot guidance never replace the race format.
 export function launchLabel({trial,weekend}){
   return 'Start '+(weekend?'race':trial?formats[1]:formats[0]);
 }
 export function roadDetails(format,settings){
-  const trial=format==='Time trial',weekend=format==='Race weekend';
+  const trial=format==='Time trial',weekend=format===weekendFormat;
   const changing=weekend&&settings.dynamic&&!settings.wet;
   return {
-    format,trial,weekend,field:trial?'Solo':'7 cars',
+    format,trial,weekend,field:fieldLabel(trial?1:weekend?7:settings.roadCars??7),
     distance:trial?'Unlimited':weekend?settings.distance+' laps':'3 laps',
     lighting:changing?'changing':roadKey(settings),
     conditions:changing?'Changing':roadLabel(settings)
@@ -57,7 +59,7 @@ export function roadDetails(format,settings){
 export function describeCircuit(index,details,preview=false){
   const id=courses[index],card=courseCard(id);
   const format=venues.includes(id)?details.format:formats[0];
-  const label=(card.length/1000).toFixed(2)+' km　 ·　 '+card.feature+'　 ·　 '+details.field;
+  const label=(card.length/1000).toFixed(2)+' km   ·   '+card.feature+'   /   '+details.field;
   return '<aside id="survey"><header>'+(preview?'Preview':format)+'　 /　 '+
     (details.lighting==='changing'?'Sun → Rain → Sun':details.conditions)+'</header>'+
     '<strong>'+card.name+'</strong><div>'+label+'</div><div class="personal">'+

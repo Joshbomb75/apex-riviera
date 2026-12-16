@@ -275,8 +275,8 @@ body.tuning #lens{display:none}
 #panel:is(.championship,.round,.archive,.standings,.replaceSeason) nav{gap:.32rem}
 #panel:is(.championship,.round,.archive,.standings,.replaceSeason) button:not(.option){font-size:1.24rem}
 #saveWarning{position:fixed;bottom:1%;left:0;right:0;margin:auto;width:max-content;padding:.4rem .8rem;background:#622815;color:#ffe8bd;font-size:.85rem}
-.seasonBoard{position:absolute;top:48%;right:6%;transform:translateY(-50%);background:linear-gradient(116deg,#102737f5,#071420f5 72%);border-top:.22rem solid var(--a);width:min(47vw,42rem);padding:1.6rem 1.8rem 1.35rem;box-shadow:0 2rem 4rem #0004;font-variant-numeric:tabular-nums}
-.seasonBoard header,.seasonBoard footer,.seasonWinner{display:flex;align-items:center;justify-content:space-between}
+.seasonBoard,.round #survey{position:absolute;top:48%;right:6%;transform:translateY(-50%);background:linear-gradient(116deg,#102737f5,#071420f5 72%);border-top:.22rem solid var(--a);width:min(47vw,42rem);padding:1.6rem 1.8rem 1.35rem;box-shadow:0 2rem 4rem #0004;font-variant-numeric:tabular-nums}
+.seasonBoard header,.seasonBoard footer,.round #survey :is(header,footer),.seasonWinner{display:flex;align-items:center;justify-content:space-between}
 .seasonBoard header{padding-bottom:1.3rem;color:var(--a)}
 .seasonBoard header small+small{color:#bed2e0}
 .seasonBoard footer{font-size:.85rem;color:#b6cbd8;padding-top:1.15rem}
@@ -309,7 +309,7 @@ body.tuning #lens{display:none}
 .seasonWinner small{color:#e7d1b5}
 .trophy{width:2.8rem;height:2.8rem}
 @media(max-aspect-ratio:3/2){
-  .seasonBoard{right:4%;width:49vw}
+  .seasonBoard,.round #survey{right:4%;width:49vw}
   .calendarEntry{grid-template-columns:1.65rem 4.2rem 1fr 7rem 2.7rem;gap:.4rem}
   .driverLine{grid-template-columns:2.1rem 1fr repeat(3,3.35rem) 3rem 2.45rem;gap:.4rem}
 }

@@ -101,6 +101,46 @@
   #panel.venues::before{background-position:50% 52%}
 }
 
-#panel.raceSetup[data-condition="changing"] button:not(.option) i{
-  font:700 .77rem/1 var(--reg);gap:.3rem;opacity:1
+/* The value can shrink from four rivals to Solo. Keep the arrow under
+   the pointer for each successive press, including at the wrap. */
+#panel .fieldSize i{
+  justify-content:space-between;width:13.75rem;font-size:.91rem;
+  font-variant-numeric:tabular-nums;gap:.24rem;white-space:nowrap
+}
+#panel .fieldSize i svg{width:1.6rem;height:1.9rem;padding:.25rem}
+#panel .fieldSize:not(.active) i{color:var(--a)}
+#panel:is(.raceSetup,.series) button:not(.option) i{
+  font:700 .84rem/1 var(--reg);gap:.4rem;opacity:1;letter-spacing:.06em
+}
+#panel:is(.raceSetup,.series) button:not(.option,.active) i{color:var(--a)}
+#panel:is(.raceSetup,.series) button:not(.option,.active) i svg{color:#afc6d6}
+#panel.raceSetup .fieldSize{margin-bottom:.55rem}
+#panel.raceSetup .fieldSize:not(.active){background:linear-gradient(100deg,#163341ef,#0b2333cd)}
+#panel.weekend .sheet{width:26rem}
+#panel.weekend h1{font:italic 700 3.25rem/1 var(--cond);letter-spacing:.01em;margin-bottom:1rem}
+#panel.weekend button{height:2.49rem}
+#panel.weekend nav{gap:.28rem}
+#panel.weekend #note{margin-top:.85rem}
+#panel.championship .weekendPlan{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:.75rem 1rem;margin-bottom:.65rem;
+  font:italic 700 1.23rem/1 var(--cond);letter-spacing:.04em;text-transform:uppercase;
+  color:#e7f2fb;background:#5bb4d51c
+}
+#panel.championship .weekendPlan span{color:var(--a);font-style:normal}
+#panel.championship #calendar footer b{font-size:1.05rem;color:var(--a)}
+/* The round uses the calendar's second column for the map and elevation.
+   The circuit name is already the heading above the session controls. */
+.round #survey{border-color:var(--ink)}
+.round #survey strong{display:none}
+.round #survey header{padding-bottom:1rem;color:#c4d8e4}
+.round #survey small{color:var(--ink);font-size:.86rem}
+.round #survey header span{display:flex;align-items:center;gap:.65rem;font-size:.96rem}
+.round #survey header span::before{content:"";width:1.6rem;height:.24rem;background:var(--ink)}
+.round #survey svg{display:block;width:100%}
+.round #survey svg[role=img]{height:min(18rem,37vh)}
+.round #survey footer{border-top:1px solid #7799b44d;padding-top:1rem;color:#e3eff8;font-weight:700}
+@media(max-height:510px){
+  #panel:is(.championship,.round,.standings,.archive) .sheet{transform:none}
+  #panel.championship .calendarEntry{height:3.72rem}
 }

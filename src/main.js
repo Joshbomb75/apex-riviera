@@ -2,7 +2,8 @@ import {photo} from './photo.js';
 import {driverDefaults,driverProfile,guidanceValues,approachValues,motionValues} from './driverProfile.js';
 import {guidanceOptions,approachLabels} from './flight/guidance.js';
 import {reducedMotion,setMenuMotion,onMenuMotionChange} from './menuCamera.js';
-import {raceMemory,discipline,launchLabel,homeCaption,describeCircuit,formats,roadDetails} from './raceMenu.js';
+import {fieldItem,fieldLabel,roadFields} from './field.js';
+import {raceMemory,discipline,launchLabel,homeCaption,describeCircuit,formats,weekendFormat,roadDetails} from './raceMenu.js';
 import {courses,courseCard} from './courseCards.js';
 import {Gamepads,instruments,monitor,pulse} from './gamepad.js';
 import {roadLabel,roadKey,cycleConditions} from './golden.js';
@@ -42,7 +43,7 @@ const prefs='riviera-08';
 const music=new Music();
 addEventListener('pagehide',()=>{music.dispose();audio?.dispose()},{once:true});
 const feedback=new Feedback(),tyrePanel=gripDisplay(el('grip'));
-const defaults={...driverDefaults,...wheelDefaults,...baseline,venue:"azur",chassis:0,livery:0,distance:3,golden:false,dynamic:false,startingTyre:"Medium",manual:false,coach:false,radio:true,helmet:false,dirt:true,hud:true,
+const defaults={...driverDefaults,...wheelDefaults,...baseline,roadCars:7,lastRoad:null,venue:"azur",chassis:0,livery:0,distance:3,golden:false,dynamic:false,startingTyre:"Medium",manual:false,coach:false,radio:true,helmet:false,dirt:true,hud:true,
   damage:false,preset:2,shadows:-1,mirrors:-1,reflections:-1,taa:true,goal:60,quality:2,profile5060:true,scale:1,seat:0,reach:0,apex:1,abs:true,tc:true,nintendo:false,rumble:.5,telemetry:false,deadzone:.08,view:0,motion:1,fov:63,assist:true,halo:0,volume:70,music:60,song:0,favourites:0,replayMusic:false,fps:false,wet:true,blur:.65,films:true};
 const loaded=loadSave({getItem:k=>localStorage.getItem(k)},prefs,defaults);
 const {settings,records,qualifications}=loaded;
@@ -61,18 +62,22 @@ Object.defineProperty(settings,'tear',{get:()=>tear});
 const cameras=['Cockpit','Low chase','T-cam','High chase'];
 const replayCameras=[...cameras,'Trackside'];
 const conditions=()=>roadLabel(settings);
-const recent=raceMemory(settings.venue,{
+// A visit can load another road without starting a race. Older saves
+// without a shortcut must retain their original road across relaunches.
+const recent=raceMemory(settings.lastRoad??settings.venue,{
   getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)
 });
 let venueIndex=0,browseIndex=0;
 const surface=()=>settings.venue+'-'+roadKey(settings);
 let best=records[surface()]??null,benchmark=null,tour=null;
 const stageName=()=>({qualifying:'Qualifying',practice:'Practice',cup:'Riviera Cup',world:'World Tour'})[session.stage]||(session.solo?'Time trial':'Grand Prix');
-let saveFailed=false,worldConditions=null;
+let saveFailed=false,worldConditions=null,seasonConditions=null;
 function save(){
   if(tour)return; // Temporary test conditions never change the player's save.
   if(best!=null&&!worldConditions)records[surface()]=best;
-  const current=worldConditions?{...settings,...worldConditions}:settings;
+  settings.lastRoad=recent.road;
+  const temporary=worldConditions??seasonConditions;
+  const current=temporary?{...settings,...temporary}:settings;
   try{saveRoad(localStorage,prefs,{settings:current,records,qualifications,cup:history,season});saveFailed=false}
   catch{saveFailed=true}
   el('saveWarning').hidden=!saveFailed;
@@ -144,7 +149,7 @@ function focus(index){
 }
 function footer(){
   if(mode==='film')updateFilmHints();
-  if(['home','series','venues','raceSetup','car','focusTest','settings','help','wheel','gamepad','keyboard'].includes(mode)||groups.includes(mode)){
+  if(['home','series','venues','raceSetup','hangar','weekend','championship','round','standings','archive','replaceSeason','car','focusTest','settings','help','wheel','gamepad','keyboard'].includes(mode)||groups.includes(mode)){
     const extra=commands.querySelector('button.option:enabled:not([hidden])')?[['Adjust','←','→']]:[];
     if(mode==='venues')extra.push(['Garage',padUsed?'Y':'G']);
     const action=mode==='venues'&&!circuitReady?'Confirm':'Select';
@@ -157,7 +162,7 @@ function footer(){
       hint(['Navigate','↑','↓'],['Select','Enter'],['Back','Esc']);
     return;
   }
-  if(['hangar','flightHelp','skyPause','skyResults'].includes(mode)){
+  if(['flightHelp','skyPause','skyResults'].includes(mode)){
     const control=flight===airEvent?'Bank':'Steer',underwater=flight===diveEvent;
     el('footer').innerHTML=padUsed?hint([control,'LS'],['Pitch','LS ↕'],['Throttle','RT'],['Select','A'],['Back','B']):
       hint([control,key('KeyA'),key('KeyD')],[underwater?'Rise':'Climb',key('KeyE')],[underwater?'Dive':'Descend',key('KeyQ')],['Throttle',key('KeyW')],['Back','Esc']);
@@ -222,6 +227,7 @@ function panel(id,title,sub,options,extra='',note='',which=0){
   options.forEach(([name,action,art,value],i)=>{
     const b=document.createElement('button');
     if(value!==undefined)b.className='option';
+    if(name==='Field')b.classList.add('fieldSize');
     buttonLabel(b,name,art,value);
     const pointerFocus=()=>{
       if(id==='venues')pads.suspendRepeat();
@@ -255,7 +261,18 @@ const lab=lapLab({panel,settings,back:pauseMenu});
 const linkSettings=['Settings',()=>settingsMenu(),'tune'];
 const linkHelp=['Controls',()=>help(false),'help'];
 const linkHome=['Main menu',()=>home(),'back'];
+function restoreRoadWeather(){
+  // Calendar weather is temporary, including a quit during a session.
+  if(seasonConditions){
+    Object.assign(settings,seasonConditions);
+    seasonConditions=null;
+    best=records[surface()];
+    g.updateSettings();
+    audio.setWet(settings.wet);
+  }
+}
 function home(which=lastHome){
+  restoreRoadWeather();
   refreshRoad();
   hud.reset();
   audio.releaseSession();
@@ -298,15 +315,19 @@ function home(which=lastHome){
   if(app)commands.lastElementChild.classList.add('quit');
 }
 function series(index=0){
+  restoreRoadWeather();
   const next=season&&eventFor(season);
   panel('series','Series','Race calendar',[
     ['Riviera Cup',cup,'trophy',undefined,'Three road rounds. '+history.length+' of 3 complete.'],
     ['Championship',()=>championship.hub(),'trophy',undefined,season?
       next?'Round '+(season.results.length+1)+' of '+season.rounds+' · '+venueName(next.venue):'Season complete. Review the final standings.':
-      'Run three or six full weekends with practice, qualifying and race strategy.'],
+      'Practice → Qualifying → Race. Score points over three or six road weekends.'],
     ['World Tour',()=>resolveProfile(()=>world.hub(),()=>series(2)),'trophy',undefined,world.description()],
     ['Back',()=>home('Series'),'back']
   ],'','',index);
+  ['3 road races',season?season.rounds+' weekends':'3 or 6 weekends','7 circuits'].forEach((text,i)=>{
+    commands.children[i].querySelector('i').prepend(text);
+  });
 }
 // On a venue change release the old renderer before allocating the next
 // set of shadow maps, temporal history buffers and scenery. Keep menus,
@@ -356,7 +377,7 @@ let raceFormat=formats[0],circuitReady=false;
 function rememberedFormat(id){
   const last=recent.last;
   if(last.course!==id)return formats[0];
-  return formats[last.trial?1:last.weekend?2:0];
+  return last.weekend?weekendFormat:formats[last.trial?1:0];
 }
 function raceDetails(id,format=raceFormat){
   const special=specialEvent(id);
@@ -412,7 +433,7 @@ function previewCircuit(i){
   start.querySelector('i').prepend(info.distance);
   type.hidden=!!special;
   if(type.hidden)type.replaceChildren();
-  else buttonLabel(type,'Format','time',format);
+  else buttonLabel(type,'Format','time',info.weekend?'Weekend race':format);
   weather.hidden=id==='orbit';
   if(weather.hidden)weather.replaceChildren();
   else buttonLabel(weather,'Conditions',info.lighting==='wet'?'rain':'sun',info.conditions);
@@ -460,13 +481,15 @@ function paddock(index){
   items.push(['Start',()=>enterCircuit(true),'race'],['Race setup',()=>enterCircuit(false),'tune'],
     ['Garage',()=>garage(true),'garage'],['Back',back,'back'],
     ['Format',dir=>{
-      raceFormat=formats[(formats.indexOf(raceFormat)+dir+formats.length)%formats.length];
+      // A weekend race can be resumed here, but is set up only in Sessions.
+      const current=formats.indexOf(raceFormat);
+      raceFormat=current<0?formats[dir>0?0:1]:formats[(current+dir+formats.length)%formats.length];
       previewCircuit(venueIndex);
     },'time',''],
     ['Conditions',dir=>{
       const special=specialEvent(courses[venueIndex]);
       if(special)special.cycleWeather();
-      else changeWeather(dir,raceFormat===formats[2]);
+      else changeWeather(dir,raceFormat===weekendFormat);
       previewCircuit(venueIndex);
     },'sun','']);
   const target=index??venueIndex;
@@ -503,29 +526,33 @@ function enterCircuit(launch){
   }else if(launch){
     const {trial,weekend}=raceDetails(id);
     startRoad(trial,weekend);
-  }else roadSetup(formats.indexOf(raceFormat));
+  }else roadSetup(raceFormat===weekendFormat?3:raceFormat===formats[1]?2:0);
 }
 function startRoad(solo,weekendRace=false){
   visit(courses[venueIndex],()=>start(solo,false,weekendRace?'race':undefined));
 }
 function roadSetup(index=0){
   const id=courses[venueIndex],info=raceDetails(id);
+  const changing=info.lighting==='changing';
   panel('raceSetup',venueName(id),'Race setup',[
-    ['Grand Prix',()=>startRoad(false),'race',undefined,'Three laps with seven drivers and a standing start.'],
+    ['Grand Prix',()=>startRoad(false),'race',undefined,'Three-lap sprint. Start from P'+settings.roadCars+' on the grid.'],
+    fieldItem(roadFields,settings.roadCars,cars=>{
+      settings.roadCars=cars;
+      raceFormat=formats[0];
+      save();
+      roadSetup(1);
+    }),
     ['Time trial',()=>startRoad(true),'time',undefined,'Practise alone with a ghost and lap analysis.'],
-    ['Race weekend',()=>{raceFormat=formats[2];visit(id,()=>weekend())},'trophy',undefined,'Practice, qualifying, tyres and race strategy.'],
+    ['Sessions',()=>{raceFormat=weekendFormat;visit(id,()=>weekend())},'trophy',undefined,
+      'One weekend with practice, qualifying and a seven-car race. For a season, choose Series → Championship.'],
     ['Conditions',dir=>{
       changeWeather(dir,info.weekend);
-      roadSetup(3);
+      roadSetup(4);
     },settings.wet?'rain':'sun',info.conditions,weatherNote(info)],
     ['Back',back,'back']
   ],row('Best lap',info.best),'Return to circuit selection.',index);
-  if(info.lighting==='changing'){
-    // Only the weekend race has a moving weather front.
-    for(const [i,weather] of ['Sunny day','Sunny day','Changing'].entries()){
-      commands.children[i].querySelector('i').prepend(weather);
-    }
-  }
+  const labels=changing?['Sunny day','Sunny day','Changing']:['3 laps','Solo','Single weekend'];
+  [0,2,3].forEach((i,n)=>commands.children[i].querySelector('i').prepend(labels[n]));
   showCourse(id,info);
 }
 function garageSheet(){
@@ -574,6 +601,8 @@ const championship=seasonMenus({
     const event=eventFor(season);
     if(!event)return;
     visit(event.venue,()=>{
+      const {wet,golden,dynamic}=settings;
+      seasonConditions??={wet,golden,dynamic};
       if(settings.wet!==event.wet||settings.golden){
         save();
         settings.wet=event.wet;
@@ -635,7 +664,7 @@ function weekend(index=0){
   const grid=qualified?previous.grid:null;
   const rank=qualified?grid.indexOf(0)+1:7;
   const position=qualified?'P'+rank+'   /   '+duration(previous.time):'P7   /   No time';
-  const stats=row('Grid position',position,true)+row('Start',settings.wet?'Wet':settings.startingTyre);
+  const stats=row('Grid position',position,true)+row('Race field',fieldLabel(7))+row('Start tyres',settings.wet?'Wet':settings.startingTyre);
   const items=[
     ['Practice',()=>start(true,true,'practice'),'go',undefined,'Unlimited laps. Pause to return to the weekend.'],
     ['Qualifying',()=>start(true,true,'qualifying'),'time',undefined,'One flying lap. A valid time sets your starting position.'],
@@ -655,7 +684,7 @@ function weekend(index=0){
   const damageIndex=items.length;
   items.push(option('Collision damage','damage',[false,true],['Off','On'],()=>weekend(damageIndex)));
   items.at(-1)[4]='Race only. Tyre stops fix bent suspension. A new front wing adds '+wingTime+' s.';
-  items.push(linkHome);
+  items.push(['Back',back,'back',undefined,'Return to Race setup.'],linkHome);
   panel('weekend','Race weekend',g.track.name+'   /   '+(changing?'Sun · Rain · Sun':conditions()),items,stats,'Return to the main menu.',index);
 }
 function qualifyingResults(){
@@ -889,7 +918,7 @@ function results(){
   }
   const title=s.round!=null?'Round '+(s.round+1)+'   /   '+g.track.name:s.stage==='cup'?'Riviera Cup':'Grand Prix';
   const earned=s.round==null?'':s.scored?'   /   +'+racePoints[s.position-1]+' pts':'   /   Round could not be recorded';
-  panel('finish','P'+s.position+' / 7','Chequered flag   /   '+title,[
+  panel('finish','P'+s.position+' / '+s.race.cars.length,'Chequered flag   /   '+title,[
     s.round!=null?['Championship',()=>championship.hub(),'trophy']:s.stage==='cup'?['Cup standings',()=>cup(),'go']:s.stage?['Race weekend',()=>weekend(0),'race']:['Race again',()=>start(false,true),'retry'],linkReplay(),linkHome
   ],finish,'Best lap   /   '+duration(s.bestLap)+earned);
 }
@@ -922,7 +951,7 @@ function back(){
   else if(mode==='cup')series(0);
   else if(mode==='resetCup')cup();
   else if(mode==='strategy')pauseMenu();
-  else if(mode==='weekend')roadSetup(2);
+  else if(mode==='weekend')roadSetup(3);
   else if(mode==='finish'&&prev==='report')home();
   else if(mode==='finish'&&session.stage==='world')returnToWorld();
   else if(mode==='finish'&&session.round!=null)session.stage==='qualifying'?championship.round(2):championship.hub();
@@ -938,8 +967,10 @@ function resetPrompt(keysOnly){
   const confirm=()=>{
     const ok=keyboard.clear();
     if(keysOnly){keyMenu(bindings.length,ok?'Original bindings restored.':'Storage unavailable. Defaults restored for this session.');return}
-    const {wet,golden,venue,chassis,livery}=settings;
-    Object.assign(settings,defaults,{wet,golden,venue,chassis,livery});
+    // Restoring driver preferences in pause must not change the grid,
+    // distance or forecast at the next Restart or Race again.
+    const {wet,golden,dynamic,distance,venue,chassis,livery,roadCars}=settings;
+    Object.assign(settings,defaults,{wet,golden,dynamic,distance,venue,chassis,livery,roadCars});
     driver.choose();setMenuMotion(settings.menuMotion);
     pads.manual=null;wheel.connect();save();g?.updateSettings();settingsMenu(9);
     if(!ok)el('note').textContent='Key bindings reset for this session only.';
@@ -1175,9 +1206,10 @@ function start(solo,short=false,stage,round=null,timing=false){
   if(!timing&&round==null&&(!stage||stage==='race'))recent.remember(settings.venue,solo,stage==='race');
   const grid=round!=null?season.qualifying?.grid:qualifications[surface()]?.grid;
   if(stage==='world')best=null;
+  const rivals=!timing&&!stage?settings.roadCars-1:6;
   session=stage==='world'?world.roadRace(g.track):
     stage&&stage!=='cup'?new WeekendSession(g.track,settings.wet,stage,validGrid(grid)?grid:undefined,round!=null?season.distance:settings.distance,{dynamic:settings.dynamic&&round==null}):
-    new Session(g.track,solo,settings.wet);
+    new Session(g.track,solo,settings.wet,3,rivals);
   audio.setWet(settings.wet);
   session.round=round;
   if(settings.golden)session.race.sunsetLaps=stage==='qualifying'?1:session.totalLaps;

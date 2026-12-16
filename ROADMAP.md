@@ -2,7 +2,7 @@
 
 ## Release plan
 
-[4.10.2](releases/4.10.2.md) is the stable Windows release. It brings the [live circuit previews](releases/4.10.0.md) into Garage and includes the [4.10.1 security and memory fixes](docs/security-and-memory.md). [4.9.1](releases/4.9.1.md) remains available. The 4.11 through 4.11.3 rows have playtest notes. Later builds are proposed.
+[4.10.2](releases/4.10.2.md) is the stable Windows release. It brings the [live circuit previews](releases/4.10.0.md) into Garage and includes the [4.10.1 security and memory fixes](docs/security-and-memory.md). [4.9.1](releases/4.9.1.md) remains available. The 4.11 through 4.11.4 rows have playtest notes. Later builds are proposed.
 
 **First, make the same car feel familiar on all seven grids.** The [4.10.2 playtest assessment](docs/playtests/4.10.2.md) confirms that four circuits handle driver preferences and ground contact differently. Fix the controls before judging difficulty. Tune contact and rivals on the familiar layouts before changing grid sizes or moving corners.
 
@@ -168,6 +168,8 @@ The driver confirmed that turning on Windows Animation effects restored the menu
 **Earthrise.** Use matched starts to compare the four rivals with Direct and Assisted runs at launch, mid-bend, the last ring and capture. Tune steering lines, thrust and braking by skill. Compare five clean runs per driver and guidance mode. Aim for the fastest clean rival to finish the flight within one second of the scripted Direct reference, then have both drivers judge whether the pace feels fair. Require valid rings, no resets, credible overtaking and room to brake after capture. Keep the same physical limits for everyone and retain clean 378 km/h docking. Avoid catch-up boosts or slowing down the player.
 
 #### 4.11.4 · Choose the field and plan a season
+
+[4.11.4 playtest notes](docs/playtests/4.11.4.md) cover all 38 grids, single weekends, season detours and the remaining driver and hardware checks.
 
 **Field.** Use one selector across all seven Grands Prix. Count the player, so a duel reads “2 cars · 1 rival”. Deliver the original range of two through seven on roads and Solo through five on the four transforming courses. Keep seven and five as the respective defaults. Keep those maximums for 4.11.4. A later trial of six or seven cars on the four transforming circuits would need to demonstrate safe launches, gate recovery and landings first. Keep solo practice, Time Trial, qualifying, series, weekends and benchmarks unchanged.
 

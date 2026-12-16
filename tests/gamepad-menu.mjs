@@ -221,6 +221,23 @@ try{
     await press(14);await assertStart();
     await press(12);assert.match(await active(),/^Garage/);
     await press(13);await assertStart();
+    if(name==='Port Azur'||name==='Canyon Flight'){
+      const road=i===0;
+      await press(15);await press(0);await press(13);
+      assert.match(await page.textContent('#footer'),/D-pad Navigate.*Adjust.*A Select.*B Back/);
+      const initial=await active();
+      assert.equal(initial,road?'Field7 cars · 6 rivals':'Field5 cars · 4 rivals');
+      await press(15);
+      assert.equal(await active(),road?'Field2 cars · 1 rival':'FieldSolo');
+      await input([-1,0]);await input();assert.equal(await active(),initial);
+      if(road){
+        await press(13);await press(13);assert.match(await active(),/^Sessions/);
+        await press(0);assert.match(await active(),/^Practice/);
+        assert.match(await page.textContent('#footer'),/D-pad Navigate.*Adjust.*A Select.*B Back/);
+        await press(1);assert.match(await active(),/^Sessions/);
+      }
+      await press(1);assert.match(await active(),/^Race setup/);
+    }
     if(name==='Frostfjord'||name==='Borealis Sound'){
       await page.evaluate(()=>document.fonts.ready);
       await shot(name==='Frostfjord'?'fjord-menu':'dive-menu');
@@ -253,7 +270,14 @@ try{
   assert.equal(await lastRace(),original);
   await press(1);await page.waitForSelector('#panel.home');
   assert.match(await active(),/^Race/);
-  await press(0);await page.waitForSelector('#panel.venues');
+  await press(13);await press(13);await press(0);await press(13);
+  assert.match(await active(),/^Championship.*3 or 6 weekends/);
+  await press(0);assert.match(await active(),/^Calendar6 rounds/);
+  assert.match(await page.textContent('#footer'),/D-pad Navigate.*Adjust.*A Select.*B Back/);
+  await press(15);assert.match(await active(),/^Calendar3 rounds/);
+  await press(1);assert.match(await active(),/^Championship/);
+  await press(1);assert.match(await active(),/^Series/);
+  await press(12);await press(12);await press(0);await page.waitForSelector('#panel.venues');
   await checkPhase('Port Azur');
   await click('Col du Vent');await click('Garage');await click('Chassis');
   await press(1);await page.waitForSelector('#panel.venues');

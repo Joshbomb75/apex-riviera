@@ -57,7 +57,7 @@ try{
   await ready('#panel.venues');
   assert.equal(await page.locator('#survey strong').textContent(),'Col du Vent');
   await choose('Race setup');
-  await choose('Race weekend');
+  await choose('Sessions');
   await ready('#panel.weekend');
   await choose('Race distance');
   await choose('Start tyres');

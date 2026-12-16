@@ -44,7 +44,7 @@ test('replays retain pit phases, compound change, hybrid state and wing activati
   assert.ok(b.drs&&b.deploying&&!b.pitting);
 });
 
-import {raceMemory,describeCircuit,homeCaption,roadDetails,formats,launchLabel,discipline} from '../src/raceMenu.js';
+import {raceMemory,describeCircuit,homeCaption,roadDetails,formats,weekendFormat,launchLabel,discipline} from '../src/raceMenu.js';
 import {courses} from '../src/courseCards.js';
 test('every discipline starts a Grand Prix independently of pilot guidance',()=>{
   assert.deepEqual(discipline,['Road','Road','Road','Flight','Flight','Zero-G','Dive']);
@@ -116,13 +116,14 @@ test('the flag on Home describes the visible road even after a special event',()
   }
 });
 test('preview weather and distance reflect the actual road session',()=>{
-  for(const format of formats){
+  assert.deepEqual(formats,['Grand Prix','Time trial']);
+  for(const format of [...formats,weekendFormat]){
     const state={distance:9,dynamic:true,wet:false};
     const info=roadDetails(format,state);
     assert.equal(info.conditions,info.weekend?'Changing':'Sunny day');
     assert.equal(info.lighting,info.weekend?'changing':'dry');
     assert.equal(info.distance,info.trial?'Unlimited':info.weekend?'9 laps':'3 laps');
-    assert.equal(info.field,info.trial?'Solo':'7 cars');
+    assert.equal(info.field,info.trial?'Solo':'7 cars · 6 rivals');
     assert.equal(roadDetails(format,{...state,wet:true}).lighting,'wet');
     assert.equal(roadDetails(format,{...state,dynamic:false,golden:true}).lighting,'golden');
     if(info.weekend)assert.match(describeCircuit(0,info),/Sun → Rain → Sun/);
@@ -131,4 +132,31 @@ test('preview weather and distance reflect the actual road session',()=>{
     {name:'Borealis Sound',conditions:'Aurora',special:true});
   assert.match(sheet,/Borealis Sound.*Aurora/);
   assert.doesNotMatch(sheet,/Port Azur|Wet tyres/);
+});
+
+import {roadFields,eventFields,fieldLabel,fieldItem} from '../src/field.js';
+import {loadSave} from '../src/saves.js';
+test('field selector counts the player and wraps in both directions',()=>{
+  assert.deepEqual(roadFields,[2,3,4,5,6,7]);
+  assert.deepEqual(eventFields,[1,2,3,4,5]);
+  for(const fields of [roadFields,eventFields]){
+    for(const [i,n] of fields.entries()){
+      let current;
+      const [name,change,,value]=fieldItem(fields,n,cars=>current=cars);
+      assert.equal(name,'Field');
+      assert.equal(value,n===1?'Solo':n===2?'2 cars · 1 rival':n+' cars · '+(n-1)+' rivals');
+      change(-1);assert.equal(current,fields.at(i-1));
+      change(1);assert.equal(current,fields[(i+1)%fields.length]);
+    }
+  }
+});
+test('legacy, valid and malformed road fields affect only standalone Grands Prix',()=>{
+  for(const roadCars of [undefined,null,'4',true,1,2,2.1,3,4,5,6,7,8,[2]]){
+    const storage={getItem:()=>JSON.stringify({settings:{roadCars}})};
+    const {settings}=loadSave(storage,'riviera-08',{roadCars:7});
+    assert.equal(settings.roadCars,roadFields.includes(roadCars)?roadCars:7);
+    assert.equal(roadDetails('Grand Prix',settings).field,fieldLabel(settings.roadCars));
+    assert.equal(roadDetails('Time trial',settings).field,'Solo');
+    assert.equal(roadDetails(weekendFormat,settings).field,'7 cars · 6 rivals');
+  }
 });

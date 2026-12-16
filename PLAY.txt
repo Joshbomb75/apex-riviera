@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 4.11.3 | Offline
+Windows x64 | 4.11.4 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -58,10 +58,23 @@ Open Garage with G, Y or the Garage button before or after confirming.
 You can change paint, chassis and setup against the circuit you see.
 On return, you can keep browsing or start the race you confirmed.
 
-Format switches between Grand Prix, Time trial and Race weekend on
-the road. Browse to see your Garage car with each circuit’s equipment.
-Change Conditions to see the light and weather before starting. Changing
-shows the dry qualifying session. Earthrise uses orbital lighting.
+On roads, Format switches between Grand Prix and Time trial. Choose
+Race setup > Sessions for one weekend, or Series > Championship on
+the main menu for a season of weekends. Use Conditions to preview the
+weather. Changing shows dry qualifying before the shower in the race.
+Earthrise uses orbital lighting.
+
+After visiting Sessions or returning to your last weekend race,
+Start race repeats the race with its weekend grid. On Format, press
+Right for Grand Prix or Left for Time trial. To reopen the weekend,
+go to Race setup > Sessions.
+
+In Race setup, change Field with Left / Right, the D-pad, the left
+stick or the arrows beside the value. Your car counts. A two-car
+race has one rival. Roads offer two to seven cars. Flight, Zero-G
+and Dive offer Solo or two to five. New saves start with full grids.
+The three roads share a choice, as do Canyon Flight and Frostfjord.
+Earthrise and Borealis Sound each remember their own field.
 
 Port Azur         2.81 km   12 turns   Harbour, tight streets and hills
 Col du Vent       4.60 km   13 turns   Alpine switchbacks and descents
@@ -78,7 +91,7 @@ field and best time.
 Race highlights your last standalone circuit. Confirm and choose Start
 to run it again. On roads, it remembers Grand Prix, Time trial or the
 race itself from a Race weekend. Choose a different road circuit for a
-three-lap Grand Prix with six rivals. Browsing, practice, qualifying,
+three-lap Grand Prix with your chosen field. Practice, qualifying,
 series and performance tests leave the shortcut alone. After a flight,
 dive or orbital race, Last race on Home identifies the repeat shortcut.
 The banner identifies the road you see.
@@ -97,9 +110,10 @@ qualifying grids. Time trial ghosts are specific to your chassis.
 
 ROAD RACE SETUP
 Choose a road circuit in Race, then open Race setup. Grand Prix starts a
-fresh three-lap sprint from seventh. Time trial gives you the whole road
-for as many laps as you want. Race weekend adds practice, qualifying and
-a choice of race distance, tyres, weather and damage.
+three-lap sprint from the back of your chosen field. Time trial gives
+you the whole road for as many laps as you want. Sessions opens a single
+weekend with practice, qualifying and a choice of race distance, tyres,
+weather and damage. Only the sprint uses your Grand Prix field.
 
 Use Conditions to choose Night rain, Sunny day or Golden hour. Each has
 separate records. Sunny day keeps a fixed sun. Golden hour runs from
@@ -180,12 +194,12 @@ data are local to this circuit, chassis and weather. Ghost and Live delta
 can be switched off separately. Invalid laps leave the reference intact.
 
 RACE WEEKEND
-Choose Race > Race setup > Race weekend on a road circuit. Practice runs
+Choose a road in Race, then Race setup > Sessions. Practice runs
 until you pause and choose Race weekend. Qualifying starts at 160 km/h.
 Accelerate to the timing line and drive one clean flying lap against six
 reference times. The grid saves locally by venue and conditions. An invalid
 qualifying lap puts you at the back. You can repeat qualifying. Practice
-and qualifying are optional.
+and qualifying are optional. The weekend race always has seven cars.
 
 Set Race distance to 3 or 9 laps. In the dry, use Start tyres to choose
 Soft for grip, Hard for endurance or Medium for balance. Night rain gives
@@ -322,12 +336,15 @@ Standings save after each completed round. Leaving an unfinished race
 keeps previous results. Choose New cup to reset the standings.
 
 CHAMPIONSHIP
-Open Series > Championship. Use Calendar, Race distance and Weather to
-choose three or six rounds, three or nine laps per race and a weather
-schedule. Mixed visits each circuit twice over six rounds, once by day
-and once in night rain. Choose Start season, then Race weekend. The
-scheduled track and weather load when you begin a session. Return to
-Garage on the main menu to change your chassis or livery.
+Open Series > Championship for three or six weekends. The calendar
+marks your next round and shows the points for each finishing place.
+Use Calendar, Race distance and Weather to choose the number of rounds,
+three or nine laps per race and a weather schedule. Over six rounds,
+Mixed visits each circuit by day and in night rain.
+
+Choose Start season, then Race weekend. The scheduled track and weather
+load when you begin a session. Return to Garage on the main menu to
+change your chassis or livery.
 
 Practice is unlimited. Your fastest clean lap saves at the line. Pause
 and select Race weekend to move on. Qualifying gives you a flying lap
@@ -365,7 +382,8 @@ Choose Canyon Flight, Frostfjord, Earthrise or Borealis Sound in Race.
 Open Race setup to check your gearbox, guidance and controls. Start
 Grand Prix uses these settings. Pause > Leave race returns to setup.
 
-Field       Choose 5 cars to race four rivals or Solo to practise.
+Field       Choose Solo or two to five cars. Best times stay separate
+            by field, circuit, conditions, distance and guidance class.
 Distance    Select 1 lap or 3 laps.
 Conditions  Choose Sunny day or Night rain for either flight. Borealis
             Sound offers Polar day or Aurora. Earthrise is always in orbit.

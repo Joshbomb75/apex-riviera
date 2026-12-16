@@ -22,8 +22,9 @@ function calendarBoard(s,icon,select=s.results.length){
       '<small>'+pad(i+1)+'</small>'+preview(venue).outline+'<b>'+venueName(venue)+'</b>'+
       '<span>'+icon(wet?'rain':'sun')+weather(wet)+'</span><strong class="'+medal(place)+'">'+status+'</strong></div>';
   }).join('');
-  return '<aside class="seasonBoard" id="calendar">'+heading('Season calendar',s.distance+' laps per race')+rounds+
-    '<footer><span>Rounds complete</span><b>'+s.results.length+' / '+s.rounds+'</b></footer></aside>';
+  return '<aside class="seasonBoard" id="calendar">'+heading('Season calendar',s.distance+' laps per race')+
+    '<div class="weekendPlan">Practice <span>→</span> Qualifying <span>→</span> Race</div>'+rounds+
+    '<footer>Race points <b>'+racePoints.join('　')+'</b></footer></aside>';
 }
 function championshipTable(s,table){
   const cells=rows=>rows.map(v=>'<span>'+v+'</span>').join('');
@@ -61,13 +62,15 @@ export function seasonMenus({panel,icon,row,home,returnToSeries=home,current,beg
       ['Keep season',()=>setup(3),'back'],['Replace season',start,'retry']
     ],'','This will replace the saved championship, including all its results. The Riviera Cup is separate.');
     const items=[
-      choice('Calendar','rounds',[6,3],['6 rounds','3 rounds'],0,'Race every circuit twice or run one weekend at each venue.'),
+      choice('Calendar','rounds',[6,3],['6 rounds','3 rounds'],0,'One or two weekends at each road circuit. Practice and qualifying are optional.'),
       choice('Race distance','distance',[3,9],['3 laps','9 laps'],1,'Longer races reward careful tyre use and pit strategy.'),
       choice('Weather','weather',['mixed','dry','wet'],titles,2,'Mixed includes sunny days and rainy nights. Conditions stay the same through each weekend.'),
       ['Start season',current()?confirm:start,'race',undefined,'Practice and qualifying are optional. Race results and grid positions save automatically.'],
       current()?['Back',()=>hub(),'back']:homeLink
     ];
-    panel('championship','Championship','New season   /   7 drivers',items,calendarBoard(draft,icon),'Choose your calendar and race conditions.',i);
+    const first=eventFor(draft);
+    panel('championship','Championship','New season   /   7 drivers',items,calendarBoard(draft,icon)+
+      row('Round 1 of '+draft.rounds,venueName(first.venue),true),'Choose your calendar and race conditions.',i);
   }
   function hub(i=0){
     const s=current();
@@ -85,7 +88,8 @@ export function seasonMenus({panel,icon,row,home,returnToSeries=home,current,beg
     panel('championship',next?'Championship':rank===1?'Champion':'Season complete',
       next?'Round '+pad(n+1)+' of '+pad(s.rounds)+'   /   '+venueName(next.venue):'Final standings   /   '+n+' races',
       items,calendarBoard(s,icon)+winner+
-      stats([['Your rank',n?'P'+rank:'—'],['Points',me.points],['Podiums',me.podiums]]),'Return to the main menu.',i);
+      stats([['Your rank',n?'P'+rank:'—'],['Points',me.points],['Podiums',me.podiums]])+
+      row('Rounds complete',n+' / '+s.rounds),'Return to the main menu.',i);
   }
   function standings(){
     const s=current(),table=seasonStandings(s);

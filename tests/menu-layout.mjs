@@ -91,7 +91,7 @@ try{
    localStorage.setItem('riviera-08',JSON.stringify({settings:{venue:innerWidth===2560?'summit':'azur',wet:true}}))
  })
  for(const [width,height] of [[1280,720],[800,540],[1680,720],[1024,768],[2560,1440]]){
-   const loaded=width===2560?'summit':'azur'
+   let loaded=width===2560?'summit':'azur'
    await page.setViewportSize({width,height})
    await page.goto('http://localhost/menu')
    await page.waitForSelector('#panel.home')
@@ -107,7 +107,7 @@ try{
          range.selectNodeContents(x)
          return range.getBoundingClientRect()
        }
-       const nodes=Array.from(document.querySelectorAll('#choices button,#footer>div,#heading,#subtitle,#note,.flightHelp #extra .row,.flightHelp #extra p,#survey header,#survey strong,#survey svg,#survey>div,#event,#version,#brand,#sheet')).filter(el=>rect(el).width>0)
+       const nodes=Array.from(document.querySelectorAll('#choices button,#footer>div,#heading,#subtitle,#note,.flightHelp #extra .row,.flightHelp #extra p,#survey header,#survey strong,#survey svg,#survey>div,#survey footer,#event,#version,#brand,#sheet,.seasonBoard,:is(.championship,.round,.standings) #extra>.row')).filter(el=>rect(el).width>0)
        const overlaps=(a,b)=>a.left+1<b.right&&a.right-1>b.left&&a.top+1<b.bottom&&a.bottom-1>b.top
        const name=node=>node.id||node.textContent.slice(0,15)||node.tagName
        const issues=[]
@@ -123,6 +123,36 @@ try{
      })
      if(mistakes.length||[800,1280,2560].includes(width)||['home','race'].includes(name))await page.screenshot({path:out+'/'+name+width+'.jpg',quality:90})
      assert.deepEqual(mistakes,[],width+' '+name)
+   }
+   const seasonShot=async name=>{
+     const check=async label=>{
+       const problems=await page.evaluate(()=>{
+         const issues=[]
+         const rect=s=>document.querySelector(s).getBoundingClientRect()
+         const board=document.querySelector('.seasonBoard,.round #survey')?.getBoundingClientRect()
+         const gutter=rect('#footer').top
+         if(board&&(board.left<rect('.sheet').right||board.top<0||board.bottom>gutter))issues.push('circuit or standings board')
+         // Measure the actual help text. Its last line can extend beyond
+         // the fixed-height note, especially when a controller is active.
+         const selected=document.querySelector('#choices .active')
+         for(const button of document.querySelectorAll('#choices button')){
+           button.focus()
+           const range=document.createRange()
+           range.selectNodeContents(document.querySelector('#note'))
+           if(range.getBoundingClientRect().bottom>gutter)issues.push(button.textContent+' help')
+         }
+         selected.focus()
+         return issues
+       })
+       assert.deepEqual(problems,[],width+' '+label)
+       await shot(label)
+     }
+     await check(name)
+     if(width===800){
+       await page.setViewportSize({width,height:450})
+       await check(name+'-short')
+       await page.setViewportSize({width,height})
+     }
    }
    await shot('home')
    const heights=await page.locator('#choices button:not(.quit)').evaluateAll(nodes=>{
@@ -225,7 +255,19 @@ try{
          await scene(id,condition,loaded)
          if(id==='orbit')assert.equal(await conditionsRow.count(),0)
          else await option('Conditions',weather(id,condition))
-         if(n===0)await shot(i===courses.length-1?'setup':'setup-'+id)
+         if(n===0){
+           await shot(i===courses.length-1?'setup':'setup-'+id)
+           assert.match(await page.textContent('#footer'),/Navigate.*Adjust.*Select.*Back/)
+           const field=button('Field')
+           const bounds=await field.locator('i svg').first().boundingBox()
+           for(let cars=road?6:4;cars>=1;cars--){
+             await page.mouse.click(bounds.x+bounds.width/2,bounds.y+bounds.height/2)
+             const n=road&&cars===1?7:cars
+             await option('Field',n===1?'Solo':n+' cars · '+(n-1)+(n===2?' rival':' rivals'))
+             assert.deepEqual(await field.locator('i svg').first().boundingBox(),bounds,'Field arrow moved')
+           }
+           if(!road)await key('ArrowLeft')
+         }
          if(!road&&n===0){
            await click(id==='dive'?'Dive controls':'Flight controls')
            assert.match(await page.textContent('#extra'),/Look around.*LB.*Telemetry.*D-pad down/)
@@ -258,7 +300,15 @@ try{
        await option('Format','Grand Prix')
        await button('Format').focus();await key('ArrowRight');await option('Format','Time trial')
        assert.equal(await button('Start Time trial').count(),1)
-       await key('ArrowRight');await option('Format','Race weekend')
+       await key('ArrowRight');await option('Format','Grand Prix')
+       await click('Race setup')
+       assert.equal(await button('Race weekend').count(),0)
+       await click('Sessions');await page.waitForSelector('#panel.weekend');await active('Practice')
+       loaded=id
+       assert.match(await page.textContent('#footer'),/Navigate.*Adjust.*Select.*Back/)
+       await shot('weekend-'+id)
+       await key('Escape');await active('Sessions')
+       await key('Escape');await active('Race setup')
        await conditionsRow.focus();await key('ArrowRight');await key('ArrowRight')
        await option('Conditions','Changing')
        await scene(id,'changing',loaded)
@@ -270,7 +320,7 @@ try{
        await scene(id,'changing',loaded)
        await key('Enter');await active('Start race');await preview(name)
        await key('g');await click('Done');await active('Garage');await preview(name)
-       await option('Format','Race weekend');await option('Conditions','Changing')
+       await option('Format','Weekend race');await option('Conditions','Changing')
        assert.match(await page.textContent('#survey header'),/Sun.*Rain.*Sun/i)
        await click('Race setup');await scene(id,'changing',loaded);await key('Escape')
        await conditionsRow.focus()
@@ -295,6 +345,29 @@ try{
    await click('Series');await shot('series')
    for(const name of ['Riviera Cup','Championship','World Tour']){
      await click(name)
+     if(name==='Championship'){
+       assert.match(await page.textContent('#footer'),/Navigate.*Adjust.*Select.*Back/)
+       await shot('championship')
+       await click('Calendar')
+       assert.equal(await page.locator('.calendarEntry').count(),3)
+       await shot('championship-3')
+       await click('Start season')
+       await click('Race weekend');await active('Practice')
+       assert.equal(await page.locator('#survey svg').count(),2)
+       assert.equal(await button('Start tyres').count(),1)
+       await seasonShot('round')
+       await key('Escape');await click('Standings')
+       await seasonShot('standings')
+       await key('Escape');await click('New season')
+       await click('Weather');await click('Weather')
+       await option('Weather','Night rain')
+       await click('Start season');await active('Keep season')
+       await seasonShot('replace')
+       await click('Replace season');await click('Race weekend')
+       assert.equal(await button('Start tyres').count(),0)
+       await seasonShot('round-wet')
+       await key('Escape')
+     }
      await key('Escape')
      assert.ok((await page.locator('#panel.series button.active').textContent()).startsWith(name))
    }

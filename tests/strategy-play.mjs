@@ -36,7 +36,7 @@ try{
   await page.goto('http://localhost/strategy');
   await page.waitForSelector('#panel.home');
   const click=name=>page.evaluate(name=>[...document.querySelectorAll('#choices button')].find(b=>b.textContent.startsWith(name)).click(),name);
-  await click('Race');await click('Port Azur');await click('Race setup');await click('Race weekend');
+  await click('Race');await click('Port Azur');await click('Race setup');await click('Sessions');
   await click('Race weather');
   await click('Race weather');
   await click('Race distance');
@@ -90,6 +90,28 @@ try{
   assert.equal(await count(),1);
   await page.keyboard.press('Enter');
   assert.equal(await count(),1);
+  // Restoring driver preferences at pause does not reconfigure the race.
+  await page.reload();await page.waitForSelector('#panel.home');
+  await click('Race');await click('Port Azur');await click('Race setup');
+  await click('Field');await click('Grand Prix');await page.waitForSelector('#hud');
+  assert.equal(await page.textContent('#field'),'/ 2');
+  const resetAndRestart=async()=>{
+    await page.keyboard.press('Escape');await click('Settings');
+    await click('Restore defaults');await click('Restore defaults');
+    await page.keyboard.press('Escape');await click('Restart');
+    await page.waitForSelector('#hud');
+  };
+  await resetAndRestart();
+  assert.equal(await page.textContent('#field'),'/ 2');
+  await page.keyboard.press('Escape');await click('Main menu');
+  await click('Race');await click('Port Azur');await click('Race setup');await click('Sessions');
+  await click('Race weather');await click('Race weather');await click('Race distance');
+  await click('Start race');await page.keyboard.press('Enter');
+  await page.waitForSelector('#hud');await resetAndRestart();
+  assert.equal(await page.textContent('#field'),'/ 7');
+  assert.equal(await page.textContent('#laps'),'/ 9');
+  assert.equal(await page.isVisible('#weather'),true);
+  assert.equal(await page.evaluate(()=>inspect().settings.roadCars),2);
   assert.deepEqual(errors,[]);
   console.log('Race weekend, changing skies, forecast, strategy selection and return to fixed conditions passed.');
 }finally{await browser.close()}

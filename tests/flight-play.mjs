@@ -7,6 +7,7 @@ import {build} from 'esbuild';
 import {chromium} from 'playwright-core';
 import {flightCourse} from '../src/flight/course.js';
 import {gates as rings} from '../src/orbit/course.js';
+import {duration} from '../src/session.js';
 
 const main=file('src/main.js','utf8').replaceAll('requestAnimationFrame(loop)','window.nextFrame=loop');
 const clock=`
@@ -586,6 +587,7 @@ try{
   await key('h');await advance();assert.ok(!(await visible('#diveHUD')));await key('h');
   state=await advance(24);assert.ok(!state.p.air&&state.p.canopy===0);
   await advance(58);await page.keyboard.up('j');await mode('skyResults');
+  assert.equal(await text('#heading'),'Solo complete');
   assert.match(await text('#note'),/personal best/);
   await click('Watch replay');state=await advance(18);
   assert.ok(state.replay&&state.p.air&&state.p.route===2&&state.p.jets===1);
@@ -593,16 +595,56 @@ try{
   assert.match(await text('#diveFilm'),/Paused/);
   await key('Escape');await click('Leave race');await mode('hangar');
   const divePB=await diveSave();assert.ok(divePB.records['1111']>50);
+  const traceFor=cars=>page.evaluate(n=>localStorage.getItem('riviera-dive-ghost-21-011'+n+'1'),cars);
+  const soloTrace=await traceFor(1);
+  assert.ok(JSON.parse(soloTrace).frames.length>1);
   await openTest('Borealis Sound');
   assert.doesNotMatch(await text('#choices'),/Test flight/);
-  await click('Test full lap');await mode('sky');await advance(110);await mode('skyReport');
+  await click('Test full lap');await mode('sky');
+  assert.equal((await advance(1)).count,5,'Benchmarks keep four rivals on a Solo save');
+  await advance(109);await mode('skyReport');
   assert.match(await text('#extra'),/Water entry.*Under ice.*Resurfacing.*Coast road/);
   await key('Escape');await mode('focusTest');assert.deepEqual(await diveSave(),divePB);
   await leaveTest();
   assert.deepEqual(await orbitSave(),pb);
   await setupEvent('Borealis Sound');
   assert.equal(await option('Guidance'),'Assisted');
-  await click('Field');await click('Distance');await click('Start Grand Prix');await mode('sky');
+  // A duel starts with an empty record even when Solo has a matching lap.
+  // A restart from Home must load both the exact field and its ghost.
+  const best=()=>text('#extra .row:last-child b');
+  assert.equal(await option('Field'),'Solo');
+  assert.equal(await best(),duration(divePB.records['1111']));
+  await click('Field');
+  assert.equal(await option('Field'),'2 cars · 1 rival');
+  assert.equal(await best(),duration(null));
+  await click('Start Grand Prix');await mode('sky');
+  await page.keyboard.down('j');await advance(110);await page.keyboard.up('j');
+  await mode('skyResults');
+  assert.match(await text('#heading'),/^P[12]\s+\/\s+2$/);
+  const duel=await diveSave();
+  assert.equal(duel.config.cars,2);
+  assert.equal(duel.config.solo,false);
+  assert.ok(duel.records['1121']>50);
+  assert.equal(duel.records['1111'],divePB.records['1111']);
+  assert.equal(await traceFor(1),soloTrace);
+  const duelTrace=await traceFor(2);
+  assert.ok(JSON.parse(duelTrace).frames.length>1);
+  await page.reload();await mode('home');
+  await click('Race');await key('Enter');
+  assert.match(await text('#survey'),/2 cars · 1 rival/);
+  await key('Enter');await mode('sky');
+  await page.keyboard.down('j');
+  assert.equal((await advance(19)).count,2);
+  await page.keyboard.up('j');
+  assert.match(await text('#diveDelta'),/vs ghost/);
+  await key('Escape');await click('Leave race');await mode('hangar');
+  assert.equal(await best(),duration(duel.records['1121']));
+  await key('Home');await key('ArrowDown');await key('ArrowLeft');
+  assert.equal(await option('Field'),'Solo');
+  assert.equal(await best(),duration(divePB.records['1111']));
+  await key('ArrowLeft');
+  assert.equal(await option('Field'),'5 cars · 4 rivals');
+  await click('Distance');await click('Start Grand Prix');await mode('sky');
   await page.keyboard.down('j');
   state=await advance(23);
   assert.equal(state.count,5);
@@ -614,6 +656,9 @@ try{
   const grandPrix=await diveSave();
   assert.ok(grandPrix.records['1103']>190);
   assert.equal(grandPrix.records['1111'],divePB.records['1111']);
+  assert.equal(grandPrix.records['1121'],duel.records['1121']);
+  assert.equal(await traceFor(1),soloTrace);
+  assert.equal(await traceFor(2),duelTrace);
   await key('Escape');await mode('hangar');await leaveSetup();
   console.log('Borealis Sound deep dive, replay, full lap, records and road return passed.');
 
@@ -627,13 +672,17 @@ try{
     assert.deepEqual(await page.evaluate(()=>window.roadRun()),['race',9,false,true]);
   };
   await click('Race');await click('Col du Vent');
-  await click('Format');await click('Format');
+  await click('Race setup');await click('Sessions');await mode('weekend');
+  await key('Escape');await mode('raceSetup');
+  assert.match(await text('#choices button.active'),/^Sessions/);
+  await key('Escape');await mode('venues');
+  assert.equal(await option('Format'),'Weekend race');
   await click('Conditions');await click('Conditions');
   assert.match(await text('#survey header'),/Sun.*Rain.*Sun/);
   await click('Race setup');
-  assert.match(await text('#choices button.active'),/^Race weekend.*Changing/);
-  assert.deepEqual(await page.locator('#choices button i').allTextContents().then(rows=>rows.slice(0,2)),
-    ['Sunny day','Sunny day']);
+  assert.match(await text('#choices button.active'),/^Sessions.*Changing/);
+  assert.deepEqual(await page.locator('#choices button i').allTextContents().then(rows=>rows.slice(0,3)),
+    ['Sunny day','7 cars · 6 rivals','Sunny day']);
   await key('Enter');await mode('weekend');
   assert.equal((await shortcut()).course,'dive');
   await click('Start race');await checkWeekend();

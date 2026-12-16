@@ -33,13 +33,18 @@ import {FlightAudio} from './audio.js';
 import {DiveGhost} from '../tour/trace.js';
 import {step,duration} from '../session.js';
 import {object,readSlot,writeProgress} from '../storage.js';
+import {eventFields,eventSize,fieldItem,fieldLabel} from '../field.js';
 
 const station={name:'Earthrise',launch,landing,length:orbitalLength,gates:orbitalGates};
-const defaults={course:'canyon',approach:'manual',wet:false,assist:true,followRoad:true,solo:false,laps:1,view:1};
+// Keep the old Solo flag in saves for earlier builds. World Tour and
+// performance tests always borrow the full grid, even on a Solo profile.
+const field=cars=>({cars,solo:cars===1});
+const fullGrid=field(eventFields.at(-1));
+const defaults={course:'canyon',approach:'manual',wet:false,assist:true,followRoad:true,...fullGrid,laps:1,view:1};
 const views=[0,1,2,3].map(view=>eventViews[drivingView(view)]);
 const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
 const row=(name,value)=>'<div class="row"><span>'+name+'</span><b>'+value+'</b></div>';
-const presets=['wet','assist','solo','laps','view'];
+const presets=['wet','assist','laps','view'];
 const eventLimit=16*1024;
 export function restoreEvent(slot,orbital,dive,storage){
   const config={...defaults,view:orbital||dive?0:1},records={};
@@ -56,11 +61,12 @@ export function restoreEvent(slot,orbital,dive,storage){
     }
     // 1.9 stored a forced solo field. Keep its records and other choices,
     // but introduce the full grid once, until a driver picks a field.
-    if(dive&&saved.hasField!==true)config.solo=false;
-    // Old records encode weather, guidance, field and laps. Only Direct
+    const solo=dive&&saved.hasField!==true?false:saved.solo;
+    Object.assign(config,field(eventSize({cars:saved.cars,solo})));
+    // Records encode weather, guidance, field and laps. Only Direct
     // times with active approach trim can carry the -land suffix.
     if(object(data?.records))for(const [k,t] of Object.entries(data.records)){
-      if(!/^(?:fjord-)?[01](?:[01][01][13]|0[01][13]-land)$/.test(k)||!Number.isFinite(t))continue;
+      if(!/^(?:fjord-)?[01](?:[01][0-4][13]|0[0-4][13]-land)$/.test(k)||!Number.isFinite(t))continue;
       const ms=Math.round(t*1000);
       if(ms>0&&Number.isSafeInteger(ms))records[k]=t;
     }
@@ -107,13 +113,13 @@ export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onSt
     // Temporary tour settings must never replace the standalone event.
     const {followProfile,...options}=request;
     round={original:{...config},award,done,override:!followProfile};
-    Object.assign(config,options);
+    Object.assign(config,options,fullGrid);
     config.view=settings.view;
     start(false);
   }
   function surveyLap(options,number,done){
     survey={original:{...config},number,done};
-    Object.assign(config,options,{assist:true,solo:false,view:0,laps:1});
+    Object.assign(config,options,fullGrid,{assist:true,view:0,laps:1});
     start('lap');
   }
   function completeSurvey(rows,message=''){
@@ -140,7 +146,7 @@ export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onSt
   function summary(id){
     const preview={...config,course:courseId(id)};
     syncDriver(preview,settings);
-    return {conditions:conditions(),lighting:lighting(),best:personal(projected(preview)),field:config.solo?'Solo':'5 cars',
+    return {conditions:conditions(),lighting:lighting(),best:personal(projected(preview)),field:fieldLabel(config.cars),
       controls:brief(preview),format:'Grand Prix',distance:config.laps===1?'1 lap':'3 laps'};
   }
   function cycleWeather(){
@@ -177,7 +183,10 @@ export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onSt
     };
     const {length,name,gates}=route();
     items.push(['Start Grand Prix',()=>start(false),'go',undefined,error||brief(config)]);
-    items.push(['Field',change('solo'),null,config.solo?'Solo':'5 cars','Race four rivals or practise alone. Each field has its own records.']);
+    items.push(fieldItem(eventFields,config.cars,cars=>{
+      Object.assign(config,field(cars));
+      save();menu(1);
+    }));
     items.push(['Distance',change('laps',[1,3]),null,config.laps===1?'1 lap':'3 laps',dive?'Each lap combines a dive, the wet hairpin and a run along the seawall.':'Each lap combines one flight with a road section.']);
     if(!orbital)items.push(['Conditions',change('wet'),null,conditions(),dive?'Drive in polar daylight or follow the station lights under the aurora.':'Night rain reduces grip on the road and strengthens crosswinds.']);
     const guidanceRow=items.length,choice=guidanceIndex(config);
@@ -262,7 +271,7 @@ export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onSt
     sample.kind=test;
     sample.width=renderer.domElement.width;
     sample.height=renderer.domElement.height;
-    race=new Race({...config,assist:true,solo:false,laps:1});
+    race=new Race({...config,...fullGrid,assist:true,laps:1});
     race.countdown=0;
     clip=null;
     hidden=false;
@@ -381,7 +390,7 @@ export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onSt
   }
   function results(){
     hud.hide();rumble.stop();sound.mute();keys.clear();
-    const headline=config.solo?'Grand Prix complete':'P'+race.position+'  /  '+race.cars.length;
+    const headline=race.cars.length===1?'Solo complete':'P'+race.position+'  /  '+race.cars.length;
     const status=!saved?'Storage unavailable. This time is kept in memory.':race.player.resets?'Recovered '+race.player.resets+(race.player.resets===1?' time':' times')+'. Complete a clean race to set a record.':
       record?'New personal best for this field, distance, weather and guidance level.':'All gates cleared on every lap.';
     const replayButton=['Watch replay',watch,'film'];

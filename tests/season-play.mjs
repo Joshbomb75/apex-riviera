@@ -1,4 +1,4 @@
-// Local integration run: node tests/season-play.mjs. The browser runs the
+// Run node tests/season-play.mjs after building. The browser runs the
 // game UI and real 120 Hz practice, qualifying and race sessions. Only the
 // 3D renderer is replaced so six full weekends do not require a fast GPU.
 import assert from 'node:assert/strict';
@@ -16,7 +16,7 @@ import {createTrack} from './track.js';
 function createGraphics(el,settings) {
   const track=createTrack(null,settings.venue);
   track.setLights=()=>{};
-  return {renderer:{domElement:el},track,draw(){},updateSettings(){},dispose(){}};
+  return {renderer:{domElement:el,getContext:()=>null},track,draw(){},updateSettings(){},dispose(){}};
 }
 `) + `
 // Run only to just before the timing line. The game's normal animation loop
@@ -40,6 +40,7 @@ window.seasonTest={
     const s=session;
     return {
       stage:s.stage,venue:s.track.id,wet:s.race.wet,distance:s.totalLaps,
+      golden:settings.golden,dynamic:!!s.weather,personal:best,
       grid:s.grid,order:s.order.map(c=>c.id),lapTimes:s.laps,valid:s.lapValid,
       times:s.race.cars.map(c=>s.results.get(c)??null),finish:s.finishTime,
       bestLap:Number.isFinite(s.bestLap)?s.bestLap:null,
@@ -53,7 +54,7 @@ const bundle = await build({
   stdin:{contents:js, resolveDir:resolve('src')}, write:false, bundle:true, format:'iife'
 });
 const html = source('index.html').replace(/<meta http-equiv=.*?>/,'')
-  .replace('<!--style-->',()=>'<style>'+source('style.css')+'</style>')
+  .replace('<!--style-->',()=>readFileSync('dist/index.html','utf8').match(/<style>.*?<\/style>/s)[0])
   .replace('<!--bundle-->',()=>'<script>'+bundle.outputFiles[0].text+'</script>');
 
 const old = {
@@ -240,9 +241,18 @@ try {
   assert.equal(await page.locator('.seasonStats strong').first().textContent(),'P'+rank);
   assert.ok(!(await page.locator('#choices button').allTextContents()).some(b=>b.startsWith('Race weekend')));
   await go('Round results','archive');
-  // Archive opens on the latest round. Cycle through the entire calendar.
+  // The compact stylesheet must keep the results alongside the summary.
+  // A transformed sheet used to move the table on top of the controls.
+  const viewport=page.viewportSize();
+  await page.setViewportSize({width:800,height:450});
+  await page.evaluate(()=>document.fonts.ready);
   for(const result of completed){
     await click('Round');
+    const table=await page.locator('#roundRecord').boundingBox();
+    const sheet=await page.locator('.sheet').boundingBox();
+    const footer=await page.locator('#footer').boundingBox();
+    assert.ok(table.x>sheet.x+sheet.width&&table.x+table.width<=800,'Archive columns overlap or overflow');
+    assert.ok(table.y>=0&&table.y+table.height<footer.y,'Archive table clipped or over footer');
     const finish=result.order.indexOf(0);
     const row=page.locator('#roundRecord .resultLine.player');
     assert.equal(await row.locator('strong').first().textContent(),String(finish+1).padStart(2,'0'));
@@ -254,6 +264,7 @@ try {
     assert.equal(details['Pit stops'],String(result.stops));
     assert.equal(details.Penalty,'+'+result.penalty+' s');
   }
+  await page.setViewportSize(viewport);
   await go('Back','championship');
   await go('New season','championship');
   await go('Start season','replaceSeason');
@@ -263,6 +274,73 @@ try {
   assert.deepEqual((await saved()).cup,old.cup);
   assert.deepEqual((await saved()).qualifications,old.qualifications);
   assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('riviera-07'))),old);
+  // A three-round calendar must not replace the weather, field, personal
+  // best or qualifying grid used by a standalone shortcut. Cover quitting
+  // a round and going straight from Championship to another series.
+  const back=()=>page.keyboard.press('Escape');
+  for(const sky of ['wet','golden','changing']){
+    const wet=sky==='wet',golden=sky==='golden',dynamic=sky==='changing';
+    const settings={...old.settings,wet,golden,dynamic,roadCars:2,distance:9};
+    const records={'dune-wet':92.345,'dune-dry':91.235,'dune-golden':94.731,'azur-wet':61.205,'azur-dry':50.123};
+    const quick={course:'dune',road:'dune',trial:false,weekend:dynamic};
+    const fixture={...old,settings,records,cup:[],season:null};
+    await page.evaluate(({fixture,quick})=>{
+      localStorage.setItem('riviera-08',JSON.stringify(fixture));
+      localStorage.setItem('riviera-last-race',JSON.stringify(quick));
+    },{fixture,quick});
+    const preserved=async()=>{
+      const save=await saved(),s=save.settings;
+      assert.deepEqual([s.wet,s.golden,s.dynamic,s.distance,s.roadCars],[wet,golden,dynamic,9,2]);
+      assert.deepEqual(save.records,records);
+      assert.deepEqual(save.qualifications,old.qualifications);
+      assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('riviera-last-race'))),quick);
+      assert.equal(save.season.rounds,3);
+    };
+    await page.reload();await panel('home');
+    await go('Series','series');await go('Championship','championship');
+    await click('Calendar');
+    assert.equal(await page.locator('#calendar .calendarEntry').count(),3);
+    assert.match(await page.textContent('#calendar'),/Practice → Qualifying → Race.*Port Azur.*Next.*Race points/);
+    if(!wet){await click('Weather');await click('Weather')}
+    await go('Start season','championship');
+    const round=async()=>{
+      await go('Race weekend','round');
+      const grid=await start('Start race','race');
+      assert.deepEqual([grid.order.length,grid.wet,grid.golden,grid.dynamic,grid.personal],
+        [7,!wet,false,false,records[wet?'azur-dry':'azur-wet']]);
+      await preserved();
+    };
+    await round();
+    await resume();
+    for(const series of ['Riviera Cup','World Tour']){
+      await round();
+      await pauseToHub();await back();await panel('series');
+      await click(series);
+      if(series==='Riviera Cup'){
+        const cup=await start('Race Port Azur','cup');
+        assert.deepEqual([cup.order.length,cup.wet,cup.golden,cup.dynamic],[7,wet,golden,false]);
+        await back();await go('Riviera Cup','cup');
+      }else{
+        const tour=await start('Start round','world');
+        assert.equal(tour.order.length,5);
+        await back();await go('World Tour','worldTour');
+      }
+      await preserved();
+      await back();await panel('series');await go('Championship','championship');
+    }
+    await go('Main menu','home');
+    await click('Settings');await click('Graphics');await click('Performance test');
+    await click('Quick sample');await page.waitForSelector('#hud');
+    assert.equal((await inspect()).order.length,7);
+    await back();await panel('tests');await preserved();
+    await page.reload();await panel('home');await click('Race');
+    assert.equal(await page.textContent('#survey strong'),'Sirocco Park');
+    await click('Sirocco Park');
+    const repeat=await start(dynamic?'Start race':'Start Grand Prix',dynamic?'race':undefined);
+    assert.deepEqual([repeat.order.length,repeat.wet,repeat.golden,repeat.dynamic,repeat.personal],
+      [dynamic?7:2,wet,golden,dynamic,records['dune-'+(dynamic?'dry':sky)]]);
+    console.log('Standalone',sky,'preserved through Championship, Cup, Tour, quick sample and reload.');
+  }
   assert.deepEqual(errors,[]);
   console.log('Season migration, calendar, practice, qualifying, pause, reload, six classifications, points and archive passed.');
 } finally {await browser.close()}

@@ -9,6 +9,7 @@ import {approachMode,approachBlend} from '../flight/approach.js'
 import {dockIssue,dockLimits,dockSpeed,borderline,captureEnd} from './dock.js'
 import {orient,magnet} from './systems.js'
 import {Race} from '../physics.js'
+import {eventSize} from '../field.js'
 import {transmission,resetTransmission} from '../transmission.js'
 import {resetTyres,wheelbase,wrap} from '../tyres.js'
 import {prepareRide,suspension} from '../suspension.js'
@@ -219,13 +220,13 @@ function fly(c,rates,dt,input,limit,trim){
 }
 
 export class OrbitRace {
-  constructor({approach,assist=true,solo=false,laps=1}={}){
+  constructor({approach,assist=true,cars,solo=false,laps=1}={}){
     this.course='orbit'
     this.wet=false
     this.assist=assist
     this.approach=approachMode({assist,approach})
     this.totalLaps=laps===3?3:1
-    this.road=new Race(track,solo?0:4,false,{roadSpec:false})
+    this.road=new Race(track,eventSize({cars,solo})-1,false,{roadSpec:false})
     this.road.wall=width/2-1.2
     // Grip is provided by the ring's magnetic deck. On the arc, camber
     // supports part of the turn, while the rotating frame pushes outward.

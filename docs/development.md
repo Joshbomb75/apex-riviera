@@ -12,6 +12,17 @@ npm test
 npm run build
 ```
 
+## 4.11.4 field and season checks
+
+After building, set `CHROME` to a Chromium executable. Run these from the repository root.
+
+- `npm test` checks [field labels and wrapping](../tests/paddock-unit.mjs), save validation, [event records](../tests/field-records.mjs), ghost keys, guidance, handling and replay.
+- `npm run test:field` runs all 38 grids in [simulation](../tests/field-race.mjs) and [Chromium](../tests/field-play.mjs), plus [manual and assisted landings](../tests/field-landings.mjs). Set `FIELD_REPORT=1` for the measured crossing times, spacing and landing diagnostics. The browser uses a controlled clock and substitute renderers to drive complete races, check map dots and standings and start rematches.
+- `node tests/menu-layout.mjs` checks the dry and wet round layouts, standings and season replacement prompt. It measures the instructions under each action and repeats the compact screens at 800×450. `npm run test:season` checks the archive at that size after finishing six rounds.
+- `npm run test:season`, `node tests/strategy-play.mjs`, `node tests/preview-grid.mjs`, `npm run test:world` and `npm run test:flight` check three- and six-round calendars, weather, saved grids, series rules, old records and relaunch. The [Windows workflow](../.github/workflows/windows.yml) runs the field matrix before packaging and checks reduced and full grids in the extracted app on a Windows runner.
+
+The [playtest notes](playtests/4.11.4.md) include the driver routes and remaining physical checks. The [field selector](../src/field.js) uses total cars including the player. The road simulation takes a rival count. The event record key keeps 0 for the original five-car grid and 1 for Solo, with 2 through 4 for the new fields.
+
 ## 4.10.2 menu continuity
 
 Home, Race and Garage share the same camera path in car coordinates and one animation clock. The Home circuit keeps its live grid when the light matches. For other views, the game prepares images and models during idle time. The current scene keeps moving while the next image decodes. A 280 ms blend changes lighting and scenery. The moving grid and preview align during their overlap. The car then banks, floats or dips, using the race equipment for that event.

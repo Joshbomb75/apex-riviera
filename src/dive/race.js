@@ -8,6 +8,7 @@ import {
 import {approachMode,approachBlend} from '../flight/approach.js'
 import {resistance,buoyancy,wakeAt} from './hydrodynamics.js'
 import {Race} from '../physics.js'
+import {eventSize} from '../field.js'
 import {resetTyres,wheelbase,wrap} from '../tyres.js'
 import {transmission} from '../transmission.js'
 import {prepareRide,suspension} from '../suspension.js'
@@ -224,13 +225,13 @@ function swim(c,p,input,dt,{offset,limit,wakeX,wakeY,turbulence},guide){
 }
 
 export class DiveRace {
-  constructor({approach,assist=true,solo=false,laps=1,wet=false}={}){
+  constructor({approach,assist=true,cars,solo=false,laps=1,wet=false}={}){
     this.course='dive'
     this.wet=wet // Aurora variant. Road wetness comes from the slipway.
     this.totalLaps=laps===3?3:1
     this.assist=assist
     this.approach=approachMode({assist,approach})
-    this.road=new Race(track,solo?0:4,false,{roadSpec:false})
+    this.road=new Race(track,eventSize({cars,solo})-1,false,{roadSpec:false})
     this.road.wall=width/2-1.2
     this.road.enableWeather()
     // Feed carried water into the actual tyre contact patches. On the

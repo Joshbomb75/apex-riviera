@@ -2,13 +2,17 @@
 // Manual's controls and records. Assist has its own event times.
 import {dockIssue} from '../orbit/dock.js'
 import {dockCorrection} from '../orbit/guidance.js'
+import {eventSize} from '../field.js'
 
 export const approaches=['manual','cues','assist']
 export const approachMode=({assist,approach})=>
   !assist&&approaches.includes(approach)?approach:'manual'
 export function eventKey(config){
-  const {course,wet,assist,solo,laps}=config
-  return (course==='fjord'?'fjord-':'')+[+wet,+assist,+solo,laps].join('')+
+  const {course,wet,assist,laps}=config
+  // The original solo bit used 0 for five cars and 1 for Solo.
+  // Keep both keys intact and use 2, 3 and 4 for the new fields.
+  const cars=eventSize(config)
+  return (course==='fjord'?'fjord-':'')+[+wet,+assist,cars===5?0:cars,laps].join('')+
     (approachMode(config)==='assist'?'-land':'')
 }
 

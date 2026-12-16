@@ -7,6 +7,7 @@ import {
 } from './ground.js'
 import {approachMode,approachBlend} from './approach.js'
 import {Race} from '../physics.js'
+import {eventSize} from '../field.js'
 import {transmission, resetTransmission} from '../transmission.js'
 import {resetTyres, wheelbase} from '../tyres.js'
 import {prepareRide, suspension} from '../suspension.js'
@@ -158,7 +159,7 @@ function fly(c, dt, steer, pitch, race) {
 }
 
 export class CanyonRace {
-  constructor({approach,wet=false, assist=true, solo=false, laps=1, course='canyon'}={}) {
+  constructor({approach,wet=false, assist=true, cars, solo=false, laps=1, course='canyon'}={}) {
     const route=this.route=flightCourse(course)
     this.course=route.id
     const {length,width,curvature,rampAngle}=route
@@ -167,11 +168,12 @@ export class CanyonRace {
     this.assist = assist
     this.approach=approachMode({assist,approach})
     this.totalLaps = laps===3 ? 3 : 1
-    this.road = new Race(track, solo ? 0 : 4, wet, {roadSpec:false})
+    this.road = new Race(track, eventSize({cars,solo})-1, wet, {roadSpec:false})
     this.road.slope = d => { d.grade = -g*sin(rampAngle(d.s)); d.bank = 0 }
     this.cars = this.road.cars.map(d => {
-      Object.assign(d,{frontWing:5,rearWing:5,bias:.61,springs:5,pressure:23})
-      return car(d.id)
+      const c=car(d.id)
+      Object.assign(d,{s:c.s,x:c.x,frontWing:5,rearWing:5,bias:.61,springs:5,pressure:23})
+      return c
     })
     this.player = this.cars[0]
     this.order = this.cars.slice().reverse()

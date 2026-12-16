@@ -46,7 +46,7 @@ try{
   page.on('pageerror',error=>errors.push(error.message));
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
   await page.addInitScript(()=>{
-    localStorage.setItem('riviera-08',JSON.stringify({settings:{
+    if(!localStorage.getItem('riviera-08'))localStorage.setItem('riviera-08',JSON.stringify({settings:{
       venue:'summit',chassis:1,livery:3,wet:true,films:false,music:0,volume:0
     }}));
     window.firstFrame=({course,chassis,livery,wet,golden},race)=>{
@@ -60,6 +60,24 @@ try{
   const click=name=>page.locator('#choices button').filter({hasText:new RegExp('^'+name)}).first().click();
   const back=()=>page.keyboard.press('Escape');
   const recent=()=>page.evaluate(()=>localStorage.getItem('riviera-last-race'));
+  // Older saves use the road they arrived on when no last start exists.
+  // Loading a different venue for Sessions or a calendar must not silently
+  // change that fallback on relaunch, even before a first standalone race.
+  const reload=async()=>{
+    await page.reload();await page.waitForSelector('#panel.home');
+    assert.equal(await recent(),null);
+    assert.equal(await page.textContent('#choices button:first-child i'),'Col du Vent');
+  };
+  await click('Race');await click('Sirocco Park');await click('Race setup');await click('Sessions');
+  await page.waitForSelector('#panel.weekend');
+  await back();await back();await back();await back();
+  await reload();
+  assert.match(await page.textContent('#event'),/Sirocco Park/);
+  await click('Series');await click('Championship');await click('Start season');
+  await click('Race weekend');await click('Start race');await page.waitForSelector('#hud');
+  await reload();
+  assert.match(await page.textContent('#event'),/Port Azur/);
+  assert.match(await page.textContent('#choices'),/Night rain/);
   const roads=['dry','golden','wet','changing'],flights=['day','wet'];
   let chassis=1,livery=3,starts=0;
   for(const [course,name,variants] of [
@@ -87,7 +105,12 @@ try{
       assert.equal(await recent(),previous);
     }
     await click(name);
-    if(changing){await click('Format');await click('Format')}
+    if(changing){
+      await click('Race setup');await click('Sessions');
+      await page.waitForSelector('#panel.weekend');
+      await back();await back();
+      await page.waitForSelector('#panel.venues[data-ready]');
+    }
     for(let n=0;n<4&&await page.getAttribute('#panel','data-condition')!==lighting;n++)await click('Conditions');
     if(label==='azur golden'||label==='dive aurora'){
       await click('Garage');await click('Chassis');await click('Livery');await click('Done');

@@ -1,5 +1,6 @@
 // Road saves are independent of the flight mode and key bindings. Read
 // historical slots without writing to them, so older installs still work.
+import {roadFields} from './field.js'
 import {restoreSeason} from './championship.js'
 import {chassis, liveries} from './constructor.js'
 import {venues} from './paddock.js'
@@ -17,7 +18,7 @@ const indices = items => items.map((_, i) => i)
 const amounts = [0, .5, 1]
 const choices = {
   guidance:guidanceValues, approach:approachValues, menuMotion:motionValues, profileEdited:['none','view','guidance'],
-  venue:venues, chassis:indices(chassis), livery:indices(liveries), distance:[3, 9], startingTyre:compounds,
+  roadCars:roadFields, lastRoad:venues, venue:venues, chassis:indices(chassis), livery:indices(liveries), distance:[3, 9], startingTyre:compounds,
   wheelSource:['Off', 'Gamepad API', 'DirectInput'], wheelDead:[0, .01, .02, .05],
   preset:indices(profiles), quality:[0, 1, 2, 3], scale:[.7, .8, .9, 1], goal:[45, 60, 90, 120],
   shadows:[-1, 0, 1, 2, 4], reflections:[-1, 0, 1, 2, 3, 4], mirrors:[-1, 1, 2, 3, 4],
