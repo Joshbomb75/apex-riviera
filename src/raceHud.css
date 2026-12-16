@@ -57,19 +57,57 @@
 
 /* Time-trial sector and dive ghost stay under their respective clocks.
    The tyre monitor can be on with either the clock alone or a lab delta. */
-#hud :is(#systems,#grip,#labDelta),#diveHUD #diveDelta{
+#hud :is(#systems,#labDelta),#diveHUD #diveDelta,:is(#hud,#flightHUD,#orbitHUD,#diveHUD) #grip{
   top:calc(var(--top) + 5.44rem);width:var(--panel);background:var(--face);clip-path:var(--edge-cut)
 }
 #hud #labDelta,#diveHUD #diveDelta{left:auto;right:var(--off);text-align:right}
-#hud:has(#labDelta:not([hidden])) #grip{top:calc(var(--top) + 10.3rem)}
-#hud #systems,#hud #grip{font-size:max(9px,.78rem)}
-#hud #grip :is(#loadG,#loadAero,#roadReadout){font-size:max(9px,.69rem);white-space:normal}
-#hud #grip :is(em,i),#hud #radio small,#hud #pedals small,
-#diveHUD #diveDelta small{font-size:max(9px,.76rem)}
-#hud #grip #rotors{letter-spacing:0}
-#hud #grip{line-height:1.29}
+#hud #systems{font-size:max(9px,.78rem)}
+#hud #radio small,#hud #pedals small,#diveHUD #diveDelta small{font-size:max(9px,.76rem)}
 #hud #systems :is(#stint,#projection,#wingHealth){font-size:max(9px,.74rem)}
 #hud #stint{letter-spacing:.04em}
+
+/* Keep each wheel on one line. Only the road circuits simulate discs,
+   so the other contact readings share that column's space elsewhere. */
+:is(#hud,#flightHUD,#orbitHUD,#diveHUD) #grip{
+  position:absolute;right:var(--off);padding:.58rem .75rem .72rem;
+  border:0;border-top:.16rem solid var(--a);color:#d5e3f3;
+  font:700 max(9px,.8rem)/1.35 var(--reg);font-variant-numeric:tabular-nums
+}
+:is(#hud,#diveHUD):has(:is(#labDelta,#diveDelta):not([hidden])) #grip{top:calc(var(--top) + 10.3rem)}
+#grip .gripHeader{
+  display:flex;justify-content:space-between;align-items:baseline;color:white;
+  font:italic 700 1.26rem/1 var(--cond);letter-spacing:.04em
+}
+#grip span{padding:0;margin:0;font:inherit;color:inherit}
+#grip #coldPressure{font:700 max(9px,.8rem)/1 var(--reg);text-transform:none;color:var(--a);letter-spacing:0}
+#grip .gripTable{
+  display:flex;margin:.45rem 0;text-align:right;--legend:1.3rem;--reading:1.55rem;
+  border-block:1px solid #a4bed75e;padding-bottom:.2rem
+}
+#rubber{flex:1}
+#rubber :is(header,div){display:grid;grid-template-columns:1.36rem 1fr 1fr 1.1fr;align-items:center}
+#grip .gripTable small{margin:0;font:700 max(9px,.75rem)/1 var(--reg);letter-spacing:0;color:#bdd1e5}
+#grip #rubber header small:nth-child(2),#loadAero{text-transform:none}
+#grip #rubber small:first-child{text-align:left;color:white}
+#rubber header,#grip #rotors small{height:var(--legend);line-height:var(--legend)}
+#rubber div,#grip #rotors span{height:var(--reading)}
+#rubber b,#rubber span{grid-column:2;grid-row:1}
+#grip #rubber :is(b,em,i),#grip #rotors span{font:700 max(10px,.92rem)/var(--reading) var(--reg);font-variant-numeric:tabular-nums}
+#rubber b{color:white}
+#grip #rubber span{height:.13rem;align-self:end;transform-origin:left;background:var(--a)}
+#grip #rubber [data-state=lock] span{background:#ff735e}
+#grip #rubber [data-state=spin] span{background:#ffb136}
+#rubber em{color:var(--a)}
+#rubber em[data-heat=hot],#handling.warn,#condition{color:#ffab75}
+#rubber em[data-heat=cold]{color:#8bc8ff}
+#rotors{width:2.85rem}
+#grip #rotors span{display:block}
+#handling{color:var(--a);letter-spacing:.08em;margin-bottom:.18rem}
+#loadG,#loadAero,#roadReadout,#condition{white-space:pre}
+#roadReadout{border-top:1px solid #a4bed75e;margin-top:.34rem;padding-top:.34rem}
+#offGround .gripHeader{color:var(--a)}
+#offGround dl{display:grid;grid-template-columns:auto auto;align-items:baseline;margin:.5rem 0 0;border-top:1px solid #a4bed75e}
+#offGround dd{margin:.32rem 0 0;text-align:right;text-transform:none;color:white;font-size:max(10px,.94rem)}
 
 /* Keep the secondary telemetry by the speed, away from the map. The wheel
    in cockpit view carries speed and revs, but cannot replace the drift,

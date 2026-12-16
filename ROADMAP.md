@@ -2,7 +2,7 @@
 
 ## Release plan
 
-[4.10.2](releases/4.10.2.md) is the stable Windows release. It brings the [live circuit previews](releases/4.10.0.md) into Garage and includes the [4.10.1 security and memory fixes](docs/security-and-memory.md). [4.9.1](releases/4.9.1.md) remains available. The builds below are proposals.
+[4.10.2](releases/4.10.2.md) is the stable Windows release. It brings the [live circuit previews](releases/4.10.0.md) into Garage and includes the [4.10.1 security and memory fixes](docs/security-and-memory.md). [4.9.1](releases/4.9.1.md) remains available. The 4.11 and 4.11.1 rows have playtest notes. Later builds are proposed.
 
 **First, make the same car feel familiar on all seven grids.** The [4.10.2 playtest assessment](docs/playtests/4.10.2.md) confirms that four circuits handle driver preferences and ground contact differently. Fix the controls before judging difficulty. Tune contact and rivals on the familiar layouts before changing grid sizes or moving corners.
 
@@ -128,6 +128,8 @@ The driver confirmed that turning on Windows Animation effects restored the menu
 **Proof.** Replace the blanket test for suppressing shifts with separate checks on pavement and in flight. Repeat the [three-second launch](docs/playtests/4.10.2.md#what-the-simulation-showed) on all seven. Inspect actual gear and assists as well as displayed values. Verify that the simulation receives the selected chassis, tyre pressure, wing settings, brake bias and spring stiffness before adding the tyre display. Drive Col du Vent → Borealis Sound → Canyon Flight → Earthrise → Port Azur with Manual, minimal aids and high chase. Include Sirocco Park and Frostfjord on the way back. Repeat all seven with defaults. Change one option in pause, resume, reset, retry, complete a Tour round, relaunch and check an upgraded and fresh save. Test a held input across every transition.
 
 #### 4.11.1 · Controls and recovery
+
+[4.11.1 playtest notes](docs/playtests/4.11.1.md) cover the controls, checkpoints, [spin measurements](docs/playtests/spin-recovery.md) and open hardware checks.
 
 - **T / D-pad Down.** Put the same panel in the same place on all seven circuits. Keep load, temperature, wear and brake information readable where simulated. Distinguish the cold pressure set in Garage from any live measurement. Mark unloaded tyres clearly and add useful approach, drift or depth data during a transformation. Restore tyre data on contact. Keep gate, landing and recovery cues visible.
 - **Space / LB.** Hold for a direct rear view in every driving phase. Release to the saved view. Keep right-stick look, steering, pitch, depth and replay bindings independent. Check the stick dead zone, pitch limits and smooth return to centre. Clear look input on pause, focus loss and disconnect. Compare trajectories with and without looking back.

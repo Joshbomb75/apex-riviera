@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 4.11.0 | Offline
+Windows x64 | 4.11.1 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -121,8 +121,8 @@ Borealis Sound shows Shallow or Deep and your depth beside the map
 where the channels overlap. Maps follow the recorded cars in replay.
 Hide the overlay with H or use Photo mode for a clean picture.
 
-ROAD CONTROLS
-Open Settings > Controls or Pause > Controls for a quick reference.
+DRIVING CONTROLS
+Open Settings > Controls from Home or Pause for a quick reference.
 Settings > Keyboard lets you change 14 driving keys. Select an action and
 press a free key. Esc cancels. Arrow keys always work. Menus and replays
 keep their original bindings. The table shows defaults for an Xbox pad.
@@ -139,14 +139,19 @@ Steer                  A D / Left Right            Left stick
 Change camera          C                           Y
 Look around                                        Right stick
 Look behind            Hold Space                  Hold LB
-Recover to track       R                           X
+Recover car            R                           X
 Shift down / up        Q / E                       B / A
+Descend / climb        Q / E                       Push / pull left stick
 Deploy energy          Hold Shift                  Hold RB
-Request / cancel pit   X                           D-pad right
-Visor tear-off         V                           D-pad up
-Toggle driving HUD     H                           D-pad left
-Tyre telemetry         T                           D-pad down
+Request / cancel pit   X                           D-pad Right
+Visor tear-off         V                           D-pad Up
+Toggle driving HUD     H                           D-pad Left
+Telemetry              T                           D-pad Down
 Pause                  Esc / P                     Start / Menu
+
+On pavement, Q / E and wheel paddles shift in Manual. In flight, orbit
+and water they control pitch or depth. Energy and pit requests are for
+road races.
 
 Start in the cockpit. Press C once for low chase, then again for T-cam,
 high chase, and back to the cockpit. Adjust Settings > Camera & seat for
@@ -154,10 +159,13 @@ a live preview. The seat controls always show the cockpit. Select Cockpit
 on the Camera row to drive from it. Settings > Race cinematics lets you
 turn the flyover and finish sequence on or off.
 
-Use the right stick to glance across the cockpit or swing a chase view
-around the car on all seven courses. Release to look ahead. On roads,
-hold LB for a direct rear view. In flight or underwater, the left stick
-keeps control of steering and altitude or depth while you look around.
+Hold Space or LB to look straight back on any circuit, even in flight,
+in orbit or underwater. Release to return to your saved camera. Use
+the right stick to look around. The left stick still steers and controls
+pitch or depth. In replay, Space toggles playback and LB toggles the HUD.
+
+When you pause, recover or reconnect a controller, centre the sticks.
+Release held keys, triggers, pedals and paddles before using them again.
 
 LAP ANALYSIS
 In Time trial, cross the line and complete a clean lap to record a ghost.
@@ -194,9 +202,9 @@ after the entry line books the next available lap. The pit window closes
 on the final lap. Stops are optional. The car enters on the right, slows
 to 60 km/h, changes tyres and merges automatically.
 
-Running too far beyond the track edge invalidates a timed lap. Every third
-track warning in a race adds three seconds. Using recovery after the start
-adds five seconds in a race. A pit visit also invalidates a lap for records.
+On road circuits, running too far beyond the edge, recovering the car
+or visiting the pits invalidates a timed lap. In a race, every third
+track warning adds three seconds. Recovery adds five seconds.
 
 CONTACT
 Brake before the corner. A light scrape takes a little speed. Pushing
@@ -241,30 +249,37 @@ boards. Brake in a straight line, then ease off the brake as you turn.
 If the front pushes wide, ease off the throttle and reduce steering lock.
 Build up power as you straighten the wheel. In rain, start braking earlier.
 
-Press T to check each tyre's load, tread temperature and wear. Blue
-means cold, orange means hot. Aim near 71 C on wets and 94 C on slicks.
-Wear is the percentage used. A long lock-up or wheelspin heats the tread
-and wears it faster. Water shows local surface wetness.
-Wake shows disturbed air behind other cars, which reduces front grip.
-Watch the aero load and G forces under braking and in long corners.
+TELEMETRY
+Press T or D-pad Down on any circuit to toggle the panel. On pavement,
+check each tyre's load, tread temperature and wear. Blue means cold,
+orange means hot. Aim near 71 C on wets and 94 C on slicks. Wear is
+the percentage used. Cold pressure shows the value you set in Garage.
+Tyre loads, tread temperatures and brake readings update live.
+
+When the wheels leave the ground, the panel marks the tyres unloaded.
+Check your approach in flight, drift in orbit or depth underwater.
+Tyre readings return when the wheels touch down.
 
 DRIVING DYNAMICS
-In a road race, press T to check which axle is near its grip limit. On a
-supported controller, the lighter motor signals a front slide and the
-heavier motor signals the rear. Check brake temperatures, fade, flat spots
-and alignment. Ease off the brake if you lock a tyre. In a slide unwind the
-steering as the car straightens. R restores control when the road clears.
-Use a tyre stop to clear flat spots or repair alignment. A stop does not
-replace the brakes. Give overheated discs time to cool.
+Watch for front or rear grip warnings. On a supported controller, the
+lighter motor signals a front slide and the heavier motor signals the
+rear. Ease off the brake if a wheel locks. Unwind the steering as the
+car straightens. After a spin, brake to a stop and check behind you
+before rejoining. If you're stuck, press R or X when traffic clears.
 
-GEARBOX AND SETUP
+Wheelspin and lock-ups heat and wear the tread. Water shows surface
+wetness. Wake shows disturbed air that reduces front grip. Watch
+downforce and G forces through long corners. On road circuits, a tyre
+stop clears flat spots and repairs alignment. If the brakes fade,
+give the discs time to cool. A pit stop leaves the same brakes fitted.
+
+GEARBOX
 Select Settings > Driving aids > Gearbox > Manual to shift for yourself.
 Q shifts down and E shifts up. Watch the rev lights. The gearbox rejects
-unsafe downshifts. Release the throttle to feel engine braking. If you
-spin and stop facing the wrong way, you can reverse and rejoin. The
-R key or X button still resets the car and retains tyre wear and heat.
+unsafe downshifts. Release the throttle to feel engine braking. On road
+circuits, recovering the car keeps tyre wear and heat.
 
-REVERSE
+REVERSE ON PAVEMENT
 Stop before changing direction. Look behind with Space or LB. Watch
 for R on the steering wheel or speed display. Reverse is limited to
 29 km/h. You can steer while backing away.
@@ -280,9 +295,11 @@ The road lap timer keeps running. Backing up during a timed lap rules
 out a personal best for that lap. Reverse is unavailable during the
 starting lights and automatic pit service.
 
-Both reverse methods work on open tarmac across all seven circuits.
-Near a transformation, the car warns you and brakes before the limit.
+Both methods work on open tarmac across all seven circuits. Near a
+transformation, the car warns you and brakes before the limit. For
+reverse thrust underwater, see Borealis Sound.
 
+CAR SETUP
 Open Garage > Car setup to tune the wings, front brake bias, springs
 and cold tyre pressure. During a race use Pause > Settings >
 Car setup. Changes take effect when driving resumes. Try a little more
@@ -453,6 +470,14 @@ Push the left stick forward to dive or pull back to rise. Calibrated
 steering-wheel paddles give the same commands. Watch for rivals at the
 merge and follow the lights up the slipway. Brake early for the hairpin.
 Grip recovers as the tyres dry.
+
+For reverse thrust underwater, brake to a stop in either gearbox.
+Release the brake, then hold it again to back up slowly. Steer normally.
+Hold Space or LB to look behind. Press the throttle to cancel reverse.
+Reverse thrust is unavailable once the car locks onto the return ramp.
+
+Press R or X to retry from a safe checkpoint. The clock keeps running.
+Crossing a gate backwards gives no extra credit.
 
 A clean dive creates a ghost from the slipway to the merge. Compare the
 split and merge times to judge your route. H hides both HUD and ghost.

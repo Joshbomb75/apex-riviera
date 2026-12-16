@@ -23,6 +23,8 @@ const pace=[1,.982,.953,1.006,.968]
 const g=9.81,seal=104,lane=id=>id?(id%2?-4:4):0
 const roadSlope=slope(landing)
 const deep=s=>ease(min(s-split,merge-s)/200)
+export const waterReverseLimit=4 // m/s along the channel
+const reverseEnd=launch+2
 
 function car(id){
   return {
@@ -31,6 +33,7 @@ function car(id){
     slip:0,latG:0,longG:0,impact:0,air:false,deploy:0,stall:false,
     vertical:0,climb:0,alpha:0,ghost:0,resets:0,gates:0,finishTime:null,
     lap:1,aided:false,canopy:0,jets:0,capture:false,thrust:0,reverse:0,
+    waterReverse:false,reverseHeld:false,retryFork:false,
     jetX:0,jetY:0,drift:0,targetSpeed:97,vx:0,vz:0,
     route:0,selection:0,turbulence:0,depth:0,targetDepth:0,covers:0,fins:0,current:0,wetTyres:0
   }
@@ -57,7 +60,7 @@ export function diveCue(c){
   const lateral=c.x+.45*c.vx
   // Keep the choice at gate one intentional. A late depth correction
   // inside the clear aperture could otherwise cue an unwanted branch.
-  const choosing=s>split-44&&s<split&&abs(c.y-gates[0].y)<5
+  const choosing=!c.gates&&s>split-44&&s<split&&abs(c.y-gates[0].y)<5
   return {pitch:!choosing&&abs(aim)>1.9?sign(aim):0,
     steer:abs(lateral)>2?-sign(lateral):0,brake:false}
 }
@@ -97,6 +100,12 @@ function fins(c,p,input,dt,offset,wakeX,wakeY,guide){
     ax=guide?side+guide.x*(ax-side):side
     ay=guide?up+guide.y*(ay-up):up
   }
+  // At manoeuvring speed use the fins to hold station. The driver
+  // retains both steering and depth control in Direct.
+  if(!bot&&!c.aided&&(c.waterReverse||c.reverseHeld||c.reverseReady)){
+    ax=4*(2.5*steer-c.vx)
+    ay=4*(3*pitch-c.vertical)
+  }
   // Auto-trim counters steady buoyancy, but a jet crossing can still
   // buffet the car. Blend the disturbance out as the ramp takes over.
   const wakeForce=4.3*ease((landing-54-p)/26)
@@ -111,14 +120,50 @@ function fins(c,p,input,dt,offset,wakeX,wakeY,guide){
   c.latG=ax/g
 }
 
+function clearReverse(c){
+  c.waterReverse=c.reverseHeld=c.reverseReady=false
+}
+
+// Leave the last road gear alone. Only a second brake press by the
+// driver can engage reverse thrust, in either gearbox mode.
+function selectJets(c,input){
+  if(c.capture||input.throttle>.08||-c.vz>.25){
+    clearReverse(c)
+    return
+  }
+  if(c.waterReverse)return
+  if(c.vz!==0||hypot(c.vx,c.vertical)>.35){
+    clearReverse(c)
+    return
+  }
+  if(input.brake>.25&&c.reverseReady){
+    c.waterReverse=true
+    c.reverseReady=false
+  }else if(input.brake<.08&&c.reverseHeld){
+    c.reverseHeld=false
+    c.reverseReady=true
+  }
+}
+
+export function waterReverseCue(c){
+  if(!c.air||c.capture)return
+  if(c.waterReverse||c.vz>0){
+    if(distance(c.s)<reverseEnd+3)return {label:'Reverse limit',guide:'Slipway behind',warn:true}
+    return {label:'Waterjet reverse',guide:'Throttle for forward'}
+  }
+  if(c.reverseReady)return {label:'Reverse ready',guide:'Brake again for R'}
+  if(c.reverseHeld)return {label:'Release brake',guide:'Then brake again for R'}
+}
+
 // The current acts through relative speed. It can carry a coasting car,
 // but the second dive and climb both spend thrust overcoming cross-flow.
 function swim(c,p,input,dt,{offset,limit,wakeX,wakeY,turbulence},guide){
   const v=-c.vz
+  if(!c.id)selectJets(c,input)
   const flow=1.1*deep(p)*ease((-c.y-21)/18)
   const relative=v-flow
   c.turbulence=turbulence
-  const drag=resistance(c,relative)*(1+.047*turbulence)
+  const drag=(v<0?-resistance(c,-relative):resistance(c,relative))*(1+.047*turbulence)
   const power=14*pace[c.id]**2,boost=c.id?1:input.throttle
   let brake=c.id?0:input.brake,throttle=boost
   if(c.aided){
@@ -129,14 +174,32 @@ function swim(c,p,input,dt,{offset,limit,wakeX,wakeY,turbulence},guide){
   c.thrust=c.throttle=throttle*(1-brake)
   c.reverse=c.brake=brake
   c.current=flow
-  const next=max(0,v+(power*c.thrust-drag-18*brake)*dt)
+  let next=max(0,v+(power*c.thrust-drag-18*brake)*dt)
+  if(!c.id&&(c.waterReverse||v<0)){
+    // Slow down before the launch lip. A released pedal, forward input
+    // or pause first arrests reverse motion without flipping velocity.
+    const room=max(0,p-reverseEnd)
+    const target=c.waterReverse&&input.brake>.08?-min(waterReverseLimit*input.brake,room*1.4):0
+    next=v+clamp(target-v,-4*dt,8*dt)
+    const pump=(next-v)/dt+drag
+    c.thrust=clamp(pump/power)
+    c.reverse=clamp(-pump/18)
+  }else if(c.reverseHeld||c.reverseReady){
+    // Counter the deep current while the brake is released to select R.
+    next=0
+    c.reverse=clamp(-drag/18)
+  }
   c.longG=(next-v)/(dt*g)
   fins(c,p,input,dt,offset,wakeX,wakeY,guide)
-  c.s+=dt*(v+next)*.5
+  const travel=dt*(v+next)*.5
+  c.s+=max(travel,min(0,reverseEnd-p))
   c.vz=-next
   c.x+=dt*c.vx
   c.y+=dt*c.vertical
   c.speed=hypot(next,c.vx,c.vertical)
+  if(!c.id&&!c.capture&&!c.waterReverse&&!next&&c.speed<.35&&input.brake>.25&&input.throttle<=.08){
+    c.reverseHeld=true
+  }
   c.climb=atan2(c.vertical,max(9,hypot(next,c.vx)))
   const yaw=atan2(c.vx,max(10,next))
   c.heading=approach(c.heading,yaw+.055*c.jetX,6,dt)
@@ -190,6 +253,10 @@ export class DiveRace {
   get position(){return this.order.indexOf(this.player)+1}
   get finishTime(){return this.player.finishTime}
 
+  disarmWaterReverse(){
+    if(this.player.air)clearReverse(this.player)
+  }
+
   notify(c,text,time=1.9){
     if(c.id)return
     this.message=text
@@ -212,15 +279,19 @@ export class DiveRace {
     const p=distance(c.s),passed=c.gates
     let checkpoint=p,route=c.route,gates=passed
     if(c.air||p>seal&&p<landing){
-      if(passed>=3&&p>merge+10)checkpoint=merge+10
-      else if(passed>=2&&p>1000){checkpoint=1000; gates=2}
-      else if(passed>=1){checkpoint=split-92; gates=route=0}
+      // At rest on the marker a second retry must stay there. Retrying
+      // the fork clears its gate for a fresh choice, but keeps eligibility
+      // for that marker unless the driver backs past it.
+      if(passed>=3&&p>=merge+10)checkpoint=merge+10
+      else if(passed>=2&&p>=1000){checkpoint=1000; gates=2}
+      else if((passed>=1||c.retryFork)&&p>=split-92){checkpoint=split-92; gates=route=0}
       else{checkpoint=seal; gates=route=0}
     }
     const air=checkpoint>=launch&&checkpoint<landing,s=c.s-p+checkpoint
-    const y=reference(s,route).y,depth=max(0,-y),speed=c.gear===-1?0:min(c.speed,air?25:19)
+    const backwards=c.gear===-1||c.air&&(c.waterReverse||c.vz>=0)
+    const y=reference(s,route).y,depth=max(0,-y),speed=backwards?0:min(c.speed,air?25:19)
     Object.assign(c,car(c.id),{s,y,speed,lap:c.lap,gates,air,route,depth,targetDepth:depth,
-      wetTyres:c.wetTyres,ghost:2.5,resets:c.resets+1,manual:c.manual})
+      retryFork:checkpoint===split-92,wetTyres:c.wetTyres,ghost:2.5,resets:c.resets+1,manual:c.manual})
     if(air){
       c.vz=-speed
       c.jets=c.deploy=c.canopy=c.covers=c.fins=c.wetTyres=1
@@ -260,7 +331,8 @@ export class DiveRace {
       if(b===c||c.ghost||b.ghost||b.finishTime!==null)continue
       const gap=this.road.gap(c,b)
       if(gap<0||gap>78||gap===0&&c.id<b.id)continue
-      if(c.air){
+      const backing=b.air&&(b.waterReverse||b.vz>0)
+      if(c.air&&!backing){
         const wake=wakeAt(c,b,gap,this.time)
         if(wake){
           wakeX+=wake.x
@@ -276,7 +348,7 @@ export class DiveRace {
       // Let the leading car through a convergence first, with enough
       // headway to avoid braking on top of each other on the slipway.
       const space=merging?14:10
-      limit=min(limit,max(0,b.speed+.94*(gap-space)))
+      limit=min(limit,max(0,(backing?-b.vz:b.speed)+.94*(gap-space)))
     }
     return {offset,limit,wakeX,wakeY,turbulence}
   }
@@ -340,6 +412,7 @@ export class DiveRace {
       this.reset(c,'Enter the water facing the gate')
       return
     }
+    clearReverse(c)
     c.air=true
     c.fins=c.covers=c.canopy=c.jets=c.deploy=c.wetTyres=1
     c.climb=atan(slope(launch))
@@ -354,6 +427,7 @@ export class DiveRace {
   surface(c){
     // Match the road tangent. Lateral velocity becomes a small heading
     // on contact, so steering is continuous through the change of solver.
+    clearReverse(c)
     c.air=c.capture=false
     c.climb=c.pitch=atan(slope(c.s))
     c.heading=clamp(atan2(c.vx,max(1,-c.vz)),-.14,.14)
@@ -370,7 +444,7 @@ export class DiveRace {
 
   dive(c,dt,input){
     const start=distance(c.s),x=c.x,y=c.y
-    if(!c.id&&start<split){
+    if(!c.id&&!c.gates&&start<split){
       // The assisted diver can request a branch in advance. A Direct
       // diver can take the lower line either by depth or by pitching down.
       if(c.aided&&abs(input.pitch)>.3)c.selection=input.pitch<0?2:1
@@ -379,7 +453,7 @@ export class DiveRace {
     swim(c,start,input,dt,this.traffic(c,input),guide)
     const p=distance(c.s)
     const gate=gates[c.gates]
-    if(gate&&p>=gate.s){
+    if(gate&&start<=gate.s&&p>=gate.s&&p>start){
       const t=clamp((gate.s-start)/max(.001,p-start))
       const cx=x+t*(c.x-x),cy=y+t*(c.y-y)
       const deep=c.route===2&&gate.y2!==undefined
@@ -390,6 +464,7 @@ export class DiveRace {
       }
       c.gates++
       if(c.gates===1){
+        c.retryFork=false
         if(!c.aided)c.selection=cy<-24||input.pitch<-.3?2:1
         c.route=this.select(c)
         this.notify(c,c.route===2?'Current Channel':'Ice Slot')
@@ -409,6 +484,7 @@ export class DiveRace {
         this.reset(c,'Centre on the slipway')
         return
       }
+      clearReverse(c)
       c.capture=true
     }
     if(p>=landing){

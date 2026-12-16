@@ -150,15 +150,21 @@ test('controller differentiates front and rear saturation and retains brief grip
   assert.equal(calls.length,3);
 });
 
-test('tyre telemetry uses the fitted compound in changing weather and warns before a slide',()=>{
+function tyrePanel(){
   const fields={};
   const wheels=Array.from({length:4},()=>({
     dataset:{},children:Array.from({length:5},()=>({dataset:{},style:{}}))
   }));
-  const display=gripDisplay({hidden:true,querySelectorAll:()=>wheels,
-    querySelector:id=>fields[id]={style:{}}});
+  const panel={hidden:true,dataset:{},querySelectorAll:()=>wheels,
+    querySelector:id=>fields[id]={children:Array.from({length:10},()=>({}))}};
+  const display=gripDisplay(panel);
   const car={...chassis(),temps:[72,83,87,94],skid:[0,0,0,0],spinSlip:[0,0,0,0],
     wear:[0,0,0,0],latG:0,longG:0,dirtyAir:0,downforce:0};
+  return {display,car,wheels,panel,fields};
+}
+
+test('tyre telemetry uses the fitted compound in changing weather and warns before a slide',()=>{
+  const {display,car,wheels,fields}=tyrePanel();
   const rain={wet:true,waterAt:()=>0};
   function colours(name,now){
     car.compound=name;
@@ -179,4 +185,45 @@ test('tyre telemetry uses the fitted compound in changing weather and warns befo
   car.lockup=.8;
   assert.deepEqual(colours('Wet',300),['ok','ok','hot','hot']);
   assert.equal(fields['#handling'].textContent,'Wheel lock');
+});
+
+
+test('the contact handoff bypasses sampling and reads player water, setup and reverse thrust',()=>{
+  const {display,car,wheels,panel,fields}=tyrePanel();
+  const race={course:'dive',road:{cars:[car]}};
+  const pilot={id:0,air:false,depth:27,targetDepth:30,vertical:-1.21,vx:-3.8,vz:1.5,waterReverse:true};
+  const otherCar={wet:true,waterAt:()=>1};
+  car.pressure=26;
+  car.water=[0,.25,.25,.5];
+  const frame=now=>display(pilot,true,now,otherCar,race);
+  frame(0);
+  assert.equal(fields['#coldPressure'].textContent,'Cold 26 psi');
+  assert.equal(fields['#roadReadout'].textContent,'Water 25%');
+  assert.equal(fields['#rotors'].hidden,true);
+  pilot.air=true;
+  frame(1);
+  assert.equal(panel.dataset.mode,'dive');
+  assert.equal(fields['#onGround'].hidden,true);
+  assert.deepEqual(fields['#offGround dl'].children.map(v=>v.textContent),[
+    'Depth','27.0 m','Target','30.0 m','Vertical','-1.2 m/s','Drift','3.8 m/s L','Reverse','1.5 m/s'
+  ]);
+  pilot.waterReverse=false;
+  pilot.vz=0;
+  frame(1.25);
+  assert.equal(fields['#offGround dl'].children[8].textContent,'Stopped');
+  pilot.vz=-.4;
+  frame(1.5);
+  assert.equal(fields['#offGround dl'].children[8].textContent,'Forward');
+  car.loads[0]=3600;
+  pilot.air=false;
+  frame(2);
+  assert.equal(panel.dataset.mode,'road');
+  assert.equal(fields['#offGround'].hidden,true);
+  assert.equal(wheels[0].children[1].textContent,'3.6');
+  car.loads[0]=4800;
+  frame(3);
+  assert.equal(wheels[0].children[1].textContent,'3.6');
+  display(pilot,false,4,otherCar,race);
+  frame(5);
+  assert.equal(wheels[0].children[1].textContent,'4.8');
 });

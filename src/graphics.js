@@ -1,5 +1,5 @@
 import {photo} from './photo.js';
-import {FreeLook} from './freeLook.js';
+import {FreeLook,rearCamera} from './freeLook.js';
 import {frameCamera,renderFrame} from './photoLens.js';
 import {menuCamera,menuTime} from './menuCamera.js';
 import {circuitPreview} from './circuitPreview.js';
@@ -554,9 +554,12 @@ export function createGraphics(canvas,settings){
       latG=damp(latG,clamp(p.latG,-5,5),9,dt);
       longG=damp(longG,clamp(p.longG,-5,3),9,dt);
       const apex=track.curvature(p.s+speed*.36)*speed;
-      // In reverse the velocity points behind the car. Keep looking along
-      // the chassis instead of treating that half-turn as a skid.
-      camAngle=damp(camAngle,p.gear<0?0:clamp(p.steer*.46+.039*apex-.38*(p.beta||0),-.105,.105)*(settings.apex??1),8,dt);
+      // Lateral slip stays continuous as a spin crosses ±π. Fade just
+      // the skid correction early enough for the lens to settle by rest.
+      const aim=p.steer*.46+.039*apex;
+      const skid=aim-.38*Math.sin(p.beta||0);
+      const seek=T.MathUtils.lerp(clamp(aim,-.105,.105),clamp(skid,-.105,.105),T.MathUtils.smoothstep(speed,5,11));
+      camAngle=damp(camAngle,p.gear<0?0:seek*(settings.apex??1),8,dt);
       headRoll=damp(headRoll,latG*.006,8,dt);
       signal=damp(signal,p.impact,24,dt);
       const head=driver.update(p,dt);
@@ -564,10 +567,7 @@ export function createGraphics(canvas,settings){
       const bob=settings.motion*(cockpit ? headMotion(p,t,helmetCam) : (.0003+.0014*p.rpm)*Math.sin(t*102)+.006*p.shock*Math.sin(t*51)+.009*signal*Math.sin(t*51));
       const zoom=settings.motion*clamp((speed-18)*.048,0,4);
       if(behind){
-        world(camera.position,0,1.18,2.82);
-        world(look,0,1.1,6);
-        camera.lookAt(look);
-        fov(62);
+        rearCamera(camera,car);
       } else if(cockpit){
         const seat=(settings.seat??0)/100, reach=(settings.reach??0)/100;
         world(camera.position,head[0]*settings.motion,1.02+seat+bob+head[1]*settings.motion,.30+reach+head[2]*settings.motion);
@@ -699,5 +699,5 @@ export function createGraphics(canvas,settings){
     cascades.dispose();
     sky.dispose();
   });
-  return {renderer,track,draw,updateSettings,scene,camera,changeCar,preview,dispose};
+  return {renderer,track,draw,resetLook:()=>glance.reset(),updateSettings,scene,camera,changeCar,preview,dispose};
 }

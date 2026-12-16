@@ -66,6 +66,7 @@ export function engageGround(c,d){
 const stopMargin=10
 
 export function disarmReverse(race){
+  race.disarmWaterReverse?.()
   const d=race.road.cars[0]
   d.reverseHeld=d.reverseReady=race.player.reverseReady=false
 }

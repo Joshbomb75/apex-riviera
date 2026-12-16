@@ -1,5 +1,6 @@
 import {MathUtils,Vector3} from 'three';
 import {headMotion} from '../helmet.js';
+import {rearCamera} from '../freeLook.js';
 
 const {sin,cos,abs,max}=Math;
 const {clamp,smoothstep,lerp}=MathUtils;
@@ -24,7 +25,12 @@ export function cockpitAppearance(canvas,car,cockpit,settings){
 
 // Use the same seat, helmet and chase selection throughout a lap. The arm
 // extends with actual deployment and the aim follows each course's pitch.
-export function eventCamera(kind,course,camera,car,p,view,t,s,glance){
+export function eventCamera(kind,course,camera,car,p,view,t,s,glance,behind=false){
+  if(behind){
+    rearCamera(camera,car,p.air?p.bank:0);
+    camera.updateMatrixWorld();
+    return;
+  }
   const flight=kind==='flight',orbit=kind==='orbit',dive=kind==='dive';
   const motion=s.motion??1,zoom=motion*clamp((p.speed-18)*.049,0,4.1);
   const cabin=orbit&&p.air ? .0021*(p.thrust+.6*p.reverse)*sin(t*136)

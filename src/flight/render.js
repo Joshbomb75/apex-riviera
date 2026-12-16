@@ -194,10 +194,11 @@ export function createFlightGraphics(canvas,settings){
   }
   resize();
   addEventListener('resize',resize);
-  function draw(dt,race,view=1,pad=null){
-    glance.update(photo.active||replayOnly(view)?null:pad,dt,settings.deadzone,race);
+  function draw(dt,race,view=1,pad=null,behind=false){
+    behind=behind&&!photo.active&&!race.replay&&!replayOnly(view);
+    glance.update(behind||photo.active||race.replay||replayOnly(view)?null:pad,dt,settings.deadzone,race);
     if(photo.active){dt=0;view=1}
-    const p=race.cars[0],t=race.time-(race.countdown||0),cockpit=view===0;
+    const p=race.cars[0],t=race.time-(race.countdown||0),cockpit=view===0&&!behind;
     renderer.info.reset();
     while(models.length<race.cars.length)appendCar();
     for(let i=0;i<models.length;i++){
@@ -217,7 +218,7 @@ export function createFlightGraphics(canvas,settings){
     cockpitAppearance(canvas,car,cockpit,settings);
     if(cockpit)wheel.userData.update(p.steer,Math.round(p.speed*3.6),p.gear,p.rpm,race.lap,p,t,wet,route.gates.length,settings.motion);
     if(photo.active||view===4)frameCamera(camera,models,p,'flight');
-    else eventCamera('flight',route,camera,car,p,view,t,settings,glance);
+    else eventCamera('flight',route,camera,car,p,view,t,settings,glance,behind);
     clouds(t,car);
     if(terrain.mist){
       const cover=terrain.mist(camera.position);
@@ -227,13 +228,13 @@ export function createFlightGraphics(canvas,settings){
     touchdown(race,camera);
     if(budget.shadow){
       const grid=budget.shadow/(2*radius),q=light.shadow.camera.quaternion;
-      shadow.set(0,0,replayOnly(view)||photo.active?0:-radius*.39).applyQuaternion(car.quaternion).add(car.position);
+      shadow.set(0,0,behind||replayOnly(view)||photo.active?0:-radius*.39).applyQuaternion(car.quaternion).add(car.position);
       // Anchor the shadow map to texel increments on its own axes.
       shadow.applyQuaternion(inverse.copy(q).invert()).multiplyScalar(grid).round().divideScalar(grid).applyQuaternion(q);
       light.target.position.copy(shadow);
       light.position.copy(shadow).addScaledVector(direction,169);
     }
-    Object.assign(frame,{race,dt,t,cockpit});
+    Object.assign(frame,{race,dt,t,cockpit,behind});
     if(wet){
       sky.lightCar(p,track);
       const s=distance(p.s);
@@ -252,7 +253,7 @@ export function createFlightGraphics(canvas,settings){
     renderer.shadowMap.needsUpdate=true;
     // Never blend the frame before a recovery with the new gate position.
     const cut=race.cutTime??p.resets;
-    renderFrame(renderer,scene,camera,optics,dt,settings,route.id+'-'+view+'-'+cut,0,frame);
+    renderFrame(renderer,scene,camera,optics,dt,settings,route.id+'-'+(behind?'rear':view)+'-'+cut,0,frame);
     track.setReflection(null);
     if(rain)rain.visible=false;
     if(cockpit){
@@ -271,7 +272,7 @@ export function createFlightGraphics(canvas,settings){
         car.visible=true;
       }
     }
-    lastView=view;lastCut=cut;
+    lastView=behind?null:view;lastCut=cut;
   }
   const dispose=rendererDisposer(renderer,scene,resize,()=>{
     rear.rt.dispose();
@@ -280,5 +281,5 @@ export function createFlightGraphics(canvas,settings){
     cascades.dispose();
     sky.dispose();
   });
-  return {draw,resize,dispose,renderer,scene,camera,prepare:()=>prepareCar(renderer,scene,camera,car,sky)};
+  return {draw,resetLook:()=>glance.reset(),resize,dispose,renderer,scene,camera,prepare:()=>prepareCar(renderer,scene,camera,car,sky)};
 }

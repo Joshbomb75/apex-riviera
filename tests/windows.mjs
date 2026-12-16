@@ -230,8 +230,18 @@ try {
   await click('Start Grand Prix');
   await page.waitForSelector('#diveHUD #divePlace');
   assert.match(await page.locator('#divePlace').textContent(),/Borealis Sound.*P[1-5].*Lap 1.*3/);
+  // The telemetry setting from the first time trial follows us onto the ice.
+  const divePanel=page.locator('#diveHUD #grip');
+  await divePanel.waitFor({state:'visible'});
+  assert.equal(await divePanel.locator('#rubber em').count(),4);
+  await page.keyboard.press('t');await divePanel.waitFor({state:'hidden'});
+  await page.keyboard.press('t');await divePanel.waitFor({state:'visible'});
+  await page.keyboard.down('Space');
+  await page.waitForFunction(()=>document.querySelector('#diveHUD #grip')?.dataset.mode==='road');
+  await page.keyboard.up('Space');
   await page.keyboard.press('Escape');
   await page.waitForSelector('#panel.skyPause');
+  await divePanel.waitFor({state:'hidden'});
   assert.match(await page.locator('#extra').textContent(),/GearboxManualGuidanceDirect · Manual/);
   const frozen=await page.locator('#extra').textContent();
   await click('Settings');await click('Driving aids');await click('Gearbox');

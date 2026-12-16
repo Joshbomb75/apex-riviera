@@ -492,10 +492,10 @@ export class Race {
     const rotation = dt * car.lateral / max(1, v) - k * ds
     car.s += ds
     car.x += dt * car.speed * sin(car.heading + rotation * .5)
-    // Preserve a continuous body orientation for the cockpit and replays.
-    // Travel can point up-track after a spin. At low speed it settles
-    // onto the wheel direction without visually snapping the chassis.
+    // Once momentum is zero the next launch starts in the chosen gear.
+    // Keep the chassis orientation continuous for the cockpit and replays.
     car.yaw += car.turn - k * ds
+    if (!car.speed && !reverse) car.beta = 0
     car.heading = wrap(car.yaw - car.beta)
     const side = sign(car.x)
     const edgeLimit = this.wall - wallClearance(car)

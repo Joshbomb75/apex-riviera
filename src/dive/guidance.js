@@ -24,6 +24,9 @@ export function guidance(scene){
       if(j%6===0){
         beam(at(a,r+.04),at(a,r+1.54),1.34,1.34,frame);
         beam(at(a,r+.19,.722),at(a,r+1.39,.722),.34,.31,color,5.2);
+        // The rear markers show the aperture while backing up. Keep
+        // them dimmer than the forward racing line.
+        beam(at(a,r+.19,-.722),at(a,r+1.39,-.722),.32,.25,color,2.4);
       }else if(j%6<4){
         beam(at(a,r+.83),at(b,r+.83),.15,.14,white,2.8);
       }
@@ -68,9 +71,17 @@ export function guidance(scene){
   // Place a choice board alongside each gate in advance of the fork.
   for(const d of [-1,1]){
     const x=d*23;
+    // Suspend both boards from the surface. Their backs are visible
+    // through the split gate in the rear camera.
+    for(const offset of [-4.8,4.8]){
+      const at=(y,z)=>V(x+offset,y,z);
+      beam(at(-17.3,-606.52),at(-10,-606.52),.42,.42,steel);
+      beam(at(-10,-606.52),at(.1,-606.52),.16,.16,steel);
+    }
     for(const [y,name,ink] of [[-11.89,'ICE  SLOT','#4cfdda'],[-15.54,'DIVE  /  CURRENT','#ffbf6b']]){
       add(box,V(x,y,-606),12.3,3.72,.9,frame);
       panel(scene,V(x,y,-605.5),0,12,3.1,name,ink);
+      beam(V(x-5.94,y,-606.5),V(x+5.94,y,-606.5),.21,.21,y>-13?mint:amber,1.9);
     }
   }
   kit.render();

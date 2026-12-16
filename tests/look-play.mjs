@@ -39,7 +39,8 @@ const bundle=await build({
     }))
     b.onLoad({filter:/[\\/]src[\\/](graphics|(?:flight|orbit|dive)[\\/]render)\.js$/},({path})=>({
       contents:read(path).replace('renderFrame(renderer,scene,camera,',`
-        window.shot={view,pose:camera.matrixWorld.toArray(),fov:camera.fov,model:car.name,
+        window.shot={view,behind:!!frame.behind,look:[glance.x,glance.y],pose:camera.matrixWorld.toArray(),fov:camera.fov,model:car.name,
+          facing:camera.getWorldDirection(camera.position.clone()).applyQuaternion(car.quaternion.clone().invert()).toArray(),
           seat:camera.position.clone().sub(car.position).applyQuaternion(car.quaternion.clone().invert()).toArray(),
           paint:car.userData.livery,helmet:canvas.classList.contains('helmet'),halo:car.userData.haloPost.opacity}
         if(!window.paint)return
@@ -102,6 +103,7 @@ function compare(base,test,label){
   else if(label==='chase')assert.ok(x<-.25,note)
   else if(label==='tcam')assert.ok(y<-.08,note)
   else if(label==='high')assert.ok(x>.25,note)
+  else if(label==='behind')assert.ok(z<-.6,note)
   else assert.ok(z>.999,note)
 }
 
@@ -136,13 +138,26 @@ async function drive(browser,course){
   const live=asphalt?'drive':'sky',paused=asphalt?'pause':'skyPause'
   await mode(live)
   const baseline={}
+  function checkRear(state,rear){
+    assert.equal(state.behind,rear)
+    if(!rear)return
+    assert.equal(state.helmet,false)
+    assert.equal(state.halo,1)
+    assert.equal(state.fov,62)
+    assert.ok(state.facing[2]>.999,'Lens must face straight back')
+    assert.ok(Math.abs(state.seat[2]-2.82)<1e-7,'Lens must clear the rear wing')
+    assert.deepEqual(state.look,[0,0])
+  }
   let ticks
   for(const look of [false,true]){
     const sample=async(label,view,ms,right,buttons=[7],left=[0,0])=>{
-      const capture=!!SHOTS&&['cockpit','chase','tcam','high'].includes(label)
+      const capture=!!SHOTS&&['cockpit','chase','tcam','high','behind'].includes(label)
+      const rear=label==='behind'&&look
+      if(rear)buttons=[...buttons,4]
       const state=await run({ms,right:look?right:[0,0],left,buttons,capture})
       assert.equal(state.mode,live)
       assert.equal(state.view,view)
+      checkRear(state,rear)
       assert.match(state.model,/RX-8/)
       assert.equal(state.paint,'Vermilion')
       assert.equal(state.helmet,view===0)
@@ -156,7 +171,17 @@ async function drive(browser,course){
     }
     // No teleport or injected race state. Drive off the grid using RT.
     const delay={canyon:11000,fjord:12500,orbit:11750,dive:11875}
-    const launch=await run({ms:delay[course]??5750,step:125,buttons:[7]})
+    // Exercise Space while still on the road, then release to the same
+    // cockpit. The reference run has identical inputs except for looking.
+    await run({ms:3250,step:125,buttons:[7]})
+    if(look)await page.keyboard.down('Space')
+    const rear=await run({ms:250,step:125,buttons:[7]})
+    checkRear(rear,look)
+    assert.equal(rear.view,0)
+    if(look)await page.keyboard.up('Space')
+    const launch=await run({ms:(delay[course]??5750)-3500,step:125,buttons:[7]})
+    checkRear(launch,false)
+    assert.ok(launch.view===0&&launch.helmet&&launch.fov===74)
     assert.ok(launch.speed>10&&launch.s>0,JSON.stringify(launch))
     if(asphalt)assert.equal(launch.gear,1)
     // Compare the four poses before reaching the first gate. These input
@@ -170,11 +195,14 @@ async function drive(browser,course){
     await sample('tcam',2,asphalt?350:300,[0,.9],[3,asphalt?6:7])
     await run({ms:50,buttons:[7]})
     await sample('high',asphalt?3:5,asphalt?350:300,[.9,0],[3,asphalt?6:7])
-    if(asphalt){
-      const behind=await sample('behind',3,150,[-1,0],[4,1])
-      assert.equal(behind.gear,1)
-    }else await run({ms:50,buttons:[7]})
-    await sample('centre',0,700,[.02,.01],[3,7])
+    // LB and right stick together during a downshift or a small pitch
+    // input. The drive and pitch history must match the no-look run.
+    const behind=await sample('behind',asphalt?3:5,150,[-1,0],asphalt?[1]:[7],[.07,.15])
+    if(asphalt)assert.equal(behind.gear,1)
+    const restored=await run({ms:50,buttons:[7]})
+    checkRear(restored,false)
+    assert.equal(restored.view,asphalt?3:5)
+    await sample('centre',0,550,[.02,.01],[3,7])
     ticks=await page.evaluate(look=>{
       if(look){
         if(trace.length!==reference.length)throw Error('Different step count')
@@ -192,7 +220,11 @@ async function drive(browser,course){
   }
   await click('Instant replay')
   await mode(asphalt?'film':'skyReplay')
-  await run({ms:200,right:[1,0]})
+  await page.keyboard.press('Space')
+  checkRear(await run({ms:100,buttons:[4],right:[1,0]}),false)
+  await run({ms:50})
+  checkRear(await run({ms:50,buttons:[4]}),false)
+  await page.keyboard.press('Space')
   assert.equal(await page.evaluate(()=>pan()),undefined)
   await run({ms:200,buttons:[5],right:[1,0]})
   assert.ok(await page.evaluate(()=>pan()>0),'Photo mode keeps its independent right-stick pan')
@@ -209,14 +241,27 @@ async function drive(browser,course){
   await mode(paused)
   await click('Resume')
   const resumed=await run({ms:150,right:[1,0]})
+  assert.deepEqual(resumed.look,[0,0],'Right stick must recenter after pause')
   assert.equal(resumed.view,0)
   assert.equal(resumed.helmet,false)
   assert.equal(resumed.halo,.17)
   assert.equal(resumed.fov,75)
   assert.ok(Math.abs(resumed.seat[1]-1.05)<1e-7&&Math.abs(resumed.seat[2]-.3)<1e-7)
+  await run({ms:50})
+  assert.ok((await run({ms:150,right:[1,0]})).look[0]>.8)
+  checkRear(await run({ms:50,buttons:[4]}),true)
+  await page.evaluate(()=>window.dispatchEvent(new Event('blur')))
+  await mode(paused)
+  await run({ms:50,buttons:[4],right:[1,0]})
+  await click('Resume')
+  const focused=await run({ms:100,buttons:[4],right:[1,0]})
+  checkRear(focused,false)
+  assert.deepEqual(focused.look,[0,0])
+  await run({ms:50})
+  checkRear(await run({ms:50,buttons:[4]}),true)
   assert.equal((await run({ms:50,disconnect:true})).mode,paused)
   assert.deepEqual(errors,[])
-  console.log(courses[course],ticks,'identical physics steps,',asphalt?'four cameras and rear view':'four cameras in Direct')
+  console.log(courses[course],ticks,'identical physics steps,',asphalt?'four cameras and rear view':'four cameras and rear view in Direct')
   await page.close()
 }
 

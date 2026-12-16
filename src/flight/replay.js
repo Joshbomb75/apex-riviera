@@ -7,25 +7,26 @@ const common = ['s','x','y','speed','heading','pitch','bank','steer','spin','bra
   'throttle','rpm','ride','shock','slip','latG','longG','impact','deploy','vertical',
   'alpha','climb','ghost']
 const discrete = ['id','resets']
-const flags = ['stall','aided','reverseReady','manual','limiter','stopReverse']
+const commonFlags = ['stall','aided','reverseReady','manual','limiter','stopReverse']
 
 // Each format retains only the channels its renderer and instruments use.
 // Discrete transitions need the time of the actual physics tick. In a four-
 // tick interval the nearest sample can claim deck contact two ticks early.
 function format(orbit,dive=false) {
+  const flags = dive ? [...commonFlags,'reverseHeld'] : commonFlags
   const motion = orbit ? [...common,'canopy','jets','thrust','reverse','jetX','jetY',
     'drift','targetSpeed','vx','vz'] : [...common,'wind','wake','load','flex','flexRate','aileron','contactTime','sink']
   const transitions = orbit ? ['air','gates','lap','capture'] : ['air','gates','lap']
   if (dive) {
     motion.push('depth','wetTyres','covers','fins','current','targetDepth','wheelOmega','impeller')
-    transitions.push('route','selection')
+    transitions.push('route','selection','waterReverse')
   }
-  // Pack the flags into one slot. Gear changes now carry the exact shift
-  // tick, including the handover from reverse, with no larger tape.
+  // Keep the gear channel last for signed wheel interpolation. A waterjet
+  // direction change gets its own timestamp without shifting the gearbox.
   transitions.push('gear')
   const fields = [...motion,...discrete]
   const finish = fields.length+1, cut = finish+1, air = cut+1
-  return {motion,fields,transitions,finish,cut,air,stride:air+2*transitions.length,
+  return {motion,fields,flags,transitions,finish,cut,air,stride:air+2*transitions.length,
     resets:fields.indexOf('resets'),speed:fields.indexOf('speed'),
     gear:air+2*(transitions.length-1),
     height:fields.indexOf('y'),deploy:fields.indexOf('deploy'),omega:fields.indexOf('wheelOmega')}
@@ -71,7 +72,7 @@ export class FlightReplay {
     this.times[slot] = t
     this.positions[slot] = race.position
     const data = this.frames
-    const {fields,transitions,resets,finish,cut,air,stride} = this.format
+    const {fields,flags,transitions,resets,finish,cut,air,stride} = this.format
     let prev = last*this.width, base = slot*this.width
     for (const c of race.cars) {
       // Inspect the preceding tick before replacing the provisional sample.
@@ -110,7 +111,7 @@ export class FlightReplay {
     const span = this.times[b]-this.times[a]
     const mix = span ? (time-this.times[a])/span : 0
     const data = this.frames, cars = []
-    const {motion,transitions,speed,finish,cut,air,height,deploy,omega,stride,gear} = this.format
+    const {motion,flags,transitions,speed,finish,cut,air,height,deploy,omega,stride,gear} = this.format
     for (let n=0;n<this.count;n++) {
       const from = a*this.width+n*stride, to = b*this.width+n*stride
       // A recovery snaps only the affected car. Rivals continue moving.
@@ -151,7 +152,7 @@ export class FlightReplay {
       for (const key of transitions) {
         const changed = data[to+offset+1]
         const value = data[(time<changed ? from : to)+offset]
-        c[key] = key==='air'||key==='capture' ? !!value : value
+        c[key] = key==='air'||key==='capture'||key==='waterReverse' ? !!value : value
         offset += 2
       }
       // The submersible still rides a sloping, submerged road after

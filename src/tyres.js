@@ -15,6 +15,7 @@ const frontArm = (1-front)*wheelbase
 export const inertia = 1.57**2 // Yaw moment of inertia per unit mass, m².
 export const rearArm = front*wheelbase
 const revolution = 2*Math.PI
+const slidingAngle = .35 // About 20 degrees off the wheel path.
 export const wrap = x => x-revolution*Math.floor((x+Math.PI)/revolution)
 const spin = ['spinFL', 'spinFR', 'spinRL', 'spinRR']
 const omega = ['omegaFL', 'omegaFR', 'omegaRL', 'omegaRR']
@@ -83,6 +84,10 @@ export function tyreForces(c, model, wet, dt, waterMap) {
   const reverse = c.gear < 0
   const driveSign = reverse ? -1 : 1
   const kinematic = reverse ? 1 : clamp((11-v)/6)
+  // In a broadside slide an axle's rolling speed may change sign while
+  // the car is still moving quickly across the tread. Taper the opposing
+  // force over one braking step instead of alternating full brake torque.
+  const brakeStep = !reverse && kinematic && abs(c.beta)>slidingAngle ? dt*model.peakBraking(v) : 0
   const muY = model.staticGrip/g
   const muX = model.peakBraking(0)/g
   const pedal = c.brake*model.peakBraking(v)*1.16
@@ -133,7 +138,8 @@ export function tyreForces(c, model, wet, dt, waterMap) {
     const hydraulic = pedal*.5*(steerAxle ? c.bias : 1-c.bias)*(1-fade)
     const brakingForce = hydraulic+(steerAxle ? 0 : c.engineBrake*.5)
     const braking = brakingForce > propulsive
-    const direction = rolling < 0 || (reverse && rolling === 0) ? -1 : 1
+    const direction = brakeStep ? clamp(rolling/brakeStep,-1,1) :
+      rolling < 0 || (reverse && rolling === 0) ? -1 : 1
     let ask = propulsive-brakingForce
     const remaining = peakX*sqrt(max(0, 1-fraction*fraction))
     if (braking && c.absEnabled && -ask > .96*remaining) {
@@ -223,10 +229,14 @@ export function tyreForces(c, model, wet, dt, waterMap) {
   // no-slip geometry to avoid a discontinuity in slip angle at standstill.
   const yawTarget = driveSign*v*tan(c.steer)/wheelbase
   const geometric = (reverse ? Math.PI : 0)-atan(rearArm*tan(c.steer)/wheelbase)*clamp(v/4)
+  // A car can be moving broadside or tail first even at walking pace.
+  // Keep angular damping, but let tyre forces turn its actual momentum
+  // until travel is close to the rolling direction of the wheels.
+  const pathBlend = reverse ? 1 : kinematic*clamp((slidingAngle-abs(wrap(c.beta-geometric)))/.15)
   const cb = cos(c.beta), sb = sin(c.beta)
   const bodyLat = cb*lateral+sb*longitudinal
   const bodyLong = cb*longitudinal-sb*lateral
-  c.lateral = bodyLat+(v*yawTarget-bodyLat)*kinematic
+  c.lateral = bodyLat+(v*yawTarget-bodyLat)*pathBlend
   const oldYaw = c.yawRate
   let yawAccel = torque/inertia
   // Steering assist adds a bounded yaw moment to help recover from slides.
@@ -240,10 +250,15 @@ export function tyreForces(c, model, wet, dt, waterMap) {
   c.yawRate += (yawTarget-c.yawRate)*kinematic
   c.turn = (oldYaw+c.yawRate)*.5*dt
   const beta = wrap(c.beta+c.turn-dt*(c.lateral+c.bank*clamp(v/6))/max(v, 4))
-  // Wrap the velocity angle but never limit yaw relative to the road.
-  // At low speed align the direction of travel to the chassis, preserving
-  // the chassis direction even if the spin ends facing up the straight.
-  c.beta = wrap(beta+wrap(geometric-beta)*kinematic)
+  // Rejoining the rolling model must not spend more than a tick's
+  // remaining grip, even if the slide crosses into it under hard braking.
+  let correction = wrap(geometric-beta)*pathBlend
+  if (pathBlend && !reverse) {
+    const room = sqrt(max(0,1-(bodyLong/model.peakBraking(v))**2))
+    const limit = dt*max(0,room*model.lateralGrip(v)-abs(c.lateral))/max(v,1)
+    correction = clamp(correction,-limit,limit)
+  }
+  c.beta = wrap(beta+correction)
   const moving = clamp(v/12)
   // Distinguish pushing wide from rotating faster than the front wheels
   // ask for. A wheel lock signals lost steering authority too.

@@ -32,12 +32,27 @@ for(const [id,kind,Race,route] of [
     car.userData.haloPost={};
     let helmet;
     const canvas={classList:{toggle(name,on){assert.equal(name,'helmet');helmet=on}}};
-    function draw(view,t=0){
-      cockpitAppearance(canvas,car,view===0,settings);
-      eventCamera(kind,course,camera,car,p,view,t,settings,glance);
+    function draw(view,t=0,behind=false){
+      cockpitAppearance(canvas,car,view===0&&!behind,settings);
+      eventCamera(kind,course,camera,car,p,view,t,settings,glance,behind);
       assert.ok(camera.matrixWorld.elements.every(Number.isFinite));
       return camera.matrixWorld.clone();
     }
+    function checkRear(){
+      for(const view of [0,1,2,drivingView(3)]){
+        const forward=draw(view);
+        const rear=draw(view,0,true);
+        assert.equal(helmet,false);
+        assert.equal(camera.fov,62);
+        assert.ok(camera.getWorldDirection(new Vector3()).applyQuaternion(car.quaternion.clone().invert()).z>.999);
+        glance.update({axes:[0,0,-1,.3]},.1,.08,race);
+        assert.ok(draw(view,0,true).equals(rear));
+        glance.update(null,.1,.08,race);
+        const restored=draw(view);
+        restored.elements.forEach((n,i)=>near(n,forward.elements[i]));
+      }
+    }
+    checkRear();
     draw(0);
     near(camera.position.y,1);near(camera.position.z,.34);
     assert.equal(camera.fov,55);
@@ -62,6 +77,7 @@ for(const [id,kind,Race,route] of [
     const f=course.sample(p.s);
     car.position.set(f.x+p.x*Math.cos(f.yaw),p.y,f.z-p.x*Math.sin(f.yaw));
     car.rotation.set(p.pitch,f.yaw-p.heading,p.bank,'YXZ');
+    checkRear();
     draw(0);
     assert.equal(camera.fov,74);
     driver.motion=1;

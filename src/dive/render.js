@@ -113,10 +113,11 @@ export function createDiveGraphics(canvas,settings){
   }
   resize();
   addEventListener('resize',resize);
-  function draw(dt,race,view=1,pad=null){
-    glance.update(photo.active||replayOnly(view)?null:pad,dt,settings.deadzone,race);
+  function draw(dt,race,view=1,pad=null,behind=false){
+    behind=behind&&!photo.active&&!race.replay&&!replayOnly(view);
+    glance.update(behind||photo.active||race.replay||replayOnly(view)?null:pad,dt,settings.deadzone,race);
     if(photo.active){dt=0;view=1}
-    const p=race.cars[0],t=race.time-(race.countdown||0),cockpit=view===0;
+    const p=race.cars[0],t=race.time-(race.countdown||0),cockpit=view===0&&!behind;
     renderer.info.reset();
     while(models.length<race.cars.length)appendCar();
     for(let i=0;i<models.length;i++){
@@ -139,10 +140,10 @@ export function createDiveGraphics(canvas,settings){
     cockpitAppearance(canvas,car,cockpit,settings);
     if(cockpit)wheel.userData.update(p.steer,Math.round(p.speed*3.6),p.gear,p.rpm,race.lap,p,t,false,gates.length,settings.motion);
     if(photo.active||view===4)frameCamera(camera,models,p,'dive');
-    else eventCamera('dive',course,camera,car,p,view,t,settings,glance);
+    else eventCamera('dive',course,camera,car,p,view,t,settings,glance,behind);
     if(budget.shadow){
       const grid=budget.shadow/(2*radius),q=light.shadow.camera.quaternion;
-      shadow.set(0,0,replayOnly(view)||photo.active?0:-radius*.39).applyQuaternion(car.quaternion).add(car.position);
+      shadow.set(0,0,behind||replayOnly(view)||photo.active?0:-radius*.39).applyQuaternion(car.quaternion).add(car.position);
       // Anchor the shadow map to texel increments on its own axes.
       shadow.applyQuaternion(inverse.copy(q).invert()).multiplyScalar(grid).round().divideScalar(grid).applyQuaternion(q);
       light.target.position.copy(shadow);
@@ -158,10 +159,10 @@ export function createDiveGraphics(canvas,settings){
     presentation.cars=race.cars;presentation.time=race.time;
     presentation.surface.weather=s>0&&s<260&&camera.position.y>-.3;
     presentation.surface.rain=1-smoothstep(camera.position.y,.1,3.45);
-    Object.assign(frame,{race:presentation,dt,t,cockpit});
+    Object.assign(frame,{race:presentation,dt,t,cockpit,behind});
     cascades.update(budget,camera);
     renderer.shadowMap.needsUpdate=true;
-    renderFrame(renderer,scene,camera,optics,dt,settings,'dive-'+view+'-'+(race.cutTime??p.resets),0,frame);
+    renderFrame(renderer,scene,camera,optics,dt,settings,'dive-'+(behind?'rear':view)+'-'+(race.cutTime??p.resets),0,frame);
     if(cockpit){
       film.draw(t,p,camera.position.y);
       if(view!==lastView)mirror=0;
@@ -179,7 +180,7 @@ export function createDiveGraphics(canvas,settings){
         car.visible=true;
       }
     }
-    lastView=view;
+    lastView=behind?null:view;
   }
   const dispose=rendererDisposer(renderer,scene,resize,()=>{
     film.dispose();
@@ -189,6 +190,6 @@ export function createDiveGraphics(canvas,settings){
     cascades.dispose();
     sky.dispose();
   });
-  return {draw,resize,dispose,renderer,scene,camera,
+  return {draw,resetLook:()=>glance.reset(),resize,dispose,renderer,scene,camera,
     prepare:()=>prepareCar(renderer,scene,camera,car,sky,{cascades,budget,optics})};
 }

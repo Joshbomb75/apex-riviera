@@ -107,7 +107,7 @@ try{
          range.selectNodeContents(x)
          return range.getBoundingClientRect()
        }
-       const nodes=Array.from(document.querySelectorAll('#choices button,#footer>div,#heading,#subtitle,#note,#survey header,#survey strong,#survey svg,#survey>div,#event,#version,#brand,#sheet')).filter(el=>rect(el).width>0)
+       const nodes=Array.from(document.querySelectorAll('#choices button,#footer>div,#heading,#subtitle,#note,.flightHelp #extra .row,.flightHelp #extra p,#survey header,#survey strong,#survey svg,#survey>div,#event,#version,#brand,#sheet')).filter(el=>rect(el).width>0)
        const overlaps=(a,b)=>a.left+1<b.right&&a.right-1>b.left&&a.top+1<b.bottom&&a.bottom-1>b.top
        const name=node=>node.id||node.textContent.slice(0,15)||node.tagName
        const issues=[]
@@ -226,6 +226,12 @@ try{
          if(id==='orbit')assert.equal(await conditionsRow.count(),0)
          else await option('Conditions',weather(id,condition))
          if(n===0)await shot(i===courses.length-1?'setup':'setup-'+id)
+         if(!road&&n===0){
+           await click(id==='dive'?'Dive controls':'Flight controls')
+           assert.match(await page.textContent('#extra'),/Look around.*LB.*Telemetry.*D-pad down/)
+           await shot('controls-'+id)
+           await key('Escape')
+         }
          if(id==='dive'&&n===0){
            await option('Guidance','Follow road')
            assert.match(await page.textContent('#extra'),/GearboxAutomaticGuidanceAssisted/)

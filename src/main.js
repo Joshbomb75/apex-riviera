@@ -107,6 +107,10 @@ const row=(name,val,me=false)=>'<div class="row'+(me?' me':'')+'"><span>'+name+'
 const hint=(...items)=>items.map(([name,...keys])=>'<div>'+keys.map(k=>'<kbd>'+k+'</kbd>').join('')+' '+name+'</div>').join('');
 const commands=el('choices');
 const keys=new Set();
+// LB also hides the replay HUD. Require a fresh driving press when
+// returning from pause, a controller change, or playback.
+let padRear=false;
+const lookingBack=()=>padRear||keys.has('Space');
 let g,hud,audio,session,mode='loading',prev='home',list=[],selected=0,acc=0,last=0,clock=0,dirty=true;
 let pad=null,padState=[],padUsed=false,frames=0,frameTime=0;
 let lastHome=0,defaultNote='',lastTests=0;
@@ -204,6 +208,7 @@ function panel(id,title,sub,options,extra='',note='',which=0){
     sheet.animate([{opacity:.72},{opacity:1}],{duration:150,easing:'ease-out'});
   }
   el('hud').hidden=true;
+  el('grip').hidden=true;
   el('brand').hidden=id!=='home';
   el('event').hidden=id!=='home';
   el('heading').textContent=title;
@@ -708,6 +713,7 @@ function pause(){
   pauseMenu();
 }
 function pauseMenu(){
+  g?.resetLook?.();
   // A brake pedal held while resuming must never complete a reverse gesture.
   session.player.reverseReady=session.player.reverseHeld=false;
   prev='pause';
@@ -1018,7 +1024,7 @@ function setup(id,index=0){
       'Limits torque when a driven tyre loses grip.',
       settings.manual?'Shift with '+key('KeyQ')+' / '+key('KeyE')+' or B / A. Stop in first and shift down for reverse.':
         'To reverse, stop, release the brake and press it again. Use throttle to drive forward.',
-      'Check temperatures, wear and grip. Press '+key('KeyT')+' to show the panel.',
+      'Press '+key('KeyT')+' or D-pad down for tyre data on the road and flight, orbit or dive readings off it.',
       'Press '+key('KeyH')+' to hide the screen overlay. The steering wheel stays active.',
       'For gamepads with dual rumble. Reacts to kerbs, slip and contact.',
       'Raise this if steering or the camera drifts with both sticks at rest.',
@@ -1123,12 +1129,13 @@ function help(fromSettings){
   const items=[
     ['Steer',key('KeyA')+' / '+key('KeyD')+' or ← / →','Left stick'],['Accelerate',key('KeyW')+' or ↑','RT'],['Brake',key('KeyS')+' or ↓','LT'],
     ['Change camera',key('KeyC'),'Y'],['Look around','Right stick'],['Look back',key('Space'),'LB'],['Recover car',key('KeyR'),'X'],
-    ['Shift down / up',key('KeyQ')+' / '+key('KeyE'),'B / A'],['Deploy energy',key('ShiftLeft'),'RB'],['Call / cancel pit',key('KeyX'),'D-pad right'],['Tear-off',key('KeyV'),'D-pad up'],['Skip intro','Enter','A'],['Toggle HUD / tyres',key('KeyH')+' / '+key('KeyT'),''],['Pause','Esc','Start'],['Navigate','Arrows','LS / D-pad'],['Confirm / Back','Enter / Esc','A / B']
+    ['Shift down / up',key('KeyQ')+' / '+key('KeyE'),'B / A'],['Deploy energy',key('ShiftLeft'),'RB'],['Call / cancel pit',key('KeyX'),'D-pad right'],['Tear-off',key('KeyV'),'D-pad up'],['Skip intro','Enter','A'],['HUD / telemetry',key('KeyH')+' / '+key('KeyT'),'D-pad left / down'],['Pause','Esc','Start'],['Navigate','Arrows','LS / D-pad'],['Confirm / Back','Enter / Esc','A / B']
   ];
   if(prev==='skyPause'){
-    const hidden=['Look back','Deploy energy','Call / cancel pit','Skip intro','Toggle HUD / tyres'];
+    const hidden=['Deploy energy','Call / cancel pit','Skip intro'];
     for(let i=items.length-1;i>=0;i--)if(hidden.includes(items[i][0]))items.splice(i,1);
-    items.splice(7,0,[flight===diveEvent?'Dive / rise':'Descend / climb',key('KeyQ')+' / '+key('KeyE'),'Left stick ↕'],['Toggle HUD',key('KeyH'),'D-pad left']);
+    items.splice(8,0,[flight===diveEvent?'Dive / rise':'Descend / climb',key('KeyQ')+' / '+key('KeyE'),'Left stick ↕']);
+    if(flight===diveEvent)items.splice(9,0,['Reverse underwater','Stop, release brake, brake again','']);
   }
   if(app)items.push(['Full screen','F11','']);
   panel('help','Controls','Driving school',[['Back',back,'back']],
@@ -1140,6 +1147,7 @@ function help(fromSettings){
 // A held pedal must continue to brake in first, but it cannot finish
 // the pre-pause reverse gesture. Discard shifts until a fresh press.
 function clearDriveCommands(){
+  padRear=false;
   for(const key of keys)if(key!=='KeyS'&&key!=='ArrowDown')keys.delete(key);
   shift=0;
 }
@@ -1192,6 +1200,11 @@ function changeView(){
   save();
   session.notify(cameras[settings.view],1);
 }
+function toggleTelemetry(){
+  settings.telemetry=!settings.hud||!settings.telemetry;
+  settings.hud=true;
+  save();
+}
 function press(code){
   if(photo.active){photo.press(code);return}
   if(mode==='loading')return;
@@ -1206,8 +1219,8 @@ function press(code){
       settings.hud=!settings.hud;el('hud').hidden=!settings.hud;save();
     }
     if(code==='KeyT'){
-      settings.telemetry=!settings.hud||!settings.telemetry;settings.hud=true;
-      el('hud').hidden=false;save();
+      toggleTelemetry();
+      el('hud').hidden=false;
     }
     if(code==='KeyV'&&settings.view===0&&settings.quality>0){
       ++tear;
@@ -1337,6 +1350,8 @@ function readPad(now){
   const sample=pads.read(navigator.getGamepads?.()||[],menu,now,settings.nintendo);
   pad=sample.pad;
   padState=sample.buttons;
+  if(menu||sample.disconnected||!padState[4])padRear=false;
+  else if(sample.edges[4]&&(mode==='sky'||mode==='drive'))padRear=true;
   if(mode==='gamepad'){
     if(manual!==pads.manual)padMenu(selected);
     monitor(el('padPanel'),pads,pad);
@@ -1357,8 +1372,14 @@ function readPad(now){
     else if(sample.step)press(sample.step);
     return;
   }
-  const map=mode==='film'||mode==='skyReplay'?{0:'Enter',1:'Escape',2:'Space',3:'KeyC',4:'KeyH',5:'KeyF',9:'Escape',14:'ArrowLeft',15:'ArrowRight'}:{0:'KeyE',1:'KeyQ',2:'KeyR',3:'KeyC',9:'Escape',12:'KeyV',13:'KeyT',14:'KeyH',15:'KeyX'};
-  for(const [n,code] of Object.entries(map))if(b[n])press(code);
+  // Pause takes priority over shifts or D-pad taps from the same poll.
+  if(b[9]){press('Escape');return}
+  const map=mode==='film'||mode==='skyReplay'?{0:'Enter',1:'Escape',2:'Space',3:'KeyC',4:'KeyH',5:'KeyF',14:'ArrowLeft',15:'ArrowRight'}:{0:'KeyE',1:'KeyQ',2:'KeyR',3:'KeyC',12:'KeyV',13:'KeyT',14:'KeyH',15:'KeyX'};
+  const sourceMode=mode;
+  for(const [n,code] of Object.entries(map))if(b[n]){
+    press(code);
+    if(mode!==sourceMode)break;
+  }
 }
 function controls(){
   const key=(a,b)=>Number(keys.has(a)||keys.has(b));
@@ -1503,7 +1524,7 @@ function loop(now){
       const input=mode==='sky'?flightInput(controls(),pad,wheel.input,keys,settings.deadzone):null;
       const preview=mode==='seating'?(selected===0?settings.view:0):null;
       if(preview!=null)el('liveView').textContent=preview===0&&settings.helmet?'Helmet':cameras[preview];
-      flight.frame(dt,input,padUsed,dirty,delta,pad,preview);
+      flight.frame(dt,input,padUsed,dirty,delta,pad,preview,mode==='sky'&&lookingBack());
       dirty=false;
     }catch(error){
       console.error(error);
@@ -1550,7 +1571,7 @@ function loop(now){
     if(caption&&el('transcript').textContent!==caption)el('transcript').textContent=caption;
     hud(session,settings,padUsed,best);
     lab.hud(session);
-    tyrePanel(session.player,settings.telemetry&&!benchmark,now,session.race.surface);
+    tyrePanel(session.player,settings.hud&&settings.telemetry&&!benchmark,now,session.race.surface);
     wheel.updateForce(!benchmark && input.wheel && session.countdown<=0 && session.finishTime===null && document.hasFocus()?session.player:null,delta);
     if(!benchmark)feedback.update(pad,session.player,now,settings.rumble);
     if(benchmark){
@@ -1582,7 +1603,7 @@ function loop(now){
     const view=selected===0?settings.view:0;
     if(preview)el('liveView').textContent=(view===0&&settings.helmet?'Helmet':cameras[view])+(view===0?'    /    '+(settings.fov+(settings.helmet?3:0))+'°':'');
     benchmark?.beginFrame();
-    g.draw(dt,clock,session.race,session.lap,menu,running&&!benchmark&&(keys.has('Space')||padState[4]),
+    g.draw(dt,clock,session.race,session.lap,menu,running&&!benchmark&&lookingBack(),
       preview?{view,kind:'setup'}:null,mode==='drive'&&!benchmark?pad:null);
     benchmark?.endFrame();
     dirty=false;
@@ -1607,7 +1628,7 @@ const graphicsLost=watchGraphics({
     photo.close();
   }
 });
-const flightOptions={settings,key,panel,keys,graphicsLost,showCourse,
+const flightOptions={settings,key,panel,keys,graphicsLost,showCourse,tyrePanel,toggleTelemetry,
   groundForce:(car,dt)=>wheel.updateForce(document.hasFocus()?car:null,dt),
   saveDriver:save,tearOff:()=>++tear,openSettings(){prev='skyPause';settingsMenu()},
   onStart:id=>recent.remember(id),

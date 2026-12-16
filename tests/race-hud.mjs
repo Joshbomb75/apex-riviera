@@ -59,6 +59,12 @@ function prepare(){
         insist(a.right<=b.x+.1||a.x>=b.right-.1||a.y>=b.bottom-.1||a.bottom<=b.y+.1,id+' overlaps '+(other.id||other.className))
       }
     }
+    const grip=by('grip')
+    insist(root.contains(grip)&&visible(grip),'missing telemetry in '+root.id)
+    insist(!/NaN|Infinity|undefined/.test(grip.innerText),'invalid instrument reading')
+    for(const el of [grip,...grip.querySelectorAll('*')]){
+      if(visible(el))insist(el.scrollWidth<=el.clientWidth+1,el.outerHTML+' overflows telemetry')
+    }
     const cue=root.querySelector('.raceCue')??by('coach')
     if(visible(cue))insist(cue.getBoundingClientRect().right<innerWidth*.49,'cue obscures track')
     for(const el of root.querySelectorAll('small,b,strong,span,em,.raceSpeed,.raceLevel')){
@@ -107,6 +113,7 @@ function prepare(){
       if(event){
         event.drive(race,view,hidden,false,settings.key)
         trace?.show(race)
+        tyres(p,!hidden,performance.now(),race.road.surface,race)
       }else{
         by('film').hidden=true
         root.hidden=hidden
@@ -121,6 +128,8 @@ function prepare(){
     lab.start(session)
     live()
     layout(root)
+    insist(visible(by('rubber'))&&!visible(by('offGround')),'missing grid tyre data')
+    insist(visible(by('rotors'))===!!session,'unexpected brake simulation')
     const gridPixels=context.getImageData(0,0,map.width,map.height).data
     let rivals=false
     for(let j=0;j<gridPixels.length;j+=4){
@@ -139,6 +148,7 @@ function prepare(){
     insist(updates===30,'expected 30 map draws in 120 ticks, saw '+updates)
     live(0)
     layout(root)
+    insist(visible(by('offGround'))===!!event&&visible(by('rubber'))===!!session,'stale launch readings')
     const speed=root.querySelector('.raceSpeed b')??by('speed')
     insist(!visible(speed),'duplicate cockpit speed')
     live(1,true)
@@ -158,6 +168,15 @@ function prepare(){
       // The three road venue stills use cockpit framing. Their steering
       // wheels carry the speed so keep the overlay in cockpit mode there.
       if(session){
+        // Keep all brake, damage and tyre columns legible in the smallest
+        // layout as well as with the time-trial delta above them.
+        const worn={...p,wear:[1,1,1,1],temps:[131,131,126,126],loads:[10000,10500,11000,11200],
+          brakeTemp:[1310,1350,1100,1090],brakeFade:.25,flat:[1,0,0,0],bent:[0,1,0,0],
+          pressure:26,water:[1,1,1,1],dirtyAir:1}
+        tyres(worn,true,performance.now()+50,race.surface)
+        insist(by('condition').innerText.split('\n').length===3,'missing damage warnings')
+        layout(root)
+        tyres(p,false)
         live(0)
         layout(root)
       }
@@ -205,11 +224,31 @@ function prepare(){
         const review=event?root:film
         const mini=review.querySelector('.raceMap canvas')
         insist(visible(mini),'missing replay map')
+        insist(!visible(by('grip')),'live telemetry over replay')
         match(mini,state.cars[0])
       }
       Test.photo.open()
       insist(!Array.from(document.querySelectorAll('.raceMap canvas')).some(visible),'photo contains map')
       Test.photo.close()
+      if(event){
+        // Drive up to the landing cues, through magnetic capture or ramp
+        // alignment, then check the very first tick of wheel contact.
+        let final=false,steps=0
+        while(!p.air&&++steps<3000)tick()
+        while(p.air&&++steps<12000){
+          if(p.gates===route.gates.length&&(!final||steps%60===0)){
+            final=true
+            live()
+            layout(root)
+            insist(visible(by('offGround')),'premature wheel contact')
+          }
+          tick()
+        }
+        insist(final&&!p.air,'approach did not finish '+id)
+        live()
+        layout(root)
+        insist(visible(by('rubber'))&&!visible(by('offGround')),'stale landing readings')
+      }
     }
     return {updates,field:race.cars.length,s:p.s,branch:p.route}
   }
@@ -238,10 +277,10 @@ try{
       const state=await page.evaluate(([id,solo])=>prepareRace(id,solo,id==='dive'&&!solo),[id,solo])
       assert.equal(state.field,solo?1:i<3?7:5)
       console.log(id,solo?'solo':'grid',state)
-      for(const [width,height] of [[800,540],[1920,1080],[2560,1440],[3440,1440]]){
+      for(const [width,height] of [[800,450],[800,540],[1024,768],[1280,720],[1920,1080],[2560,1440],[3440,1440]]){
         await page.setViewportSize({width,height})
         await page.evaluate(async()=>{await document.fonts.ready;check()})
-        if(SHOTS&&(!solo||width===800)){
+        if(SHOTS&&height!==450&&(!solo||width===800)){
           await page.screenshot({path:SHOTS+'/'+id+'-'+(solo?'solo-':'')+width+'.jpg',quality:90})
         }
       }

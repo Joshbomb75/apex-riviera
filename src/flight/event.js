@@ -69,7 +69,7 @@ export function restoreEvent(slot,orbital,dive,storage){
   return {config,records};
 }
 
-export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onStart,swap,activate,keys,showCourse,openSettings,saveDriver,tearOff,groundForce,orbital=false,dive=false}){
+export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onStart,swap,activate,keys,showCourse,openSettings,saveDriver,tearOff,groundForce,tyrePanel,toggleTelemetry,orbital=false,dive=false}){
   const slot=dive?'riviera-borealis-19':orbital?'riviera-earthrise-16':'riviera-flight-11';
   const {config,records}=restoreEvent(slot,orbital,dive);
   if(dive){
@@ -210,7 +210,8 @@ export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onSt
       [dive?'Steer / fins':orbital?'Steer / jets':'Steer / bank',key('KeyA')+' / '+key('KeyD')+'   ·   Left stick or wheel'],
       [dive?'Rise':'Climb',key('KeyE')+'   ·   Pull left stick or upshift'],
       [dive?'Dive':'Descend',key('KeyQ')+'   ·   Push left stick or downshift'],
-      ['Look around','Right stick'],
+      ['Look around / back','Right stick / '+key('Space')+' · LB'],
+      ['Telemetry',key('KeyT')+'   ·   D-pad down'],
       ['View / recover',key('KeyC')+' / '+key('KeyR')+'   ·   Y / X'],
       ['Hide HUD / pause',key('KeyH')+' / Esc   ·   D-pad left / Start']
     ];
@@ -220,8 +221,8 @@ export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onSt
     panel('flightHelp',dive?'Dive controls':'Flight controls',route().name+(dive?'   /   Briefing':'   /   Pilot briefing'),[
       ['Back',briefing,'back']
     ],lines.map(([l,r])=>row(l,r)).join('')+
-      (dive?'<p>Hold throttle down the slipway. The canopy seals and the wheels retract. Take the first gate at 18 m.</p>'+
-      '<p>Stay at 18 m for the mint Ice Slot. For the amber Current Channel, tap Dive before gate one in Assisted. In Direct, dive at gate one to 50 m, then climb to 18 m for the merge. '+finalInstructions+' Brake before the wet hairpin.</p>':
+      (dive?'<p>Take the first gate at 18 m. Stay shallow for Ice Slot. For Current Channel, tap Dive before gate one in Assisted. In Direct, dive at gate one to 50 m, then rise to 18 m for the merge.</p>'+
+      '<p>To reverse underwater, stop, release the brake and brake again. Use throttle to go forward. '+finalInstructions+' Brake before the wet hairpin.</p>':
       orbital?'<p>Launch at 160 km/h or more. The jets extend automatically. The white chevron marks your nose. The mint circle shows where you’re going.</p>'+
       '<p>In Direct, steer to fire the side jets, even while coasting. Clear all three gates. '+finalInstructions+' Watch for the Turn 1 brake marker on the road.</p>':
       fjord()?'<p>Reach 188 km/h. Follow the gates left, right, then left. Keep both wing tips inside each ring. Watch the crosswind and allow room behind another car.</p>'+
@@ -346,6 +347,7 @@ export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onSt
     swap('Returning to the paddock',()=>event?event.done(message):menu(0,message),null,true);
   }
   function pause(){
+    graphics?.resetLook?.();
     if(sample){exit();return}
     disarmReverse(race);
     replay=null;
@@ -432,8 +434,9 @@ export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onSt
       settings.view=config.view=live.view=(config.view+1)%views.length;
       saveDriver();
     }else if(code==='KeyH'){hidden=!hidden;settings.hud=!hidden;saveDriver()}
+    else if(code==='KeyT'){toggleTelemetry();hidden=false}
   }
-  function frame(dt,input,padUsed,refresh,delta=dt,pad,preview=null){
+  function frame(dt,input,padUsed,refresh,delta=dt,pad,preview=null,behind=false){
     if(replay){
       if(!replay.paused){
         replay.time+=dt*replay.speed;
@@ -488,9 +491,10 @@ export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onSt
     }
     sound.update(dt,race,view,settings.volume/100);
     sample?.beginFrame(race);
-    graphics.draw(dt,race,view,sample?null:pad);
+    graphics.draw(dt,race,view,sample?null:pad,!sample&&behind);
     sample?.endFrame();
-    hud.drive(race,view,hidden,padUsed,key,graphics.camera);
+    hud.drive(race,view,hidden,padUsed,key,!sample&&behind?null:graphics.camera);
+    tyrePanel(race.player,settings.telemetry&&!hidden&&!sample,performance.now(),race.road.surface,race);
     trace?.show(race);
     if(!sample&&race.finishTime!==null)finish();
   }

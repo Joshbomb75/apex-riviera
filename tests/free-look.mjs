@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {PerspectiveCamera,Vector3} from 'three'
-import {FreeLook} from '../src/freeLook.js'
+import {Object3D,PerspectiveCamera,Vector3} from 'three'
+import {FreeLook,rearCamera} from '../src/freeLook.js'
 
 const pad=(x,y)=>({axes:[.9,-1,x,y]})
 const centred=look=>assert.deepEqual([look.x,look.y],[0,0])
@@ -48,6 +48,7 @@ test('pause, disconnect, race transitions and recovery clear residual look',()=>
     start(road)
     look.update(input,0,.08,road)
     centred(look)
+    look.update(pad(0,0),.016,.08,road)
   }
   start(road)
   road.recoveryTime=12
@@ -100,5 +101,58 @@ test('chase pans around the car, preserves the neutral boom and avoids a flip ag
       }
       look.update(pad(sign,0),1/100)
     }
+  }
+})
+
+
+test('a held right stick cannot leak out of pause, focus loss or reconnection',()=>{
+  const look=new FreeLook(),race={}
+  for(const reset of [()=>look.reset(),()=>look.update({...pad(.9,0),connected:false},0)]){
+    look.update(pad(.9,0),.15,.08,race)
+    assert.ok(look.x>.7)
+    reset()
+    centred(look)
+    near(look.vx,0);near(look.vy,0)
+    look.update(null,0,.08,race)
+    look.update(pad(.9,0),.5,.08,race)
+    centred(look)
+    look.update(pad(.03,-.04),.01,.08,race)
+    centred(look)
+  }
+})
+
+test('a full vertical glance is bounded and eases away from the stop',()=>{
+  for(const sign of [-1,1]){
+    const look=new FreeLook(),camera=new PerspectiveCamera()
+    look.update(pad(0,sign),1)
+    look.turn(camera,true)
+    assert.ok(Math.abs(camera.rotation.x)<=.44)
+    assert.ok(-sign*camera.rotation.x>.43)
+    let last=1
+    for(let i=0;i<30;i++){
+      look.update(pad(0,0),1/60)
+      const current=sign*look.y
+      if(!i)assert.ok(current>.9,'release should start gently')
+      assert.ok(current>=0&&current<=last)
+      last=current
+    }
+    centred(look)
+  }
+})
+
+test('the rear lens is aligned with the chassis under yaw, pitch and bank',()=>{
+  const car=new Object3D(),camera=new PerspectiveCamera()
+  car.position.set(6,-42,80)
+  for(const bank of [-1,0,1])for(const pitch of [-.43,0,.43]){
+    car.rotation.set(pitch,2.9,bank,'YXZ')
+    rearCamera(camera,car,bank)
+    const rear=camera.getWorldDirection(new Vector3()).applyQuaternion(car.quaternion.clone().invert())
+    near(rear.x,0)
+    assert.ok(rear.z>.999&&rear.y<0)
+    assert.equal(camera.fov,62)
+    const local=camera.position.clone().sub(car.position).applyQuaternion(car.quaternion.clone().invert())
+    near(local.y,1.18)
+    near(local.z,2.82)
+    assert.ok(new Vector3(0,1,0).applyQuaternion(camera.quaternion).y>.78,'steady horizon')
   }
 })

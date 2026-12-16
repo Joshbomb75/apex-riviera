@@ -1,13 +1,16 @@
 #panel:is(.hangar,.guidance,.flightHelp){
-  background:linear-gradient(90deg,#06101cfc 0%,#081729ef 24%,#07132220 57%,transparent 83%),
+  background:linear-gradient(90deg,#06101cfc 0%,#081729ef var(--sheet-shade,24%),#07132220 57%,transparent 83%),
     linear-gradient(0deg,#05111fdd,transparent 24%),
     var(--scene) right center / 80% auto no-repeat,#0a1825;
   background-size:cover,cover,max(90vw,177.78vh) auto,cover;
   background-position:center,center,15vw center,center
 }
-#panel:is(.hangar,.guidance,.flightHelp) .sheet{width:26rem}
+#panel:is(.hangar,.guidance) .sheet{width:26rem}
+#panel.flightHelp{--sheet-shade:min(42%,calc(6.6vw + 27rem))}
+#panel.flightHelp .sheet{width:28rem}
 #panel:is(.hangar,.guidance,.flightHelp) #subtitle{color:#ffba7b}
-#panel:is(.hangar,.flightHelp) h1{font-size:3.75rem;white-space:nowrap}
+#panel.hangar h1{font-size:3.75rem;white-space:nowrap}
+#panel.flightHelp h1{font-size:3.5rem;margin-bottom:1.25rem;white-space:nowrap}
 #panel.guidance h1{font-size:3.2rem}
 #panel:is(.hangar,.guidance,.flightHelp,.skyPause,.skyResults) #note{font-size:1rem;letter-spacing:.012em;line-height:1.35;text-transform:none;min-height:3em;color:#e4edf4}
 #panel:is(.hangar,.guidance) .row{font-size:1.05rem;letter-spacing:.02em}
@@ -18,8 +21,8 @@
 #panel.hangar button,#panel.hangar.assisted nav::after{height:2.07rem}
 #flightSample{position:fixed;bottom:6vh;left:50%;transform:translateX(-50%);font:700 .9rem var(--reg);letter-spacing:.12em;color:var(--a);background:#081622e8;padding:.6rem 1rem;text-transform:uppercase}
 #panel.hangar button:first-child{height:3.1rem}
-#panel.flightHelp p{font:500 1rem/1.4 var(--reg);margin:.9rem 0}
-#panel.flightHelp .row{font-size:1rem;line-height:1.7}
+#panel.flightHelp p{font:500 1rem/1.35 var(--reg);margin:.8rem 0 0}
+#panel.flightHelp .row{font-size:1rem;line-height:1.6}
 #flightHUD{position:fixed;inset:0;pointer-events:none;text-transform:uppercase;font:italic 700 1.25rem/1 var(--cond);--side:3.2vw;--top:4vh;--bottom:5.8vh}
 #flightHUD section,#flightCue{position:absolute;min-width:10.4rem;padding:.65rem 1rem;background:linear-gradient(115deg,#04121ff7,#07172acc);border-top:.16rem solid var(--a);box-shadow:0 .3rem 1rem #03142126}
 #flightHUD small{display:block;color:#c5d6e6;font:700 .7rem/1.2 var(--reg);letter-spacing:.16em;margin-bottom:.24rem}
@@ -99,7 +102,7 @@
 /* Keep the same moving car visible from Choose circuit through setup. */
 #panel:is(.hangar,.guidance,.flightHelp)[data-live]{
   backdrop-filter:none;
-  background:linear-gradient(90deg,#06101cfa,#081729eb 24%,#07132224 58%,transparent 83%),
+  background:linear-gradient(90deg,#06101cfa,#081729eb var(--sheet-shade,24%),#07132224 58%,transparent 83%),
     linear-gradient(0deg,#05111fdd,transparent 24%)
 }
 #panel.hangar #subtitle{letter-spacing:.09em}

@@ -537,7 +537,42 @@ try{
   await guidance('Assisted');
   assert.match(await text('#choices'),/5 cars.*1 lap/);
   await click('Field');
+  await pad([],0); // Release the simulated RT used to finish Earthrise.
+  // A long stop should never become reverse without a fresh brake press.
+  await click('Start Grand Prix');await mode('sky');
+  await page.keyboard.down('j');await advance(17);await page.keyboard.up('j');
+  await page.keyboard.down('s');
+  const stopped=await advance(4);
+  assert.ok(stopped.p.air&&stopped.p.reverseHeld&&!stopped.p.waterReverse);
+  assert.match(await text('#diveCue small'),/Release brake/);
+  await page.keyboard.up('s');await advance(.25);
+  assert.match(await text('#diveCue small'),/Reverse ready/);
+  await page.keyboard.down('s');
+  const backing=await advance(2);
+  assert.ok(backing.p.waterReverse&&backing.p.vz>0&&backing.p.vz<=4);
+  assert.ok(backing.p.s<stopped.p.s-4);
+  assert.equal(backing.p.gear,stopped.p.gear);
+  assert.equal(backing.p.gates,stopped.p.gates);
+  assert.match(await text('#diveCue small'),/Waterjet reverse/);
+  assert.match(await text('#diveSpeed small'),/Reverse/);
+  await key('Escape');await mode('skyPause');
+  await click('Instant replay');await mode('skyReplay');
+  const recorded=await advance(backing.time-.25);
+  assert.ok(recorded.replay&&recorded.p.waterReverse&&recorded.p.s<stopped.p.s);
+  await key('Space');await key('ArrowLeft');
+  assert.ok(!(await advance()).p.waterReverse);
+  await key('ArrowRight');
+  assert.equal((await advance()).p.s,recorded.p.s);
+  await key('Escape');await mode('skyPause');await click('Resume');
+  // The brake was held through pause and replay. Let the jets coast to rest.
+  const resumed=await advance(3);
+  assert.ok(!resumed.p.waterReverse&&!resumed.p.reverseReady&&Math.abs(resumed.p.vz)<.1);
+  await page.keyboard.up('s');await page.keyboard.down('j');
+  assert.ok((await advance(2)).p.vz<0);
+  await page.keyboard.up('j');
+  await key('Escape');await click('Leave race');await mode('hangar');
   await click('Dive controls');assert.match(await text('#extra'),/Current Channel/);
+  assert.match(await text('#extra'),/Look around.*Telemetry.*reverse underwater/);
   assert.match(await text('#footer'),/Rise.*Dive/);
   await key('Escape');await click('Conditions');await click('Start Grand Prix');await mode('sky');
   await page.keyboard.down('j');
