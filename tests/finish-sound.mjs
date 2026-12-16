@@ -33,6 +33,7 @@ const source=readFileSync('src/main.js','utf8').replace("import {createGraphics}
       throw Error('Could not reach the final straight')
     },
     steering,
+    throttleHeld:()=>keys.has('KeyW'),
     scene(){return mode==='film'?(film.paused?'paused':film.kind):mode==='finish'?'standings':mode},
     status(){return {laps:session.laps.length,time:session.finishTime,speed:session.player.speed}}
   }
@@ -98,7 +99,13 @@ async function render({skip,films}){
     if(state==='finish'&&skip&&age>=.8)tap('Enter')
     if(state==='standings'&&age>=1.1){
       if(films&&!played){click('Instant replay');played=true}
-      else click('Race again')
+      else {
+        click('Race again')
+        // The previous lap's held key must not launch a new race.
+        if(fixture.throttleHeld())throw Error('Throttle carried over from the previous race')
+        key('KeyW',false)
+        key('KeyW',true)
+      }
     }
     if(state==='replay'&&!paused&&age>=2.2){tap('Space');paused=true}
     else if(state==='paused'&&age>=.7)tap('Space')
