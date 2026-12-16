@@ -1,5 +1,6 @@
 // Run after npm run build. The HUD fixture controls the clock and replaces
 // rendering. Exercise the original road meshes separately in the same page.
+import {leaveFromPause} from './pause-exit.mjs'
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright-core'
 import {bindings} from '../src/keyboard.js'
@@ -195,8 +196,8 @@ try{
       await page.keyboard.press('h')
       await back();await click('Settings');await click('Sound & radio');await page.keyboard.press('ArrowLeft')
       await back();await back()
-      if(road)await click('Main menu')
-      else{await click('Leave race');await mode('hangar');await back();await back();await back()}
+      if(road)await leaveFromPause(page,click,'Main menu')
+      else{await leaveFromPause(page,click,'Leave race');await mode('hangar');await back();await back();await back()}
       await mode('home');assert.ok(await hidden())
       assert.deepEqual(errors,[])
       console.log(name,width+'×'+height,hz+' Hz',hz===30?'natural':'skip','tones, pause, HUD off, muted restart')

@@ -1,5 +1,6 @@
 // Every selectable grid through a full race in Chromium. The renderer
 // reports the submitted cars. The real HUD draws and we count its dots.
+import {leaveFromPause} from './pause-exit.mjs';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright-core';
 import {hudGame} from './hud-browser.mjs';
@@ -110,9 +111,9 @@ try{
       assert.equal(await text('#count'),'GO');
       await back();
       assert.ok(await page.locator('#signals').isHidden());
-      if(road)await click('Main menu');
+      if(road)await leaveFromPause(page,click,'Main menu');
       else{
-        await click('Leave race');await mode('hangar');
+        await leaveFromPause(page,click,'Leave race');await mode('hangar');
         assert.equal(await text('.fieldSize i'),label);
         await back();await back();await back();
       }

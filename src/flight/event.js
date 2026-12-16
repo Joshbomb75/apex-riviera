@@ -77,7 +77,7 @@ export function restoreEvent(slot,orbital,dive,storage){
   return {config,records};
 }
 
-export function flightEvent({playFilm,graphicsLost=()=>false,settings,key,panel,home,onStart,swap,activate,keys,showCourse,openSettings,saveDriver,tearOff,groundForce,tyrePanel,toggleTelemetry,orbital=false,dive=false}){
+export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings,key,panel,home,onStart,swap,activate,keys,showCourse,openSettings,saveDriver,tearOff,groundForce,tyrePanel,toggleTelemetry,orbital=false,dive=false}){
   const slot=dive?'riviera-borealis-19':orbital?'riviera-earthrise-16':'riviera-flight-11';
   const {config,records}=restoreEvent(slot,orbital,dive);
   if(dive){
@@ -365,24 +365,24 @@ export function flightEvent({playFilm,graphicsLost=()=>false,settings,key,panel,
     if(event){Object.assign(config,event.original);round=null}
     swap('Returning to the paddock',()=>event?event.done(message):menu(0,message),null,true);
   }
-  function pause(){
+  function pause(index=replay?.opener??0){
     graphics?.resetLook?.();
     if(sample){exit();return}
     disarmReverse(race);
     replay=null;
     photo.close();
-    if(race.finishTime!==null){results();return}
+    if(race.finishTime!==null){results(index);return}
     hud.hide();rumble.stop();sound.mute();keys.clear();
     refreshDriver();
     if(round)round.signature=pilotSettings();
     panel('skyPause','Paused',(round?'World Tour':'Grand Prix')+'   /   '+route().name,[
       ['Resume',resume,'go'],['Restart',restart,'retry'],
-      ...(clip.end-clip.start>.25?[['Instant replay',watch,'film']]:[]),
+      ...(clip.end-clip.start>.25?[['Instant replay',()=>watch(2),'film']]:[]),
       ['Settings',openSettings,'tune',undefined,'Change gearbox, guidance, camera or controls without leaving this race.'],
-      [round?'World Tour':'Leave race',exit,'back']
+      exitChoice([round?'World Tour':'Leave race',exit,'back'])
     ],row('Gearbox',gearbox())+row('Guidance',drivingMode(config))+row('Camera',views[config.view])+
       row('Lap',race.lap+' / '+race.totalLaps)+row('Time',duration(race.time))+
-      (round?'':row('Record',race.player.resets?'Ineligible after recovery':drivingMode(race.assistHistory.classify(projected(config))))),brief(config));
+      (round?'':row('Record',race.player.resets?'Ineligible after recovery':drivingMode(race.assistHistory.classify(projected(config))))),brief(config),index);
   }
   function finish(){
     hud.hide();rumble.stop();keys.clear();
@@ -404,23 +404,23 @@ export function flightEvent({playFilm,graphicsLost=()=>false,settings,key,panel,
     Object.assign(frame,finishFrame(route(),clip,film));
     graphics.draw(advance,frame,-1,null,false,film);
   }
-  function results(){
+  function results(index=0){
     hud.hide();rumble.stop();sound.fadeFinish();keys.clear();
     const headline=race.cars.length===1?'Solo complete':'P'+race.position+'  /  '+race.cars.length;
     const status=!saved?'Storage unavailable. This time is kept in memory.':race.player.resets?'Recovered '+race.player.resets+(race.player.resets===1?' time':' times')+'. Complete a clean race to set a record.':
       record?'New personal best for this field, distance, weather and guidance level.':'All gates cleared on every lap.';
-    const replayButton=['Watch replay',watch,'film'];
+    const replayButton=['Watch replay',()=>watch(round?1:0),'film'];
     const buttons=round?[['World Tour',exit,'trophy'],replayButton]:
       [replayButton,['Race again',restart,'retry'],['Leave race',exit,'back']];
     const driven=race.assistHistory.classify(config);
     panel('skyResults',headline,(round?'World Tour':'Grand Prix')+'   /   '+route().name+'   /   '+conditions(),buttons,
       row('Race time',duration(race.finishTime))+row('Guidance',drivingMode(driven))+(round?'':row('Best time',personal(driven)))+
       race.laps.map((t,i)=>row('Lap '+(i+1)+' · '+drivingMode(race.assistHistory.classify(config,i+1)),duration(t))).join('')+(trace?.report(row)??''),
-      round?.receipt??status);
+      round?.receipt??status,index);
   }
-  function watch(){
+  function watch(opener){
     sound.start();
-    replay={clip,time:clip.start,view:1,speed:1,paused:false,hidden:false,frame:{}};
+    replay={clip,opener,time:clip.start,view:1,speed:1,paused:false,hidden:false,frame:{}};
     activate('skyReplay');
   }
   function press(mode,code,padUsed=false){

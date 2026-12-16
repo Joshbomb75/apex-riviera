@@ -101,13 +101,42 @@
   #panel.venues::before{background-position:50% 52%}
 }
 
-/* The value can shrink from four rivals to Solo. Keep the arrow under
-   the pointer for each successive press, including at the wrap. */
-#panel .fieldSize i{
-  justify-content:space-between;width:13.75rem;font-size:.91rem;
-  font-variant-numeric:tabular-nums;gap:.24rem;white-space:nowrap
+/* Each option has a fixed centre and two full-height targets. Render the
+   chevrons inside those targets so the padding also takes the click. */
+#panel:not(.keyboard) button.option i{
+  --hit:max(24px,2.15rem);
+  display:grid;grid-template-columns:var(--hit) minmax(0,1fr) var(--hit);align-items:center;
+  width:var(--option-width,12rem);height:100%;gap:0;padding:0;margin-right:-.52rem;
+  flex:none;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums
 }
-#panel .fieldSize i svg{width:1.6rem;height:1.9rem;padding:.25rem}
+#panel:not(.keyboard) button.option i svg{
+  width:var(--hit);height:100%;padding:0 calc((var(--hit) - 1.14rem)/2);
+  stroke-width:2.1;pointer-events:all
+}
+#panel:not(.keyboard) button.option:enabled i svg:hover{background:#92caff20}
+#panel:not(.keyboard) button.option.active i svg:hover{background:#071b2530}
+#panel:not(.keyboard) button.option:enabled i svg:active{background:#071b254d}
+/* Leave the centre of the row free for the normal Select action. */
+#panel:not(.lab,.keyboard) button.option:not(.fieldSize) i{max-width:calc(50% + .15rem)}
+#panel:is(.display,.advanced,.car,.focusTest){--option-width:13rem}
+#panel.pilot .sheet{width:26rem}
+#panel:is(.driving,.garage,.sound,.strategy,.wheel){--option-width:10.8rem}
+#panel:is(.home,.venues){--option-width:11.75rem}
+#panel .fieldSize i{--option-width:16.2rem;font-size:.91rem}
+#panel.lab button.option{--option-width:9.55rem;padding-left:.45rem}
+#panel.lab .option i{font-size:.78rem}
+#panel:is(.pause,.finish) button.option i{--option-width:10.5rem}
+#panel:is(.pause,.finish) button.option{gap:.6rem}
+/* Reserve omitted rows in panels that change while an option is held. */
+#panel.pilot nav:has(button:nth-child(2):last-child)::after{
+  content:"Assisted approach";grid-row:2;height:2.57rem;display:flex;align-items:center;
+  padding:0 1.37rem;color:var(--sub);font-size:.94rem;text-transform:none
+}
+#panel.focusTest nav:has(button:nth-child(3):last-child)::after{content:"";grid-row:2;height:3.18rem}
+#panel.weekend nav:has(button:nth-child(8):last-child)::after{
+  content:"Wet tyres fitted";grid-row:5;height:2.49rem;display:flex;align-items:center;
+  padding:0 1.37rem;color:var(--sub);font-size:.94rem;text-transform:none
+}
 #panel .fieldSize:not(.active) i{color:var(--a)}
 #panel:is(.raceSetup,.series) button:not(.option) i{
   font:700 .84rem/1 var(--reg);gap:.4rem;opacity:1;letter-spacing:.06em
@@ -143,4 +172,19 @@
 @media(max-height:510px){
   #panel:is(.championship,.round,.standings,.archive) .sheet{transform:none}
   #panel.championship .calendarEntry{height:3.72rem}
+  /* Short windows scale most sheets to 82%. Keep 24px of horizontal
+     pointer space at each end, with room for the longest labels. */
+  #panel:not(.venues,.worldTour,.worldTable,.worldArchive,.championship,.round,.standings,.archive) button.option i{--hit:29.3px}
+  #panel.home .sheet{width:25.5rem}
+  #panel:is(.car,.seating) .sheet{width:28rem}
+  #panel.seating{--option-width:13rem}
+  #panel:is(.display,.advanced,.focusTest) .sheet{width:31rem}
+  #panel:is(.display,.advanced,.focusTest){--option-width:14.2rem}
+  #panel:is(.driving,.wheel,.strategy){--option-width:12rem}
+  #panel:is(.pilot,.hangar,.weekend) .sheet{width:27rem}
+  #panel .fieldSize i{--option-width:16.8rem}
+  #panel.finish:not(.benchmark) .sheet{width:26rem}
+  #panel:is(.pause,.finish) button.option i{--option-width:11.5rem}
+  #panel.lab nav{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #panel.lab button.option{--option-width:10.45rem}
 }

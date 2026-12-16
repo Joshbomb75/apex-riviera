@@ -1,0 +1,76 @@
+import {courses} from './courseCards.js';
+
+export const primary=courses.length,setupRow=primary+1,garageRow=primary+2,backRow=primary+3;
+export const formatRow=backRow+1,weatherRow=backRow+2;
+
+export function highlight(commands,selected){
+  Array.from(commands.children).forEach((btn,i)=>{
+    btn.classList.toggle('active',i===selected);
+    btn.tabIndex=i===selected?0:-1;
+  });
+  commands.children[selected]?.focus({preventScroll:true});
+}
+
+const step=(rows,index,dir)=>rows[(rows.indexOf(index)+dir+rows.length)%rows.length];
+const vertical=code=>code==='ArrowUp'||code==='KeyW'?-1:code==='ArrowDown'||code==='KeyS'?1:0;
+const horizontal=code=>code==='ArrowLeft'?-1:code==='ArrowRight'?1:0;
+const enabled=button=>button&&!button.hidden&&!button.disabled;
+function shortcuts(code,rows,selected,focus,action,end=rows.at(-1)){
+  if(code==='Home')focus(rows[0]);
+  else if(code==='End')focus(end);
+  else if(code==='Tab'||code==='BackTab')focus(step(rows,selected,code==='Tab'?1:-1));
+  else if((code==='Enter'||code==='Space')&&rows.includes(selected))action(1);
+  else return false;
+  return true;
+}
+
+export function menuInput(code,{panel,commands,list,selected,focus}){
+  const rows=list.map((_,i)=>i).filter(i=>enabled(commands.children[i]));
+  if(!rows.length||shortcuts(code,rows,selected,focus,list[selected]?.[1]))return;
+  const v=vertical(code),h=horizontal(code),item=list[selected];
+  if(!rows.includes(selected))return focus(rows[0]);
+  // The destructive choice is always to the right, even at an edge.
+  if(panel.classList.contains('leaveRace')){
+    if(v||h)focus((v||h)>0?rows.at(-1):rows[0]);
+    return;
+  }
+  const keyboard=panel.classList.contains('keyboard');
+  if(v){
+    const columns=keyboard?2:panel.classList.contains('single')?3:1;
+    const column=rows.filter(i=>i%columns===selected%columns);
+    focus(step(column,selected,v));
+  }else if(h){
+    if(keyboard){
+      const row=rows.filter(i=>Math.floor(i/2)===Math.floor(selected/2));
+      focus(h<0?row[0]:row.at(-1));
+    }
+    else if(item.adjust)item.adjust();
+    else if(item[3]!==undefined)item[1](h);
+    else if(panel.classList.contains('benchmark'))focus(step(rows,selected,h));
+  }
+}
+
+export function pickerInput(code,{commands,circuitReady,browseIndex,rightColumn,selected,list,focus,garage}){
+  if(code==='KeyG'){garage(true);return}
+  const order=circuitReady?[primary,setupRow,formatRow,weatherRow,garageRow,backRow]:
+    [...courses.keys(),garageRow,backRow];
+  const rows=order.filter(i=>enabled(commands.children[i]));
+  const circuits=rows.filter(i=>i<primary);
+  if(!rows.length||shortcuts(code,rows,selected,focus,list[selected]?.[1],circuitReady?backRow:circuits.at(-1)))return;
+  if(!rows.includes(selected))return focus(rows[0]);
+  const v=vertical(code),h=horizontal(code);
+  if(!circuitReady){
+    // Up/down wrap through circuits. Tab and G/Y can also reach Garage.
+    if(v)focus(circuits.includes(selected)?step(circuits,selected,v):browseIndex);
+    else if(h&&selected>=primary)focus(h<0?garageRow:backRow);
+    return;
+  }
+  if(v){
+    // Keep the column through the full-width Format and Conditions rows.
+    const column=rows.filter(i=>rightColumn?i!==primary&&i!==garageRow:i!==setupRow&&i!==backRow);
+    focus(step(column,selected,v));
+  }else if(h){
+    if(list[selected][3]!==undefined)list[selected][1](h);
+    else focus((selected<=setupRow?primary:garageRow)+Number(h>0));
+  }
+}

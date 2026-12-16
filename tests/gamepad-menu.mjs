@@ -1,28 +1,151 @@
 // Use the built stylesheet and art. Drive the real menus from two simulated gamepads.
-import {build} from 'esbuild';
+import {gameHtml} from './browser-renderer.mjs';
 import {chromium} from 'playwright-core';
-import {readFileSync as file} from 'node:fs';
 import assert from 'node:assert/strict';
-const js=file('src/main.js','utf8').replace("import {createGraphics} from './graphics.js';", `
+import {activeProfile,graphicsBudget,profiles} from '../src/profile.js';
+const road=`
 import {createTrack} from './track.js';
-function createGraphics(el,settings){
+import {graphicsBudget} from './profile.js';
+export function createGraphics(el,settings){
   const track=createTrack(null,settings.venue);
   track.setLights=()=>{};
-  return {renderer:{domElement:el},track,draw(){},updateSettings(){},changeCar(){},dispose(){}};
+  const updateSettings=()=>{window.renderBudget=graphicsBudget(settings)};
+  updateSettings();
+  return {renderer:{domElement:el},track,draw(){},updateSettings,changeCar(){},dispose(){}};
 }
+`;
+const probe=`
 window.checkButtonText=()=>{
   const button=document.createElement('button');
   buttonLabel(button,'<b>Race</b>','race','<strong>7</strong>');
   return [button.textContent,button.querySelectorAll('b,strong').length];
 };
+window.pollPad=readPad;
 window.mix=()=>({
   scene:music.current?.scene??'off', fading:music.fading.length,
   volume:audio.output?.gain.value, recorded:recording?.end
 });
-`);
-const bundle=await build({stdin:{contents:js,resolveDir:process.cwd()+'/src'},bundle:true,write:false});
-const html=file('dist/index.html','utf8').replace(/<meta http-equiv=.*?>/,'')
-  .replace(/<script>[\s\S]*<\/script>/,()=>'<script>'+bundle.outputFiles[0].text+'</script>');
+`;
+const html=await gameHtml({probe,road});
+const tiers=['Low','Medium','High','Ultra','Ultra+'];
+async function checkGraphics(page,index,slot){
+  const {label,saved,budget}=await page.evaluate(()=>({
+    label:document.querySelector('#choices button.active:focus')?.textContent,
+    saved:JSON.parse(localStorage.getItem('riviera-08')).settings,
+    budget:window.renderBudget
+  }));
+  assert.equal(label,'Preset'+tiers[index]);
+  assert.deepEqual([saved.preset,saved.goal,saved.shadows,saved.mirrors,saved.reflections,saved.taa],
+    slot===6?[6,90,1,1,3,false]:[slot,90,-1,-1,-1,index>=2]);
+  assert.equal(activeProfile(saved),profiles[slot]);
+  assert.deepEqual(budget,graphicsBudget(saved),'Renderer must receive the saved budget');
+}
+
+async function cycleGraphics(page){
+  // The older Balanced profile is displayed as High. Viewing it must
+  // preserve the individual overrides until the driver changes tiers.
+  await checkGraphics(page,2,6);
+  for(const side of [-1,1]){
+    const key=side<0?'ArrowLeft':'ArrowRight';
+    for(let i=1;i<=5;i++){
+      await page.keyboard.press(key);
+      const tier=(2+side*i+5)%5;
+      await checkGraphics(page,tier,[0,1,2,4,8][tier]);
+    }
+  }
+  for(const device of ['D-pad','Stick','Keyboard']){
+    // Sample held controls on a 60 Hz clock. Send keyboard repeats much
+    // faster than the game should accept them, including at reversal.
+    const {taps,changes}=await page.evaluate(device=>{
+      const p=window.inputs[1],taps=[],changes=[];
+      let now=performance.now(),held='';
+      const poll=dir=>{
+        now+=1000/60;
+        if(device==='Keyboard'){
+          const code=dir<0?'ArrowLeft':dir>0?'ArrowRight':'';
+          if(held&&held!==code)dispatchEvent(new KeyboardEvent('keyup',{code:held}));
+          if(code){
+            const event=new KeyboardEvent('keydown',{code,repeat:held===code});
+            Object.defineProperty(event,'timeStamp',{value:now});
+            dispatchEvent(event);
+          }
+          held=code;
+        }else{
+          if(device==='Stick')p.axes=[dir,0,0,0];
+          else for(const [n,sign] of [[14,-1],[15,1]])p.buttons[n]={pressed:dir===sign,value:Number(dir===sign)};
+          window.pollPad(now);
+        }
+        return document.querySelector('#choices button.active:focus')?.textContent;
+      };
+      for(const dir of [-1,1])for(let i=0;i<5;i++){
+        taps.push(poll(dir));
+        poll(0);
+      }
+      let last=taps.at(-1);
+      // Reverse directly without a neutral frame.
+      for(const dir of [-1,1])for(let frame=1;frame<=48;frame++){
+        const text=poll(dir);
+        if(text!==last)changes.push([frame,text]);
+        last=text;
+      }
+      poll(0);
+      return {taps,changes};
+    },device);
+    assert.deepEqual(taps,[1,0,4,3,2,3,4,0,1,2].map(i=>'Preset'+tiers[i]),device+' taps');
+    assert.deepEqual(changes,[1,0,4,3,4,0,1,2].map((v,i)=>[[1,25,35,45][i%4],'Preset'+tiers[v]]),device+' repeat and reversal');
+  }
+}
+
+async function checkBackgroundSelect(page){
+  // The browser can stop polling entirely in a hidden tab. On refocus,
+  // the first snapshot is a level, even if it contains a newly held A.
+  const failures=await page.evaluate(()=>{
+    const a=window.inputs[1].buttons[0],bad=[];
+    let hidden=false,focused=true,now=performance.now();
+    const poll=(stage,held)=>{
+      a.pressed=held;a.value=Number(held);
+      window.pollPad(now+=1000/60);
+      const button=document.querySelector('#panel.venues[data-ready]:not([hidden]) button.active');
+      if(!button?.textContent.startsWith('Start'))bad.push(stage);
+    };
+    const visibility=value=>{
+      hidden=value;
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    Object.defineProperties(document,{
+      hidden:{configurable:true,get:()=>hidden},
+      hasFocus:{configurable:true,value:()=>focused}
+    });
+    try{
+      for(const visibleFirst of [false,true]){
+        visibility(true);
+        a.pressed=true;a.value=1;
+        focused=!visibleFirst;
+        visibility(false);
+        if(visibleFirst)poll('visible without focus',true);
+        focused=true;
+        poll('visible again',true);
+        poll('held after return',true);
+        poll('released after return',false);
+      }
+      // Chromium can update hasFocus before delivering the window event.
+      focused=false;poll('before blur',true);
+      window.dispatchEvent(new Event('blur'));
+      poll('blurred',false);
+      focused=true;poll('before focus',true);
+      window.dispatchEvent(new Event('focus'));
+      poll('after focus',true);
+      poll('released after focus',false);
+    }finally{
+      delete document.hidden;
+      delete document.hasFocus;
+      a.pressed=false;a.value=0;
+    }
+    return bad;
+  });
+  assert.deepEqual(failures,[],'A held while switching windows must never launch');
+}
+
 const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',args:['--no-sandbox']});
 try{
   const page=await browser.newPage({viewport:{width:1280,height:720}});
@@ -32,7 +155,10 @@ try{
   await page.route('**/*',r=>r.fulfill({contentType:'text/html',body:html}));
   await page.addInitScript(()=>{
     // Keep the old track selection and a mix of old and new favourites.
-    localStorage.setItem('riviera-08',JSON.stringify({settings:{volume:100,music:100,song:12,favourites:545}}));
+    if(!localStorage.getItem('riviera-08'))localStorage.setItem('riviera-08',JSON.stringify({settings:{
+      volume:100,music:100,song:12,favourites:545,
+      preset:6,quality:2,goal:90,mirrors:1,shadows:1,reflections:3,taa:false
+    }}));
     window.sounds=[];
     for(const prototype of [AudioBufferSourceNode.prototype,OscillatorNode.prototype]){
       const start=prototype.start;
@@ -91,6 +217,16 @@ try{
   await settings.hover();
   await settings.click();
   assert.equal(await starts(),0,'Keyboard navigation, hover and click are silent');
+  await click('Graphics');
+  await cycleGraphics(page);
+  await press(1);assert.match(await active(),/^Graphics/);
+  await click('Driving aids');
+  assert.ok(!(await choices()).some(row=>/vibration|stick dead zone/i.test(row)));
+  await press(1);await click('Keyboard');
+  await press(15);assert.match(await active(),/^Brake/);
+  await press(13);assert.match(await active(),/^Steer right/);
+  await input([-1,0]);assert.match(await active(),/^Steer left/);
+  await press(1);assert.match(await active(),/^Keyboard/);
   await click('Sound & radio');
   assert.deepEqual((await choices()).map(text=>text.replace(/(\d+%|Captions|Off|On)$/,'')),
     ['Master volume','Engineer radio','Music volume','Replay music','Back']);
@@ -109,6 +245,7 @@ try{
   await shot('sound');
   await press(1);await page.waitForSelector('#panel.settings');
   await click('Gamepad');
+  assert.ok((await choices()).some(row=>row.startsWith('Stick dead zone')));
   await input([.38,-.3,.19,.44],[5,7]);
   assert.match(await page.textContent('#padPanel strong'),/Xbox 360 Controller <8BitDo>/);
   assert.equal(await page.locator('#padPanel .lit').count(),2);
@@ -207,7 +344,26 @@ try{
   await press(1);await checkPhase('Port Azur');
   await holdRight(()=>click('Port Azur'));await assertStart();
   await holdRight(()=>page.keyboard.press('Home'));await assertStart();
+  await checkBackgroundSelect(page);
   await press(15);assert.match(await active(),/^Race setup/);
+  await press(0);assert.match(await active(),/^Grand Prix/);
+  await press(1);assert.match(await active(),/^Race setup/);
+  // Shared adjustments span both columns. A diagonal wobble should neither
+  // change the format nor send us down the left column on the next step.
+  const column=await page.evaluate(()=>{
+    const p=window.inputs[1],rows=[];
+    let now=performance.now();
+    for(const axes of [[.73,.81],[.82,.76],[.74,.77],[0,0],[0,1],[0,0],[0,1],[0,0],[0,1],[0,0]]){
+      p.axes=axes;
+      window.pollPad(now+=1000/60);
+      rows.push(document.querySelector('#choices .active')?.textContent);
+    }
+    return rows;
+  });
+  assert.deepEqual(column.slice(0,4),Array(4).fill('FormatGrand Prix'));
+  assert.match(column[4],/^Conditions/);
+  assert.match(column[6],/^Back/);
+  assert.match(column[8],/^Race setup/);
   await press(1);await checkPhase('Port Azur');
   assert.deepEqual(await page.evaluate(()=>window.writes),[],'Browsing and confirming must never save');
   // Select a different circuit after backing out. Check setup, garage
@@ -310,14 +466,25 @@ try{
   await click('Settings');
   await click('Sound & radio');
   await press(1);
+  assert.match(await active(),/^Sound & radio/);
+  await click('Graphics');
+  await press(15);await press(15);
+  await checkGraphics(page,4,8);
+  await press(1);assert.match(await active(),/^Graphics/);
   await press(1);
   await page.waitForSelector('#panel.pause');
+  assert.match(await active(),/^Settings/);
   assert.equal(await starts(),paused,'Pause and its submenus stay silent at full volume');
   await click('Instant replay');
   await page.waitForFunction(()=>window.mix().scene==='replay'&&window.mix().volume>.5);
   await page.keyboard.press('Escape');
   await page.waitForSelector('#panel.pause');
   await waitForSilence();
+  assert.match(await active(),/^Instant replay/);
+  await page.reload();
+  await page.waitForSelector('#panel.home');
+  await click('Settings');await click('Graphics');
+  await checkGraphics(page,4,8);
   assert.deepEqual(errors,[]);
   console.log('Silent menus and Pause, saved music choices, dual pads, vibration, previews, intro, lights and replay passed.');
 }finally{await browser.close()}

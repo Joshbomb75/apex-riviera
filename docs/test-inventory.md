@@ -8,7 +8,7 @@ Use Node.js 24 and run `npm ci` from the project root. These two shortcuts run c
 
 | Change | First pass | Follow up |
 | --- | --- | --- |
-| Menu | `npm run quick:menu` covers remapping, pads, event selection, preset cycles, saved preferences, music, menu camera and preview loading | Check Garage models and poses with `node --test tests/garage.mjs tests/preview-poses.mjs`. For buttons and focus, build and run `node tests/gamepad-menu.mjs`. For layout, actual pointer moves, menu motion and WebGL, use `npm run test:menu` and `npm run test:preview`. |
+| Menu | `npm run quick:menu` covers remapping, pads, event selection, preset cycles, saved preferences, music, menu camera and preview loading | Check Garage models and poses with `node --test tests/garage.mjs tests/preview-poses.mjs`. After building, use `node tests/gamepad-menu.mjs` for buttons, focus and graphics presets and `node tests/leave-race.mjs` for paused exits. For layout, actual pointer moves, menu motion and WebGL, use `npm run test:menu` and `npm run test:preview`. |
 | Handling | `npm run quick:handling` covers tyres, steering and braking, impact and recovery, 24 clean versus wall-riding pairs, spins and reverse | Run `node --test tests/physics.mjs tests/pavement.mjs` for full road races and contact across transformations, `npm run test:handling` for long throttle-only runs and `npm run test:look` for controller input isolation. |
 
 For browser work, run `npm run build` after source changes and set `CHROME` to a Chromium executable with WebGL 2. Commands use Bash syntax. See the [cloud setup](../CLOUD.md) for Linux prerequisites. Use an ordinary display and real devices for the [physical checks](#still-open-on-hardware).
@@ -21,7 +21,7 @@ Every row runs in `npm test` locally and in the **regression** job of Security C
 | --- | --- |
 | Legacy or corrupt saves overwrite progress, settings or backups | [saves](../tests/saves.mjs), [driver-profile](../tests/driver-profile.mjs), [guidance](../tests/guidance.mjs) |
 | A changed field or assistance setting admits the wrong ghost, record or Tour result | [field-records](../tests/field-records.mjs), [assist-history](../tests/assist-history.mjs), [approach](../tests/approach.mjs) |
-| A binding conflicts, a held button survives disconnect or a menu shows the wrong event, field or weather | [controls](../tests/controls.mjs), [gamepads](../tests/gamepads.mjs), [paddock-unit](../tests/paddock-unit.mjs) |
+| Conflicting bindings, diagonal jitter, repeated Select after reconnect or regaining focus or a menu showing the wrong event, field or weather | [controls](../tests/controls.mjs), [gamepads](../tests/gamepads.mjs), [paddock-unit](../tests/paddock-unit.mjs) |
 | A stale image, camera jump, second car or leaked Garage model during rapid changes | [menu-continuity](../tests/menu-continuity.mjs), [preview-images](../tests/preview-images.mjs), [preview-poses](../tests/preview-poses.mjs), [garage](../tests/garage.mjs) |
 | Wrong landmark, opening fanfare length or camera jump at handoff | [opening](../tests/opening.mjs) |
 | Incorrect signal, tone, gantry or release tick for any car | [countdown](../tests/countdown.mjs) |
@@ -51,6 +51,8 @@ Every row runs in `npm test` locally and in the **regression** job of Security C
 | Wheel calibration, consent, focus, disconnect, helper identity and desktop navigation restrictions | [wheelInput](../tests/wheelInput.mjs), [driving-wheel](../tests/driving-wheel.mjs), [wheel-bridge](../tests/wheel-bridge.mjs), [desktop-policy](../tests/desktop-policy.mjs) |
 | Audit, CodeQL, release evidence or download verification accepts an incomplete or mismatched result | [security-automation](../tests/security-automation.mjs) |
 
+The [130 m Port Azur wall brush](playtests/louis.md#warnings-and-records) is a pre-fix observation. The existing stewards file covers repeated excursions and scoring. A dedicated regression for that exact brush remains due with the track-limits work.
+
 ## Optional runs
 
 These switches add cases that do **not** run in plain `npm test`. Set them only for the command shown. An omitted conditional test does not appear in Node’s skipped count.
@@ -72,7 +74,8 @@ These switches add cases that do **not** run in plain `npm test`. Set them only 
 | --- | --- | --- | --- |
 | Opening playback, skip, first frame, held input, series, offset grid, resize or context loss | `node tests/opening-browser.mjs` | Package | [opening-browser](../tests/opening-browser.mjs) |
 | Grid prompt, lights, tones, sealed cabin levels, pause or restart diverge from the countdown clock | `node tests/countdown-play.mjs` | Package | [countdown-play](../tests/countdown-play.mjs) |
-| Clipped controls, pointer movement changes focus, wrong pad, held inputs, menu sound or unwanted motion | `npm run test:menu` | Package runs individual files. Gamepad runs through `bash scripts/cloud-setup.sh --check` | [menu-layout](../tests/menu-layout.mjs), [menu-pointer](../tests/menu-pointer.mjs), [gamepad-menu](../tests/gamepad-menu.mjs), [motion-preference](../tests/motion-preference.mjs) |
+| A held input abandons an unfinished race, Stay loses the paused selection, or cancelling changes time, wheel force, grid or points | `npm run test:menu` | Package runs `node tests/leave-race.mjs` | [leave-race](../tests/leave-race.mjs) |
+| Clipped controls, moving arrow targets, preset cycles, applied and saved graphics, focus, held inputs, menu sound or unwanted motion | `npm run test:menu` | Package runs individual files. Gamepad runs through `bash scripts/cloud-setup.sh --check` | [menu-layout](../tests/menu-layout.mjs), [menu-pointer](../tests/menu-pointer.mjs), [gamepad-menu](../tests/gamepad-menu.mjs), [motion-preference](../tests/motion-preference.mjs) |
 | Shipped HTML fails to load, live grid stalls or weather and Garage changes never draw | `npm run test:menu` | Package runs `WIDTH=960 SCALE=.7 node tests/menu-live.mjs` | [menu-live](../tests/menu-live.mjs) |
 | Preview and grid differ, stale scene retained or failed image displaces current selection | `npm run test:preview` | Package. Controlled grid starts plus real WebGL selector on Low and Ultra+ | [preview-grid](../tests/preview-grid.mjs), [preview-play](../tests/preview-play.mjs) |
 | HUD, maps, gear, telemetry or replay information missing on real DOM, including controlled draws | `npm run test:hud` | Package | [race-hud](../tests/race-hud.mjs), [hud-integration](../tests/hud-integration.mjs), [telemetry-play](../tests/telemetry-play.mjs) |
@@ -139,7 +142,7 @@ For extended selector stress run `WIDTH=960 STRESS_WIDTH=384 CYCLES=50 node test
 | Risk | Local command | Where | Modules |
 | --- | --- | --- | --- |
 | Unexpected ZIP content, unsafe Electron settings, changed ASAR or wheel helper | `node tests/package.mjs` after `npm run package` | Package, with explicit ZIP path | [package](../tests/package.mjs) |
-| Wrong game, browser-only features or lost settings in the actual Windows build | `node tests/windows.mjs` on Windows after extraction into `windows-check` | Windows | [windows](../tests/windows.mjs) |
+| Wrong game, browser-only features, broken Stay or Leave actions or lost settings in the actual Windows build | `node tests/windows.mjs` on Windows after extraction into `windows-check` | Windows | [windows](../tests/windows.mjs) |
 | Linux Electron, fullscreen, start, skip or pause fails | `node tests/desktop.mjs` | Local with matching `runtime/linux/electron` and `dist/app.asar` | [desktop](../tests/desktop.mjs) |
 | Performance test cannot complete, display results or return Home | `node tests/benchmark.mjs` | Local, same Linux Electron prerequisites | [benchmark](../tests/benchmark.mjs) |
 
@@ -151,8 +154,25 @@ These helpers are imported by their callers. Running a helper alone does not exe
 | --- | --- |
 | [contact-scenes](../tests/contact-scenes.mjs) | `npm test` for road and transformed contacts, `npm run test:contact-views` for road footage |
 | [pavement-scenes](../tests/pavement-scenes.mjs), [dive-incident-scenes](../tests/dive-incident-scenes.mjs) | `npm test` through the pavement tests and the [4.11.3 incident film](playtests/4.11.3-film.md) for the matching visual cases |
-| [hud-browser](../tests/hud-browser.mjs) | `npm run test:hud`, `npm run test:field`, `node tests/opening-browser.mjs`, `node tests/countdown-play.mjs` and `node tests/finish412-sound.mjs` for DOM, maps, simulated drawing and clock |
+| [browser-renderer](../tests/browser-renderer.mjs) | Browser fixtures for menus, presets, wheel, strategy, time trials, season, benchmarks, reverse, preview, camera, audio, HUD, flight, telemetry, Tour and recovery. See the renderer checks below. |
+| [pause-exit](../tests/pause-exit.mjs) | Openings, countdown, HUD, telemetry, grid previews, fields, flight, season, Tour, strategy, benchmark follow-up races, offline play, paddock and Windows. Each paused exit checks Stay, restored focus, destination and fresh confirmation. |
+| [hud-browser](../tests/hud-browser.mjs) | `npm run test:hud`, `npm run test:field`, `node tests/opening-browser.mjs`, `node tests/countdown-play.mjs`, `node tests/leave-race.mjs` and `node tests/finish412-sound.mjs` for DOM, maps, simulated drawing and clock |
 | [launch-archive](../tests/launch-archive.mjs) | `node tests/windows.mjs` for the extracted launcher, temporary profile and loopback connection |
+
+### Menu regression checks
+
+- Run `node tests/menu-pointer.mjs` for stationary clicks on both preset arrows at 800 × 540, 1280 × 720, 1680 × 720 and 2560 × 1440. It also holds a press across a one-pixel resize, checks other changing labels and sweeps through the new Stay and Leave actions.
+- In the same pointer test, direct movement between circuits must update every preview, even with one pixel of jitter. Diagonal moves from Col du Vent to Garage must preserve that circuit over 3, 4, 6, 8, 12 or 36 pointer steps. Ten presses held across Browse and Ready at each size must leave the new screen unchanged. A fresh press must still work.
+- Run `node tests/gamepad-menu.mjs` for simulated D-pad and stick input, keys, holds, reversal, diagonal motion, switching away and back with buttons held, restored focus and silent navigation. Compare the applied graphics budget and save during pause and after reloading, including an upgraded profile.
+- Run `node tests/leave-race.mjs` for the two pause menus. Use `npm run test:season` and `npm run test:world` to check saved results and nested navigation between standings and individual rounds. Check completed results and benchmark cancellation return directly.
+
+### Renderer checks
+
+The shared esbuild fixture selects the road renderer by module and importer. It replaces the three event renderers only when a test supplies an event probe. A missing replacement fails the build. The ordinary stand-in uses the real circuit without a WebGL scene. The HUD fixture adds its controlled clock, map and frame observations. These checks can expose a changed setting or a wrong car count even when no 3D frame is drawn.
+
+Run `npm run test:preview` for both grid probes and the live WebGL selector. The selector reads GPU textures and errors. The look check keeps the game cameras and uses the real renderer for requested shots. Recovery triggers actual WebGL context loss on lightweight scenes. Separately run `node tests/menu-live.mjs` for the shipped HTML, shaders, lighting, Garage and saved settings. That check uses no replacement renderer. Software WebGL leaves [gaming GPU performance](#still-open-on-hardware) open.
+
+### Comparison scripts
 
 The following command paths are relative to [scripts/playtest/](../scripts/playtest/). Keep reference and candidate output separate, with the same inputs, hardware, renderer and settings. These historical probes run locally unless specified above.
 
@@ -222,6 +242,12 @@ The interrupted seven-round Tour standings comparison alone took 15.67, 30.80 an
 Each extended Node command also passed once on the 4.12.0 checkpoint. The weather file ran 7 cases in 79.25 s, damage 8 in 284.49 s and qualifying references 10 in 31.42 s. Each total includes the ordinary cases in that file. The same nine-lap storm took 572.77 simulated seconds with weather stops and 595.51 staying out.
 
 The later 4.12.0 snapshot (offline HTML SHA-256 prefix `82d0640e`) added the wide-straight finish comparison. The three new Node files then passed 32 cases together. Three independent `ORBIT_LAYOUT=1` runs with Chromium 156 passed all 6 cases in 13.90, 13.18 and 16.70 s.
+
+### 4.12.1 coverage
+
+The [final 4.12.0 revision](https://github.com/Joshbomb75/apex-riviera/tree/4caa2016b3b217b4eeb62d6b5d0e4110f424ce83) passed 716 default tests. One complete `npm test` run on the 4.12.1 candidate with offline HTML SHA-256 prefix `47f76fd4` retained every name, including repeat counts, in the same 94 default modules. Four new controller cases cover diagonal turns, reconnects, switching pads and regaining focus. All 720 passed without skips or cancellations in 720.99 s of wall time on the shared machine. Concurrent browser runs make this unsuitable for a speed comparison.
+
+The inventory grew to 165 modules with the pause confirmation test and two shared browser helpers. The renderer helper replaces 13 literal import substitutions and six separate loaders. The real WebGL checks remain separate. See the [4.12.1 playtest notes](playtests/4.12.1.md) for the menu results and remaining device checks.
 
 ### Intermittent observations
 

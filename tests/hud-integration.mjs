@@ -1,6 +1,7 @@
 // Run from the repository root with CHROME pointing at a Chromium executable.
 // Replace only the two renderers and RAF scheduling. The original menus,
 // event, fixed-step physics, replay, controls and storage run in Chromium.
+import {leaveFromPause} from './pause-exit.mjs';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright-core';
 import {hudGame} from './hud-browser.mjs';
@@ -65,9 +66,9 @@ try{
     await checkMap(name,road?'film':host,true);
     await key('Escape');await mode(road?'pause':'skyPause');
     assert.deepEqual(await layout(),[]);
-    if(road)await click('Main menu');
+    if(road)await leaveFromPause(page,click,'Main menu');
     else{
-      await click('Leave race');await mode('hangar');
+      await leaveFromPause(page,click,'Leave race');await mode('hangar');
       await key('Escape');await mode('venues');
       await key('Escape');
       assert.ok((await text('#choices button.active')).startsWith(name));
@@ -174,9 +175,9 @@ try{
       await click('Restart');await mode(live);await advance(.1);
       assert.equal((await inspect()).manual,manual,name+' restart');
       await key('Escape');await mode(paused);
-      if(road)await click('Main menu');
+      if(road)await leaveFromPause(page,click,'Main menu');
       else{
-        await click('Leave race');await mode('hangar');
+        await leaveFromPause(page,click,'Leave race');await mode('hangar');
         await key('Escape');await key('Escape');await key('Escape');
       }
       await mode('home');

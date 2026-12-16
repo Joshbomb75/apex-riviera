@@ -2,12 +2,12 @@
 // Only the 3D scene is replaced. Observe distance at draw time, never set it.
 import assert from 'node:assert/strict';
 import {readFileSync as file} from 'node:fs';
-import {build} from 'esbuild';
+import {gameScript} from './browser-renderer.mjs';
 import {chromium} from 'playwright-core';
 
-const source=file('src/main.js','utf8').replace("import {createGraphics} from './graphics.js';", `
+const road=`
 import {createTrack} from './track.js';
-function createGraphics(el,settings){
+export function createGraphics(el,settings){
   const track=createTrack(null,settings.venue);
   track.setLights=()=>{};
   return {renderer:{domElement:el},track,updateSettings(){},dispose(){},
@@ -16,12 +16,12 @@ function createGraphics(el,settings){
       window.position={s,gear,time:race.time};
     }};
 }
-`);
-const bundle=await build({stdin:{contents:source,resolveDir:process.cwd()+'/src'},bundle:true,write:false});
+`
+const script=await gameScript({road});
 const style=['style','raceMenu','raceHud'].map(name=>file('src/'+name+'.css','utf8')).join('\n');
 const html=file('src/index.html','utf8').replace(/<meta http-equiv=.*?>/,'')
   .replace('<!--style-->',()=>'<style>'+style+'</style>')
-  .replace('<!--bundle-->',()=>'<script>'+bundle.outputFiles[0].text+'</script>');
+  .replace('<!--bundle-->',()=>'<script>'+script+'</script>');
 
 function devices(kind){
   const settings={wet:false,manual:true,films:false,volume:0,view:1};

@@ -124,7 +124,7 @@ Build first, then set `CHROME` to the Chromium executable if it differs from `/u
 
 | Command | Coverage |
 | --- | --- |
-| `npm run test:menu` | Layout, repeated pointer sweeps, condition previews, silent controller navigation and the live grid |
+| `npm run test:menu` | Layout, repeated pointer sweeps, preset arrows, controller focus, exit confirmation, condition previews, quiet menus and the live grid |
 | `npm run test:reverse` | Keyboard, simulated gamepad and calibrated wheel inputs, shift protection, pausing and crossing the timing line |
 | `npm run test:hud` | Race displays, maps, warnings and replay views. Run `ORBIT_LAYOUT=1 node --test tests/orbit-guidance.mjs` to check the docking display. |
 | `npm run test:play` | Headless playthrough with software rendering |

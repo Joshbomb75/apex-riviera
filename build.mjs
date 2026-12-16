@@ -10,7 +10,7 @@ const cards={
   azur:['dry','golden','wet'],summit:['dry','golden','wet'],dune:['dry','golden','wet'],
   canyon:['day','wet'],fjord:['day','wet'],orbit:['station'],dive:['day','aurora']
 };
-let style=['src/style.css','src/flight/event.css','src/lab/lab.css','src/orbit/hud.css','src/dive/hud.css','src/raceMenu.css','src/raceHud.css']
+let style=['src/style.css','src/flight/event.css','src/lab/lab.css','src/orbit/hud.css','src/dive/hud.css','src/raceMenu.css','src/raceHud.css','src/leaveRace.css']
   .map(path=>fs.readFileSync(path,'utf8')).join('\n');
 const backdrops={};
 for(const [id,variants] of Object.entries(cards))for(const condition of variants){

@@ -1,9 +1,10 @@
 // Run from the repository root with CHROME pointing at a Chromium executable.
 // Replace only the two renderers and RAF scheduling. The original menus,
 // event, fixed-step physics, replay, controls and storage run in Chromium.
+import {leaveFromPause} from './pause-exit.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync as file} from 'node:fs';
-import {build} from 'esbuild';
+import {gameScript} from './browser-renderer.mjs';
 import {chromium} from 'playwright-core';
 import {flightCourse} from '../src/flight/course.js';
 import {gates as rings} from '../src/orbit/course.js';
@@ -23,35 +24,24 @@ window.currentMode=()=>mode;
 window.interruptLap=()=>window.nextFrame(last+301000);
 window.roadRun=()=>[session.stage,session.totalLaps,session.race.wet,!!session.weather];
 `;
-const bundle=await build({
-  stdin:{contents:main+clock,resolveDir:process.cwd()+'/src'},bundle:true,write:false,
-  plugins:[{name:'headless-graphics',setup(builder){
-    builder.onLoad({filter:/[\\/]src[\\/]graphics\.js$/},()=>({contents:`
-      import {createTrack} from './track.js';
-      export function createGraphics(canvas,settings){
-        const track=createTrack(null,settings.venue);
-        track.setLights=()=>{};
-        return {renderer:{domElement:canvas},track,draw(){},updateSettings(){},dispose(){}};
-      }`}));
-    builder.onLoad({filter:/[\\/](flight|orbit|dive)[\\/]render\.js$/},()=>({contents:`
-      export {createFlightGraphics as createOrbitGraphics,createFlightGraphics as createDiveGraphics};
-      export function createFlightGraphics(canvas,settings){
-        return {renderer:{getContext:()=>null,domElement:canvas},draw(dt,race,view){
-          if(window.failFirstDraw){
-            window.failFirstDraw=false;
-            throw new Error('Simulated flight draw failure');
-          }
-          const ground=race.road?.cars[0];
-          const aids=ground&&[ground.stability,ground.absEnabled,ground.tcEnabled];
-          window.flightFrame={aids,p:{...race.player},count:race.cars.length,laps:race.totalLaps,approach:race.approach,
-            view,wet:settings.wet,time:race.time,replay:!!race.replay};
-        },dispose(){window.flightFrame=null}};
-      }`}));
-  }}]
-});
+const events=`
+  export {createFlightGraphics as createOrbitGraphics,createFlightGraphics as createDiveGraphics};
+  export function createFlightGraphics(canvas,settings){
+    return {renderer:{getContext:()=>null,domElement:canvas},draw(dt,race,view){
+      if(window.failFirstDraw){
+        window.failFirstDraw=false;
+        throw new Error('Simulated flight draw failure');
+      }
+      const ground=race.road?.cars[0];
+      const aids=ground&&[ground.stability,ground.absEnabled,ground.tcEnabled];
+      window.flightFrame={aids,p:{...race.player},count:race.cars.length,laps:race.totalLaps,approach:race.approach,
+        view,wet:settings.wet,time:race.time,replay:!!race.replay};
+    },dispose(){window.flightFrame=null}};
+  }`;
+const script=await gameScript({main,probe:clock,events});
 const html=file('src/index.html','utf8').replace(/<meta http-equiv=.*?>/,'')
   .replace('<!--style-->',()=>file('dist/index.html','utf8').match(/<style>.*?<\/style>/s)[0])
-  .replace('<!--bundle-->',()=>'<script>'+bundle.outputFiles[0].text+'</script>');
+  .replace('<!--bundle-->',()=>'<script>'+script+'</script>');
 const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',args:['--no-sandbox']});
 try{
   const page=await browser.newPage({viewport:{width:1280,height:720}});
@@ -186,7 +176,7 @@ try{
   const auto=await advance(.125);
   assert.deepEqual(auto.aids,[true,true,true]);
   assert.ok(!auto.p.manual&&auto.p.aided&&auto.p.gear>0);
-  await key('Escape');await click('Leave race');await mode('hangar');
+  await key('Escape');await leaveFromPause(page,click,'Leave race');await mode('hangar');
   await checkRoad();
   // Changing modes hides and reveals Approach. Never move the target
   // under the pointer, even on the shorter setup screen.
@@ -347,7 +337,7 @@ try{
   await pad([1]);await mode('skyPause');await pad([]);
   await click('Resume');await pad([7]);
   await input(null);await mode('skyPause');
-  await click('Leave race');await mode('hangar');
+  await leaveFromPause(page,click,'Leave race');await mode('hangar');
   await input(null);await checkRoad();
 
   assert.equal(await option('Guidance'),'Direct');
@@ -408,7 +398,7 @@ try{
   state=await advance(7);
   await page.keyboard.up('j');
   assert.ok(state.roadSpeed>10 && await visible('#hud'));
-  await key('Escape');await click('Main menu');await mode('home');await checkRoad();
+  await key('Escape');await leaveFromPause(page,click,'Main menu');await mode('home');await checkRoad();
   await setupEvent('Earthrise');
   assert.match(await text('#heading'),/Earthrise/);
   assert.equal(await option('Guidance'),'Assisted','Earthrise inherits the flight preference');
@@ -434,7 +424,7 @@ try{
   for(const {p} of [right,coast,left]){
     assert.ok(!p.throttle&&!p.brake&&Math.abs(p.speed-launch.p.speed)<.1);
   }
-  await pad([]);await key('Escape');await click('Leave race');await mode('hangar');
+  await pad([]);await key('Escape');await leaveFromPause(page,click,'Leave race');await mode('hangar');
   await guidance('Assisted');
   assert.match(await text('#choices'),/5 cars.*1 lap.*Assisted.*Cockpit/);
   await click('Flight controls');
@@ -533,7 +523,7 @@ try{
   assert.ok(deeper.p.manual&&!deeper.p.aided);
   await key('Escape');await mode('skyPause');
   await changeAids(true);await mode('skyPause');
-  await click('Leave race');await mode('hangar');await checkRoad();
+  await leaveFromPause(page,click,'Leave race');await mode('hangar');await checkRoad();
   assert.equal(await option('Guidance'),'Direct');
   await guidance('Assisted');
   assert.match(await text('#choices'),/5 cars.*1 lap/);
@@ -571,7 +561,7 @@ try{
   await page.keyboard.up('s');await page.keyboard.down('j');
   assert.ok((await advance(2)).p.vz<0);
   await page.keyboard.up('j');
-  await key('Escape');await click('Leave race');await mode('hangar');
+  await key('Escape');await leaveFromPause(page,click,'Leave race');await mode('hangar');
   await click('Dive controls');assert.match(await text('#extra'),/Current Channel/);
   assert.match(await text('#extra'),/Look around.*Telemetry.*reverse underwater/);
   assert.match(await text('#footer'),/Rise.*Dive/);
@@ -637,7 +627,7 @@ try{
   assert.equal((await advance(19)).count,2);
   await page.keyboard.up('j');
   assert.match(await text('#diveDelta'),/vs ghost/);
-  await key('Escape');await click('Leave race');await mode('hangar');
+  await key('Escape');await leaveFromPause(page,click,'Leave race');await mode('hangar');
   assert.equal(await best(),duration(duel.records['1121']));
   await key('Home');await key('ArrowDown');await key('ArrowLeft');
   assert.equal(await option('Field'),'Solo');
@@ -691,7 +681,7 @@ try{
   await key('e');
   assert.equal((await advance(.25)).roadGear,2,'Manual shifting returns after the dive');
   await page.keyboard.up('j');
-  await key('Escape');await click('Main menu');await mode('home');
+  await key('Escape');await leaveFromPause(page,click,'Main menu');await mode('home');
   const lastRace=await shortcut(),lastFlight=await save();
   assert.equal(lastRace.course,'summit');
   assert.equal(lastRace.weekend,true);
@@ -777,7 +767,7 @@ try{
   assert.match(await text('#extra'),/Direct · Manual/);
   assert.equal((await diveSave()).config.followRoad,true);
   assert.deepEqual((await diveSave()).records,legacy.records);
-  await click('Leave race');await mode('hangar');await followRoad();
+  await leaveFromPause(page,click,'Leave race');await mode('hangar');await followRoad();
   await backHome();
   const migrated=await roadSave();
   assert.deepEqual(migrated.records,beforeMigration.records);
@@ -800,7 +790,7 @@ try{
   assert.equal((await advance(4)).p.aided,true);
   await key('Escape');await mode('skyPause');
   assert.match(await text('#extra'),/GuidanceAssisted/);
-  await click('Leave race');await mode('hangar');
+  await leaveFromPause(page,click,'Leave race');await mode('hangar');
   await backHome();
   await changeRoad('Braking');await changeRoad('Gearbox');
 

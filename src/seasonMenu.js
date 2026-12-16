@@ -1,3 +1,4 @@
+import {seriesReview} from './seriesReview.js';
 import {calendar,createSeason,eventFor,seasonStandings} from './championship.js';
 import {racePoints} from './weekend.js';
 import {drivers,duration} from './session.js';
@@ -49,6 +50,7 @@ function seasonRecord(r){
 // The season remains live while editing a replacement. A player can back out
 // without losing the current qualifying grid or previous race classifications.
 export function seasonMenus({panel,icon,row,home,returnToSeries=home,current,begin,launch,tyre,cycleTyre}){
+  const review=seriesReview(hub,standings,archive);
   let draft=null;
   const leave=()=>home();
   const homeLink=['Main menu',leave,'back'];
@@ -66,7 +68,7 @@ export function seasonMenus({panel,icon,row,home,returnToSeries=home,current,beg
       choice('Race distance','distance',[3,9],['3 laps','9 laps'],1,'Longer races reward careful tyre use and pit strategy.'),
       choice('Weather','weather',['mixed','dry','wet'],titles,2,'Mixed includes sunny days and rainy nights. Conditions stay the same through each weekend.'),
       ['Start season',current()?confirm:start,'race',undefined,'Practice and qualifying are optional. Race results and grid positions save automatically.'],
-      current()?['Back',()=>hub(),'back']:homeLink
+      current()?['Back',()=>hub('New season'),'back']:homeLink
     ];
     const first=eventFor(draft);
     panel('championship','Championship','New season   /   7 drivers',items,calendarBoard(draft,icon)+
@@ -81,9 +83,10 @@ export function seasonMenus({panel,icon,row,home,returnToSeries=home,current,beg
     const items=[];
     if(next)items.push(['Race weekend',()=>round(),'race',undefined,'Next up  ·  '+venueName(next.venue)+'  /  '+weather(next.wet)+
       (s.qualifying?'  /  Grid P'+(s.qualifying.grid.indexOf(0)+1):'')]);
-    items.push(['Standings',standings,'trophy',undefined,'Compare points, wins, podiums and poles across the field.']);
+    items.push(['Standings',()=>standings(),'trophy',undefined,'Compare points, wins, podiums and poles across the field.']);
     if(n)items.push(['Round results',()=>archive(n-1),'time',undefined,'Review your lap times, starts, finishes and strategy.']);
     items.push(['New season',()=>{draft=createSeason();setup()},'retry',undefined,'Choose another calendar. Your current season stays saved until you confirm.'],homeLink);
+    if(typeof i==='string')i=items.findIndex(item=>item[0]===i);
     const winner=next?'':'<div class="seasonWinner">'+trophy+'<div><small>Drivers’ champion</small><b>'+drivers[table[0].id]+'</b></div><strong>'+table[0].points+' pts</strong></div>';
     panel('championship',next?'Championship':rank===1?'Champion':'Season complete',
       next?'Round '+pad(n+1)+' of '+pad(s.rounds)+'   /   '+venueName(next.venue):'Final standings   /   '+n+' races',
@@ -91,28 +94,24 @@ export function seasonMenus({panel,icon,row,home,returnToSeries=home,current,beg
       stats([['Your rank',n?'P'+rank:'—'],['Points',me.points],['Podiums',me.podiums]])+
       row('Rounds complete',n+' / '+s.rounds),'Return to the main menu.',i);
   }
-  function standings(){
+  function standings(back){
     const s=current(),table=seasonStandings(s);
     const rank=table.findIndex(r=>!r.id),me=table[rank],gap=rank?table[0].points-me.points:me.points-table[1].points;
     const summary=s.results.length?(rank?'Gap to first':'Lead'):'First race';
     const n=s.results.length;
     const rows=row(summary,n?gap+' pts':venueName(eventFor(s).venue),true)+
       row('Best result',n?'P'+Math.min(...me.places):'—')+row('Points available',(s.rounds-n)*racePoints[0]);
-    const items=[];
-    if(n)items.push(['Round results',()=>archive(n-1),'time']);
-    items.push(['Back',()=>hub(eventFor(s)?1:0),'back']);
-    panel('standings','Standings','Championship   /   '+(eventFor(s)?'Season progress':'Final results'),items,
+    panel('standings','Standings','Championship   /   '+(eventFor(s)?'Season progress':'Final results'),review.table(n,back),
       championshipTable(s,table)+rows,'Ties go to the driver with more wins, then more second places and so on. Equal records use the latest finish.');
   }
-  function archive(index){
+  function archive(index,back,focus=0){
     const s=current(),r=s.results[index],count=s.results.length;
     const detail=stats([['Grid','P'+(1+r.grid.indexOf(0))],['Finish','P'+(1+r.order.indexOf(0))],['Points','+'+racePoints[r.order.indexOf(0)]]])+
       row('Practice best',duration(r.practice))+row('Qualifying',duration(r.qualifying))+row('Best race lap',duration(r.bestLap),true)+
       row('Pit stops',r.stops)+row('Penalty','+'+r.penalty+' s');
-    panel('archive',venueName(r.venue),'Round results   /   '+weather(r.wet),[
-      ['Round',dir=>archive((index+dir+count)%count),null,pad(index+1)+' / '+pad(count)],
-      ['Standings',standings,'trophy'],['Back',()=>hub(eventFor(s)?2:1),'back']
-    ],seasonRecord(r)+detail,'Use left and right to review races. Times include penalties. Cars still racing at your finish are ranked by progress.');
+    panel('archive',venueName(r.venue),'Round results   /   '+weather(r.wet),review.rounds(index,count,back),
+      seasonRecord(r)+detail,(count>1?'Use left and right to review races. ':'')+
+      'Times include penalties. Cars still racing at your finish are ranked by progress.',focus);
   }
   function round(i=0){
     const s=current(),next=eventFor(s);
@@ -130,10 +129,9 @@ export function seasonMenus({panel,icon,row,home,returnToSeries=home,current,beg
     panel('round',venueName(next.venue),'Round '+pad(s.results.length+1)+'   /   '+weather(next.wet)+'   /   '+s.distance+' laps',
       items,preview(next.venue).text+info,'',i);
   }
-  function back(mode){
-    if(mode==='championship'&&(!draft||!current())){draft=null;returnToSeries()}
-    else if(mode==='replaceSeason')setup(3);
-    else hub();
+  function back(){
+    if(draft&&current())hub('New season');
+    else{draft=null;returnToSeries()}
   }
   return {hub,round,back};
 }

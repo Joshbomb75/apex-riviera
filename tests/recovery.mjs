@@ -2,7 +2,7 @@
 // Draw into lightweight contexts so a complete seven-course pass can run in CI.
 import assert from 'node:assert/strict';
 import {readFileSync as read} from 'node:fs';
-import {build} from 'esbuild';
+import {gameScript} from './browser-renderer.mjs';
 import {chromium} from 'playwright-core';
 
 const context=`
@@ -11,30 +11,28 @@ const context=`
   function dispose(){retireCanvas(canvas);loss.loseContext()}
   function draw(){window.draws++}
 `;
-const {outputFiles}=await build({entryPoints:['src/main.js'],bundle:true,write:false,
-  plugins:[{name:'loss-fixture',setup(builder){
-    builder.onLoad({filter:/[\\/]src[\\/]graphics\.js$/},()=>({contents:`
-      import {createTrack} from './track.js';
-      import {retireCanvas} from './recovery.js';
-      export function createGraphics(canvas,settings){
-        ${context}
-        const track=createTrack(null,settings.venue);
-        track.setLights=()=>{};
-        const preview={select(){},warm(){},draw(){draw();return 'azur-wet'},clear(){}};
-        return {renderer:{domElement:canvas},track,preview,changeCar(){},updateSettings(){},dispose,draw};
-      }`}));
-    builder.onLoad({filter:/[\\/](flight|orbit|dive)[\\/]render\.js$/},()=>({contents:`
-      import {retireCanvas} from '../recovery.js';
-      export {createFlightGraphics as createOrbitGraphics,createFlightGraphics as createDiveGraphics};
-      export function createFlightGraphics(canvas){
-        ${context}
-        return {renderer:{domElement:canvas},dispose,draw};
-      }`}));
-  }}]});
+const road=`
+  import {createTrack} from './track.js';
+  import {retireCanvas} from './recovery.js';
+  export function createGraphics(canvas,settings){
+    ${context}
+    const track=createTrack(null,settings.venue);
+    track.setLights=()=>{};
+    const preview={select(){},warm(){},draw(){draw();return 'azur-wet'},clear(){}};
+    return {renderer:{domElement:canvas},track,preview,changeCar(){},updateSettings(){},dispose,draw};
+  }`;
+const events=`
+  import {retireCanvas} from '../recovery.js';
+  export {createFlightGraphics as createOrbitGraphics,createFlightGraphics as createDiveGraphics};
+  export function createFlightGraphics(canvas){
+    ${context}
+    return {renderer:{domElement:canvas},dispose,draw};
+  }`;
+const script=await gameScript({road,events});
 const css=['style','flight/event','raceMenu'].map(path=>read('src/'+path+'.css','utf8')).join('\n');
 const html=read('src/index.html','utf8').replace(/<meta http-equiv=.*?>/,'')
   .replace('<!--style-->',()=>'<style>'+css+'</style>')
-  .replace('<!--bundle-->',()=>'<script>'+outputFiles[0].text+'</script>');
+  .replace('<!--bundle-->',()=>'<script>'+script+'</script>');
 const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',
   args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
 try{

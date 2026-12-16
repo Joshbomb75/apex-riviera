@@ -38,7 +38,6 @@ button.active{background:var(--a);color:var(--dark);border-color:white}
 button:not(.active):not(.option) i{opacity:.25}
 button.option{height:2.57rem;font-size:1.02rem;font-family:var(--reg);font-style:normal;font-weight:500;text-transform:none;letter-spacing:0}
 button.option i{font:700 .86rem/1 var(--reg);letter-spacing:.05em;text-transform:uppercase;gap:.55rem}
-button.option i svg{width:.83rem}
 button.option i svg:first-child{transform:rotate(180deg)}
 #panel.settings .sheet{width:27rem}
 /* Keep the centered sheet stationary when the selection changes. Each screen

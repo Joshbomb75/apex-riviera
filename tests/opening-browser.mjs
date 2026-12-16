@@ -1,5 +1,6 @@
 // Real menus, input, clock, shared film dispatch, timing, HUD and audio.
 // HUD fixture replaces only 3D. Inspect the actual renders separately.
+import {leaveFromPause} from './pause-exit.mjs';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright-core';
 import {hudGame} from './hud-browser.mjs';
@@ -65,9 +66,9 @@ try{
   const paddle=(...buttons)=>page.evaluate(b=>window.wheelButtons=b,buttons);
   async function home(road){
     await back();
-    if(road)await click('Main menu');
+    if(road)await leaveFromPause(page,click,'Main menu');
     else{
-      await click('Leave race');await mode('hangar');
+      await leaveFromPause(page,click,'Leave race');await mode('hangar');
       await back();await back();await back();
     }
     await mode('home');
@@ -237,7 +238,7 @@ try{
     assert.equal(late.drawn,road?view:drivingView(view));
     await press('Enter');
     playable(await read(),road);
-    await back();await click('World Tour');await mode('worldTour');
+    await back();await leaveFromPause(page,click,'World Tour');await mode('worldTour');
     const persisted=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).results,tourKey);
     assert.deepEqual(persisted,tour.results);
     tour.results.push({course,assist:road?null:true,order:[0,1,2,3,4],times:[109,110,111,112,113]});
@@ -261,7 +262,7 @@ try{
     const state=await read();
     assert.equal(state.ids.length,1);
     if(stage==='Qualifying')assert.equal(state.countdown,0);
-    await back();await click('Race weekend');
+    await back();await leaveFromPause(page,click,'Race weekend');
   }
   await click('Start race');await mode('film');
   assert.deepEqual((await read()).grid[0],[40,-2.5]);

@@ -24,6 +24,15 @@ function click(name){
   if(!button||el('panel').hidden)throw Error('Missing button '+name);
   button.click();
 }
+function leaveToHome(){
+  click('Main menu');
+  if(mode!=='leaveRace'||selected!==0)throw Error('Expected Stay');
+  click('Stay');
+  if(mode!=='pause'||commands.children[selected].textContent!=='Main menu')throw Error('Lost pause focus');
+  click('Main menu');
+  click('Leave for Main menu');
+  if(mode!=='home')throw Error('Did not return home');
+}
 window.check={
   liveTitle(){
     renderer=g.renderer;
@@ -38,7 +47,7 @@ window.check={
     // Radio off makes sure a later engineer update cannot mask a leak.
     settings.radio=false;
     pause();
-    click('Main menu');
+    leaveToHome();
     start(true,true);
     session.countdown=0;
     for(let i=0;i<8;i++)frame(100);
@@ -90,7 +99,7 @@ window.check={
   home(){
     watch('practice');
     pause();
-    click('Main menu');
+    leaveToHome();
     frame();
     return mode==='home'&&renderer===g.renderer&&!renderer.getContext().isContextLost();
   },

@@ -1,17 +1,9 @@
 // Exercise strategy controls and session isolation without a GPU.
-import {build} from 'esbuild';
+import {leaveFromPause} from './pause-exit.mjs';
+import {gameHtml} from './browser-renderer.mjs';
 import {chromium} from 'playwright-core';
-import {readFileSync as file} from 'node:fs';
 import assert from 'node:assert/strict';
-const js=file('src/main.js','utf8').replace("import {createGraphics} from './graphics.js';", `
-import {createTrack} from './track.js';
-function createGraphics(el,settings){
-  const track=createTrack(null,settings.venue);
-  track.setLights=()=>{};
-  return {renderer:{domElement:el,getContext:()=>null},track,draw(){},updateSettings(){},dispose(){}};
-}
-`);
-const timing=`
+const probe=`
 import {strikeWing} from './damage.js';
 window.lastLap=()=>{session.player.s=session.track.length*(session.totalLaps-1)+200;session.lap=session.totalLaps};
 window.cupFlag=()=>{
@@ -21,9 +13,7 @@ window.cupFlag=()=>{
 window.contact=()=>strikeWing(session.player,11,.9,session.race.time);
 window.inspect=()=>({mode,settings,damage:session.race.damageEnabled,next:session.nextCompound,stage:session.stage,weather:session.weather});
 `;
-const bundle=await build({stdin:{contents:js+timing,resolveDir:process.cwd()+'/src'},bundle:true,write:false});
-const html=file('dist/index.html','utf8').replace(/<meta http-equiv=.*?>/,'')
-  .replace(/<script>[\s\S]*<\/script>/,()=>'<script>'+bundle.outputFiles[0].text+'</script>');
+const html=await gameHtml({probe});
 const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',args:['--no-sandbox']});
 try{
   const page=await browser.newPage({viewport:{width:1280,height:720}});
@@ -73,7 +63,7 @@ try{
   await click('Request stop');
   await page.waitForSelector('#hud');
   await page.keyboard.press('Escape');
-  await click('Main menu');
+  await leaveFromPause(page,click,'Main menu');
   await click('Race');await click('Port Azur');await click('Race setup');await click('Grand Prix');
   await page.waitForSelector('#hud');
   assert.equal(await page.locator('#weather').isVisible(),false);
@@ -103,7 +93,7 @@ try{
   };
   await resetAndRestart();
   assert.equal(await page.textContent('#field'),'/ 2');
-  await page.keyboard.press('Escape');await click('Main menu');
+  await page.keyboard.press('Escape');await leaveFromPause(page,click,'Main menu');
   await click('Race');await click('Port Azur');await click('Race setup');await click('Sessions');
   await click('Race weather');await click('Race weather');await click('Race distance');
   await click('Start race');await page.keyboard.press('Enter');

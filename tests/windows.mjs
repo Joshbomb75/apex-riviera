@@ -1,5 +1,6 @@
 // Exercise the executable from the extracted download on a Windows runner.
 // SwiftShader checks WebGL support without relying on a particular GPU.
+import {leaveFromPause} from './pause-exit.mjs';
 import {launchArchive} from './launch-archive.mjs';
 import {extractFile} from '@electron/asar';
 import assert from 'node:assert/strict';
@@ -78,7 +79,7 @@ try {
   await skipOpening('Port Azur');
   await page.waitForSelector('#hud');
   assert.equal(await page.textContent('#field'),'/ 2');
-  await page.keyboard.press('Escape');await click('Main menu');
+  await page.keyboard.press('Escape');await leaveFromPause(page,click,'Main menu');
   await click('Race');await click('Port Azur');await click('Race setup');
   await page.keyboard.press('ArrowDown');
   assert.equal(await active(),'Field2 cars · 1 rival');
@@ -100,7 +101,7 @@ try {
       button.click();
     },name);
   }
-  await click('Main menu');
+  await leaveFromPause(page,click,'Main menu');
   await click('Settings');await click('Graphics');await click('Performance test');
   await page.waitForSelector('#panel.tests');
   assert.equal(await page.locator('.testSetup div').count(),3);
@@ -139,7 +140,7 @@ try {
   assert.match(await page.locator('#choices').textContent(),/Cancel stop/);
   console.log('9-lap weekend grid and pit request passed on Windows.');
   await click('Back');
-  await click('Main menu');
+  await leaveFromPause(page,click,'Main menu');
   await click('Series');await click('Championship');
   await page.waitForSelector('#calendar');
   assert.equal(await page.locator('.calendarEntry').count(),6);
@@ -154,7 +155,7 @@ try {
   assert.match(await page.locator('#liveRank').textContent(),/P[1-7]/);
   assert.match(await page.textContent('#stint'),/^Medium\s*\//);
   await page.keyboard.press('Escape');
-  await click('Championship');
+  await leaveFromPause(page,click,'Championship');
   await click('Standings');
   assert.equal(await page.locator('#classification .driverLine[data-id]').count(),7);
   await click('Back');
@@ -171,7 +172,7 @@ try {
   assert.match(await page.textContent('#stint'),/^Medium\s*\//);
   await page.keyboard.press('Escape');
   await page.waitForSelector('#panel.pause');
-  await click('World Tour');
+  await leaveFromPause(page,click,'World Tour');
   await page.waitForSelector('#panel.worldTour');
   assert.match(await page.locator('.calendarEntry.current').textContent(),/Port Azur/);
   await click('Main menu');
@@ -214,7 +215,7 @@ try {
   await wetTrial('summit','Col du Vent');
   console.log('Windows changed circuit, livery and chassis, then began an alpine time trial.');
   await page.keyboard.press('Escape');
-  await click('Main menu');
+  await leaveFromPause(page,click,'Main menu');
   assert.equal(await page.locator('#panel.home #choices button:first-child i').textContent(),'Col du Vent');
   await click('Race');
   await click('Sirocco Park');
@@ -227,7 +228,7 @@ try {
   await wetTrial('dune','Sirocco Park');
   console.log('Windows cycled all three conditions and started a Sirocco Park time trial in night rain.');
   await page.keyboard.press('Escape');
-  await click('Main menu');
+  await leaveFromPause(page,click,'Main menu');
   assert.equal(await page.locator('#panel.home #choices button:first-child i').textContent(),'Sirocco Park');
   await click('Race');
   // Use the live HUD after the first rendered frame, without waiting for a
@@ -241,7 +242,7 @@ try {
     assert.match(await page.locator('#flightPlace').textContent(),/P[1-5]\s*\/\s*5\s*Lap 1/);
     await page.keyboard.press('Escape');
     await page.waitForSelector('#panel.skyPause');
-    await click('Leave race');
+    await leaveFromPause(page,click,'Leave race');
     await page.waitForSelector('#panel.hangar');
     if(course==='Frostfjord'){
       await click('Field');
@@ -252,7 +253,7 @@ try {
       await skipOpening(course);
       await page.waitForSelector('#flightHUD #flightPlace');
       assert.equal(await page.textContent('#flightPlace b'),'P2 / 2');
-      await page.keyboard.press('Escape');await click('Leave race');
+      await page.keyboard.press('Escape');await leaveFromPause(page,click,'Leave race');
       await page.waitForSelector('#panel.hangar');
       console.log('Windows started a Frostfjord duel after both five-car flight grids.');
     }
@@ -275,7 +276,7 @@ try {
   assert.match(await page.locator('#orbitPlace').textContent(),/Earthrise\s*P[1-5]\s*\/\s*5\s*Lap 1\s*\/\s*3/i);
   assert.equal(await page.locator('#orbitProgress em').count(),3);
   await page.keyboard.press('Escape');
-  await click('Leave race');
+  await leaveFromPause(page,click,'Leave race');
   await page.locator('#choices button').filter({hasText:/^Start Grand Prix/}).waitFor();
   await click('Back');await click('Back');await click('Back');
   await page.waitForSelector('#panel.home');
@@ -321,7 +322,7 @@ try {
   await page.waitForFunction(()=>document.querySelector('#diveSpeed small')?.textContent.includes('Auto · Gear'));
   await page.keyboard.press('Escape');await click('Settings');await click('Driving aids');await click('Gearbox');
   await page.keyboard.press('Escape');await page.keyboard.press('Escape');
-  await click('Leave race');
+  await leaveFromPause(page,click,'Leave race');
   await page.waitForSelector('#panel.hangar');
   await click('Back');await click('Back');await click('Back');
   await page.waitForSelector('#panel.home');

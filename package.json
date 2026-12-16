@@ -1,6 +1,6 @@
 {
   "name": "apex-riviera",
-  "version": "4.12.0",
+  "version": "4.12.1",
   "type": "module",
   "private": true,
   "scripts": {
@@ -14,7 +14,7 @@
     "test:look": "node tests/look-play.mjs && node scripts/playtest/4.11.1/spin-camera.mjs",
     "test:contact-views": "node tests/contact-views.mjs",
     "test:lan": "node --test prototype/lan/test.mjs",
-    "test:menu": "node tests/menu-layout.mjs && node tests/menu-pointer.mjs && node tests/gamepad-menu.mjs && node tests/menu-live.mjs && node tests/motion-preference.mjs",
+    "test:menu": "node tests/menu-layout.mjs && node tests/menu-pointer.mjs && node tests/gamepad-menu.mjs && node tests/leave-race.mjs && node tests/menu-live.mjs && node tests/motion-preference.mjs",
     "test:menu-motion": "node tests/menu-motion.mjs",
     "test:preview": "node tests/preview-grid.mjs && node tests/preview-play.mjs",
     "test:disposal": "node tests/scene-disposal.mjs",

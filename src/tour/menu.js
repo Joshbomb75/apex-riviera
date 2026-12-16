@@ -1,3 +1,4 @@
+import {seriesReview} from '../seriesReview.js'
 import {drivers,duration} from '../session.js'
 import {readSlot,writeProgress} from '../storage.js'
 import {syncDriver} from '../driverProfile.js'
@@ -61,7 +62,7 @@ export function worldTour({settings,panel,row,icon,home,launchRoad,launchSpecial
     catch{notice=unavailable}
   }
   const leave=()=>home()
-  const back=['Back',()=>hub(),'back']
+  const review=seriesReview(hub,tableMenu,archive)
   const description=()=>state.results.length+' / 7 rounds   /   '+(next(state)?.name||'Tour complete')
   function hub(index=0,message=''){
     const event=next(state),table=standings(state),results=state.results,n=results.length
@@ -91,40 +92,39 @@ export function worldTour({settings,panel,row,icon,home,launchRoad,launchSpecial
       }
     }
     if(n){
-      actions.push(['Standings',tableMenu,'trophy',undefined,(!event&&(message||notice))||'Review every driver’s points, wins and podiums.'],
+      actions.push(['Standings',()=>tableMenu(),'trophy',undefined,(!event&&(message||notice))||'Review every driver’s points, wins and podiums.'],
         ['Round results',()=>archive(n-1),'time',undefined,'Compare the finishing order and points for each Grand Prix.'],
         ['New tour',confirm,'retry',undefined,'Start over at Port Azur. Your road championship and best times stay saved.'])
     }
     actions.push(['Main menu',leave,'back',undefined,'Return to the main menu. The next round waits for you.'])
+    if(typeof index==='string')index=actions.findIndex(item=>item[0]===index)
     const sub=event?'Round '+pad(n+1)+' of 07   /   '+event.name:'Riviera World Tour   /   Final results'
     const hero=event?'':'<div class="seasonWinner">'+icon('trophy')+'<div><small>World champion</small><b>'+drivers[table[0].id]+'</b></div><strong>'+table[0].points+' pts</strong></div>'
     panel('worldTour',event?'World Tour':rank===1?'Champion':'Tour complete',sub,actions,
       calendar(results,icon)+hero+stats([['Rank',n?'P'+rank:'—'],['Points',me.points],['Podiums',me.places.filter(p=>p<=3).length]]),'',index)
   }
-  function tableMenu(){
+  function tableMenu(back){
     const table=standings(state),rank=table.findIndex(d=>d.id===0),me=table[rank]
-    panel('worldTable','Standings','Riviera World Tour',[
-      ['Round results',()=>archive(state.results.length-1),'time'],back
-    ],driversTable(state.results,table)+
+    panel('worldTable','Standings','Riviera World Tour',review.table(state.results.length,back),
+      driversTable(state.results,table)+
       row('Best finish','P'+Math.min(...me.places),true)+row('Points left',(schedule.length-state.results.length)*points[0]),
       'Ties go to the driver with more wins, then more second places and so on. The latest finish breaks a remaining tie.')
   }
-  function archive(i){
+  function archive(i,back,focus=0){
     const n=state.results.length,r=state.results[i],event=schedule[i],place=r.order.indexOf(0)
     const body=header('Round '+pad(i+1),event.sky)+
       '<div class="resultLine labels">'+cells(['Pos','Driver','Time','Pts'])+'</div>'+
       r.order.map((id,index)=>'<div class="resultLine'+(id?'':' player')+'">'+
         '<strong>'+pad(index+1)+'</strong><b>'+drivers[id]+'</b><span>'+(r.times[id]?duration(r.times[id]):'On track')+
         '</span><strong>'+points[index]+'</strong></div>').join('')
-    panel('worldArchive',event.name,'Riviera World Tour   /   Results',[
-      ['Round',dir=>archive((i+dir+n)%n),null,pad(i+1)+' / '+pad(n)],['Standings',tableMenu,'trophy'],back
-    ],board(body,r.assist==null?'Road':drivingMode({approach:'manual',...r}),'3 laps')+
+    panel('worldArchive',event.name,'Riviera World Tour   /   Results',review.rounds(i,n,back),
+      board(body,r.assist==null?'Road':drivingMode({approach:'manual',...r}),'3 laps')+
       stats([['Finish','P'+(place+1)],['Time',duration(r.times[0])],['Points','+'+points[place]]]),
-      'Use left and right to review races. Times include penalties. Drivers still on track at your finish are ranked by progress.')
+      (n>1?'Use left and right to review races. ':'')+'Times include penalties. Drivers still on track at your finish are ranked by progress.',focus)
   }
   function confirm(){
     panel('worldReset','Start over?','Riviera World Tour',[
-      ['Keep tour',()=>hub(),'back'],['Replace tour',()=>{state=startTour();save();hub()},'retry']
+      ['Keep tour',()=>hub('New tour'),'back'],['Replace tour',()=>{state=startTour();save();hub()},'retry']
     ],'','Replace this tour and its results? Your championship, cup and ghosts are separate.')
   }
   function record(n,race,classification){
@@ -144,6 +144,5 @@ export function worldTour({settings,panel,row,icon,home,launchRoad,launchSpecial
   function roadResult(s){
     if(!s.tourReceipt)s.tourReceipt=record(s.worldRound,s)
   }
-  return {hub,description,roadRace:track=>roadRound(state,track),roadResult,
-    back:mode=>mode==='worldTour'?leave():hub()}
+  return {hub,description,roadRace:track=>roadRound(state,track),roadResult}
 }

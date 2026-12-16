@@ -43,3 +43,75 @@ test('all seven mapped circuits have distinct cards and elevation traces',()=>{
     assert.doesNotMatch(text,/NaN|Infinity|undefined/);
   }
 });
+test('a diagonal can turn a corner without oscillating between move and adjust',()=>{
+  const pad=new Gamepads();
+  const move=(x,y,t)=>pad.read([device(0,[],[x,y])],true,t).step;
+  assert.equal(move(0,0,0),'');
+  assert.equal(move(.69,.71,10),'ArrowDown');
+  for(let i=1;i<=20;i++)assert.equal(move(i%2?.71:.69,i%2?.69:.71,10+i*16),'');
+  assert.equal(move(.94,.32,350),'ArrowRight');
+  assert.equal(move(.71,.69,370),'');
+  assert.equal(move(-.71,.69,390),'ArrowLeft');
+  assert.equal(move(0,.46,410),'');
+  assert.equal(move(0,.68,425),'ArrowDown');
+});
+
+test('a reconnect or overlapping receiver cannot supply a second Select or Back',()=>{
+  for(const face of [0,1,3,9]){
+    const pad=new Gamepads();
+    const check=(a,b,t)=>pad.read([a,b],true,t);
+    check(device(0),device(1),0);
+    const a=device(0,[face]),b=device(1,[face]);
+    assert.equal(check(a,device(1),10).edges[face],true);
+    assert.equal(check(a,b,20).edges[face],false);
+    assert.equal(check(null,null,30).disconnected,true);
+    assert.equal(check(null,b,40).edges[face],false);
+    assert.equal(check(null,b,600).edges[face],false);
+    check(null,device(1),610);
+    assert.equal(check(null,b,620).edges[face],true);
+  }
+});
+
+test('a move on a different pad can repeat the same direction, but its parked stick cannot',()=>{
+  const game=new Gamepads();
+  const down=i=>device(i,[],[0,1]);
+  const read=(a,b,t)=>game.read([a,b],true,t).step;
+  read(device(0),device(1),0);
+  assert.equal(read(down(0),device(1),10),'ArrowDown');
+  assert.equal(read(down(0),down(1),20),'ArrowDown');
+  assert.equal(read(down(0),null,30),'');
+  assert.equal(read(down(0),null,600),'');
+  assert.equal(read(device(0),null,610),'');
+  assert.equal(read(down(0),null,620),'ArrowDown');
+});
+
+test('regaining focus samples all held inputs and keeps the selected controller',()=>{
+  for(const manual of [false,true])for(const nintendo of [false,true]){
+    const game=new Gamepads();
+    const read=(a,b,t)=>game.read([a,b],true,t,nintendo);
+    read(device(0),device(1),0);
+    if(manual)game.select(-1);
+    assert.equal(read(device(0),device(1,[13]),10).pad.index,1);
+    const selected=game.manual;
+    game.resetEdges();
+    const a=device(0,[0,1,9,12]),b=device(1,[0,1,9],[1,0]);
+    for(const now of [700,1800]){
+      const sample=read(a,b,now);
+      assert.equal(sample.pad.index,1);
+      assert.equal(game.manual,selected);
+      assert.ok(!sample.edges.some(Boolean));
+      assert.equal(sample.step,'');
+      assert.equal(sample.active,false);
+    }
+    read(device(0),device(1),1810);
+    assert.ok(read(device(0),device(1,[nintendo?1:0]),1820).edges[0]);
+    game.resetEdges();
+    const removed=read(a,null,2000);
+    assert.equal(removed.disconnected,true);
+    assert.equal(game.manual,null);
+    assert.ok(!removed.edges.some(Boolean));
+    assert.equal(removed.step,'');
+    read(device(0),null,2010);
+    assert.equal(read(a,null,2020).step,'ArrowUp');
+  }
+});

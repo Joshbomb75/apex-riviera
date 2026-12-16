@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 4.12.0 | Offline
+Windows x64 | 4.12.1 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -25,7 +25,9 @@ the main menu and choose Quit at the bottom, or press End then Enter.
 Move with Up / Down, W / S or Tab / Shift+Tab. Home and End jump to the
 first and last options. Left / Right adjusts a value. Press Enter or
 Space to select, click an item with the mouse or press Esc to go back.
-Esc also cancels a reset without losing keys or wheel calibration.
+On the Keyboard screen, use all four arrows to move between bindings.
+Back returns to the row that opened the screen. Esc cancels a reset
+without losing keys or wheel calibration.
 
 Race       Choose a circuit, start driving or change the race setup.
 Conditions Change road lighting and weather on the live grid. This row
@@ -43,21 +45,26 @@ Full and Reduced override it. Driving cameras stay the same.
 CONTROLLER
 Use the left stick or D-pad to navigate. Left and right adjust values.
 A selects and B backs out. Settings > Gamepad shows live inputs, an
-Xbox or Nintendo layout, a vibration test and a controller selector.
-Automatic follows the last pad used in a menu. Racing locks the active
-pad. Manual device selection lasts for the session.
+Xbox or Nintendo layout, vibration, stick dead zone and a controller
+selector. Automatic follows the last pad used in a menu. Racing locks
+the active pad. Manual device selection lasts for the session. After
+connecting a pad or switching back from another window, release held
+buttons and centre the stick before selecting.
 
 RACE
 All seven circuits offer Grand Prix. Road, Flight, Zero-G and Dive tell
 you what to expect on each lap. Choose Race and use Up / Down or hover
 to preview a circuit. Click or press Enter / A to confirm. A green check
-marks your choice and the cursor jumps to Start. Press again to drive
-or open Race setup. Esc, B or Back returns to the highlighted circuit.
-Press Back again to go Home.
+marks your choice. Press again to drive, or move Right from Start
+to Race setup. Up and Down move through the available choices. Left
+and Right on a value change it. Esc, B or Back returns to the chosen
+circuit. Press Back again to go Home.
 
 Open Garage with G, Y or the Garage button before or after confirming.
 You can change paint, chassis and setup against the circuit you see.
-On return, you can keep browsing or start the race you confirmed.
+G or Y while browsing returns to your preview. After confirmation,
+G or Y returns to Garage on the same circuit. Down from Garage moves
+to Start. Selecting the Garage button always returns to that button.
 
 On roads, Format switches between Grand Prix and Time trial. Choose
 Race setup > Sessions for one weekend, or Series > Championship on
@@ -199,6 +206,18 @@ toggles the HUD.
 When you pause, recover or reconnect a controller, centre the sticks.
 Release LB, held keys, triggers, pedals and paddles before using them again.
 
+LEAVING A RACE
+Pause with Esc or Start. Open Settings to change an aid. Back out to
+the paused menu and choose Resume to continue from the same spot.
+
+If you choose Main menu, Leave race or a series destination during
+an unfinished session, check where you will go and what you will lose.
+Stay is selected first. Press Enter or A to stay, or cancel with Esc
+or B. The clock stays stopped. To leave, move Right and select the
+destination. You keep completed rounds and your saved qualifying grid.
+You will restart an unfinished race from the grid. Leaving completed
+results needs no confirmation.
+
 LAP ANALYSIS
 In Time trial, cross the line and complete a clean lap to record a ghost.
 Press Esc > Lap analysis. Section selects the full lap, sectors or turns.
@@ -209,7 +228,7 @@ can be switched off separately. Invalid laps leave the reference intact.
 
 RACE WEEKEND
 Choose a road in Race, then Race setup > Sessions. Practice runs
-until you pause and choose Race weekend. Qualifying starts at 160 km/h.
+until you confirm leaving for Race weekend. Qualifying starts at 160 km/h.
 Accelerate to the timing line and drive one clean flying lap against six
 reference times. The grid saves locally by venue and conditions. An invalid
 qualifying lap puts you at the back. You can repeat qualifying. Practice
@@ -273,7 +292,8 @@ Shifting defaults to automatic. Braking & steering assist, anti-lock
 brakes (ABS) and traction control (TC) start on. You still choose the
 line. Tap the keys for small corrections. Switch off each aid separately
 in Settings > Driving aids. Gamepads with dual rumble can signal kerbs,
-contact and lost grip. Raise the stick dead zone for steering or camera drift.
+contact and lost grip. Open Settings > Gamepad to adjust Vibration or
+raise Stick dead zone for steering or camera drift.
 
 To learn the handling, try a gamepad and Sunny day in Time trial.
 Turn off Braking & steering assist first. Watch the 150, 100 and 50 metre
@@ -361,10 +381,11 @@ load when you begin a session. Return to Garage on the main menu to
 change your chassis or livery.
 
 Practice is unlimited. Your fastest clean lap saves at the line. Pause
-and select Race weekend to move on. Qualifying gives you a flying lap
-against six reference times. You can retry. Every attempt replaces the
-previous one, including an invalid lap. Skip qualifying or set an invalid
-time and you start seventh. Standalone Race weekend grids stay separate.
+and confirm leaving for Race weekend to move on. Qualifying gives you
+a flying lap against six reference times. You can retry. Every completed
+attempt replaces the previous one, including an invalid lap. Skip
+qualifying or set an invalid time and you start seventh. Standalone
+Race weekend grids stay separate.
 
 Start race uses the saved grid. Pick starting tyres in dry weather.
 Live title shows your projected championship rank and the points from
@@ -394,7 +415,8 @@ which to keep on the Guidance row before starting.
 FLIGHT, ORBIT AND DIVE SETUP
 Choose Canyon Flight, Frostfjord, Earthrise or Borealis Sound in Race.
 Open Race setup to check your gearbox, guidance and controls. Start
-Grand Prix uses these settings. Pause > Leave race returns to setup.
+Grand Prix uses these settings. Confirm Pause > Leave race to return
+to setup.
 
 Field       Choose Solo or two to five cars. Best times stay separate
             by field, circuit, conditions, distance and guidance class.
@@ -646,6 +668,11 @@ Ultra+. High is the default for a new save. Older settings keep their
 exact rendering limits and individual adjustments under the new names
 until you change preset. The old Performance preset appears as Medium.
 Balanced and RTX 5060 appear as High. Cinematic appears as Ultra.
+
+Click the left arrow twice to go from High to Medium to Low. One more
+click wraps to Ultra+. You can also tap or hold Left or Right on the
+keyboard, D-pad or stick. On Flight, Zero-G and Dive, graphics quality
+changes made while paused take effect the next time the circuit loads.
 
 Low        Simpler road highlights. No real-time shadows, bloom, full
            scene reflections or motion blur. Up to 1350 pixels wide.

@@ -1,6 +1,6 @@
 // Check real DOM layout with the bundled fonts, posters and desktop Quit button.
 // Replace the WebGL road scene only. Run npm run build before this script.
-import {build} from 'esbuild'
+import {gameHtml} from './browser-renderer.mjs'
 import {chromium} from 'playwright-core'
 import {readFileSync as read,mkdirSync} from 'node:fs'
 import {createHash} from 'node:crypto'
@@ -26,17 +26,16 @@ function poster(id,key){
  }
  return signatures.get(file)
 }
-const main=read('src/main.js','utf8').replace("import {createGraphics} from './graphics.js';", `
+const road=`
  import {createTrack} from './track.js'
- function createGraphics(el,settings){
+ export function createGraphics(el,settings){
    const track=createTrack(null,settings.venue)
    track.setLights=()=>{}
    function updateSettings(){el.dataset.sky=settings.wet?'wet':settings.golden?'golden':'dry'}
    updateSettings()
    return {renderer:{domElement:el},track,draw(){},updateSettings,dispose(){},changeCar(){}}
- }`)
-const js=(await build({stdin:{contents:main,resolveDir:process.cwd()+'/src'},bundle:true,write:false})).outputFiles[0].text
-const html=read('dist/index.html','utf8').replace(/<meta http-equiv=.*?>/,'').replace(/<script>[\s\S]*<\/script>/,()=>'<script>'+js+'</script>')
+ }`
+const html=await gameHtml({road})
 const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',args:['--no-sandbox']})
 try{
  const page=await browser.newPage({offline:true,userAgent:'Mock Electron/45.7.0'})
@@ -180,7 +179,8 @@ try{
      await key('Shift+Tab');await active('Back')
      await key('Shift+Tab');await active('Garage');await preview('Port Azur',false)
      await key('Enter');await active('Chassis')
-     await key('Escape');await active('Port Azur');await preview('Port Azur',false)
+     await key('Escape');await active('Garage');await preview('Port Azur',false)
+     await key('ArrowUp');await active('Port Azur');await preview('Port Azur',false)
      await key('Shift+Tab');await active('Back')
      await key('Tab');await active('Port Azur')
      await key('ArrowDown');await active('Col du Vent');await preview('Col du Vent',false)
