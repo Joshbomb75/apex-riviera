@@ -4,9 +4,9 @@
 
 **Slipstream through Port Azur. Unfold your wings over a canyon. Overtake in orbit.**
 
-### [Download APEX Riviera 4.10.2 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.10.2/Apex-Riviera-4.10.2-Windows-x64.zip)
+### [Download APEX Riviera 4.12.0 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.12.0/Apex-Riviera-4.12.0-Windows-x64.zip)
 
-165 MB · Offline · Keyboard, gamepad or wheel · [Security checks](releases/checks/4.10.2.md)
+165 MiB · Offline · Keyboard, gamepad or wheel · [Security checks](releases/checks/4.12.0.md)
 
 </div>
 
@@ -21,8 +21,8 @@
 ## Your first race
 
 1. Right-click the game ZIP and choose **Extract All**. Open **Apex Riviera.exe** in the new folder.
-2. Use **Enter** or **A** for **Race → Port Azur → Start Grand Prix**. You’re seventh on the grid.
-3. Hold **W** or **RT** as the lights come on. Steer with **A / D** or the **left stick**. Brake with **S** or **LT**.
+2. Use **Enter** or **A** for **Race → Port Azur → Start Grand Prix**. On a new save, you start seventh.
+3. Hold **W** or **RT** through the flyover to launch on **GO**. Steer with **A / D** or the **left stick**. Brake with **S** or **LT**.
 
 To switch circuits, press **Esc** or **B** before starting. Try **Canyon Flight** for your first takeoff, **Earthrise** for a zero-g lap or **Series → World Tour** to race all seven circuits.
 
@@ -31,18 +31,18 @@ To switch circuits, press **Esc** or **B** before starting. Try **Canyon Flight*
 <details>
 <summary>Windows publisher warning and download verification</summary>
 
-The game is unsigned, so Windows may show a publisher warning. Only run a copy you trust. Use the game link above. GitHub’s green Code button downloads the source files.
+The game and wheel helper are unsigned, so Windows may show a publisher warning. Only run a copy you trust. Use the game link above. GitHub’s green Code button downloads the source files.
 
 To verify the game ZIP, open PowerShell in the download folder and run
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\Apex-Riviera-4.10.2-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\Apex-Riviera-4.12.0-Windows-x64.zip
 ```
 
-The result should match the [published checksum](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.10.2/Apex-Riviera-4.10.2-Windows-x64.zip.sha256), ignoring letter case.
+The result should match the [published checksum](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.12.0/Apex-Riviera-4.12.0-Windows-x64.zip.sha256), ignoring letter case.
 
 ```text
-b842af357baec1e288ca0f65179400e51378d926b39d7c3ddeb369981707cb05
+f01fc62493f8e8108024f6424d55e21641b6810471433327be6f11c3a0f99947
 ```
 
 </details>
@@ -50,6 +50,6 @@ b842af357baec1e288ca0f65179400e51378d926b39d7c3ddeb369981707cb05
 <details>
 <summary>Release notes and development</summary>
 
-[4.10.2 release notes](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.10.2) · [Release archive](docs/archive.md) · [Build & test](docs/development.md) · [Cloud setup](CLOUD.md) · [Roadmap](ROADMAP.md)
+[4.12.0 release notes](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.12.0) · [Release archive](docs/archive.md) · [Build & test](docs/development.md) · [Cloud setup](CLOUD.md) · [Roadmap](ROADMAP.md)
 
 </details>

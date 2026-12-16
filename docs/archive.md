@@ -4,6 +4,12 @@
 
 The controls, menu names and images below describe the builds in which they appeared. For the current controls, see [PLAY.txt](../PLAY.txt).
 
+## [4.12.0 · Seven starts and a closer finish](../releases/4.12.0.md)
+
+Set **Race setup → Field** to two cars for a duel at Port Azur. Watch the harbour sweep past before the five lights count down to **GO**. At the flag, the camera pulls back to show the gap. Your camera, gearbox and driving aids follow you across all seven circuits. **Race again** takes you straight to the grid.
+
+[Windows release and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.12.0) · [Security checks](../releases/checks/4.12.0.md)
+
 ## [4.10.2 · One continuous menu camera](../releases/4.10.2.md)
 
 Watch the wings unfold over Canyon Flight as you browse. Open Garage with **G** or **Y** before or after picking a circuit. The game keeps your selection and lighting. This release includes the [4.10 live previews](../releases/4.10.0.md) and [4.10.1 fixes for long sessions, graphics recovery and wheel controls](../releases/4.10.1.md).

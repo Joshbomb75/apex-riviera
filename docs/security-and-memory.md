@@ -1,10 +1,12 @@
 # Security and memory stability
 
-[4.10.2 security checks](../releases/checks/4.10.2.md) · [Roadmap](../ROADMAP.md) · [Repeat the tests](development.md#4101-security-and-memory-stability)
+[4.12.0 security checks](../releases/checks/4.12.0.md) · [4.10.2 security checks](../releases/checks/4.10.2.md) · [Roadmap](../ROADMAP.md) · [Repeat the tests](development.md#4101-security-and-memory-stability)
 
-The [4.10.2 Windows release](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.10.2) includes the changes developed for 4.10.1. The release report covers the published ZIP. The local results below compare the development build with the 4.10.0 playtest.
+The [4.12.0 Windows release](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.12.0) includes the game ZIP, its SHA-256 checksum and the automated check record. Each report covers the ZIP for that release.
 
 ## Local test results
+
+The [4.10.2 Windows release](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.10.2) includes the changes developed for 4.10.1. The local results below compare that development build with the 4.10.0 playtest.
 
 | Area | Local evidence for 4.10.1 |
 | --- | --- |
