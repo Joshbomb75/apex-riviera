@@ -64,7 +64,7 @@ These switches add cases that do **not** run in plain `npm test`. Set them only 
 
 ## Other test commands
 
-**Package** means the Linux `package` job in Windows CI. **Regression** means the Linux `regression` job in Security CI. Both are reproducible locally with the same dependencies. **Windows** means the extracted game on the Windows runner. **Local** means outside those jobs. A successful run of a capture script still requires inspection of the images, film or sound.
+**Package** covers the Linux `menu`, `gameplay` and `package` jobs in Windows CI, mapped below. **Regression** covers the Linux `regression` and `memory` jobs in Security CI. Both are reproducible locally with the same dependencies. **Windows** means the extracted game on the Windows runner. **Local** means outside those jobs. A successful run of a capture script still requires inspection of the images, film or sound.
 
 ### Starts, sessions and controls
 
@@ -181,11 +181,14 @@ Use [the private LAN instructions](../prototype/lan/README.md) on trusted endpoi
 | --- | --- |
 | Security · dependencies | `node scripts/security-check.mjs audit` checks the lockfile and separate Electron version against registry advisories. On schedules and dispatch it checks the current public release manifests again with `audit stable`. Network access required. |
 | Security · source | CodeQL analyses JavaScript/TypeScript on Linux and C/C++ on Windows, excluding `tests/`. `node scripts/security-check.mjs codeql <scan-directory> js` or `cpp` checks the reports. Incomplete scans and findings fail the job. |
-| Security · regression | `npm test` and a fresh build, followed by the wheel, disposal, recovery, race retention and idle audio commands above. |
-| Windows · package | On Ubuntu, check the inventory, build, run the Package checks above and the LAN prototype. Verify the Electron download, cross-compile, check the ZIP manifest and contents, run `unzip -tq`, compute SHA-256 and upload the tested files. See [local packaging](development.md#windows-packaging). |
-| Windows · windows | After Security and Package pass, check the downloaded SHA-256, extract, check launcher and helper signatures (both expected unsigned), and run the Windows test on the actual executable with software graphics. |
-| Windows · evidence | `node scripts/release-evidence.mjs record <ZIP>` binds successful prerequisite jobs, Windows digest, runner, signature states and commit to the external `.checks.json` record. |
-| Windows · publish | Eligible release tags in the upstream repository only. `node scripts/release-evidence.mjs verify <ZIP>` precedes attestation of ZIP and record, publication and byte comparisons after download. Development branch playtests do not publish. |
+| Security · regression | `npm test` and a fresh build, followed by recovery, race retention and idle audio. |
+| Security · memory | Fresh build, wheel setup and scene disposal. |
+| Windows · menu | Handling, LAN, look, menu layout and pointer, reverse, live menu, motion preference and preview. Retain the menu captures even on failure. |
+| Windows · gameplay | HUD through all three mechanical clearance runs, including the cloud setup check, opening, orbit layout, season, flight, field, world and sound. |
+| Windows · package | On Ubuntu, check the inventory and build an internal candidate. Verify the Electron download, cross-compile, check the ZIP manifest and contents, run `unzip -tq`, compute SHA-256 and upload the candidate and checksum under the run and attempt. This Actions artifact has ordinary repository visibility and is ineligible for promotion. See [local packaging](development.md#windows-packaging). |
+| Windows · windows | After all Security jobs and the candidate build pass for this attempt, check the downloaded SHA-256 against the build output, extract, check launcher and helper signatures (both expected unsigned), and run the Windows test on the actual executable with software graphics. |
+| Windows · evidence | `node scripts/release-evidence.mjs record <ZIP>` requires all security jobs, both Linux test jobs, packaging, Windows and any applicable media jobs on one commit, run and attempt. It checks the build and Windows digests against the inner ZIP, then records the runner, signature states and job identities in `.checks.json`. Only this gate uploads `windows-game` and `security-checks`. Rerun **all jobs** after failure. |
+| Windows · publish | Eligible release tags in the upstream repository only. `node scripts/release-evidence.mjs verify <ZIP>` checks the digest independently supplied by Windows and the current run, attempt, ref and commit before attestation of ZIP and record, publication and byte comparisons after download. Development branch playtests do not publish. |
 | Windows · extras | Only on `engineering-atmosphere`. `bash scripts/release-media.sh photos` and `bash scripts/release-media.sh music` render and decode optional media. |
 | [Public download · download](../.github/workflows/windows-release.yml) | Selected main-branch changes or manual dispatch. `node scripts/check-download.mjs` checks the README, release assets and evidence. See [offline verification](development.md#check-the-published-download) and the [report procedure](development.md#4101-security-and-memory-stability). |
 
