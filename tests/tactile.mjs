@@ -231,6 +231,23 @@ test('long replay seeks preserve intermediate ticks and a bounded five-car footp
     assert.equal(bytes(),memory)
     assert.ok(tape.start>elapsed)
     assert.equal(tape.at(Infinity).time,r.time)
+    const clock=tape.playhead()
+    const first=ticks-1-300*120
+    for(const seconds of [0,3,-3]){
+      clock.advance(seconds)
+      const k=first+(seconds===3?360:0)
+      assert.equal(clock.time,times[k])
+      assert.equal(clock.presentationTime,tape.start+(seconds===3?3:0))
+      close(tape.at(clock.time).player.impact,hit(k,0),.002)
+    }
+    // A five-minute clip can start partway through a pose on a
+    // long-running race clock. Keep the first and last substeps.
+    for(let i=1;i<=18000;i++){
+      clock.advance(1/60)
+      if(i%179===0)assert.equal(clock.time,times[first+i*2])
+    }
+    assert.equal(clock.time,tape.end)
+    assert.equal(clock.presentationTime,tape.end)
     for(let i=ticks-2;i>64;i-=373)for(const fraction of [0,.45,.99999]){
       const {cars}=tape.at(times[i]+fraction*dt)
       for(const c of cars){
@@ -239,5 +256,122 @@ test('long replay seeks preserve intermediate ticks and a bounded five-car footp
         close(c.scrape,hit(i+1,c.id),.002)
       }
     }
+  }
+})
+
+test('a half-step clip origin preserves impact, cut and finish boundaries through speed changes',()=>{
+  for(const [course,Simulation] of courses){
+    const tape=new FlightReplay(),r=new Simulation({course,solo:true}),p=r.player
+    const times=[]
+    r.time=dt/2
+    for(let i=0;i<96;i++){
+      p.impact=i%2
+      p.s=i+(i>=41?100:0)
+      p.resets=+(i>=41)
+      p.shiftDenied=i%2?.5:0
+      if(i===88)p.finishTime=r.time-.3*dt
+      times.push(r.time)
+      tape.record(r)
+      r.time+=dt
+    }
+    const clock=tape.playhead()
+    for(let i=1;i<times.length;i++){
+      // Different render periods can add up to a single physics step.
+      clock.advance(dt*.25)
+      const between=clock.time
+      assert.equal(clock.presentationTime,between)
+      if(i===8)close(tape.at(between).player.s,7.25,1e-10)
+      clock.advance(dt*.75)
+      const t=times[i]
+      assert.equal(clock.time,t)
+      const before=tape.at(t-1e-9),frame=tape.at(t)
+      for(const key of ['impact','shiftDenied']){
+        assert.equal(frame.player[key],i%2*(key==='impact'?1:.5))
+        assert.equal(before.player[key],(1-i%2)*(key==='impact'?1:.5))
+      }
+      if(i===41){
+        assert.equal(before.cutTime,-1)
+        assert.equal(frame.cutTime,t)
+        assert.equal(before.player.resets,0)
+        assert.equal(frame.player.resets,1)
+      }
+    }
+    assert.equal(tape.at(p.finishTime-1e-9).finishTime,null)
+    assert.equal(tape.at(p.finishTime).finishTime,p.finishTime)
+    assert.equal(tape.playbackTime(p.finishTime),p.finishTime)
+    assert.equal(clock.time,tape.end)
+  }
+})
+
+test('replay seeks present the requested time while reading contacts on the recorded clock',()=>{
+  for(const [course,Simulation] of courses){
+    const r=new Simulation({course,solo:true}),tape=new FlightReplay(),times=[]
+    for(let i=0;i<=17*120;i++){
+      r.player.impact=+(i===1080)
+      r.player.shiftDenied=i===1080?.5:0
+      r.player.resets=+(i>=1080)
+      times.push(r.time)
+      tape.record(r)
+      r.time+=dt
+    }
+    // Nine seconds on the transport is just before the actual reset
+    // timestamp. A raw time lookup must still give the earlier pose.
+    assert.ok(times[1080]>9)
+    assert.equal(tape.at(9).player.resets,0)
+    const clock=tape.playhead(),frame={},audio={}
+    function check(display,step){
+      clock.read(frame,audio)
+      assert.equal(clock.presentationTime,display)
+      assert.equal(frame.time,display)
+      assert.equal(frame.sampleTime,times[step])
+      assert.equal(audio.time,times[step])
+      assert.equal(frame.player,audio.player)
+      assert.equal(frame.cars,audio.cars)
+      assert.equal(frame.cutTime,step>=1080?times[1080]:-1)
+      assert.equal(frame.player.impact,+(step===1080))
+      assert.equal(frame.player.shiftDenied,step===1080?.5:0)
+    }
+    check(0,0)
+    for(const t of [3,6,9]){
+      clock.advance(3)
+      check(t,t*120)
+    }
+    clock.advance(-3)
+    check(6,720)
+    // Follow a browser millisecond clock through pause, rate changes,
+    // Photo and a backward seek. A frame need not consume a whole tick.
+    let last=9000
+    function play(seconds,rate){
+      while(seconds>0){
+        const delta=Math.min(seconds,.125),now=last+1000*delta
+        if(rate)clock.advance(Math.min(.125,(now-last)*.001)*rate)
+        seconds-=delta
+        last=now
+      }
+    }
+    play(1.25,0)
+    play(1,.5)
+    check(6.5,780)
+    play(2,.25)
+    play(.5,2)
+    play(1.2,1)
+    check(9.2,1104)
+    play(.25,0)
+    check(9.2,1104)
+    play(dt,1)
+    check(1105/120,1105)
+    play(16-1105/120,1)
+    check(16,1920)
+    clock.advance(-3)
+    check(13,1560)
+    clock.advance(10)
+    check(tape.end,2040)
+    clock.advance(-3)
+    check(14,1680)
+    clock.reset()
+    clock.advance(1)
+    check(1,120)
+    clock.advance(-3)
+    check(0,0)
   }
 })

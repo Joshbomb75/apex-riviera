@@ -98,6 +98,10 @@ for(const Simulation of [DiveRace,OrbitRace]){
         clip.record(race)
       }
       for(const row of rows.reverse()){
+        // Frame deadlines must select the same release and touchdown
+        // as direct seeks, for all four phases between stored poses.
+        const deadline=Math.round(row.time*120)/120
+        assert.equal(clip.playbackTime(deadline),row.time)
         const p=clip.at(row.time).player
         assert.equal(p.air,row.air)
         for(const k of ['thrust','reverse','jetX','jetY'])
@@ -189,6 +193,90 @@ test('a long-running clock still records four ticks per pose after a rewind',()=
       assert.equal(c.thrust,+pulse)
       assert.equal(c.vz,pulse?-50:0)
       assert.equal(c.shiftDenied,pulse?.5:0)
+    }
+  }
+})
+
+for(const [Model,pulse] of [[DiveRace,1104],[OrbitRace,1040]]){
+  test(Model.name+' plays single burns on the requested frame, including after a seek',()=>{
+    const dt=1/120,race=new Model({cars:5,assist:true,laps:1,wet:false}),clip=new FlightReplay()
+    const input={throttle:1,brake:0,steer:0,digital:true,assist:true,manual:false,abs:true,tc:true,pitch:0}
+    const rows=[]
+    clip.record(race)
+    while(race.countdown>0){
+      race.tick(dt,input)
+      clip.record(race)
+    }
+    // A tap, then a 100 ms press. Both start on a 30 Hz deadline.
+    for(let i=1;i<=1357;i++){
+      input.throttle=+(i<pulse-4||i===pulse||(i>=pulse+16&&i<pulse+28))
+      race.tick(dt,input)
+      clip.record(race)
+      const {air,vz,thrust}=race.player
+      rows[i]={t:race.time,air,vz,thrust}
+    }
+    assert.ok(rows[pulse].thrust>.9&&!rows[pulse-1].thrust&&!rows[pulse+1].thrust)
+    const launch=rows.findIndex(r=>r?.air)
+    for(const rate of [30,60,120])for(const seek of [0,3,6,9])for(const speed of [1,.5,.25,2]){
+      const watch=clip.playhead()
+      for(let j=0;j<seek;j+=3)watch.advance(3)
+      const stride=120*speed/rate
+      for(let k=seek*120+stride;k<1357+stride;k+=stride){
+        watch.advance(speed/rate)
+        if(k<1357)assert.ok(watch.time<clip.end)
+        if(!Number.isInteger(k)||k<launch-2||k>pulse+30)continue
+        const {player:p}=clip.at(watch.time)
+        assert.equal(p.air,rows[k].air)
+        // Between the double-precision poses the driver's command
+        // has exactly the precision of its Float32 storage.
+        assert.equal(p.thrust,k%4?Math.fround(rows[k].thrust):rows[k].thrust,rate+' Hz after '+seek+' s at step '+k)
+        assert.equal(p.vz,rows[k].vz)
+        assert.equal(watch.time,rows[k].t)
+      }
+      assert.equal(watch.time,clip.end)
+      watch.advance(-3)
+      assert.equal(watch.time,rows[1357-360].t)
+      watch.reset()
+      assert.equal(watch.time,clip.start)
+    }
+    const watch=clip.playhead()
+    watch.advance(pulse*dt-1e-9)
+    assert.equal(clip.at(watch.time).player.thrust,0)
+    watch.advance(1e-9)
+    assert.equal(watch.time,rows[pulse].t)
+    watch.advance(1e-9)
+    assert.ok(watch.time>rows[pulse].t)
+  })
+}
+
+// Read the last representable time before an event, including the last
+// substep before a new pose. This is a *recording* time, not a UI seek.
+function justBefore(t){
+  const a=new Float64Array([t])
+  new BigUint64Array(a.buffer)[0]--
+  return a[0]
+}
+
+test('replay commands, shift warnings and reverse stay on their recorded side of a boundary',()=>{
+  const r=new DiveRace({solo:true}),clip=new FlightReplay(),p=r.player,rows=[]
+  p.air=true
+  for(let i=0;i<65;i++){
+    p.vz=-i
+    p.shiftDenied=i%2?.125:0
+    p.thrust=i%2
+    p.waterReverse=i%2===0
+    p.reverseHeld=i%4===2
+    p.reverseReady=i%4===1
+    clip.record(r)
+    rows.push([r.time,p.vz,p.shiftDenied,p.thrust,p.waterReverse,p.reverseHeld,p.reverseReady])
+    r.time+=1/120
+  }
+  for(let i=1;i<rows.length;i++){
+    const t=rows[i][0]
+    for(const q of [t-1e-9,justBefore(t),t,t+1e-9]){
+      const a=clip.at(q).player
+      assert.deepEqual([a.vz,a.shiftDenied,a.thrust,a.waterReverse,a.reverseHeld,a.reverseReady],
+        rows[q<t?i-1:i].slice(1),'step '+i+' at '+q)
     }
   }
 })

@@ -32,8 +32,8 @@ export class ImpactHistory {
     this.groups = new Int32Array(capacity).fill(-1)
     this.states = new Uint8Array(capacity*4*this.stride)
   }
-  record(race) {
-    const tick = Math.round(race.time*120), group = Math.floor(tick/4)
+  record(race, tick=Math.round(race.time*120)) {
+    const group = Math.floor(tick/4)
     const slot = group % this.groups.length
     const start = slot*4*this.stride
     if (this.groups[slot]!==group) {
@@ -53,7 +53,10 @@ export class ImpactHistory {
     // Only tolerate rounding of the few additions since that pose.
     const epsilon = 4 * Number.EPSILON * Math.max(1,t)
     const elapsed = Math.floor((t-from+epsilon)*120)
-    const tick = Math.round(from*120)+elapsed, group = Math.floor(tick/4)
+    this.readTick(car,index,Math.round(from*120)+elapsed)
+  }
+  readTick(car, index, tick) {
+    const group = Math.floor(tick/4)
     const slot = group % this.groups.length
     const i = (slot*4+tick%4)*this.stride + 3*index
     if (this.groups[slot]!==group || this.states[i+1]===255) return

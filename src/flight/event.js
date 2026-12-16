@@ -29,7 +29,7 @@ import {CanyonRace,launchSpeed as flightLaunch} from './race.js';
 import {flightCourse} from './course.js';
 import {nextSpeed} from '../replayControls.js';
 import {exportResults,exportButton} from '../exports.js';
-import {FlightReplay} from './replay.js';
+import {FlightReplay,stepTolerance} from './replay.js';
 import {finishFrame} from '../finishCamera.js';
 import {createFlightGraphics} from './render.js';
 import {instruments} from './instruments.js';
@@ -429,7 +429,9 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
   function watch(opener){
     live.speedUnits=settings.speedUnits;
     sound.start();
-    replay={clip,opener,time:clip.start,view:1,speed:1,paused:false,hidden:false,frame:{}};
+    const clock=clip.playhead();
+    replay={clip,clock,opener,view:1,speed:1,paused:false,hidden:false,
+      frame:{},recorded:{},get time(){return clock.presentationTime}};
     activate('skyReplay');
   }
   function press(mode,code,padUsed=false){
@@ -440,7 +442,7 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
       if(code==='KeyF'){
         r.paused=true;
         sound.mute();
-        const p=clip.at(r.time).player;
+        const p=clip.at(r.clock.time).player;
         const kind=dive?'dive':orbital?'orbit':'flight';
         photo.open(padUsed,kind==='flight'?p.deploy:0,
           r.view===4?mechanismFraming(kind,p,innerWidth/innerHeight,clip.count):null);
@@ -448,7 +450,7 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
       }
       if(code==='KeyH')r.hidden=!r.hidden;
       if(code==='Space'){
-        if(r.paused&&r.time===clip.end)r.time=clip.start;
+        if(r.paused&&r.clock.time===clip.end)r.clock.reset();
         r.paused=!r.paused;
         if(r.paused)sound.mute();else sound.start();
       }
@@ -456,7 +458,7 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
       if(code==='KeyC')r.view=(r.view+1)%eventViews.length;
       if(code==='ArrowLeft'||code==='ArrowRight'){
         sound.mute();
-        r.time=clamp(r.time+(code==='ArrowLeft'?-3:3),clip.start,clip.end);
+        r.clock.advance(code==='ArrowLeft'?-3:3);
       }
       return;
     }
@@ -472,17 +474,17 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
   }
   function frame(dt,input,padUsed,refresh,delta=dt,pad,preview=null,behind=false){
     if(replay){
+      const {clock,frame,recorded}=replay;
       if(!replay.paused){
-        replay.time+=dt*replay.speed;
-        if(replay.time>=clip.end){replay.time=clip.end;replay.paused=true;sound.mute()}
+        clock.advance(dt*replay.speed);
+        if(clock.time===clip.end){replay.paused=true;sound.mute()}
       }
       // Keep a stable race identity between cuts so the temporal AA history
       // survives consecutive frames. Seeks reset it via the renderer clock.
-      if(!replay.paused||refresh||replay.lastTime!==replay.time||replay.lastView!==replay.view){
-        Object.assign(replay.frame,clip.at(replay.time));
-        if(!replay.paused)sound.update(dt,replay.frame,replay.view,settings.volume/100,replay.speed);
-        graphics.draw(dt,replay.frame,replay.view);
-        replay.lastTime=replay.time;
+      if(!replay.paused||refresh||frame.sampleTime!==clock.time||frame.time!==replay.time||replay.lastView!==replay.view){
+        clock.read(frame,recorded);
+        if(!replay.paused)sound.update(dt,recorded,replay.view,settings.volume/100,replay.speed);
+        graphics.draw(dt,frame,replay.view);
         replay.lastView=replay.view;
       }
       hud.showReplay(replay,replay.hidden,padUsed);
@@ -509,7 +511,7 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
       input=thrust;
     }
     acc+=dt;
-    while(acc+1e-10>=step&&race.finishTime===null){
+    while(acc+stepTolerance>=step&&race.finishTime===null){
       race.assistHistory?.tick(race,input);
       const {air,resets}=race.player;
       race.tick(step,sample?input:pilot.tick(input,air));

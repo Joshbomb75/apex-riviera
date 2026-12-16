@@ -60,7 +60,7 @@ export function contactEffects(scene,route,{wet,quality}){
   return (race,camera)=>{
     let n=0,p=0
     for(const c of race.cars){
-      const age=race.time-c.contactTime
+      const age=(race.sampleTime??race.time)-c.contactTime
       if(c.air||age<0||age>.66||!c.sink)continue
       const strike=clamp(c.sink*.31,.2,1)
       const z=route.launch-route.distance(c.s)
