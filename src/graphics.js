@@ -1,5 +1,5 @@
 import {photo} from './photo.js';
-import {FreeLook,rearCamera} from './freeLook.js';
+import {FreeLook,apexOffset,rearCamera} from './freeLook.js';
 import {frameCamera,renderFrame} from './photoLens.js';
 import {menuCamera,menuTime} from './menuCamera.js';
 import {circuitPreview} from './circuitPreview.js';
@@ -583,7 +583,7 @@ export function createGraphics(canvas,settings){
         const inertia=(helmetCam?1:.58)*settings.motion;
         const sway=clamp(head[3]*.026,-.011,.011)*inertia;
         const nod=clamp(-head[5]*.024+head[4]*.015,-.012,.012)*inertia;
-        camera.rotateY(-camAngle-yawLag+sway*.38);
+        camera.rotateY(-apexOffset(camAngle,speed)-yawLag+sway*.38);
         camera.rotateX(-.065-.66*seat+.17*reach+(longG*.005+headNod(p))*settings.motion-p.pitch*.48+nod);
         camera.rotateZ(headRoll*settings.motion-p.roll*.52-sway);
         if(helmetCam){

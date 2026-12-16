@@ -1,5 +1,12 @@
 import {MathUtils,Vector3} from 'three';
 
+// The steering aid can turn the front wheels after a spin while the
+// chassis is already stationary. Fade the automatic aim after any camera
+// damping so the lens settles with the car. Stick look remains independent.
+export function apexOffset(angle,speed){
+  return angle*MathUtils.smoothstep(speed,0,5);
+}
+
 // Keep the same rear lens on every chassis. The camera sits just beyond
 // the tail, clear of the wings and between the two jet wakes.
 const target=new Vector3();

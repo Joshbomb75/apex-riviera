@@ -1,6 +1,6 @@
 import {MathUtils,Vector3} from 'three';
 import {headMotion} from '../helmet.js';
-import {rearCamera} from '../freeLook.js';
+import {apexOffset,rearCamera} from '../freeLook.js';
 
 const {sin,cos,abs,max}=Math;
 const {clamp,smoothstep,lerp}=MathUtils;
@@ -51,7 +51,7 @@ export function eventCamera(kind,course,camera,car,p,view,t,s,glance,behind=fals
     camera.quaternion.copy(car.quaternion);
     const bend=course.curvature(p.s+p.speed*.36)*p.speed;
     const seek=p.gear<0?0:clamp(p.steer*.4+.039*bend,-.093,.093)*(s.apex??1);
-    camera.rotateY(-seek*(1-air));
+    camera.rotateY(-apexOffset(seek,p.speed)*(1-air));
     let correction=.37*(p.pitch-(dive?pitch:0));
     if(p.air)correction=flight ? .55*p.alpha : orbit ? .32*(p.pitch-p.climb) : .18*p.pitch;
     camera.rotateX((cockpit?-.065-.66*seat+.17*reach:flight?-.129:-.156)

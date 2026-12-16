@@ -52,6 +52,30 @@ for(const [id,kind,Race,route] of [
         restored.elements.forEach((n,i)=>near(n,forward.elements[i]));
       }
     }
+    // Countersteering at rest must not pan either forward-facing lens.
+    // A deliberate glance should still work while parked.
+    for(const view of [0,2]){
+      const parked=draw(view);
+      p.steer=.16;
+      assert.ok(draw(view).equals(parked));
+      p.steer=-.21;
+      assert.ok(draw(view).equals(parked));
+      glance.update({axes:[0,0,.5,0]},.2,.08,race);
+      assert.ok(!draw(view).equals(parked));
+      glance.update(null,.2,.08,race);
+      assert.ok(draw(view).equals(parked));
+      // On the grid straight, automatic aim returns as speed builds.
+      p.speed=2.5;
+      draw(view);
+      const half=camera.quaternion.clone();
+      p.speed=5;
+      draw(view);
+      const full=camera.quaternion.clone();
+      p.speed=p.steer=0;
+      draw(view);
+      assert.ok(camera.quaternion.angleTo(full)>.05);
+      near(camera.quaternion.angleTo(half),camera.quaternion.angleTo(full)/2);
+    }
     checkRear();
     draw(0);
     near(camera.position.y,1);near(camera.position.z,.34);
