@@ -19,8 +19,27 @@ const images=Object.fromEntries(readdirSync(join(root,'media/preview')).filter(f
   .map(f=>[f.slice(0,-4),'data:image/jpeg;base64,'+readFileSync(join(root,'media/preview',f),'base64')]))
 const {outputFiles}=await build({stdin:{contents:main,resolveDir:join(root,'src')},target:'chrome120',
   bundle:true,minify:true,write:false,define:{RIVIERA_BACKDROPS:JSON.stringify(images)}})
-const html=source('dist/index.html').replace(/<meta http-equiv=.*?>/,'')
-  .replace(/<script>[\s\S]*<\/script>/,()=>'<script>'+outputFiles[0].text+'</script>')
+// The offline build contains one inline bundle. Verify its bounds and its
+// existing CSP hash before changing just the code and the matching digest.
+function instrument(document,code){
+  const open='<script>',close='</script>'
+  const tag=document.indexOf(open),start=tag+open.length,end=document.indexOf(close)
+  assert.ok(tag>=0&&end>start&&tag===document.lastIndexOf(open)&&end===document.lastIndexOf(close),
+    'Expected one inline game bundle')
+  assert.ok(code.length&&!code.toLowerCase().includes('</script'),'Invalid inline probe')
+  const hash=text=>createHash('sha256').update(text).digest('base64')
+  const original=hash(document.slice(start,end))
+  const meta='<meta http-equiv="Content-Security-Policy" content="'
+  const policy=document.indexOf(meta),limit=document.indexOf('">',policy)
+  const prefix="script-src 'sha256-",directive=prefix+original+"'"
+  const pos=document.indexOf(directive)
+  assert.ok(policy>=0&&policy===document.lastIndexOf(meta)&&limit<tag&&
+    pos>=policy+meta.length&&pos+directive.length<=limit&&pos===document.lastIndexOf(directive),
+    'Expected a CSP hash matching the original game bundle')
+  const digest=pos+prefix.length
+  return document.slice(0,digest)+hash(code)+document.slice(digest+original.length,start)+code+document.slice(end)
+}
+const html=instrument(source('dist/index.html'),outputFiles[0].text)
 const browser=await chromium.launch({executablePath:CHROME,...(HARDWARE==='1'?{}:{
   env:{...process.env,LIBGL_ALWAYS_SOFTWARE:'1',LP_NUM_THREADS:'1',EGL_PLATFORM:'surfaceless'},
   args:['--no-sandbox','--ignore-gpu-blocklist','--enable-webgl','--enable-gpu','--use-gl=angle','--use-angle=gl-egl']
