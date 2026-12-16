@@ -121,6 +121,7 @@ try {
   await page.waitForSelector('#hud');
   assert.match(await page.locator('#laps').textContent(),/9/);
   assert.equal(await page.locator('#field').textContent(),'/ 7');
+  assert.match(await page.textContent('#stint'),/^Wet\s*\//);
   await page.keyboard.press('Escape');
   await click('Pit strategy');
   await click('Request stop');
@@ -143,6 +144,7 @@ try {
   await page.waitForSelector('#hud');
   await page.waitForSelector('#projection');
   assert.match(await page.locator('#liveRank').textContent(),/P[1-7]/);
+  assert.match(await page.textContent('#stint'),/^Medium\s*\//);
   await page.keyboard.press('Escape');
   await click('Championship');
   await click('Standings');
@@ -159,6 +161,7 @@ try {
   if(await page.locator('#film.intro').isVisible())await page.keyboard.press('Enter');
   await page.waitForSelector('#hud');
   assert.equal(await page.locator('#field').textContent(),'/ 5');
+  assert.match(await page.textContent('#stint'),/^Medium\s*\//);
   await page.keyboard.press('Escape');
   await page.waitForSelector('#panel.pause');
   await click('World Tour');
@@ -177,9 +180,31 @@ try {
   await page.waitForSelector('#panel.venues');
   assert.equal(await page.locator('#survey strong').textContent(),'Col du Vent');
   assert.match(await active(),/^Garage/);
+  // The two dry calendar starts must leave the standalone weather intact.
+  const setup=page.locator('#panel.raceSetup');
+  const conditions=setup.locator('button.option').filter({hasText:/^Conditions/}).locator('i');
+  async function checkConditions(course,light,label){
+    assert.equal(await setup.getAttribute('data-course'),course);
+    assert.equal(await setup.getAttribute('data-condition'),light);
+    assert.equal(await conditions.textContent(),label);
+  }
+  async function wetTrial(id,name){
+    await click('Time trial');
+    await page.waitForSelector('#hud');
+    assert.equal(await page.getAttribute('#hud #map','aria-label'),name+' circuit map');
+    assert.equal(await page.textContent('#hud #rank'),'Solo');
+    // The tyre compound comes from the live race, independently of the preview.
+    assert.match(await page.textContent('#hud #stint'),/^Wet\s*\//);
+    const saved=await page.evaluate(()=>{
+      const {venue,wet,golden,dynamic}=JSON.parse(localStorage.getItem('riviera-08')).settings;
+      const {course,trial,weekend}=JSON.parse(localStorage.getItem('riviera-last-race'));
+      return {venue,wet,golden,dynamic,course,trial,weekend};
+    });
+    assert.deepEqual(saved,{venue:id,wet:true,golden:false,dynamic:false,course:id,trial:true,weekend:false});
+  }
   await click('Race setup');
-  await click('Time trial');
-  await page.waitForSelector('#hud');
+  await checkConditions('summit','wet','Night rain');
+  await wetTrial('summit','Col du Vent');
   console.log('Windows changed circuit, livery and chassis, then began an alpine time trial.');
   await page.keyboard.press('Escape');
   await click('Main menu');
@@ -187,10 +212,13 @@ try {
   await click('Race');
   await click('Sirocco Park');
   await click('Race setup');
-  await click('Conditions');
-  await click('Time trial');
-  await page.waitForSelector('#hud');
-  console.log('Windows loaded Sirocco Park in night rain.');
+  await checkConditions('dune','wet','Night rain');
+  for(const [light,label] of [['dry','Sunny day'],['golden','Golden hour'],['wet','Night rain']]){
+    await click('Conditions');
+    await checkConditions('dune',light,label);
+  }
+  await wetTrial('dune','Sirocco Park');
+  console.log('Windows cycled all three conditions and started a Sirocco Park time trial in night rain.');
   await page.keyboard.press('Escape');
   await click('Main menu');
   assert.equal(await page.locator('#panel.home #choices button:first-child i').textContent(),'Sirocco Park');
