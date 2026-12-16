@@ -2,7 +2,7 @@
 
 ## Release plan
 
-[4.10.2](releases/4.10.2.md) is the stable Windows release. It brings the [live circuit previews](releases/4.10.0.md) into Garage and includes the [4.10.1 security and memory fixes](docs/security-and-memory.md). [4.9.1](releases/4.9.1.md) remains available. The 4.11 through 4.11.2 rows have playtest notes. Later builds are proposed.
+[4.10.2](releases/4.10.2.md) is the stable Windows release. It brings the [live circuit previews](releases/4.10.0.md) into Garage and includes the [4.10.1 security and memory fixes](docs/security-and-memory.md). [4.9.1](releases/4.9.1.md) remains available. The 4.11 through 4.11.3 rows have playtest notes. Later builds are proposed.
 
 **First, make the same car feel familiar on all seven grids.** The [4.10.2 playtest assessment](docs/playtests/4.10.2.md) confirms that four circuits handle driver preferences and ground contact differently. Fix the controls before judging difficulty. Tune contact and rivals on the familiar layouts before changing grid sizes or moving corners.
 
@@ -158,6 +158,8 @@ The driver confirmed that turning on Windows Animation effects restored the menu
 **Earthrise finish.** Compare solo and traffic, ordinary crossings and the chequered flag, cockpit and chase, live and replay. Step through the same frames on Low and Ultra+. Isolate line markings, deck seams, lighting, shadows and actual effects before changing assets. Resolve unintended flashes and preserve deliberate contact cues.
 
 #### 4.11.3 · Contact and zero-G pace
+
+[4.11.3 playtest notes](docs/playtests/4.11.3.md) cover both cars in contact, the braking comparisons, Earthrise flight times and the remaining driver and hardware checks.
 
 **Pavement.** Bring 4.9 barrier response, rotational impacts, friction and repeated-contact protection to the ground sections of Canyon, Frostfjord, Earthrise and Borealis. Separate the contact logic from the switch that also changes tyres and suspension. Preserve the feel of flight, orbital and underwater contact. Repeat the [4.9 handling checks](#49--handling-and-visibility), including the Port Azur throttle-only run. On each new stretch of pavement, repeat the offset hit, rear tap, squeeze and pile-up. Compare matched-speed wall riding against clean braking through the next straight. Verify controlled landings in traffic.
 

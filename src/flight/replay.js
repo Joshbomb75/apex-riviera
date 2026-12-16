@@ -1,12 +1,14 @@
+import {ImpactHistory} from '../impact.js'
+
 // Sample in simulation time. A spare slot tracks the current 120 Hz tick,
 // so pausing or finishing between two 30 Hz samples keeps the exact pose.
 const rate = 30, duration = 300, capacity = rate*duration+2
 const bucket = t => Math.floor(t*rate+1e-7)
 const circle = 2*Math.PI
 const common = ['s','x','y','speed','heading','pitch','bank','steer','spin','brake',
-  'throttle','rpm','ride','shock','slip','latG','longG','impact','deploy','vertical',
+  'throttle','rpm','ride','shock','slip','latG','longG','impact','impactSide','scrape','deploy','vertical',
   'alpha','climb','ghost']
-const discrete = ['id','resets']
+const discrete = ['resets']
 const commonFlags = ['stall','aided','reverseReady','manual','limiter','stopReverse']
 
 // Each format retains only the channels its renderer and instruments use.
@@ -25,7 +27,7 @@ function format(orbit,dive=false) {
   // direction change gets its own timestamp without shifting the gearbox.
   transitions.push('gear')
   const fields = [...motion,...discrete]
-  const finish = fields.length+1, cut = finish+1, air = cut+1
+  const finish = fields.length, cut = finish+1, air = cut+1
   return {motion,fields,flags,transitions,finish,cut,air,stride:air+2*transitions.length,
     resets:fields.indexOf('resets'),speed:fields.indexOf('speed'),
     gear:air+2*(transitions.length-1),
@@ -60,6 +62,11 @@ export class FlightReplay {
       this.width = this.format.stride*this.count
       // Under 24 MB for the entire five-car field. No references to the
       // road solver, contact patches, live cars or prior races survive.
+      // Keep the existing frame stride. Car IDs are stable across the
+      // recording and the seven or fewer boolean flags fit in one byte.
+      this.ids = race.cars.map(c=>c.id)
+      this.masks = new Uint8Array(capacity*this.count)
+      this.impacts = new ImpactHistory(capacity,this.count)
       this.frames = new Float64Array(capacity*this.width)
       this.length = 0
     }
@@ -69,11 +76,12 @@ export class FlightReplay {
     if (!this.length || (this.fixed && elapsed>0)) this.length++
     const slot = (this.length-1)%capacity
     this.fixed = this.length===1 || bucket(t)>bucket(this.times[(this.length-2)%capacity])
+    this.impacts.record(race)
     this.times[slot] = t
     this.positions[slot] = race.position
     const data = this.frames
     const {fields,flags,transitions,resets,finish,cut,air,stride} = this.format
-    let prev = last*this.width, base = slot*this.width
+    let prev = last*this.width, base = slot*this.width, flag = slot*this.count
     for (const c of race.cars) {
       // Inspect the preceding tick before replacing the provisional sample.
       // Even a reset in the middle of a sample gets a precise cut point.
@@ -91,7 +99,7 @@ export class FlightReplay {
       for (let i=0;i<fields.length;i++) data[base+i] = c[fields[i]]
       let mask=0
       for(let i=0;i<flags.length;i++) if(c[flags[i]])mask|=1<<i
-      data[base+fields.length]=mask
+      this.masks[flag++]=mask
       prev += stride
       base += stride
     }
@@ -118,12 +126,19 @@ export class FlightReplay {
       const jump = data[to+cut]
       const f = jump>this.times[a] ? Number(time>=jump) : mix
       const nearest = f<.5 ? from : to
-      const c = {}
+      const c = {id:this.ids[n]}
+      const transition = data[from+air]!==data[to+air]
       for (let j=0;j<motion.length;j++) {
         const key = motion[j], x = data[from+j], y = data[to+j]
         // The sink speed and contact timestamp latch together on the
         // same tick as the air-to-deck transition, even between samples.
         if (key==='sink'||key==='contactTime') {
+          c[key]=jump>this.times[a] ? (f ? y : x) : time<data[to+air+1] ? x : y
+          continue
+        }
+        // Latch launch and touchdown cues with the actual transition,
+        // even if the wheels leave or rejoin between samples.
+        if (transition && (key==='impact'||key==='impactSide'||key==='scrape')) {
           c[key]=jump>this.times[a] ? (f ? y : x) : time<data[to+air+1] ? x : y
           continue
         }
@@ -146,7 +161,7 @@ export class FlightReplay {
       }
       let i = nearest+motion.length
       for (const key of discrete) c[key] = data[i++]
-      const mask=data[i]
+      const mask=this.masks[(f<.5?a:b)*this.count+n]
       for(let k=0;k<flags.length;k++) c[flags[k]]=!!(mask&(1<<k))
       let offset = air
       for (const key of transitions) {
@@ -155,6 +170,7 @@ export class FlightReplay {
         c[key] = key==='air'||key==='capture'||key==='waterReverse' ? !!value : value
         offset += 2
       }
+      if (!c.air && mix>0 && mix<1) this.impacts.read(c,n,time,this.times[a])
       // The submersible still rides a sloping, submerged road after
       // capture. Preserve height, but stop jet effects at the contact tick.
       if (this.format===dive && !c.air)

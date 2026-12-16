@@ -410,13 +410,18 @@ export class RaceAudio {
     osc.stop(t + .4)
   }
 
-  knock(strength, rate) {
+  knock(strength, rate, pan) {
     const source = this.ctx.createBufferSource()
     source.buffer = this.hit
     source.playbackRate.value = rate
     const gain = this.ctx.createGain()
     gain.gain.value = strength
-    source.connect(gain).connect(this.bus)
+    source.connect(gain)
+    if (pan !== undefined) {
+      const side = this.ctx.createStereoPanner()
+      side.pan.value = pan
+      gain.connect(side).connect(this.bus)
+    } else gain.connect(this.bus)
     source.start(this.ctx.currentTime)
   }
 
@@ -522,7 +527,14 @@ export class RaceAudio {
       this.cutUntil = upshift ? t + .046 / playback : t
     }
     this.gear = gear
-    if (impact > this.lastImpact + .1) this.knock(.23 + .58 * impact, .7 + .14 * noise())
+    // Keep airborne and touchdown cues separate. On pavement a glancing
+    // hit is brighter, shorter and on the struck side of the chassis.
+    if (player.air) {
+      if (impact > this.lastImpact + .1) this.knock(.23 + .58 * impact, .7 + .14 * noise())
+    } else if (!player.touchdown && impact > this.lastImpact + .025) {
+      const side = player.impactSide || 0
+      this.knock(.08 + .73 * impact, (.69 + .48 * Math.abs(side)) * playback, .76 * side)
+    }
     this.lastImpact = impact
 
     // Release torque over the returning clutch rather than stepping from a

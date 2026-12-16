@@ -1,3 +1,5 @@
+import {roadRumble} from '../impact.js';
+
 // Rising edges drive the heavier motor. Servo travel, wind and jet wash
 // use the lighter motor so they remain distinct from a touchdown.
 export class EventRumble {
@@ -16,7 +18,7 @@ export class EventRumble {
     const {air,deploy,thrust=0,impact=0,shock=0,depth=0,turbulence=0,wake=0,wind=0}=car;
     const prior=this.previous;
     const {covers=0,fins=0,canopy=0,gear}=car;
-    this.previous={air,deploy,thrust,covers,fins,canopy,gear};
+    this.previous={air,deploy,thrust,covers,fins,canopy,gear,impact};
     if(!prior)return;
     const moving=deploy!==prior.deploy||covers!==prior.covers||fins!==prior.fins||canopy!==prior.canopy;
     const locked=(canopy>=.985)!==(prior.canopy>=.985);
@@ -27,9 +29,10 @@ export class EventRumble {
     const ignition=thrust>.18&&prior.thrust<=.18;
     const pressure=Math.min(1,Math.max(0,depth)/25);
     const buffet=Math.max(wake,turbulence,Math.abs(wind)*.08);
-    this.heavy=Math.max(this.heavy,impact,shock*.56,locked?.52:0,shift?.31:0,shutter?.23:0,ignition?.42:0,latch?.37:0,
+    const hit=air||prior.air?{strong:impact,weak:0}:roadRumble(car,prior.impact);
+    this.heavy=Math.max(this.heavy,hit.strong,shock*.56,locked?.52:0,shift?.31:0,shutter?.23:0,ignition?.42:0,latch?.37:0,
       air!==prior.air?(air?.43:.78):0,pressure*(.16+.05*Math.sin(now*.008)));
-    this.light=Math.max(this.light,moving?.22:0,locked?.31:0,shutter?.45:0,trim?.38:0,shift?.19:0,air?.44*buffet+.14*thrust:0,latch?.58:0);
+    this.light=Math.max(this.light,hit.weak,moving?.22:0,locked?.31:0,shutter?.45:0,trim?.38:0,shift?.19:0,air?.44*buffet+.14*thrust:0,latch?.58:0);
     if(now<this.next)return;
     const strongMagnitude=Math.min(1,this.heavy)*strength,weakMagnitude=Math.min(1,this.light)*strength;
     this.heavy=this.light=0;

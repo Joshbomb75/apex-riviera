@@ -186,6 +186,9 @@ export class FlightAudio {
     const d=this.driver, tyres=p.air ? null : race.road?.cars[p.id]
     d.x=p.x; d.s=p.s; d.gear=p.gear; d.speed=p.speed; d.rpm=p.rpm
     d.throttle=p.throttle; d.brake=p.brake; d.impact=p.impact
+    d.touchdown=d.air && !p.air; d.air=p.air
+    d.impactSide=p.impactSide; d.scrape=p.air?0:p.scrape
+    d.yaw=p.heading
     d.travel=tyres?.travel
     d.curb=tyres?.curb || 0; d.draft=tyres?.draft || 0; d.shock=p.shock
     d.slip=p.slip; d.slipFront=tyres?.slipFront; d.slipRear=tyres?.slipRear

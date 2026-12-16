@@ -114,7 +114,8 @@ export function tyreForces(c, model, wet, dt, waterMap) {
     const reference = .5*total*(steerAxle ? front : 1-front)
     if (c.roadSpec) updateTyre(c,i,dt,c[spin[i]],forward-side*c.yawRate)
     const condition = c.roadSpec ? 1-.055*c.flat[i]-.06*c.thump[i]-.085*c.bent[i] : 1
-    const grip = condition*normal*surface*compoundGrip(c,i,wet,weather)*clamp(1-.10*(normal/reference-1), .78, 1.11)
+    const available = c.wallLoad && c.wallSide*side>0 ? 1-.26*c.wallLoad : 1
+    const grip = available*condition*normal*surface*compoundGrip(c,i,wet,weather)*clamp(1-.10*(normal/reference-1), .78, 1.11)
     // Slightly wider rear tyres. The rain compound has a higher drive
     // coefficient along the tread than across it.
     const peakY = grip*muY*(steerAxle ? 1 : 1.045)

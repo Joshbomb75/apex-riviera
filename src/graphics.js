@@ -9,7 +9,7 @@ import {cloudVolume,cloudShader,configureAir} from './daylight.js';
 import {sunCascades} from './cascades.js';
 import {solarDirection,sunsetPhase} from './golden.js';
 import {graphicsBudget,pixelRatio} from './profile.js';
-import {headMotion,headNod} from './helmet.js';
+import {headMotion,headNod,impactSway} from './helmet.js';
 import {HelmetMotion} from './suspension.js';
 import {createOptics} from './optics.js';
 import {createGhost} from './lab/ghost.js';
@@ -565,6 +565,7 @@ export function createGraphics(canvas,settings){
       headRoll=damp(headRoll,latG*.006,8,dt);
       signal=damp(signal,p.impact,24,dt);
       const head=driver.update(p,dt);
+      const kick=impactSway(p,settings.motion);
       const yawLag=helmetCam?clamp(-p.yawRate*.021,-.05,.05)*settings.motion:0;
       const bob=settings.motion*(cockpit ? headMotion(p,t,helmetCam) : (.0003+.0014*p.rpm)*Math.sin(t*102)+.006*p.shock*Math.sin(t*51)+.009*signal*Math.sin(t*51));
       const zoom=settings.motion*clamp((speed-18)*.048,0,4);
@@ -572,7 +573,7 @@ export function createGraphics(canvas,settings){
         rearCamera(camera,car);
       } else if(cockpit){
         const seat=(settings.seat??0)/100, reach=(settings.reach??0)/100;
-        world(camera.position,head[0]*settings.motion,1.02+seat+bob+head[1]*settings.motion,.30+reach+head[2]*settings.motion);
+        world(camera.position,head[0]*settings.motion+kick,1.02+seat+bob+head[1]*settings.motion,.30+reach+head[2]*settings.motion);
         camera.quaternion.copy(car.quaternion);
         // The helmet sits slightly higher and further back. Compensate some
         // chassis rotation, and lag fast yaw changes at the driver's neck.
@@ -600,7 +601,7 @@ export function createGraphics(canvas,settings){
         const fore=longG*settings.motion;
         // Chase view lags behind the turn without swinging into the barriers.
         const gap=low?4.67+speed*.003+.09*fore:6.5+.005*speed;
-        world(camera.position,clamp(-load*.19,-.72,.72),low?1.42+.055*fore+2*bob:2.12+.08*fore+2*bob,gap);
+        world(camera.position,clamp(-load*.19+2*kick,-.72,.72),low?1.42+.055*fore+2*bob:2.12+.08*fore+2*bob,gap);
         world(look,0,low?.77:.79,low?-.55:-3.7);
         const distance=glance.orbit(car.position,camera.position,look,camera.up,gap);
         const ref=track.sample(p.s-distance);
@@ -611,7 +612,7 @@ export function createGraphics(canvas,settings){
         camera.rotateZ(-.006*load);
         fov((low?54:57)+zoom*1.6);
       } else {
-        world(camera.position,0,1.50+bob,.77);
+        world(camera.position,kick,1.50+bob,.77);
         camera.quaternion.copy(car.quaternion);
         camera.rotateX(-.135);
         glance.turn(camera,false);

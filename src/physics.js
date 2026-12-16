@@ -1,6 +1,7 @@
+import {recordImpact} from './impact.js'
 import {strikeBarrier,barrierDrag} from './barrier.js'
 import {fitRunningGear,heatDisc,strikeWheel} from './mechanics.js'
-import {lostAero,replaceWing,strikeWing,noseContact} from './damage.js'
+import {lostAero,replaceWing,noseContact} from './damage.js'
 import {getChassis} from './constructor.js'
 import {prepareRacecraft,zonesFor,detect,hybrid,planOpponent,pitTraffic,followingSpeed} from './racecraft.js'
 import {wheelbase,rearArm,inertia,resetTyres,tyreForces,wrap} from './tyres.js'
@@ -61,8 +62,8 @@ function gridCar(id, wet) {
   const c = {
     id, x, s: id * 8, speed: 0, spin: 0, steer: 0, yaw: 0, heading: 0,
     rpm: .26, gear: 1, cut: 0, throttle: 0, brake: 0, latG: 0, longG: 0,
-    slip: 0, curb: 0, impact: 0, draft: 0, targetSpeed: 0,
-    lock: 0, lateral: 0, wallTimer: 0, scrape: 0,
+    slip: 0, curb: 0, impact: 0, impactSide: 0, draft: 0, targetSpeed: 0,
+    lock: 0, lateral: 0, wallTimer: 0, scrape: 0, wallLoad: 0, wallSide: 0, contactRecovery: 0,
   }
   replaceWing(c)
   prepareRacecraft(c)
@@ -96,6 +97,7 @@ function roadGrades(track) {
   return slope
 }
 
+const contactPair = (a,b) => max(a.id,b.id)**2 + min(a.id,b.id)
 const halfLength = 2.71, halfWidth = 1.015
 const wallClearance = car => halfLength * abs(sin(car.yaw)) + halfWidth * (abs(cos(car.yaw)) - 1)
 
@@ -116,7 +118,9 @@ function collisionImpulse(c, ds, dx, turn) {
     c.speed = clamp(along*cos(c.heading)+across*sin(c.heading), 0, reverseLimit)
     return
   }
-  c.speed = min(97, Math.hypot(along, across))
+  // Preserve legal speed carried off a faster landing. A brush must
+  // neither apply the 97 m/s drive limiter nor boost that excess.
+  c.speed = min(max(97,c.speed), Math.hypot(along, across))
   c.heading = Math.atan2(across, along)
   c.beta = wrap(c.yaw-c.heading)
   // Crumple limits the spin that contact can start. A light brush
@@ -222,11 +226,22 @@ export class Race {
     p.x = lane
     p.speed = speed
     p.draft = p.throttle = p.brake = 0
-    p.steer = p.lock = p.heading = p.yaw = p.lateral = p.impact = p.wallTimer = p.scrape = 0
+    p.steer = p.lock = p.heading = p.yaw = p.lateral = p.impact = 0
+    this.clearContact(p)
     resetTyres(p)
     resetTransmission(p)
     prepareRide(p)
     return true
+  }
+
+  // Lift-off, recovery and reattachment end contacts with this car
+  // only. Another pair can still be rubbing on the same tick.
+  clearContact(car) {
+    car.contactRecovery = car.wallSide = car.wallTimer = car.scrape = car.wallLoad = car.impactSide = 0
+    if (!this.touches) return
+    for (const other of this.cars) {
+      if (car !== other) this.touches[contactPair(car,other)] = 0
+    }
   }
 
   reverseControls(car, dt, input) {
@@ -473,8 +488,20 @@ export class Race {
     const force = tyreForces(car, car.id ? this.tyres : this.playerTyres, this.wet, dt, this.surface)
     if (car.drs) car.rearWing += 4
     const grade = reverse ? car.grade*cos(car.heading) + car.bank*sin(car.heading) : car.grade
-    const braced = car.roadSpec && v<4 && abs(car.x)>=this.wall-wallClearance(car)-.001
-    const accel = force - drag - runoff * v * .36 + grade * clamp(v) - (braced ? barrierDrag(car) : 0)
+    const wall = car.wall ?? this.wall
+    const braced = v<4 && abs(car.x)>=wall-wallClearance(car)-.001
+    // A loaded wheel continues to scrub between contact corrections.
+    // Where a tight bend would need more than .022 rad of steering,
+    // riding the outside rail also braces the front wheel. Ramp in
+    // that cornering load (v² / radius) with lock, leaving gentle arcs
+    // alone. Runoff drag already covers shoulder scrub.
+    let scrub = 0
+    if (car.wallLoad) {
+      const outside = max(0,-car.wallSide*this.track.curvature(car.s))
+      const brace = clamp((wheelbase*outside-.022)/.025)
+      scrub = (min(35,.8*v)+brace*min(26,outside*v*v))*car.wallLoad*(1-runoff)
+    }
+    const accel = force - drag - scrub - runoff * v * .36 + grade * clamp(v) - (braced ? barrierDrag(car) : 0)
     if (!reverse) car.lateral += car.bank * clamp(v / 6)
     car.speed = clamp(v + dt * accel, 0, reverse ? reverseLimit : speedCeiling)
     const direction = reverse ? -1 : 1
@@ -483,6 +510,8 @@ export class Race {
     car.spin = (car.spin + direction * car.speed * dt / .36) % (Math.PI * 2)
     car.impact *= exp(-dt * 9)
     if (car.scrape) car.scrape = car.scrape < .001 ? 0 : car.scrape * exp(-dt*22)
+    if (car.wallLoad) car.wallLoad = car.wallLoad < .001 ? 0 : car.wallLoad * exp(-dt*8)
+    car.contactRecovery = max(0, car.contactRecovery - dt)
     car.wallTimer = max(0, car.wallTimer - dt)
 
     // Integrate road-relative heading. Positive lateral offsets shorten right
@@ -498,47 +527,20 @@ export class Race {
     if (!car.speed && !reverse) car.beta = 0
     car.heading = wrap(car.yaw - car.beta)
     const side = sign(car.x)
-    const edgeLimit = this.wall - wallClearance(car)
+    const edgeLimit = wall - wallClearance(car)
+    // Keep the latch engaged over millimetre bounces, even if the tyres
+    // briefly unload. Another hit needs actual daylight between the two.
+    if (edgeLimit - abs(car.x) > .16) car.wallSide = car.wallLoad = 0
     if (abs(car.x) > edgeLimit) {
       car.x = edgeLimit * side
-      if (car.roadSpec) {
-        strikeBarrier(this,car,side,dt)
-        return
-      }
-      const normalSpeed = side * car.speed * sin(car.heading)
-      if (normalSpeed > 0) {
-        car.impact = max(car.impact, clamp(normalSpeed / 14))
-        if (this.damageEnabled) strikeWheel(car,normalSpeed,side*cos(car.yaw),side*sin(car.yaw))
-        if (this.damageEnabled && side*sin(car.yaw) > .012) {
-          strikeWing(car,normalSpeed,side*cos(car.yaw),this.time)
-        }
-        // Friction follows the normal impulse. A graze no longer costs a
-        // fixed fraction of speed or kicks the car back across the circuit.
-        const tangent = car.speed * cos(car.heading)
-        const along = sign(tangent) * max(0, abs(tangent) - .27 * normalSpeed)
-        const rebound = min(.16 * normalSpeed, 2.4, .24 * abs(along))
-        car.speed = Math.hypot(along, rebound)
-        car.heading = car.speed ? Math.atan2(-side * rebound, along) : wrap(car.yaw + (reverse ? Math.PI : 0))
-        car.lateral *= .25
-        // A broadside or nose-first strike must not snap the tub round
-        // to face the way it glanced off the wall.
-        if (car.speed && abs(wrap(car.heading-car.yaw))<.65 && (car.stability || abs(car.beta) < .15)) {
-          car.beta *= .25
-          car.yaw += wrap(car.heading + car.beta - car.yaw)
-          car.yawRate *= .25
-        } else {
-          car.beta = wrap(car.yaw - car.heading)
-          car.yawRate *= .78
-        }
-        car.wallTimer = .24
-      }
+      strikeBarrier(this,car,side,dt)
     }
   }
 
   contact(a, b) {
     const d = this.gap(a, b)
     const dx = b.x - a.x
-    const pair = max(a.id,b.id)**2 + min(a.id,b.id)
+    const pair = contactPair(a,b)
     if (a.pitting || b.pitting || abs(d) > 7.5 || abs(dx) > 6) {
       if (this.touches?.[pair]) this.touches[pair] = 0
       return
@@ -586,8 +588,8 @@ export class Race {
     }
     if (depth <= 0) return
     // Share displacement unless a wall blocks one of the cars.
-    const limitA = this.wall - wallClearance(a)
-    const limitB = this.wall - wallClearance(b)
+    const limitA = (a.wall ?? this.wall) - wallClearance(a)
+    const limitB = (b.wall ?? this.wall) - wallClearance(b)
     const separation = dx + (depth+.012)*nx
     b.x = clamp(b.x+(depth+.012)*nx*.5, -limitB, limitB)
     a.x = clamp(b.x-separation, -limitA, limitA)
@@ -600,53 +602,52 @@ export class Race {
     const bS = ns*cos(bend)+nx*sin(bend), bX = nx*cos(bend)-ns*sin(bend)
     let closing = a.speed*(aS*cos(a.heading)+aX*sin(a.heading))
                 - b.speed*(bS*cos(b.heading)+bX*sin(b.heading))
-    let impulse = closing*.53, rub = 0, turnA = 0, turnB = 0, fresh = true
-    if (a.roadSpec && b.roadSpec) {
-      // Resolve contact-point velocity, including rotation. A nose caught
-      // on a rear quarter has a different lever arm on each chassis.
-      const offset = dx*ns-ds*nx
-      const extentA = extent(yawA,-nx,ns), extentB = extent(yawB,-nx,ns)
-      const tA = .5*(max(-extentA,offset-extentB)+min(extentA,offset+extentB))
-      const tB = tA-offset
-      const nA = extent(yawA,ns,nx)-.5*depth, nB = nA-ds*ns-dx*nx
-      closing += b.yawRate*tB-a.yawRate*tA
-      if (closing <= 0) return true
-      const slide = a.speed*(aS*sin(a.heading)-aX*cos(a.heading)) + a.yawRate*nA
-                  - b.speed*(bS*sin(b.heading)-bX*cos(b.heading)) - b.yawRate*nB
-      // A sustained squeeze can require many small impulses. Trigger
-      // damage, rebound, sound and vibration just once per pair, leaving
-      // independent hits in a pile-up free to register immediately.
-      this.touches ??= []
-      const touch = this.touches[pair] ||= {seen:this.time, peak:0}
-      fresh = !touch.peak || (touch.peak<2.5 && closing>4)
-      touch.peak = max(touch.peak,closing)
-      // Inverse mass at the contact, in units of one car. Use the same
-      // radius of gyration as the yaw integrator. Friction opposes sliding
-      // but cannot exceed a fraction of the normal impulse.
-      const nn = 2+(tA*tA+tB*tB)/inertia
-      const tt = 2+(nA*nA+nB*nB)/inertia
-      const nt = -(nA*tA+nB*tB)/inertia
-      const target = closing + (fresh ? min(.16*closing,2.1) : 0)
-      const friction = .16
-      const stick = (slide*nn-nt*target)/(nn*tt-nt*nt)
-      rub = clamp(stick, -friction*target/(nn-friction*nt), friction*target/(nn+friction*nt))
-      impulse = (target-nt*rub)/nn
-      turnA = (tA*impulse-nA*rub)/inertia
-      turnB = (nB*rub-tB*impulse)/inertia
-    }
+    // Resolve contact-point velocity, including rotation. A nose caught
+    // on a rear quarter has a different lever arm on each chassis.
+    const offset = dx*ns-ds*nx
+    const extentA = extent(yawA,-nx,ns), extentB = extent(yawB,-nx,ns)
+    const tA = .5*(max(-extentA,offset-extentB)+min(extentA,offset+extentB))
+    const tB = tA-offset
+    const nA = extent(yawA,ns,nx)-.5*depth, nB = nA-ds*ns-dx*nx
+    closing += b.yawRate*tB-a.yawRate*tA
+    if (closing <= 0) return true
+    const slide = a.speed*(aS*sin(a.heading)-aX*cos(a.heading)) + a.yawRate*nA
+                - b.speed*(bS*sin(b.heading)-bX*cos(b.heading)) - b.yawRate*nB
+    // A sustained squeeze can require many small impulses. Trigger
+    // rebound, sound and vibration just once per pair. Keep the road
+    // damage threshold separate: a light touch can still become a crash.
+    this.touches ??= []
+    const touch = this.touches[pair] ||= {seen:this.time, peak:0}
+    const fresh = !touch.peak
+    const checkDamage = fresh || (touch.peak < 2.5 && closing > 4)
+    touch.peak = max(touch.peak,closing)
+    // Inverse mass at the contact, in units of one car. Use the same
+    // radius of gyration as the yaw integrator. Friction opposes sliding
+    // but cannot exceed a fraction of the normal impulse.
+    const nn = 2+(tA*tA+tB*tB)/inertia
+    const tt = 2+(nA*nA+nB*nB)/inertia
+    const nt = -(nA*tA+nB*tB)/inertia
+    const target = closing + (fresh ? min(.16*closing,2.1) : 0)
+    const friction = .16
+    const stick = (slide*nn-nt*target)/(nn*tt-nt*nt)
+    const rub = clamp(stick, -friction*target/(nn-friction*nt), friction*target/(nn+friction*nt))
+    const impulse = (target-nt*rub)/nn
+    const turnA = (tA*impulse-nA*rub)/inertia
+    const turnB = (nB*rub-tB*impulse)/inertia
     if (impulse <= 0) return true
     collisionImpulse(a, -aS*impulse+aX*rub, -aX*impulse-aS*rub, turnA)
     collisionImpulse(b, bS*impulse-bX*rub, bX*impulse+bS*rub, turnB)
-    if (!fresh) return true
-    if (this.damageEnabled) {
+    a.contactRecovery = b.contactRecovery = 1
+    if (this.damageEnabled && checkDamage) {
       strikeWheel(a,closing,nx*cos(yawA)-ns*sin(yawA),ds*cos(yawA)+dx*sin(yawA))
       strikeWheel(b,closing,-nx*cos(yawB)+ns*sin(yawB),-ds*cos(yawB)-dx*sin(yawB))
       noseContact(a,closing,ds,dx,yawA,ns,nx,this.time)
       noseContact(b,closing,-ds,-dx,yawB,-ns,-nx,this.time)
     }
+    if (!fresh) return true
     const shock = clamp(closing / (7+7*abs(ns)))
-    a.impact = max(a.impact, shock)
-    b.impact = max(b.impact, shock)
+    recordImpact(a, shock, nx*cos(yawA)-ns*sin(yawA))
+    recordImpact(b, shock, -nx*cos(yawB)+ns*sin(yawB))
     return true
   }
 
@@ -661,17 +662,25 @@ export class Race {
       } else car.drag = this.controls(car, dt, input)
     }
     for (const car of this.cars) if (!car.pitting) this.integrate(car, dt, car.drag)
+    this.resolveContacts()
+    for (const car of this.cars) suspension(car, this.track, dt)
+  }
+
+  resolveContacts(field = this.cars) {
     // Revisit an earlier pair if the next car pushed it back into contact.
     // The usual clear lap only scans the field once.
+    const event = field !== this.cars
     for (let pass=0; pass<8; pass++) {
       let count = 0
-      for (const car of this.cars) {
-        for (let j=car.id+1; j<this.cars.length; j++) {
-          if (this.contact(car,this.cars[j])) count++
+      for (const car of field) {
+        if (event && (car.air || car.ghost || car.finishTime != null)) continue
+        for (let j=car.id+1; j<field.length; j++) {
+          const other = field[j]
+          if (event && (other.air || other.ghost || other.finishTime != null)) continue
+          if (this.contact(this.cars[car.id],this.cars[j])) count++
         }
       }
       if (!count || this.cars.length<=2) break
     }
-    for (const car of this.cars) suspension(car, this.track, dt)
   }
 }

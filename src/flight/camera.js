@@ -1,5 +1,5 @@
 import {MathUtils,Vector3} from 'three';
-import {headMotion} from '../helmet.js';
+import {headMotion,impactSway} from '../helmet.js';
 import {speedHold} from '../replayCamera.js';
 import {apexOffset,rearCamera} from '../freeLook.js';
 
@@ -38,16 +38,18 @@ export function eventCamera(kind,course,camera,car,p,view,t,s,glance,behind=fals
     +.0013*(abs(p.jetX)+abs(p.jetY)+abs(p.alpha))*sin(t*97)
     +(p.capture ? .0032*sin(t*72) : 0) : 0;
   const cockpit=view===0;
+  const kick=impactSway(p,motion);
+  const strike=p.air ? .026*p.impact*sin(t*81) : .018*p.impact*sin(t*51);
   const bob=motion*(cockpit ? .43*cabin+headMotion(p,t,s.helmet)
-    :cabin+.0013*p.rpm*sin(t*102)+.006*p.shock*sin(t*51)+.026*p.impact*sin(t*81));
+    :cabin+.0013*p.rpm*sin(t*102)+.006*p.shock*sin(t*51)+strike);
   const {yaw,pitch}=course.sample(p.s);
   const air=!p.air ? 0 : dive ? 1 : smoothstep(p.y,.01,4);
   if(cockpit||view===2){
     const seat=(s.seat??0)/100,reach=(s.reach??0)/100;
     const helmet=cockpit&&s.helmet;
-    if(cockpit)camera.position.set(clamp(-.004*p.latG*motion,-.02,.02),
+    if(cockpit)camera.position.set(clamp(-.004*p.latG*motion,-.02,.02)+kick,
       1.02+seat+bob+(helmet ? .026 : 0),.30+reach+.003*p.longG*motion+(helmet ? .038 : 0));
-    else camera.position.set(0,(flight?1.54:orbit?1.78:1.85)+bob,flight ? .78 : orbit ? .89 : 1.12);
+    else camera.position.set(kick,(flight?1.54:orbit?1.78:1.85)+bob,flight ? .78 : orbit ? .89 : 1.12);
     camera.position.applyQuaternion(car.quaternion).add(car.position);
     camera.quaternion.copy(car.quaternion);
     const bend=course.curvature(p.s+p.speed*.36)*p.speed;
@@ -82,6 +84,7 @@ export function eventCamera(kind,course,camera,car,p,view,t,s,glance,behind=fals
       // High chase keeps a longer sight line without orbiting the car.
       const length=flight?max(10.59+1.77*abs(p.bank),13.1/camera.aspect)
         :max((orbit?6.23:7.08)+1.13*abs(p.bank),5.4/camera.aspect);
+      camera.position.addScaledVector(new Vector3(cos(heading),0,-sin(heading)),2*kick);
       height=(flight?lerp(2.26,4.36,open):lerp(2.42,2.78,open))+bob+motion*.03*p.longG;
       gap=lerp(flight?6.28:6.15,length,open)+p.speed*.003;
       lead=lerp(2.7,flight?3.46:3.28,open);

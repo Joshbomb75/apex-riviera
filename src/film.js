@@ -1,10 +1,11 @@
 // The recorder samples at 30 Hz, independent of render rate. Keep the last
 // 30 seconds of simulation, including a finite, exact finish-line sample.
+import {ImpactHistory} from './impact.js';
 import {step} from './session.js';
 
 const rate=30, stride=Math.round(1/(step*rate)), capacity=rate*30+2;
 const fields=['s','x','speed','spin','steer','yaw','rpm','gear','latG','longG',
-  'curb','slip','impact','scrape','throttle','brake','draft','cut','heading','lateral',
+  'curb','slip','impact','impactSide','scrape','throttle','brake','draft','cut','heading','lateral',
   'omegaFL','omegaFR','omegaRL','omegaRR','spinFL','spinFR','spinRL','spinRR',
   'lockup','wheelspin','understeer','oversteer','beta','yawRate','downforce',
   'absActive','tcActive','ride','roll','pitch','shock','dirtyAir','manual','shiftTime',
@@ -22,6 +23,7 @@ export class Recorder {
     this.interval=(fields.length+4*channels.length)*race.cars.length;
     this.frames=new Float32Array(capacity*this.interval);
     this.times=new Float64Array(capacity);
+    this.impacts=new ImpactHistory(capacity,race.cars.length);
     this.cuts=new Float64Array(capacity);
     this.length=this.tick=0;
     this.surfaces=[];
@@ -29,6 +31,7 @@ export class Recorder {
     this.record(race);
   }
   record(race,final=false){
+    this.impacts.record(race);
     if(this.tick++%stride && !final)return;
     const slot=this.length++%capacity;
     this.times[slot]=race.time;
@@ -53,7 +56,11 @@ export class Recorder {
   at(seconds){
     const t=Math.max(this.start,Math.min(seconds,this.end));
     let a=Math.min(this.length-1,Math.floor(t*rate+1e-6));
-    a=Math.max(a,this.length-capacity);
+    const oldest=Math.max(0,this.length-capacity);
+    a=Math.max(a,oldest);
+    // The frame estimate rounds through tiny timestamp differences.
+    // Never let that tolerance move a pending hit ahead of its tick.
+    if(a>oldest&&this.times[a%capacity]>t)a--;
     const b=Math.min(this.length-1,a+1)%capacity;
     a%=capacity;
     const blend=a===b?0:Math.min(1,Math.max(0,(t-this.times[a])/(this.times[b]-this.times[a])));
@@ -78,6 +85,7 @@ export class Recorder {
         }
         c[key]=discrete.has(key)?(mix<.5?x:y):x+diff*mix;
       }
+      if(blend>0&&blend<1)this.impacts.read(c,c.id,t,this.times[a]);
       c.pitPhase=pitPhases[c.pitCode]||'';
       c.compound=tyreNames[c.tyreCode]||'';
       c.replacement=tyreNames[c.replacementCode]||'';

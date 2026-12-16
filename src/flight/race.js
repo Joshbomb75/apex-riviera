@@ -1,7 +1,10 @@
 // The flight event uses the same four contact patches, transmission,
 // steering and dampers as the road circuits. Only the power and control
 // surfaces change at the ramp. No renderer or wall clock in this module.
-import {groundReverse,groundFields,drivingInput,prepareGround,engageGround} from './ground.js'
+import {
+  groundReverse,groundFields,drivingInput,prepareGround,engageGround,
+  groundContacts,clearGround,assistedTurn
+} from './ground.js'
 import {approachMode,approachBlend} from './approach.js'
 import {Race} from '../physics.js'
 import {transmission, resetTransmission} from '../transmission.js'
@@ -33,7 +36,7 @@ function car(id) {
   return {
     id, s:12*id, x:id ? (id%2 ? -3 : 3) : 0, y:0, speed:0,
     heading:0, pitch:0, bank:0, steer:0, spin:0, brake:0, throttle:0,
-    gear:1,manual:false,reverseReady:false,limiter:false,stopReverse:false, rpm:.26, ride:0, shock:0, slip:0, latG:0, longG:0, impact:0,
+    gear:1,manual:false,reverseReady:false,limiter:false,stopReverse:false, rpm:.26, ride:0, shock:0, slip:0, latG:0, longG:0, impact:0,impactSide:0,scrape:0,
     air:false, deploy:0, gates:0, stall:false, vertical:0, alpha:0,
     load:0,flex:0,flexRate:0,aileron:0,contactTime:-10,sink:0,
     climb:0, ghost:0, wake:0, wind:0, resets:0, finishTime:null, lap:1, aided:false
@@ -211,6 +214,8 @@ export class CanyonRace {
     })
     const d = this.road.cars[c.id]
     Object.assign(d,{s:c.s,x:c.x,speed:c.speed,spin:0,heading:0,yaw:0,impact:0,wallTimer:0})
+    clearGround(this,c)
+    d.wall=wall(c,this.route.width)
     resetTyres(d)
     if(saved){
       resetTransmission(d)
@@ -290,9 +295,9 @@ export class CanyonRace {
       const k = curvature(c.s+.14*v)
       const aim = k/(1-k*c.x) + (3.8*(traffic.lane-c.x) -
         3.75*v*sin(d.heading))/max(13,v)**2
-      steer = clamp(aim/lock,-1,1)
+      steer = assistedTurn(d,aim/lock)
     }
-    this.road.wall = wall(c,width)
+    this.road.wall = d.wall = wall(c,width)
     if(!groundReverse(this,c,d,dt,input,p,extendAt,this.route.touchdown)){
       d.brake = smooth(c.brake,brake,29,dt)
       d.throttle = smooth(c.throttle,throttle*(1-brake),18,dt)
@@ -318,6 +323,7 @@ export class CanyonRace {
       this.reset(c,'Launch straight above 188 km/h')
       return
     }
+    clearGround(this,c)
     c.air = true
     c.y = lip(0)
     c.deploy = 1
@@ -354,6 +360,8 @@ export class CanyonRace {
     d.yaw = d.heading = c.heading
     d.spin = c.spin
     d.impact = c.impact
+    clearGround(this,c)
+    d.wall=wall(c,this.route.width)
     resetTyres(d)
     engageGround(c,d)
     prepareRide(d)
@@ -413,30 +421,15 @@ export class CanyonRace {
   }
 
   contacts() {
-    const {length,width}=this.route
-    // Wing deployment opens the following distance. On tarmac the actual
-    // chassis can still touch, so use the standard road collision solver.
+    groundContacts(this)
+    const {length}=this.route
     for (const a of this.cars) {
       if (a.finishTime!==null || a.ghost) continue
       for (let j=a.id+1; j<this.cars.length; j++) {
         const b = this.cars[j]
         if (b.finishTime!==null || b.ghost) continue
-        const gap=wrapGap(a,b,length)
-        if(abs(gap)>8)continue
-        if(a.air||b.air) {
-          if(airContact(a,b,gap))this.notify(a,'Air contact',.75)
-          continue
-        }
-        this.road.wall = min(wall(a,width),wall(b,width))
-        this.road.contact(this.road.cars[a.id],this.road.cars[b.id])
-        for (const c of [a,b]) {
-          const d = this.road.cars[c.id]
-          c.s = d.s
-          c.x = d.x
-          c.speed = d.speed
-          c.heading = d.yaw
-          c.impact = d.impact
-        }
+        if(!a.air&&!b.air)continue
+        if(airContact(a,b,wrapGap(a,b,length)))this.notify(a,'Air contact',.75)
       }
     }
   }

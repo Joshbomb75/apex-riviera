@@ -174,6 +174,7 @@ function enter(s,c,lap){
   c.detection=null
   c.pitWaiting=false
   c.tactic='pit'
+  s.race.clearContact(c)
   resetTyres(c)
   if(!c.id){
     c.replacement=s.nextCompound

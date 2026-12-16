@@ -4,6 +4,13 @@
 const {sin,min,max,tanh}=Math
 const saturate=x=>max(0,min(1,x))
 
+// Inertia carries the viewer briefly towards the contact. The recorded
+// impulse supplies the decay, so seeking and changing frame rate remain
+// deterministic. Off removes the complete movement in every driving view.
+export function impactSway(c,motion){
+  return c.air ? 0 : .006*motion*(c.impactSide||0)*(c.impact||0)
+}
+
 export function headMotion(c,t,helmet=false){
   const airborne=!!c.air
   const rpm=saturate(c.rpm||0)

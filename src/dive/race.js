@@ -1,7 +1,10 @@
 // Borealis Sound. Contact with a slipway uses the normal four-tyre model.
 // Between the slipways the car can move on three independent axes. World
 // +Y is up and -Z points down the channel. Distances and speeds are SI.
-import {groundReverse,groundFields,drivingInput,prepareGround,engageGround} from '../flight/ground.js'
+import {
+  groundReverse,groundFields,drivingInput,prepareGround,engageGround,
+  groundContacts,clearGround,assistedTurn
+} from '../flight/ground.js'
 import {approachMode,approachBlend} from '../flight/approach.js'
 import {resistance,buoyancy,wakeAt} from './hydrodynamics.js'
 import {Race} from '../physics.js'
@@ -30,7 +33,7 @@ function car(id){
   return {
     id,s:id*13,x:lane(id),y:quay,speed:0,heading:0,pitch:0,bank:0,
     spin:0,wheelOmega:0,impeller:0,steer:0,brake:0,throttle:0,gear:1,manual:false,reverseReady:false,limiter:false,stopReverse:false,rpm:.26,ride:0,shock:0,
-    slip:0,latG:0,longG:0,impact:0,air:false,deploy:0,stall:false,
+    slip:0,latG:0,longG:0,impact:0,impactSide:0,scrape:0,air:false,deploy:0,stall:false,
     vertical:0,climb:0,alpha:0,ghost:0,resets:0,gates:0,finishTime:null,
     lap:1,aided:false,canopy:0,jets:0,capture:false,thrust:0,reverse:0,
     waterReverse:false,reverseHeld:false,retryFork:false,
@@ -267,6 +270,7 @@ export class DiveRace {
   }
 
   attach(c){
+    clearGround(this,c)
     const d=this.road.cars[c.id]
     Object.assign(d,{s:c.s,x:c.x,speed:c.speed,spin:c.spin,
       heading:c.heading,yaw:c.heading,impact:c.impact,wallTimer:0})
@@ -380,7 +384,7 @@ export class DiveRace {
       brake=max(brake,clamp((-accel-drag)/t.peakBraking(v)))
       const k=curvature(c.s+v*.135)
       const aim=k/(1-k*c.x)+(4*(offset-c.x)-3.9*v*sin(d.heading))/max(14,v)**2
-      steer=clamp(aim/lock,-1,1)
+      steer=assistedTurn(d,aim/lock)
     }else if(input.digital){
       const k=abs(curvature(c.s+v*.16))
       const aim=steer*min(lock,max(.005,k+.0002))-(input.keyboardDamping?d.heading/max(9,v*.43):0)
@@ -416,6 +420,7 @@ export class DiveRace {
       return
     }
     clearReverse(c)
+    clearGround(this,c)
     c.air=true
     c.fins=c.covers=c.canopy=c.jets=c.deploy=c.wetTyres=1
     c.climb=atan(slope(launch))
@@ -497,23 +502,13 @@ export class DiveRace {
   }
 
   contacts(){
+    groundContacts(this)
     for(const a of this.cars){
       if(a.finishTime!==null||a.ghost)continue
       for(let i=a.id+1;i<this.cars.length;i++){
         const b=this.cars[i],dz=this.road.gap(a,b)
         if(b.finishTime!==null||b.ghost||abs(dz)>8)continue
-        if(!a.air&&!b.air){
-          const da=this.road.cars[a.id],db=this.road.cars[b.id]
-          this.road.contact(da,db)
-          for(const c of [a,b]){
-            const d=this.road.cars[c.id]
-            c.x=d.x
-            c.s=d.s
-            c.speed=d.speed
-            c.heading=d.yaw
-            c.impact=d.impact
-          }
-        }else if(a.air&&b.air){
+        if(a.air&&b.air){
           // Hull clearance along each axis. Keep upper and lower traffic
           // independent until they share a depth at the confluence.
           const dx=b.x-a.x,dy=b.y-a.y

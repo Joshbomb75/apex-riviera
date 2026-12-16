@@ -32,8 +32,13 @@ test('damage requires a race opt-in, a front impact and sufficient closing speed
   assert.deepEqual(hit(new Session(track).race,20),[0,0])
   const {race:r}=race()
   assert.deepEqual(hit(r,2),[0,0])
-  assert.deepEqual(hit(r,20,.9),[.5,0])
   const [a,b]=r.cars
+  const brush=[a.impact,b.impact]
+  // Piling into the same pair can fold a wing without an additional
+  // rebound or impact cue. The first touch is still audible.
+  assert.ok(brush.every(level=>level>0))
+  assert.deepEqual(hit(r,20,.9),[.5,0])
+  assert.deepEqual([a.impact,b.impact],brush)
   assert.equal(a.wingRight,1)
   assert.equal(a.wingLeft,0)
   assert.ok(r.recover())

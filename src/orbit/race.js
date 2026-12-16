@@ -1,7 +1,10 @@
 // The ring and its approach decks rotate together. The ground model uses
 // the road car's contact patches and springs. Free flight advances a point
 // mass in an inertial frame before projecting it back onto the course map.
-import {groundReverse,groundFields,drivingInput,prepareGround,engageGround} from '../flight/ground.js'
+import {
+  groundReverse,groundFields,drivingInput,prepareGround,engageGround,
+  groundContacts,clearGround,assistedTurn
+} from '../flight/ground.js'
 import {approachMode,approachBlend} from '../flight/approach.js'
 import {dockIssue,dockLimits,dockSpeed,borderline,captureEnd} from './dock.js'
 import {orient,magnet} from './systems.js'
@@ -39,7 +42,7 @@ function vehicle(id){
   return {
     id,x:lane(id),s:id*13,y:0,speed:0,heading:0,pitch:0,bank:0,
     spin:0,steer:0,brake:0,throttle:0,gear:1,manual:false,reverseReady:false,limiter:false,stopReverse:false,rpm:.26,ride:0,shock:0,
-    slip:0,latG:0,longG:0,impact:0,air:false,deploy:0,stall:false,
+    slip:0,latG:0,longG:0,impact:0,impactSide:0,scrape:0,air:false,deploy:0,stall:false,
     vertical:0,climb:0,alpha:0,ghost:0,resets:0,gates:0,finishTime:null,
     lap:1,aided:false,canopy:0,jets:0,capture:false,thrust:0,reverse:0,
     jetX:0,jetY:0,drift:0,targetSpeed:97,vx:0,vz:0
@@ -72,21 +75,42 @@ function integrate(c,f,dt,along,across,up){
   c.drift=wrap(atan2(c.vx,-c.vz)+sample(c.s).yaw-c.heading)
 }
 
-const pace=[1,.984,.951,1.003,.972]
+const deckPace=[1,.984,.951,1.003,.972]
+// Speeds in m/s. The assisted player keeps the original line and approach.
+// The quicker pilots turn in at speed and brake later for a faster capture.
+// Leave both the central Direct line and the assisted guide clear for passes.
+const pilots=[
+  {cruise:101,bend:87,arrival:dockSpeed,decel:14,wide:0},
+  {cruise:104,bend:98,arrival:84,decel:17,wide:7},
+  {cruise:98,bend:84,arrival:55,decel:12,wide:8},
+  {cruise:105,bend:104,arrival:97,decel:20,wide:6},
+  {cruise:101,bend:89,arrival:68,decel:14,wide:7}
+]
 function orbitTarget(s,id){
-  // Start firing retrojets before the deck, holding a straight approach
-  // for the final metres. AI pace differences carry over between sectors.
-  const bend=clamp(min((s-turnIn+130)/130,(turnOut-s+130)/130))
-  return min((101-14*ease(bend))*pace[id],
-    sqrt(dockSpeed**2+2*14*max(0,dock-60-s)))
+  const pilot=pilots[id]
+  const bend=ease(min((s-turnIn+130)/130,(turnOut-s+130)/130))
+  return min(pilot.cruise-(pilot.cruise-pilot.bend)*bend,
+    sqrt(pilot.arrival**2+2*pilot.decel*max(0,dock-60-s)))
+}
+
+function flightLine(s,id){
+  const point=reference(s)
+  if(id){
+    // Fan out, then aim 1.5 m outside the assigned rail. A car correcting
+    // towards the centre still has room to pass before magnetic lock.
+    const spread=pilots[id].wide*ease((s-launch)/400)
+    const final=ease((s-dock+280)/280)
+    point.x=lane(id)+Math.sign(lane(id))*(spread+(1.5-spread)*final)
+  }
+  return point
 }
 
 // Restore a stable tangent through the cleared hoop even after a spin or
 // dive through its edge. Compute station-frame velocity once at the original
 // crossing so repeated retries cannot build up speed.
 function checkpoint(c,gate){
-  const s=gate.s,x=gate.x+lane(c.id),f=sample(s)
-  const a=reference(s-1),b=reference(s+1)
+  const s=gate.s,x=flightLine(s,c.id).x,f=sample(s)
+  const a=flightLine(s-1,c.id),b=flightLine(s+1,c.id)
   const along=1-f.curvature*x,right=(b.x-a.x)/2,up=(b.y-a.y)/2
   const targetSpeed=orbitTarget(s,c.id),speed=min(c.speed,targetSpeed)
   const scale=speed/hypot(along,right,up)
@@ -103,7 +127,8 @@ function thrust(c,input,f,limit,trim){
   const s=distance(c.s),sn=-sin(f.yaw),cs=cos(f.yaw)
   const vf=c.vx*sn-c.vz*cs,vr=c.vx*cs+c.vz*sn
   const v=hypot(vf,vr),drift=atan2(vr,vf)
-  const bot=!!c.id,steer=bot?0:input.steer,pitch=bot?0:input.pitch
+  const bot=!!c.id
+  let steer=bot?0:input.steer,pitch=bot?0:input.pitch
   const throttle=bot?1:input.throttle,brake=bot?0:input.brake
   let forward,right,up
   if(bot||c.aided||trim){
@@ -113,7 +138,7 @@ function thrust(c,input,f,limit,trim){
     const accel=clamp(4*(speed-vf),-27,throttle*17)*(1-brake)-27*brake
     // Feed forward the bend, rotation and reference height, then correct
     // off-line drift. Driver inputs can shift the selected line in flight.
-    const a=reference(s-10),b=reference(s),d=reference(s+10)
+    const a=flightLine(s-10,c.id),b=flightLine(s,c.id),d=flightLine(s+10,c.id)
     const correction=(a,b,d,x,v)=>{
       const slope=(d-a)/20, curve=(d-2*b+a)/100
       return curve*ds*ds+slope*accel+3.8*(slope*ds-v)+3.6*(b-x)
@@ -121,40 +146,52 @@ function thrust(c,input,f,limit,trim){
     const rx=f.x+c.x*cs-radius,rz=f.z+c.x*sn-launch
     forward=accel-omega*vr-spinRate**2*(rx*sn-rz*cs)
     right=omega*vf-spinRate**2*(rx*cs+rz*sn)
-      +correction(a.x,b.x,d.x,c.x-lane(c.id)-steer*12,vr)
+      +correction(a.x,b.x,d.x,c.x-steer*12,vr)
     up=correction(a.y,b.y,d.y,c.y-pitch*15,c.vertical)
   }
-  if(!bot&&!c.aided){
+  const power=clamp(3*(105-v),0,18)
+  const lock=min(44,1.2*max(12,v*v/radius+2*spinRate*v))
+  if(bot||trim){
+    // A rival can plan its line in station coordinates, but must fly it
+    // using the same jet axes and available thrust as a Direct pilot.
+    const along=forward*cos(drift)+right*sin(drift)
+    right=right*cos(drift)-forward*sin(drift)
+    forward=along
+  }
+  if(bot){
+    forward=clamp(forward,-27,power)
+    right=clamp(right,-lock,lock)
+    up=clamp(up,-15,15)
+    steer=right/lock
+    pitch=up/15
+  }else if(!c.aided){
     // In Direct the pedals act along the flight path and the stick fires
     // the side jets across it. Keep 20% in reserve for late turn-in.
-    const burn=throttle*clamp(3*(105-v),0,18)*(1-brake)-brake*27
-    const lateral=steer*min(44,1.2*max(12,v*v/radius+2*spinRate*v))
+    const burn=throttle*power*(1-brake)-brake*27
+    const lateral=steer*lock
     if(trim){
-      // Project approach corrections onto the same axes before blending.
       // A full steering override still leaves the speed controller active.
-      const along=forward*cos(drift)+right*sin(drift)
-      const side=right*cos(drift)-forward*sin(drift)
-      forward=burn+trim.blend*(along-burn)
-      right=lateral+trim.x*(side-lateral)
+      forward=burn+trim.blend*(forward-burn)
+      right=lateral+trim.x*(right-lateral)
     }else{
       forward=burn
       right=lateral
     }
     up=trim?15*pitch+trim.y*(up-15*pitch):15*pitch
   }
-  return {forward:clamp(forward,-30,20),right:clamp(right,-44,44),up:clamp(up,-21,21),drift,v}
+  return {forward:clamp(forward,-30,20),right:clamp(right,-44,44),up:clamp(up,-21,21),drift,v,steer,pitch}
 }
 
 function fly(c,rates,dt,input,limit,trim){
   const f=sample(c.s)
-  const {forward,right,up,drift,v}=thrust(c,input,f,limit,trim)
-  const direct=!c.id&&!c.aided
+  const {forward,right,up,drift,v,steer,pitch:stick}=thrust(c,input,f,limit,trim)
+  const direct=!!c.id||!c.aided
   // A short drift correction at racing speed used to swing the nose 18°
   // past the flight path. Ease the high-speed lead down to 8° on final.
   // Only the attitude changes, never the pilot's lateral thrust or drift.
   const final=direct&&c.gates===gates.length?ease(1-(dock-distance(c.s))/(dock-gates.at(-1).s)):0
-  const yaw=direct?input.steer*clamp(c.speed*.0032,.12,.32-.18*final):clamp(right*.006,-.25,.25)
-  const pitch=direct?input.pitch*.22:clamp(up*.008,-.18,.18)
+  const yaw=direct?steer*clamp(c.speed*.0032,.12,.32-.18*final):clamp(right*.006,-.25,.25)
+  const pitch=direct?stick*.22:clamp(up*.008,-.18,.18)
   orient(c,rates,drift+yaw,clamp(c.climb+pitch,-.48,.48),-right*.011,dt)
   c.jetX=right/44
   c.jetY=up/21
@@ -257,6 +294,7 @@ export class OrbitRace {
   }
 
   attach(c){
+    clearGround(this,c)
     const d=this.road.cars[c.id]
     Object.assign(d,{s:c.s,x:c.x,speed:c.speed,spin:c.spin,
       heading:0,yaw:0,impact:c.impact,wallTimer:0})
@@ -269,7 +307,7 @@ export class OrbitRace {
   speedLimit(c){
     const p=distance(c.s)
     if(c.air)return orbitTarget(p,c.id)
-    return p>=ring-100?89*pace[c.id]:97
+    return p>=ring-100?89*deckPace[c.id]:97
   }
 
   // Predict slowing traffic and keep room on adjacent approach lanes.
@@ -309,7 +347,7 @@ export class OrbitRace {
       brake=max(brake,clamp((-accel-drag)/t.peakBraking(v)))
       const k=curvature(c.s+v*.14)
       const aim=k/(1-k*c.x)+(4*(goal-c.x)-3.9*v*sin(d.heading))/max(14,v)**2
-      steer=clamp(aim/lock,-1,1)
+      steer=assistedTurn(d,aim/lock)
     }else if(input.digital){
       // At racing speed a held key commands the station's turning radius.
       // Damping fades at low speed so a trapped car can turn off the wall.
@@ -342,6 +380,7 @@ export class OrbitRace {
       this.reset(c,'Launch straight above 160 km/h')
       return
     }
+    clearGround(this,c)
     c.air=true
     c.canopy=c.deploy=c.jets=1
     c.vx=c.speed*sin(heading)
@@ -446,13 +485,13 @@ export class OrbitRace {
   }
 
   contacts(){
+    groundContacts(this)
     for(const a of this.cars){
       if(a.finishTime!==null||a.ghost)continue
       for(let j=a.id+1;j<this.cars.length;j++){
         const b=this.cars[j]
         if(b.finishTime!==null||b.ghost||abs(this.road.gap(a,b))>8)continue
-        if(a.air||b.air){
-          if(!a.air||!b.air||a.capture||b.capture)continue
+        if(a.air&&b.air&&!a.capture&&!b.capture){
           // In space use a three-dimensional contact normal and transfer
           // momentum. Two cars can safely pass above or below each other.
           const fa=sample(a.s),fb=sample(b.s)
@@ -475,16 +514,6 @@ export class OrbitRace {
           this.attitude[a.id].roll+=yaw*.71; this.attitude[b.id].roll-=yaw*.71
           this.attitude[a.id].pitch-=kick*y*scale; this.attitude[b.id].pitch+=kick*y*scale
           a.impact=b.impact=kick
-        }else{
-          this.road.contact(this.road.cars[a.id],this.road.cars[b.id])
-          for(const c of [a,b]){
-            const d=this.road.cars[c.id]
-            c.x=d.x
-            c.s=d.s
-            c.speed=d.speed
-            c.heading=d.yaw
-            c.impact=d.impact
-          }
         }
       }
     }

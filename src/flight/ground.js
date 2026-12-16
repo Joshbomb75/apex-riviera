@@ -4,7 +4,7 @@ import {approachMode} from './approach.js'
 const clamp=(n,low=0)=>Math.max(low,Math.min(1,n||0))
 const gearFields=['gear','manual','rpm','limiter','reverseReady','stopReverse']
 export const groundFields=['s','x','speed','steer',...gearFields,
-  'throttle','brake','impact','latG','longG','ride','shock','slip']
+  'throttle','brake','impact','impactSide','scrape','latG','longG','ride','shock','slip']
 
 // At the grid or on resume, update instruments before the first tick
 // without advancing a checkpoint, the clock or the approach controller.
@@ -49,6 +49,39 @@ export function prepareGround(race,c,input){
   d.speed=c.speed
   race.road.configureCar(d,input)
   return d
+}
+
+// The event owns the race clock. The detached chassis owns contact
+// history only while its wheels are on the deck.
+export function clearGround(race,c){
+  race.road.clearContact(race.road.cars[c.id])
+  c.scrape=c.impactSide=0
+}
+
+export function groundContacts({road,cars,time}){
+  road.time=time
+  road.resolveContacts(cars)
+  for(const c of cars){
+    if(c.air||c.ghost||c.finishTime!==null)continue
+    const d=road.cars[c.id]
+    c.s=d.s
+    c.x=d.x
+    c.speed=d.speed
+    c.heading=d.yaw
+    c.impact=d.impact
+    c.impactSide=d.impactSide
+  }
+}
+
+// Lane guidance aims down the velocity vector. After a side hit the
+// nose can already be swinging across that line. Unwind or countersteer
+// briefly, using only the ordinary steering range, to catch the slide.
+export function assistedTurn(d,request){
+  if(!d.contactRecovery)return clamp(request,-1)
+  const hit=Math.min(1,5*d.contactRecovery)
+  const slip=d.beta+.075*(d.yawRate-d.lateral/Math.max(8,d.speed))
+  const correction=Math.sign(slip)*Math.max(0,Math.abs(slip)-.035)
+  return clamp(request-hit*14*correction,-1)
 }
 
 // Wheel speed can differ radically from the launch speed. Match a safe

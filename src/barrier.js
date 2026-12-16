@@ -1,3 +1,4 @@
+import {recordImpact} from './impact.js'
 import {strikeWheel} from './mechanics.js'
 import {strikeWing} from './damage.js'
 import {inertia, wrap} from './tyres.js'
@@ -20,9 +21,10 @@ export function strikeBarrier(race, car, side, dt) {
   if (outward <= 0 && closing <= 0) return
   const normal = max(0,outward)
   const hit = max(normal, closing)
-  const first = car.wallTimer <= 0
-  if (first || (hit > 3 && car.wallTimer < .20)) {
-    car.impact = max(car.impact, unit(hit/14))
+  const first = car.wallSide !== side
+  car.wallSide = side
+  if (first) {
+    recordImpact(car, unit(hit/14), side*facing)
     if (race.damageEnabled) {
       strikeWheel(car,hit,side*facing,nose)
       if (nose > .012) strikeWing(car,hit,side*facing,race.time)
@@ -33,6 +35,9 @@ export function strikeBarrier(race, car, side, dt) {
   // Loaded contact scrubs the outside tyres and body along the wall.
   // Scale rubbing by time in contact, never by rendered frame count.
   const load = unit(hit/.15)
+  // A brush alone does not reduce grip. Under sustained pressure the
+  // braced side spends part of its grip scrubbing along the barrier.
+  if (!first) car.wallLoad = unit((car.wallLoad||0) + 15*dt*load)
   const rub = first ? 0 : dt*(7 + .6*abs(along))*load
   car.scrape = max(car.scrape, unit(abs(along)/46)*load)
   const tangent = sign(along)*max(0,abs(along)-.53*normal-rub)
@@ -48,6 +53,7 @@ export function strikeBarrier(race, car, side, dt) {
   const torque = min(1.12,max(0,closing)*(.096+.066*unit((10-hit)/6)))*arm*unit(car.speed/12)
   const budget = Math.sqrt(max(0,rate*rate + (v*v-car.speed*car.speed)/inertia))
   car.yawRate = max(-budget,min(budget,rate-side*torque))
+  car.contactRecovery = 1
   car.wallTimer = .24
 }
 

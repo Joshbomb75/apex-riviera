@@ -38,6 +38,20 @@ test('a pit call may be cancelled, deferred to the following lap or refused on t
   assert.equal(new Session(azur,true).requestPit(),false)
 })
 
+test('pit control releases the former wall and pair contact without carrying a knock into the lane',()=>{
+  const s=rolling(new Session(azur))
+  const c=s.player
+  approach(s,c)
+  assert.ok(s.requestPit())
+  c.s+=.2
+  const contact=['wallLoad','wallTimer','wallSide','contactRecovery','scrape','impact','impactSide']
+  for(const key of contact)c[key]=.5
+  s.race.touches=[null,{seen:s.race.time,peak:4}]
+  pits(s,step)
+  assert.ok(c.pitting&&!s.race.touches[1])
+  for(const key of contact)assert.equal(c[key],0,key)
+})
+
 test('an overtake on the right prevents a pit turn across the other car',()=>{
   const s=rolling(new Session(azur))
   const [p,q]=s.race.cars
