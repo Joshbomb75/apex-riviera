@@ -2,6 +2,15 @@ name: Security and memory
 on:
   # Development pushes and tags call this from the Windows build.
   workflow_call:
+    outputs:
+      dependencies:
+        value: ${{ jobs.dependencies.outputs.identity }}
+      js:
+        value: ${{ jobs.source.outputs.js }}
+      cpp:
+        value: ${{ jobs.source.outputs.cpp }}
+      regression:
+        value: ${{ jobs.regression.outputs.identity }}
   pull_request:
   push:
     branches: [main]
@@ -14,6 +23,8 @@ permissions:
 
 jobs:
   dependencies:
+    outputs:
+      identity: ${{ steps.receipt.outputs.identity }}
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
@@ -45,8 +56,14 @@ jobs:
       - name: Check for new advisories affecting the released game
         if: steps.stable.outputs.tag
         run: node scripts/security-check.mjs audit stable
+      - id: receipt
+        shell: bash
+        run: echo "identity=$GITHUB_SHA/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
 
   source:
+    outputs:
+      js: ${{ steps.receipt.outputs.js }}
+      cpp: ${{ steps.receipt.outputs.cpp }}
     strategy:
       fail-fast: false
       matrix:
@@ -81,8 +98,13 @@ jobs:
           upload-database: false
       - name: Check security findings without exposing the raw report
         run: node scripts/security-check.mjs codeql "${{ runner.temp }}/scan" ${{ matrix.rules }}
+      - id: receipt
+        shell: bash
+        run: echo "${{ matrix.rules }}=$GITHUB_SHA/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
 
   regression:
+    outputs:
+      identity: ${{ steps.receipt.outputs.identity }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -104,3 +126,6 @@ jobs:
           npm run test:recovery
           node tests/race-retention.mjs
           node tests/audio-idle.mjs
+      - id: receipt
+        shell: bash
+        run: echo "identity=$GITHUB_SHA/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"

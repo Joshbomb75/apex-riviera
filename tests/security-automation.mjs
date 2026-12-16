@@ -6,7 +6,7 @@ import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {spawnSync} from 'node:child_process'
 import {checkNpm,checkElectron,checkLock,checkCodeQL,electronVersion} from '../scripts/security-check.mjs'
-import {checkEvidence,evidence} from '../scripts/release-evidence.mjs'
+import {checkEvidence,evidence,preflight} from '../scripts/release-evidence.mjs'
 
 test('Audit checks fail on missing dependencies, advisories and incomplete responses',()=>{
   const lock=JSON.parse(readFileSync('package-lock.json','utf8'))
@@ -43,9 +43,51 @@ const version='4.10.1'
 const file='Apex-Riviera-'+version+'-Windows-x64.zip'
 const data=Buffer.from('inert test archive')
 const digest=createHash('sha256').update(data).digest('hex')
-const env={GITHUB_RUN_ID:'1234',GITHUB_SHA:'a'.repeat(40)}
-const statuses={security:{result:'success'},package:{result:'success'},windows:{result:'success',
-  outputs:{digest,runner:'Windows-X64',helper:'NotSigned',launcher:'NotSigned'}}}
+const env={GITHUB_RUN_ID:'1234',GITHUB_SHA:'a'.repeat(40),GITHUB_RUN_ATTEMPT:'2',GITHUB_REF:'refs/tags/v'+version}
+const identity=env.GITHUB_SHA+'/1234/2'
+const passed=outputs=>({result:'success',outputs})
+const statuses={
+  security:passed({dependencies:identity,js:identity,cpp:identity,regression:identity}),
+  package:passed({identity,digest}),menu:passed({identity}),gameplay:passed({identity}),
+  windows:passed({identity,digest,runner:'Windows-X64',helper:'NotSigned',launcher:'NotSigned'})
+}
+
+test('Only results from this commit, run and attempt can qualify the candidate',()=>{
+  preflight(statuses,env)
+  const record=evidence(version,digest,statuses,env)
+  for(const [name,job] of Object.entries(statuses)){
+    const missing=structuredClone(statuses)
+    delete missing[name]
+    assert.throws(()=>evidence(version,digest,missing,env))
+    for(const key of Object.keys(job.outputs)){
+      if(job.outputs[key]!==identity)continue
+      for(const value of [undefined,'failure','skipped','b'.repeat(40)+'/1234/2',env.GITHUB_SHA+'/1235/2',env.GITHUB_SHA+'/1234/1']){
+        const stale=structuredClone(statuses)
+        stale[name].outputs[key]=value
+        assert.throws(()=>evidence(version,digest,stale,env))
+        if(['security','package'].includes(name))assert.throws(()=>preflight(stale,env))
+        const copy=structuredClone(record)
+        copy.receipts[key==='identity'?name:key]=value
+        assert.throws(()=>checkEvidence(copy,version,digest))
+      }
+    }
+    for(const value of ['failure','skipped',undefined]){
+      const copy=structuredClone(record)
+      copy.checks[name]=value
+      assert.throws(()=>checkEvidence(copy,version,digest))
+    }
+  }
+  for(const key of ['windowsDigest','packageDigest'])assert.throws(()=>checkEvidence({...record,[key]:'b'.repeat(64)},version,digest))
+  const changed=structuredClone(statuses)
+  changed.package.outputs.digest='b'.repeat(64)
+  assert.throws(()=>evidence(version,digest,changed,env))
+  const media={...env,GITHUB_REF:'refs/heads/engineering-atmosphere'}
+  assert.throws(()=>evidence(version,digest,statuses,media))
+  const extras=passed({photos:identity,music:identity})
+  evidence(version,digest,{...statuses,extras},media)
+  delete extras.outputs.music
+  assert.throws(()=>evidence(version,digest,{...statuses,extras},media))
+})
 
 test('Release evidence requires the Windows digest and every prerequisite',()=>{
   const record=evidence(version,digest,statuses,env)
@@ -101,6 +143,8 @@ test('The download, checks and player report must all belong to one tested build
   run(release('verify'))
   run(release('verify'),false,{GITHUB_SHA:'b'.repeat(40)})
   run(release('verify'),false,{GITHUB_RUN_ID:'2345'})
+  run(release('verify'),false,{GITHUB_RUN_ATTEMPT:'3'})
+  run(release('verify'),false,{GITHUB_REF:'refs/heads/other'})
   run(check,false) // Missing page
   const page=run(release('report'))
   write(report,page)
