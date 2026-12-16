@@ -6,7 +6,7 @@
 
 **First, make the same car feel familiar on all seven grids.** The [4.10.2 playtest assessment](docs/playtests/4.10.2.md) confirms that four circuits handle driver preferences and ground contact differently. Fix the controls before judging difficulty. Tune contact and rivals on the familiar layouts before changing grid sizes or moving corners.
 
-Each row is a separate playtest build. Keep the stable download available while collecting feedback. The original 4.11 grid work moves to 4.11.4. Start recording replay cuts, Garage changes, water entry and the Earthrise finish on 4.10.2 so we can compare the same moments later.
+Each row is a separate playtest build. Keep the stable download available while collecting feedback. Compared with the [previous roadmap](https://github.com/Joshbomb75/apex-riviera/blob/1d8c3115004b7d2a399e05738fc1279cd58b038f/ROADMAP.md#release-plan), the original 4.11 field selector moves to 4.11.4. The 4.12 openings and finishes, 4.13 practice lines and 5.0 private racing keep their versions. Canyon and Earthrise gain separate route tests before 5.0. Record replay cuts, Garage changes, water entry and the Earthrise finish on 4.10.2 so we can compare the same moments later.
 
 | Build | What changes for drivers | What earns the next playtest |
 | --- | --- | --- |
@@ -24,7 +24,9 @@ Each row is a separate playtest build. Keep the stable download available while 
 ### Decisions to test with drivers
 
 - **Preferences.** A driver who chooses Manual and low assistance should see those choices on the next grid. Keep gearbox, braking and steering, ABS, traction control and approach guidance individually understandable. A change made in a race should survive a restart. A temporary race rule or benchmark must never overwrite it.
-- **Circuit selection.** In Browse, preview with focus or hover. Confirm to enter Ready, keep the chosen row green with a checkmark and require a fresh press to start. Setup returns to Ready. Garage is available in both states and returns to the same circuit and focus. Back from Ready returns to the chosen row. Back from Browse goes Home. Preserve the moving camera, eased poses, weather and quick repeat for the last race actually launched.
+- **Browse.** Move the preview with the stick, D-pad, arrows or pointer. Keep Start and Race setup dimmed and disabled. Right cannot bypass confirmation. Press A, Enter or click to choose a circuit. Keep Garage and Back available.
+- **Ready.** Keep the selected row green and checked. Dim the other rows and restrict focus to actions. Hover, clicks and stick movement cannot change the circuit. Give Start Grand Prix a separate focus outline and require a fresh press to launch. Ease the button fades when motion is enabled.
+- **Return.** Setup returns to its action in Ready. Open Garage in either phase and return to the same circuit, phase and focus. B, Esc or Back from Ready returns to the chosen row in Browse. A second Back goes Home. Keep camera motion, poses and weather continuous. Browsing, confirming and backing out must leave the last race shortcut unchanged.
 - **Feel.** Keep the smooth opening, variety, quick starts, road handling, tyre marks, landing X, right-stick camera control and the way a rear hit underwater can affect a turn. Capture these before and after each relevant change. Keep menu navigation silent.
 - **Network play.** Keep both cars and ready states readable even with matching paint. Keep solo play fully offline and multiplayer results separate from offline records and seasons.
 
@@ -32,7 +34,17 @@ Each row is a separate playtest build. Keep the stable download available while 
 
 - **4.8 preview prototype.** The original 4.8 test called for Port Azur → Earthrise → Borealis Sound in one lightweight scene. In that comparison, keep the car animated and the camera fixed while the scenery and equipment change. Check rapid switching on Low and Ultra+. Keep the prototype separate from the landing candidate. The selector shipped in 4.10 and the continuous menu camera followed in 4.10.2.
 - **4.9 network prototype.** Separate player input from car number. Give each PC a local camera, HUD and immediate control response, then reconcile positions with the host’s simulation. On two PCs over a local network, run a dry Port Azur sprint with equal cars. Both drivers must finish independently before enabling multiplayer contact.
-- **4.10 connection test.** Carry forward the outstanding hardware checks. Prove direct joining on a local network, then test a private invite across two home networks and force a relay fallback. Document which connections work and who would pay for and maintain any hosted service. Resolve those questions before committing to it. Private two-player racing remains scheduled for 5.0.
+- **4.10 connection test.** The end-of-4.10 target for two physical PCs is overdue. Only the single-machine direct and relay trials have run. Keep the [prototype](prototype/lan/README.md#evidence-and-remaining-tests) separate from the offline game. Private racing remains scheduled for 5.0.
+
+#### Outstanding checks for the 4.11 playtest
+
+| Check | Evidence still needed |
+| --- | --- |
+| Windows and wheel | Run the extracted build for 60 minutes on a gaming GPU. Compare memory, frame times, handles and audio at repeated returns Home. Check a physical wheel during reconnects, focus loss, graphics interruptions and shutdown. Confirm force stays off until the driver consents again. Follow the [hardware procedure](docs/security-and-memory.md#evidence-before-release). |
+| Two PCs | In parallel with 4.11, repeat the live throttle test, then a direct LAN race with equal cars, both finishing orders and a host swap. Record both screens. Keep multiplayer contact disabled until both drivers can finish independently. |
+| Two homes | After the LAN test, run a private invitation over a trusted private network, test direct joining where available and force the relay. Log each route, both finish times, latency, corrections and a mid-lap rejoin. Resolve operator, cost and maintenance before committing to a hosted service. Apply the [security checks](docs/security-and-memory.md#before-wider-multiplayer-tests) before any wider trials. |
+
+Record pass, failure or pending for each check at the 4.11 review. If hardware is unavailable, keep the item open with the next test opportunity. A single-machine simulation cannot close a physical test. These network trials can proceed separately from offline releases.
 
 #### Earlier builds and regression checks
 
@@ -45,7 +57,7 @@ Each row is a separate playtest build. Keep the stable download available while 
 | **[4.10.1](docs/security-and-memory.md)** | Protect the Windows download and wheel settings. Fix memory growth when switching graphics presets, keep long sessions bounded and recover safely from graphics interruptions. | Reproduce each issue before patching. Test 300 Ultra+ ↔ Low cycles, stalled laps, repeated exports, device disconnects and a 60-minute Windows session on a real GPU. |
 | **[4.10.2](releases/4.10.2.md)** | Keep the Home camera moving through Race and Garage. Ease the car into each discipline and let players edit it while browsing. | Review the first click, rapid reversals and both routes into Garage on Low and Ultra+. Check weather, focus and the next grid. |
 
-**Guidance history.** In 4.7, turning off assistance at Col du Vent could still leave a first visit to Borealis on Assisted. After manually selecting Direct, both choices survived a reload. Use these saves as migration cases in 4.11. For an unconfigured flight, orbit or dive, derive the initial guidance from the shared braking and steering preference. With it off, start in Direct with Manual approach. Ask once about ambiguous older overrides.
+**Guidance history.** In 4.7, turning off assistance at Col du Vent could still leave a first visit to Borealis on Assisted. After manually selecting Direct, both choices survived a reload. Use these saves as migration cases in 4.11. For an unconfigured flight, orbit or dive, derive guidance from the shared braking and steering preference. With it off, start in Direct with Manual approach. With it on, start Assisted. Keep deliberate Direct, Cues and Assist choices available during migration, including the old shared flight setting. Ask once about ambiguous overrides. Changing gearbox alone must never change assistance.
 
 #### 4.9 · Handling and visibility
 
@@ -69,6 +81,8 @@ Test both ends of the 10 m capture window at 187, 237, 238, 300 and 378 km/h. Ch
 
 #### 4.10 · Live circuit selection
 
+Have both drivers pick a circuit, change their mind, adjust conditions and start without coaching. Repeat the [menu stability checks](#regression-checks-for-later-releases) in Browse and Ready. Include held A, B with the stick tilted, Nintendo layout, keyboard, a parked pointer, touch and mixed input. Check Start and setup stay disabled until confirmation even with motion reduced.
+
 Record slow and rapid passes across all seven circuits and 16 lighting variants. Check the changing forecast separately. Repeat 50 full list cycles on Low and Ultra+. Inspect frame times and memory. Compare frames for changes in camera angle, distance, framing, animation time, paint and equipment. Force late and failed loads to verify stale scenery is discarded and the correct 4.6 still appears on failure. Browsing must never start a race or write a save. Match the confirmed preview to the starting grid.
 
 **4.10 checks.** [Repeat the selector tests](docs/development.md#410-live-circuit-selection). The live foreground uses the saved chassis and paint with the race equipment for each discipline. The car-free scenery comes from the actual circuits. The [connection trial](prototype/lan/README.md) is separate from the game. Direct and forced-relay races have run on one machine. Two physical PCs, separate home networks and a decision about service ownership remain open.
@@ -81,7 +95,7 @@ The changes shipped in 4.10.2 address the six [memory findings](docs/security-an
 
 **Release checks.** The [4.10.2 results](releases/checks/4.10.2.md) cover the exact ZIP launched on Windows. The [GitHub Actions workflow](docs/security-and-memory.md#github-actions) repeats the automated checks for release tags and scans for new advisories weekly.
 
-**Pending.** Test force feedback with a physical wheel and record 60 minutes of mixed play on a gaming GPU. The game and helper are unsigned. Publisher signing and timestamping remain open.
+**Pending.** Test force feedback with a physical wheel and record 60 minutes of mixed play on a gaming GPU. The game and helper are unsigned. Publisher signing and timestamping remain open. Review the [pending physical checks](#outstanding-checks-for-the-411-playtest) during 4.11.
 
 #### 4.10.2 · One continuous menu camera
 
@@ -101,7 +115,9 @@ The driver confirmed that turning on Windows Animation effects restored the menu
 
 **Pause → Settings.** Share the settings screen with the four circuits that lack it. Allow manual ↔ automatic and aid changes immediately, even mid-lap. Freeze the timer and simulation, mute engines and stop wheel force. Keep the checkpoint and resume in a safe gear for the current speed. Clear held shift or reverse inputs. Update feedback and HUD immediately. Track assistance used for each lap and for the full race, including Assist on lap one followed by Direct on laps two and three, so switching off an aid just before the line cannot earn an unassisted record.
 
-**Transformations.** Shift on pavement using the chosen bindings. Show when shared inputs change to pitch or depth in the air or water. Keep the gearbox choice intact during propulsion changes and restore control at contact. Check keyboard Q/E, pad B/A and sticks, remapped keys and wheel paddles during takeoff, touchdown, reset and pause. A single press must never trigger both actions.
+**Transformations.** Before launch, show the active gearbox, guidance and approach in setup and repeat them in pause. Explain which controls take over in flight or underwater. Borealis should show the driver's chosen gearbox on pavement, how to control depth and when shifting resumes. This replaces the old automatic-only briefing. Check keyboard Q/E, pad B/A and sticks, remapped keys and wheel paddles during takeoff, touchdown, reset and pause. A single press must never trigger both actions.
+
+**Upgrade check.** In the Windows package, leave Col du Vent with Manual and aids off, drive through the Borealis dive and return to pavement. Quit, relaunch and return to the mountain. Compare the actual controls with setup and pause. Repeat with fresh, 4.7 and 4.9.1 profiles, a deliberate Assisted choice, a World Tour round and a benchmark. Before changing guidance defaults, run the [uncoached landing checks](#48--landings-and-checkpoints) on the stable build. Record the effective Guidance and Approach before each attempt, then compare the candidate.
 
 **Menu motion.** Offer System (default), Full and Reduced. Show the effective choice when following Windows. Keep the driving camera settings independent. Check Home → Race → Sirocco Park → Canyon Flight → Earthrise → Garage with each choice on both system settings. Compare a live preference change and a restart. Reduced must still show the correct car, equipment, livery and conditions instantly. Test the image fallback separately by simulating a failed preview.
 
@@ -112,7 +128,7 @@ The driver confirmed that turning on Windows Animation effects restored the menu
 #### 4.11.1 · Controls and recovery
 
 - **T / D-pad Down.** Put the same panel in the same place on all seven circuits. Keep load, temperature, wear and brake information readable where simulated. Distinguish the cold pressure set in Garage from any live measurement. Mark unloaded tyres clearly and add useful approach, drift or depth data during a transformation. Restore tyre data on contact. Keep gate, landing and recovery cues visible.
-- **Space / LB.** Hold for a direct rear view in every driving phase. Release to the saved view. Keep right-stick look, steering, pitch, depth and replay bindings independent. Compare trajectories with and without looking back.
+- **Space / LB.** Hold for a direct rear view in every driving phase. Release to the saved view. Keep right-stick look, steering, pitch, depth and replay bindings independent. Check the stick dead zone, pitch limits and smooth return to centre. Clear look input on pause, focus loss and disconnect. Compare trajectories with and without looking back.
 - **Borealis reverse.** Brake to a stop underwater, release, then brake again for slow, steerable reverse thrust. Indicate direction and let forward input cancel safely. Preserve manual R and automatic reverse on pavement. Test both channels, walls, gates, resurfacing, reverse crossings, retries and replay. Prevent extra checkpoint or lap credit.
 - **After a spin.** Compare a clean stop with 90°, 150° and 180° slides. Record tyre slip, velocity, body orientation, car position and camera separately through walking speed. Check low-speed tyre blending, wall separation and camera recentering one at a time. Repeat on flat ground and slopes, wet and dry, with and without aids. Braking alone on a flat, empty road must settle the car without an unexplained change of travel direction. Preserve genuine momentum, steering recovery, slope behaviour and deliberate reverse.
 
@@ -128,29 +144,33 @@ The driver confirmed that turning on Windows Animation effects restored the menu
 
 #### 4.11.3 · Contact and zero-G pace
 
-**Pavement.** Bring 4.9 barrier response, rotational impacts, friction and repeated-contact protection to the ground sections of Canyon, Frostfjord, Earthrise and Borealis. Separate the contact logic from the switch that also changes tyres and suspension. Preserve the feel of flight, orbital and underwater contact. Repeat the offset hit, rear tap, squeeze, pile-up and matched-speed wall-ride tests on every applicable surface. Film both cars and compare clean braking through the next straight. Repeat the Port Azur throttle-only check and verify controlled landings in traffic.
+**Pavement.** Bring 4.9 barrier response, rotational impacts, friction and repeated-contact protection to the ground sections of Canyon, Frostfjord, Earthrise and Borealis. Separate the contact logic from the switch that also changes tyres and suspension. Preserve the feel of flight, orbital and underwater contact. Repeat the [4.9 handling checks](#49--handling-and-visibility), including the Port Azur throttle-only run. On each new stretch of pavement, repeat the offset hit, rear tap, squeeze and pile-up. Compare matched-speed wall riding against clean braking through the next straight. Verify controlled landings in traffic.
+
+**Impact feel.** With camera shake off, distinguish a brush, a square hit and a side impact by angle and closing speed. A brush should preserve momentum. Sustained wall pressure should cost speed and grip even with steering help. Film both cars, including the rival recovering and rejoining. Match sound, rumble and restrained camera movement to impact strength. Reject repeated impulses from one scrape.
 
 **Earthrise.** Use matched starts to compare the four rivals with Direct and Assisted runs at launch, mid-bend, the last ring and capture. Tune steering lines, thrust and braking by skill. Compare five clean runs per driver and guidance mode. Aim for the fastest clean rival to finish the flight within one second of the scripted Direct reference, then have both drivers judge whether the pace feels fair. Require valid rings, no resets, credible overtaking and room to brake after capture. Keep the same physical limits for everyone and retain clean 378 km/h docking. Avoid catch-up boosts or slowing down the player.
 
 #### 4.11.4 · Choose the field and plan a season
 
-**Field.** Use one selector across all seven Grands Prix. Count the player, so a duel reads “2 cars · 1 rival”. Deliver the original range of two through seven on roads and Solo through five on the four transforming courses. Keep seven and five as the respective defaults. Aim for the same two-to-seven range across all Grands Prix. Verify six and seven cars can launch, recover at a gate and land safely on the four transforming circuits before raising their limit. Keep solo practice, Time Trial, qualifying, series, weekends and benchmarks unchanged.
+**Field.** Use one selector across all seven Grands Prix. Count the player, so a duel reads “2 cars · 1 rival”. Deliver the original range of two through seven on roads and Solo through five on the four transforming courses. Keep seven and five as the respective defaults. Keep those maximums for 4.11.4. A later trial of six or seven cars on the four transforming circuits would need to demonstrate safe launches, gate recovery and landings first. Keep solo practice, Time Trial, qualifying, series, weekends and benchmarks unchanged.
 
-Drive every size from setup to rematch. Compare spacing, AI, contact, overtakes, gate recovery, standings, HUD, map and replays. Reload older Solo and five-car saves, change the field, run a series and return. Preserve ghosts and personal bests. Keep distinct records for new field sizes.
+Start and finish a race at every supported size. Match the count in setup, on the grid, in the HUD, on the map, in results, in replay and at rematch. Check spacing, AI, contact, overtakes, gate recovery and standings. Reject missing or extra cars. Reload 4.7 and current saves with Solo and five-car records. Check that the field choice survives a series detour and relaunch. Preserve existing ghosts and personal bests. Give each new field size on a transforming circuit its own records.
 
 **Race Weekend.** Keep Race quick. Remove Weekend from the list of individual race types. Put the multi-race experience under Series → Championship, using the existing three- or six-round calendar of weekends. Preview practice → qualifying → race, points and the next round. Retain a single weekend under road Race setup → Sessions. Preserve Riviera Cup, World Tour, qualifying grids, saved seasons and last-race shortcuts. Have each driver find a sprint, a one-off weekend and a season without help. Keep the Home menu the same size.
 
 #### 4.12 · Seven openings and a better finish
 
-Compare 3.5 and 4 seconds with the current 6.6-second Port Azur introduction. Reveal the harbour, then blend into the selected camera, seat, helmet and field of view. Give each remaining circuit a recognisable view of its own. Use the ridge, skyline, bridge, glacier, spaceport or ice channel, with the real grid and chosen conditions.
+Compare 3.5 and 4 seconds with the current 6.6-second Port Azur introduction before making the other six. Reveal the harbour, trim the lingering close-up and retime any retained audio cue. Match the final shot to the first playable frame in the chosen seat, helmet, field of view or external camera. Frame the Col du Vent ridge, Sirocco skyline, Canyon bridge, Frostfjord glacier, Earthrise spaceport doors and Borealis ice channel with the actual grid and chosen weather.
 
-Allow an immediate skip, honour Films off and keep retries, practice, qualifying, time trials and benchmarks fast. Hold lights and clock until the player has control. Test held Skip at 30 and 60 fps, night rain and off-centre grid slots. Film a leader, a close second and a pack finish from a low trackside angle that widens to show the gap. Use a chase fallback when blocked and keep standings quiet.
+**Starts.** Play on fresh starts, including series races. Allow immediate skip, ignore the held Skip input until release and honour Films off. Keep retries, Race again, practice, qualifying, time trials and benchmarks fast. On all seven circuits at 30 and 60 fps, test first starts and skips, night rain where available and off-centre grid slots. Reject clipping, camera jumps and lights or timing starting before the driver has control.
+
+**Finish and audio.** Follow the player across the line from a low trackside three-quarter angle. Widen to show the gap. Film a solo leader, a close second and a pack finish at both frame rates. Fall back to Chase if traffic or a wall blocks the view. Record sound from the final straight through standings to the next start. Try skip, Films off, Replay music on and off, and Race again. Fade the player and rivals quickly after the flag. Reject sustained revs, an automatic results tune, pops or a muted next start. Preserve normal driving audio and optional manual replay music.
 
 **Opening music trial.** Compare a short, understated instrumental on Home with the silent opening in a separate listening test. Keep silence as the default. Consider an opt-in only if the drivers want it. Keep selection sounds off, avoid chip tunes and leave the flag and standings quiet.
 
 #### 4.13 · Practice lines
 
-Offer Off, Corners and Full lap in Practice and Time Trial on all three roads. Default to Off. Indicate braking, coasting and acceleration with both shape and colour. Calibrate legal entry, apex and exit paths against quick valid laps in dry and wet conditions, with different tyres and grip. Test the finish seam, braking distances and readability with both drivers. Check that identical inputs leave physics, timing and record eligibility unchanged.
+Offer Off, Corners and Full lap in Practice and Time Trial on all three roads. Default to Off. Indicate braking, coasting and acceleration with both shape and colour. Calibrate legal entry, apex and exit paths against quick valid laps in dry and wet conditions, with different tyres and grip. Have each driver follow the line for a full lap on every road in both dry and wet conditions. Check track limits, the finish seam, braking distances and readability. Replaying identical inputs with the line on and off must preserve physics, timing and record eligibility.
 
 #### 4.14 · Canyon Flight
 
@@ -166,9 +186,13 @@ Repeat the [uncoached approaches](#48--landings-and-checkpoints). After a warm-u
 
 #### 5.0 · Private racing
 
-Start with a dry Port Azur sprint. The host sees an empty guest spot until the second driver joins. Angle the live cars towards the camera, staggered by about half a car length, with names, roles and readiness alongside. Keep both noses visible. Reset readiness when settings change, start the countdown together and preserve local cameras, inputs and HUD. Keep offline records and series independent. Expand to other roads after the first race is reliable.
+**Lobby.** Start with a dry Port Azur sprint. Check compatible versions before the guest joins. Show the host's car beside an empty guest spot, then bring in the guest's actual car. Use a front three-quarter view and stagger the cars by about half a car length. Show both noses, chassis, liveries, names, Host / Guest and Ready in the same order on both screens. Check matching paint and leave room for race settings. Synchronise car changes and clear readiness when race settings change. Start the shared countdown only after both drivers confirm.
 
-Keep the network prototype outside the offline build. Complete the [private connection checks](docs/security-and-memory.md#before-wider-multiplayer-tests) before expanding beyond trusted test networks. Apply them to direct and relayed sessions.
+**Race and recovery.** Keep the camera, controls and HUD local. The host settles positions, penalties, finishing order and times. Test a guest disconnect and mid-lap rejoin, host departure and timeout separately. Explain what happened to each driver and verify which options to rejoin or rematch remain available. Run a solo race with the service unavailable and verify that it starts, finishes and saves. Keep multiplayer results out of offline records and seasons.
+
+**Scope.** Expand to other roads once Port Azur is reliable. Defer public matchmaking, larger online fields and online racing on transforming circuits. The Grand Prix naming change does not expand the initial network trial.
+
+Keep the network prototype outside the offline build. Complete the [private connection checks](docs/security-and-memory.md#before-wider-multiplayer-tests) before expanding beyond trusted test networks. Secure invitations, authenticate and encrypt connections, and close idle sessions on direct and relayed routes.
 
 Run the packaged build on two Windows PCs. Swap hosts, change liveries, join and leave, and inspect both screens from Low at 720p through ultrawide. Race door to door, switch windows, finish in both orders, disconnect and rematch. Repeat with 100 ms round-trip latency and 2% packet loss. Require matching penalties and results, no duplicate impacts and no frozen host simulation. Demonstrate a full race across two home networks before advertising internet play.
 
@@ -177,6 +201,7 @@ Run the packaged build on two Windows PCs. Swap hosts, change liveries, join and
 - **Drivers.** Run the same short session with defaults, then with manual gears and minimal aids. In the air, use Direct + Manual. Collect each driver's impressions separately. Log the device, conditions, unexpected assistance, recovery time, unexplained resets and every point where someone needed help.
 - **Evidence.** Keep matching clips from 4.6, the previous build and the candidate. Include cursor motion, cockpit view, replay and audio. Compare the same manoeuvre, weather and camera side by side.
 - **Hardware.** Check new and upgraded saves, packaged Windows startup, controller and wheel behaviour, audio and frame times on a gaming PC alongside automated tests. Record which checks still need hardware or a second player.
+- **Release evidence.** Repeat the [security and memory checks](docs/security-and-memory.md#github-actions) for the exact Windows ZIP. Update the single [Security checks link](docs/security-and-memory.md#public-results-for-players) with build-specific results, checksum, run and outstanding limitations. Keep the earlier reports and follow the [distribution checks](#regression-checks-for-later-releases), including preservation of 3.7.
 
 ## [4.8 · Landings and checkpoints](releases/4.8.0.md)
 
