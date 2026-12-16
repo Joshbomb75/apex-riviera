@@ -4,6 +4,8 @@ import {compounds,allCompounds,updatePitAdvice,prepareOfficials,requestPit,pits,
 
 export const drivers=['You','F. Marchi','A. Torres','K. Mori','M. Aubry','L. Becker','S. Blake'];
 const startLine=85;
+// Solo timing can run indefinitely. Only recent splits are needed for review.
+export const recentLapLimit=64;
 export const step=1/120;
 export const duration = sec => {
   if(sec==null||!Number.isFinite(sec))return '–:––.–––';
@@ -19,6 +21,7 @@ export class Session {
     this.previousS=new Float64Array(this.race.cars.length);
     this.player=this.race.cars[0];
     this.track=track;
+    this.completedLaps=0;
     this.laps=[];
     this.lapValid=[];
     this.bestLap=Infinity;
@@ -123,13 +126,18 @@ export class Session {
     if(at!==null&&this.start!==null){
       const delta=at-this.start;
       this.start=at;
+      this.completedLaps++;
+      if(this.solo&&this.laps.length===recentLapLimit){
+        this.laps.shift();
+        this.lapValid.shift();
+      }
       this.laps.push(delta);
       const valid=!p.invalidLap;
       this.lapValid.push(valid);
       if(valid)this.bestLap=Math.min(this.bestLap,delta);
       p.invalidLap=p.offTrack||p.pitting||backing;
       this.lap++;
-      if(!p.pitting)this.notify('Lap '+this.laps.length+'   /   '+(valid?duration(delta):'Invalid'),2.5);
+      if(!p.pitting)this.notify('Lap '+this.completedLaps+'   /   '+(valid?duration(delta):'Invalid'),2.5);
     }
     if(!this.solo){
       for(const c of this.race.cars){

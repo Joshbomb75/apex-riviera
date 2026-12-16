@@ -1,4 +1,5 @@
 import {Engineer} from './engineer.js'
+import {AudioActivity} from './audioActivity.js'
 
 // Procedural V6 and track sound. All buffers are generated locally, once.
 const TAU = 2 * Math.PI
@@ -248,11 +249,11 @@ export class RaceAudio {
   start() {
     if (!window.AudioContext) return
     if (this.ctx) {
-      this.ctx.resume()
+      this.activity.unlock()
       return
     }
     const ctx = this.ctx = new AudioContext({ latencyHint: 'interactive' })
-    ctx.resume()
+    this.activity = new AudioActivity(ctx)
     this.output = ctx.createGain()
     this.output.gain.setValueAtTime(0, ctx.currentTime)
     this.output.connect(ctx.destination)
@@ -374,6 +375,13 @@ export class RaceAudio {
   setVolume(v) {
     this.volume = clip(v)
     if (this.ctx) this.output.gain.setTargetAtTime(this.volume, this.ctx.currentTime, .02)
+    this.activity?.setActive(this.volume > 0)
+  }
+
+  dispose() {
+    this.releaseSession()
+    this.output?.disconnect()
+    this.activity?.close()
   }
 
   fadeFinish() {
@@ -389,7 +397,7 @@ export class RaceAudio {
 
   beep(go) {
     const ctx = this.ctx
-    if (!ctx) return
+    if (!ctx || !this.volume) return
     const t = ctx.currentTime
     const osc = ctx.createOscillator()
     osc.frequency.value = go ? 1280 : 740
@@ -457,7 +465,9 @@ export class RaceAudio {
   update(dt, player, cars, session = null, radio = false, view = 0, playback = 1) {
     if (radio && session) this.engineer.update(session)
     else this.engineer.silence()
-    if (!this.ctx || !player || dt <= 0) return
+    // Captions use the race clock even at zero volume. Do not queue sound
+    // effects or parameter changes against a suspended audio clock.
+    if (!this.ctx || !this.volume || !player || dt <= 0) return
     const t = this.ctx.currentTime
     const set = (param, value, time = .035) => param.setTargetAtTime(value, t, time)
     const drive = (voice, level, rate, cutoff, response, shaft=.022) => {

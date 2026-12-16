@@ -27,6 +27,7 @@ import {instruments} from './instruments.js';
 import {FlightAudio} from './audio.js';
 import {DiveGhost} from '../tour/trace.js';
 import {step,duration} from '../session.js';
+import {object,readSlot,writeProgress} from '../storage.js';
 
 const station={name:'Earthrise',launch,landing,length:orbitalLength,gates:orbitalGates};
 const defaults={course:'canyon',approach:'manual',wet:false,assist:true,followRoad:true,solo:false,laps:1,view:1};
@@ -34,25 +35,30 @@ const views=['Cockpit','Chase','T-cam'];
 const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
 const row=(name,value)=>'<div class="row"><span>'+name+'</span><b>'+value+'</b></div>';
 const presets=['wet','assist','solo','laps','view'];
-function restore(slot,orbital,dive){
+const eventLimit=16*1024;
+export function restoreEvent(slot,orbital,dive,storage){
   const config={...defaults,view:orbital||dive?0:1},records={};
   try{
-    const data=JSON.parse(localStorage.getItem(slot));
-    config.followRoad=followsRoad(data?.config);
-    if(data?.config?.course==='fjord')config.course='fjord';
-    if(approaches.includes(data?.config?.approach))config.approach=data.config.approach;
+    const data=readSlot(storage??localStorage,slot,eventLimit);
+    const saved=object(data?.config)?data.config:{};
+    config.followRoad=followsRoad(saved);
+    if(saved.course==='fjord')config.course='fjord';
+    if(approaches.includes(saved.approach))config.approach=saved.approach;
     if(config.followRoad===false)config.assist=false;
     for(const k of presets){
-      const v=data?.config?.[k];
+      const v=saved[k];
       if(k==='view'?[0,1,2].includes(v):k==='laps'?[1,3].includes(v):typeof v==='boolean')config[k]=v;
     }
     // 1.9 stored a forced solo field. Keep its records and other choices,
     // but introduce the full grid once, until a driver picks a field.
-    if(dive&&!data?.config?.hasField)config.solo=false;
+    if(dive&&saved.hasField!==true)config.solo=false;
     // Old records encode weather, guidance, field and laps. Only Direct
     // times with active approach trim can carry the -land suffix.
-    for(const [k,t] of Object.entries(data?.records||{}))
-      if(/^(?:fjord-)?[01](?:[01][01][13]|0[01][13]-land)$/.test(k)&&Number.isFinite(t)&&t>0)records[k]=t;
+    if(object(data?.records))for(const [k,t] of Object.entries(data.records)){
+      if(!/^(?:fjord-)?[01](?:[01][01][13]|0[01][13]-land)$/.test(k)||!Number.isFinite(t))continue;
+      const ms=Math.round(t*1000);
+      if(ms>0&&Number.isSafeInteger(ms))records[k]=t;
+    }
   }catch{}
   if(orbital){config.wet=false;config.course='orbit'}
   return {config,records};
@@ -68,9 +74,9 @@ export function flightInput(input,pad,analog,keys,deadzone){
     pitch:up||down?Number(!!up)-Number(!!down):pitch};
 }
 
-export function flightEvent({settings,key,panel,home,onStart,swap,activate,keys,orbital=false,dive=false}){
+export function flightEvent({graphicsLost=()=>false,settings,key,panel,home,onStart,swap,activate,keys,orbital=false,dive=false}){
   const slot=dive?'riviera-borealis-19':orbital?'riviera-earthrise-16':'riviera-flight-11';
-  const {config,records}=restore(slot,orbital,dive);
+  const {config,records}=restoreEvent(slot,orbital,dive);
   if(dive){
     config.course='dive';
     config.hasField=true;
@@ -118,17 +124,17 @@ export function flightEvent({settings,key,panel,home,onStart,swap,activate,keys,
     Object.assign(config,options,{assist:true,solo:false,view:0,laps:1});
     start('lap');
   }
-  function completeSurvey(rows){
+  function completeSurvey(rows,message=''){
     const {original,done}=survey;
     survey=null;
     leave();
     Object.assign(config,original);
-    done(rows);
+    done(rows,message);
   }
   function save(){
     if(round||survey||focused)return;
     syncGuidance(config,settings.assist);
-    try{localStorage.setItem(slot,JSON.stringify({config,records}));saved=true}catch{saved=false}
+    try{writeProgress(localStorage,slot,{config,records},eventLimit);saved=true}catch{saved=false}
   }
   // Previewing a circuit in the picker must not replace the saved choice.
   const courseId=id=>dive?'dive':orbital?'orbit':id==='fjord'?'fjord':'canyon';
@@ -243,6 +249,7 @@ export function flightEvent({settings,key,panel,home,onStart,swap,activate,keys,
     swap('Preparing '+route().name,async canvas=>{
       graphics=create(canvas,{...settings,golden:false,course:config.course,wet:config.wet,view:config.view,tear:0});
       await graphics.prepare?.();
+      if(graphicsLost())return;
       if(test)runTest(test);else restart();
       graphics.draw(0,race,config.view);
       // A failed shader warmup or first draw must keep the last playable race.
@@ -273,6 +280,7 @@ export function flightEvent({settings,key,panel,home,onStart,swap,activate,keys,
     resume();
   }
   function testResult(){
+    if(sample.incomplete){returnToMenu(sample.incomplete);return}
     const test=sample.kind,full=test==='lap';
     const stats=sample.result();
     if(survey){completeSurvey(stats);return}
@@ -315,7 +323,7 @@ export function flightEvent({settings,key,panel,home,onStart,swap,activate,keys,
   function failed(){returnToMenu('Unable to load this course. Try a lower graphics preset.')}
   function exit(){returnToMenu('')}
   function returnToMenu(message){
-    if(survey){completeSurvey(null);return}
+    if(survey){completeSurvey(null,message);return}
     leave();
     if(focused){
       const {original,done}=focused;
@@ -455,5 +463,5 @@ export function flightEvent({settings,key,panel,home,onStart,swap,activate,keys,
     trace?.show(race);
     if(!sample&&race.finishTime!==null)finish();
   }
-  return {menu,selectCourse,cycleWeather,measure,summary,briefing,surveyLap,startRound,home,press,exit,pause,resume,frame,failed,get course(){return config.course},get active(){return !!graphics},get replayRunning(){return !!replay&&!replay.paused}};
+  return {interrupt(){stopTest();rumble.stop();sound.dispose()},menu,selectCourse,cycleWeather,measure,summary,briefing,surveyLap,startRound,home,press,exit,pause,resume,frame,failed,get course(){return config.course},get active(){return !!graphics},get replayRunning(){return !!replay&&!replay.paused}};
 }

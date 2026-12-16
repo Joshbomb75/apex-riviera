@@ -14,6 +14,7 @@ export class DrivingWheel {
     this.torque=new WheelTorque();
     this.sent=false;
     this.strength=0;
+    this.confirming=null;
     this.reverse=false;
     this.frame=null;
     this.input=null;
@@ -47,7 +48,24 @@ export class DrivingWheel {
     if(this.sent)this.bridge.force(null);
     this.sent=false;
     this.torque.reset();
-    if(disarm)this.strength=0;
+    if(disarm && (this.strength || this.confirming)){
+      this.strength=0;
+      this.confirming=null;
+      this.bridge?.revoke?.();
+    }
+  }
+  async approve(next){
+    if(!this.capable || this.confirming || !next || !strengths.includes(next))return false;
+    this.stop(true);
+    const request={};
+    this.confirming=request;
+    let allowed=false;
+    try{allowed=await this.bridge.confirm(next)}catch{/* Missing or interrupted main process. */}
+    if(this.confirming!==request)return false;
+    if(!this.capable || allowed!==true){this.stop(true);return false}
+    this.confirming=null;
+    this.strength=next;
+    return true;
   }
   poll(driving,press,disconnect){
     const s=this.settings;
@@ -60,7 +78,7 @@ export class DrivingWheel {
     }
     this.frame=frame;
     this.input=frame?.connected?readWheel(s.wheelProfile,frame,s.wheelDead):null;
-    if(!this.capable && this.strength)this.stop(true);
+    if(!this.capable && (this.strength || this.confirming))this.stop(true);
     if(driving){
       if(this.lost || (before && !this.input))disconnect();
       else if(before && this.input){
@@ -136,8 +154,12 @@ export function wheelMenus(wheel,{panel,save,back}){
       mapped?'Paddles   '+[s.wheelProfile.upshift,s.wheelProfile.downshift].map((n,i)=>n==null?['E','Q'][i]:'B'+(n+1)).join('   /   '):'No buttons pressed'):'Keyboard and standard gamepad remain available.';
   }
   function menu(index=0,message=''){
+    if(wheel.confirming)wheel.stop(true);
     calibration=null;
     const cycle=(list,val,d)=>list[(list.indexOf(val)+d+list.length)%list.length];
+    const strength=document.createElement('span');
+    strength.id='forceLevel';
+    strength.textContent=label(wheel.strength);
     const items=[
       ['Input source',d=>{
         s.wheelSource=cycle(wheel.sources,s.wheelSource,d);
@@ -157,7 +179,7 @@ export function wheelMenus(wheel,{panel,save,back}){
         if(!next){wheel.stop(true);return menu(3)}
         if(!wheel.capable)return menu(3,'Requires a calibrated DirectInput wheel with a constant-force steering axis.');
         confirm(next);
-      },null,'<span id="forceLevel">'+label(wheel.strength)+'</span>','Optional motor force. Start at 2.5%. The motor stays off in menus.'],
+      },null,strength,'Optional motor force. Start at 2.5%. The motor stays off in menus.'],
       ['Force direction',()=>{
         wheel.stop(true);wheel.reverse=!wheel.reverse;
         menu(4,'Direction changed. Enable force feedback again to use it.');
@@ -173,11 +195,14 @@ export function wheelMenus(wheel,{panel,save,back}){
     const current=wheel.frame;
     panel('motor','Motor force','DirectInput   /   '+label(next)+' nominal force',[
       ['Cancel',()=>menu(3),'back'],
-      ['Enable '+label(next),()=>{
+      ['Enable '+label(next),async ()=>{
+        if(wheel.confirming)return;
         if(!wheel.capable || current.name!==wheel.frame.name)return menu(3,'Wheel unavailable. Reconnect and check calibration.');
-        wheel.strength=next;menu(3);
+        const screen=el('wheelName');
+        const granted=await wheel.approve(next);
+        if(screen===el('wheelName'))menu(3,granted?'':'Force feedback remains off.');
       },'go']
-    ],instrument,'Secure the wheel and start at low strength. Pause immediately if it pulls the wrong way. Force is disabled on disconnect or restart.');
+    ],instrument,'Secure the wheel and start low. Confirm the limit in the Windows menu. Pause if it pulls the wrong way. Leaving the game window turns force off.');
     display();
   }
   function calibrate(){

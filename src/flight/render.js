@@ -2,7 +2,7 @@ import {photo} from '../photo.js';
 import {FreeLook} from '../freeLook.js';
 import {frameCamera,renderFrame} from '../photoLens.js';
 import {prepareCar} from '../flight/prepare.js';
-import {releaseScene} from '../sceneResources.js';
+import {rendererDisposer} from '../sceneResources.js';
 import {sunCascades} from '../cascades.js';
 import * as T from 'three';
 import {headMotion} from '../helmet.js';
@@ -336,14 +336,12 @@ export function createFlightGraphics(canvas,settings){
     }
     lastView=view;lastCut=cut;
   }
-  function dispose(){
-    removeEventListener('resize',resize);
+  const dispose=rendererDisposer(renderer,scene,resize,()=>{
     rear.rt.dispose();
+    reflection?.dispose();
+    optics?.dispose();
     cascades.dispose();
-    light.shadow.dispose();
-    releaseScene(scene);
-    renderer.dispose();
-    renderer.forceContextLoss();
-  }
+    sky.dispose();
+  });
   return {draw,resize,dispose,renderer,scene,camera,prepare:()=>prepareCar(renderer,scene,camera,car,sky)};
 }

@@ -1,6 +1,11 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {loadSave} from '../src/saves.js'
+import {loadSave,saveRoad} from '../src/saves.js'
+import {readSlot,writeProgress} from '../src/storage.js'
+import {raceMemory} from '../src/raceMenu.js'
+import {restoreEvent} from '../src/flight/event.js'
+import {DiveGhost} from '../src/tour/trace.js'
+import {launch,merge} from '../src/dive/course.js'
 import {baseline} from '../src/setup.js'
 import {wheelDefaults} from '../src/drivingWheel.js'
 import {activeProfile, applyProfile, cyclePreset, graphicsBudget, presetName, profiles} from '../src/profile.js'
@@ -21,6 +26,60 @@ const storage = values => ({getItem:key => JSON.stringify(values[key]) ?? null})
 const load = data => loadSave(storage({[prefs]:data}), prefs, defaults)
 const order = [1, 6, 3, 5, 2, 0, 4]
 const qualifying = (venue, wet, time) => ({time, grid:qualifyingGrid(venue, wet, time).grid})
+
+test('slot limits precede parsing and failures preserve the original progress', t => {
+  const store = {getItem:()=>raw, setItem:(key,value)=>{raw=value}}
+  let raw = '{"n":1}'
+  assert.deepEqual(readSlot(store,prefs,raw.length), {n:1})
+  const parse = t.mock.method(JSON,'parse')
+  assert.throws(()=>readSlot(store,prefs,6), /size/)
+  assert.throws(()=>writeProgress(store,prefs,{},6), /size/)
+  assert.equal(parse.mock.callCount(), 0)
+  assert.equal(raw, '{"n":1}')
+  for (raw of ['[1]', '{', '"unknown"', 'null', '{"season":{"version":2}}', '{"cup":[[0,1]]}']) {
+    const before=raw
+    assert.throws(()=>saveRoad(store,prefs,empty))
+    assert.equal(raw,before)
+  }
+  raw=null
+  saveRoad(store,prefs,empty)
+  assert.deepEqual(loadSave(store,prefs,defaults), empty)
+})
+
+test('oversized current saves fall back to older choices while leaving both slots intact', () => {
+  const prior={settings:{manual:true},records:{'azur-dry':57}}
+  const current={settings:{manual:false},padding:' '.repeat(65536)}
+  const slots={[prefs]:current,'riviera-08':prior}
+  const store=storage(slots)
+  const restored=loadSave(store,prefs,defaults)
+  assert.equal(restored.settings.manual,true)
+  assert.deepEqual(restored.records,prior.records)
+  assert.throws(()=>saveRoad(store,prefs,restored),/size/)
+  assert.equal(raceMemory('azur',storage({'riviera-last-race':{course:'orbit',pad:' '.repeat(1024)}})).last.played,false)
+})
+
+test('event records accept only maps of valid times and retain older guidance settings', () => {
+  const config={course:'fjord',assist:false,approach:'cues',wet:true,view:2}
+  const load=records=>restoreEvent('flight',false,false,storage({flight:{config,records}}))
+  const kept={'0101':73,'fjord-0013-land':83.555}
+  const valid=load({...kept,bad:110,'1113':1e306,'1013':.00002,'1003':'23'})
+  assert.deepEqual(valid.records,kept)
+  assert.equal(valid.config.followRoad,false)
+  assert.equal(valid.config.approach,'cues')
+  const times=[]
+  times[1113]=101
+  assert.deepEqual(load(times).records,{})
+  assert.deepEqual(load('7'.repeat(1114)).records,{})
+  assert.deepEqual(load({...kept,pad:' '.repeat(16384)}).records,{})
+})
+
+test('dive ghost reader keeps only validated frames and timing fields', () => {
+  const race={cars:[{}],player:{s:0,resets:0},lap:1,totalLaps:1,assist:true,wet:true}
+  const ref={route:1,split:5,merge:10,frames:[[0,launch,0,0,0,0,0,0],[10,merge,0,0,0,0,0,0]]}
+  const load=pad=>new DiveGhost(race,false,{getItem:()=>JSON.stringify({...ref,pad})})
+  assert.deepEqual(load('ignored').best,ref)
+  assert.equal(load(' '.repeat(128*1024)).best,undefined)
+})
 
 test('all graphics profiles and valid setup options survive a round trip', () => {
   for (const profile of profiles) {

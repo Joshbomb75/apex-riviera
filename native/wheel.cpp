@@ -142,35 +142,44 @@ struct Output {
         ReleaseSRWLockExclusive(&lock);
         return SetEvent(event) != FALSE;
     }
-    void close() {
+    bool close() {
         if (thread) {
             AcquireSRWLockExclusive(&lock);
             done = true;
             ReleaseSRWLockExclusive(&lock);
             SetEvent(event);
-            CancelSynchronousIo(thread);
-            WaitForSingleObject(thread, 200);
+            // The writer may have copied the frame but not entered WriteFile
+            // yet. Retry cancellation during the bounded join. On failure the
+            // process exits with its static Output and handles still intact.
+            DWORD result = WAIT_TIMEOUT;
+            for (int n = 0; result == WAIT_TIMEOUT && n < 10; ++n) {
+                CancelSynchronousIo(thread);
+                result = WaitForSingleObject(thread, 20);
+            }
+            if (result != WAIT_OBJECT_0) return false;
             CloseHandle(thread);
+            thread = nullptr;
         }
         if (event) CloseHandle(event);
+        event = nullptr;
+        return true;
     }
 };
 
 std::string escapeName(const WCHAR* name) {
+    WCHAR safe[MAX_PATH]{};
+    for (size_t i = 0; i < MAX_PATH-1 && name[i]; ++i) {
+        const auto c = name[i];
+        safe[i] = (c < 32 || (c >= 0x7f && c <= 0x9f) ||
+                   (c >= 0x2028 && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069)) ? L'?' : c;
+    }
     char text[MAX_PATH*4]{};
-    const int n = WideCharToMultiByte(CP_UTF8, 0, name, -1, text, sizeof(text), nullptr, nullptr);
+    const int n = WideCharToMultiByte(CP_UTF8, 0, safe, -1, text, sizeof(text), nullptr, nullptr);
     std::string result;
     for (int i = 0; i < n-1; ++i) {
         const unsigned char c = static_cast<unsigned char>(text[i]);
-        if (c < 32) {
-            constexpr char hex[] = "0123456789abcdef";
-            result += "\\u00";
-            result += hex[c/16];
-            result += hex[c%16];
-        } else {
-            if (c == '\\' || c == '"') result += '\\';
-            result += text[i];
-        }
+        if (c == '\\' || c == '"') result += '\\';
+        result += text[i];
     }
     return result;
 }
@@ -208,6 +217,7 @@ class Wheel {
     IDirectInputEffect* effect = nullptr;
     HWND game, owner = nullptr;
     DWORD gamePid = 0;
+    unsigned connection = 0;
     GUID preferred{};
     std::string name;
     std::array<Axis,8> axes{};
@@ -354,6 +364,7 @@ public:
                 if (axes[0].present && focused()) {
                     preferred = item.guidInstance;
                     name = escapeName(item.tszProductName);
+                    ++connection;
                     return;
                 }
             }
@@ -379,7 +390,11 @@ public:
     std::string frame() const {
         std::string out;
         out.reserve(1100);
-        out += "{\"connected\":true,\"name\":\"";
+        // Output keeps only the latest frame, so the parent may never see
+        // the disconnected sample between two identical devices.
+        out += "{\"connected\":true,\"connection\":";
+        out += std::to_string(connection);
+        out += ",\"name\":\"";
         out += name;
         out += "\",\"axes\":[";
         const LONG raw[] = {state.lX, state.lY, state.lZ, state.lRx, state.lRy, state.lRz,
@@ -469,8 +484,31 @@ int run(IDirectInput8W* di, HWND game) {
         pacer.wait();
     }
     wheel.disconnect();
-    output.close();
-    return 0;
+    return output.close() ? 0 : 1;
+}
+
+bool testStalledOutput() {
+    // Nobody consumes the pipe. The second complete frame cannot fit.
+    static Output writers[8];
+    for (auto& out : writers) {
+        HANDLE reader = nullptr;
+        if (!CreatePipe(&reader, &out.pipe, nullptr, sizeof(out.frame))) return false;
+        const std::string full(sizeof(out.frame), 'x');
+        bool ok = out.start() && out.send(full);
+        DWORD available = 0;
+        const ULONGLONG deadline = GetTickCount64() + 1000;
+        while (ok && !available && GetTickCount64() < deadline) {
+            Sleep(1);
+            ok = PeekNamedPipe(reader, nullptr, 0, nullptr, &available, nullptr) != FALSE;
+        }
+        ok = ok && available && out.send(full);
+        Sleep(10);
+        if (!out.close()) return false;
+        CloseHandle(out.pipe);
+        CloseHandle(reader);
+        if (!ok || out.event || out.thread) return false;
+    }
+    return true;
 }
 
 bool selfTest() {
@@ -505,14 +543,29 @@ bool selfTest() {
     const Axis channel{true,-100,100};
     if (channel.normalize(-120) != -1 || channel.normalize(0) != 0 ||
         channel.normalize(240) != 1 || Axis{}.normalize(7) != 0) return false;
-    if (escapeName(L"A\n\"\\") != "A\\u000a\\\"\\\\") return false;
+    if (escapeName(L"A\n\x7f\u202e\"\\") != "A???\\\"\\\\") return false;
     DIDEVICEINSTANCEW fake{};
     for (auto kind : {DI8DEVTYPE_GAMEPAD, DI8DEVTYPE_JOYSTICK, DI8DEVTYPE_MOUSE}) {
         fake.dwDevType = kind;
         if (steeringDevice(fake)) return false;
     }
     fake.dwDevType = DI8DEVTYPE_DRIVING;
-    return steeringDevice(fake);
+    return steeringDevice(fake) && testStalledOutput();
+}
+
+HMODULE loadDirectInput() {
+    WCHAR directory[MAX_PATH]{}, actual[MAX_PATH]{};
+    const UINT length = GetSystemDirectoryW(directory, MAX_PATH);
+    if (!length || length >= MAX_PATH) return nullptr;
+    const std::wstring expected = std::wstring(directory) + L"\\dinput8.dll";
+    HMODULE library = LoadLibraryExW(expected.c_str(), nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!library) return nullptr;
+    const DWORD count = GetModuleFileNameW(library, actual, MAX_PATH);
+    if (!count || count >= MAX_PATH || _wcsicmp(actual, expected.c_str()) != 0) {
+        FreeLibrary(library);
+        return nullptr;
+    }
+    return library;
 }
 } // namespace
 
@@ -531,8 +584,13 @@ int main(int argc, char** argv) {
     const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     if (FAILED(com)) return 1;
     IDirectInput8W* di = nullptr;
-    const HRESULT init = DirectInput8Create(GetModuleHandleW(nullptr), DIRECTINPUT_VERSION,
-        IID_IDirectInput8W, reinterpret_cast<void**>(&di), nullptr);
+    HMODULE library = loadDirectInput();
+    const FARPROC entry = library ? GetProcAddress(library, "DirectInput8Create") : nullptr;
+    decltype(&DirectInput8Create) create = nullptr;
+    static_assert(sizeof(create) == sizeof(entry));
+    std::memcpy(&create, &entry, sizeof(create));
+    const HRESULT init = create ? create(GetModuleHandleW(nullptr), DIRECTINPUT_VERSION,
+        IID_IDirectInput8W, reinterpret_cast<void**>(&di), nullptr) : E_FAIL;
     int code = 1;
     if (SUCCEEDED(init) && di) {
         if (test) {
@@ -540,6 +598,7 @@ int main(int argc, char** argv) {
         } else code = run(di, game);
         di->Release();
     }
+    if (library) FreeLibrary(library);
     CoUninitialize();
     return code;
 }

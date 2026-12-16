@@ -43,5 +43,9 @@ export function createReflection(renderer,scene,track){
     renderer.setRenderTarget(null);
     track.setReflection(target.texture,project);
   }
-  return {resize,render};
+  function dispose(){
+    track.setReflection(null);
+    target.dispose();
+  }
+  return {resize,render,dispose};
 }

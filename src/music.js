@@ -2,6 +2,7 @@ import {barSeconds, cueBars, score, hasFanfare} from './score.js'
 import {songs, songBar, songLength} from './songs.js'
 export {songNames} from './songs.js'
 import {Instruments} from './instruments.js'
+import {AudioActivity} from './audioActivity.js'
 
 // Use the audio clock for notes. Graphics frames only replenish a short
 // queue. Replay can run at any speed without pitching or stretching the music.
@@ -171,12 +172,10 @@ export class Music {
     this.resumeSong=opener
     this.resumeTime=0
     this.away=false
-    this.unlock=()=>{
-      if(this.ownsContext && this.ctx?.state==='suspended') this.ctx.resume().catch(()=>{})
-    }
-    this.blur=()=>{ this.away=true; this.silence() }
+    this.unlock=()=>this.activity?.unlock()
+    this.blur=()=>{ this.away=true; this.stop() }
     this.focus=()=>{ this.away=false; this.unlock() }
-    this.visibility=()=>{ if(document.hidden) this.silence() }
+    this.visibility=()=>{ if(document.hidden) this.stop() }
     if(this.ownsContext) {
       for(const name of ['pointerdown','keydown']) globalThis.window?.addEventListener(name,this.unlock,true)
       globalThis.window?.addEventListener('blur',this.blur)
@@ -225,6 +224,10 @@ export class Music {
     this.fading.push(this.current)
     this.current=null
   }
+  stop() {
+    this.silence()
+    this.activity?.setActive(false)
+  }
   update(scene,settings,course=settings.venue) {
     if(this.failed) return
     const level=cueVolume(scene,settings)
@@ -252,16 +255,17 @@ export class Music {
         this.current=new Cue(scene,this.ctx,this.palette,now,level,next,playing.finish)
       }
     }
-    if(!level || this.away || globalThis.document?.hidden) return this.silence()
+    if(!level || this.away || globalThis.document?.hidden) return this.stop()
     if(!this.ctx) {
       try {
         this.ctx=new AudioContext()
-        this.unlock()
+        this.activity=new AudioActivity(this.ctx)
       } catch {
         this.failed=true
         return
       }
     }
+    this.activity?.setActive(true)
     if(this.ownsContext && this.ctx.state!=='running') return
     if(!this.palette) this.palette=new Instruments(this.ctx)
     const now=this.ctx.currentTime
@@ -296,7 +300,7 @@ export class Music {
     this.silence()
     for(const cue of this.fading) cue.dispose()
     this.fading=[]
-    if(this.ownsContext && this.ctx && this.ctx.state!=='closed') this.ctx.close().catch(()=>{})
+    this.activity?.close()
     this.ctx=this.palette=null
     this.failed=true
   }

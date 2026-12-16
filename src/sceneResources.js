@@ -1,4 +1,21 @@
 import {cachedCarAssets} from './car.js'
+import {retireCanvas} from './recovery.js'
+
+// Stop resizing first. Release off-scene targets and scene assets while
+// Three still owns its context. An interrupted transition may exit twice.
+export function rendererDisposer(renderer,scene,resize,releaseTargets){
+  let disposed=false
+  return function dispose(){
+    if(disposed)return
+    disposed=true
+    removeEventListener('resize',resize)
+    releaseTargets()
+    releaseScene(scene)
+    renderer.dispose()
+    retireCanvas(renderer.domElement)
+    renderer.forceContextLoss()
+  }
+}
 
 // Three attaches per-renderer disposal listeners to materials, textures and
 // geometry. The garage keeps some of those objects for the next circuit.

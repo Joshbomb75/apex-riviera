@@ -149,9 +149,13 @@ export function createTransport(hdr,pass,motion){
     minFilter:T.NearestFilter,magFilter:T.NearestFilter});
   const material=pass({...aerialUniforms(),ray:motion.ray,nearFar:motion.nearFar,src:{value:null},
     depth:{value:hdr.depthTexture},pixel:{value:new T.Vector2()},traceReflections:{value:true},rain:{value:0}},shader);
-  return function render(renderer,quad,view,picture,rain,enabled,scene,camera,reflect=true){
+  function reset(){
+    material.uniforms.src.value=material.uniforms.sunShadows.value=null;
+    output.setSize(1,1);
+  }
+  function render(renderer,quad,view,picture,rain,enabled,scene,camera,reflect=true){
     if(!enabled){
-      output.setSize(1,1);
+      reset();
       return null;
     }
     output.setSize(Math.ceil(hdr.width/2),Math.ceil(hdr.height/2));
@@ -164,5 +168,11 @@ export function createTransport(hdr,pass,motion){
     renderer.setRenderTarget(output);
     renderer.render(quad,view);
     return output.texture;
+  }
+  render.reset=reset;
+  render.dispose=()=>{
+    output.dispose();
+    material.dispose();
   };
+  return render;
 }

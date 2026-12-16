@@ -2,7 +2,7 @@ import {photo} from './photo.js';
 import {FreeLook} from './freeLook.js';
 import {frameCamera,renderFrame} from './photoLens.js';
 import {circuitPreview} from './circuitPreview.js';
-import {releaseScene} from './sceneResources.js';
+import {releaseScene,rendererDisposer} from './sceneResources.js';
 import {cloudVolume,cloudShader,configureAir} from './daylight.js';
 import {sunCascades} from './cascades.js';
 import {solarDirection,sunsetPhase} from './golden.js';
@@ -195,9 +195,15 @@ export function atmosphere(scene,renderer,venue){
   sky.renderOrder=900;
   scene.add(sky);
   // Bake the very same sky into the roughness mip chain for the car paint.
-  const pmrem=new T.PMREMGenerator(renderer);
+  let pmrem=new T.PMREMGenerator(renderer);
   const probe=new T.Scene();
   probe.add(sky.clone());
+  function releaseProbe(){
+    pmrem?.dispose();
+    pmrem=null;
+    // The clone shares its geometry and material with the visible sky.
+    probe.clear();
+  }
   const skyU=sky.material.uniforms;
   const maps=new Map();
   const hemi=new T.HemisphereLight();
@@ -233,7 +239,7 @@ export function atmosphere(scene,renderer,venue){
     light.intensity=climate.power*(1.42-.57*phase);
   }
   function switchSky(wet,golden=false){
-    const key=golden?'golden':wet;
+    const key=golden?'golden':!!wet;
     if(skyU.gold.value)direction.set(-.52,climate.height,-.78).normalize();
     skyU.gold.value=skyU.drift.value=skyU.wind.value=0;
     skyU.front.value=0;
@@ -246,7 +252,7 @@ export function atmosphere(scene,renderer,venue){
       skyU.bake.value=true;
       maps.set(key,pmrem.fromScene(probe,.015,.1,100));
       skyU.bake.value=false;
-      if(maps.size===3)pmrem.dispose();
+      if(maps.size===3)releaseProbe();
     }
     scene.environment=maps.get(key).texture;
     scene.environmentIntensity=wet?.96:.62;
@@ -300,7 +306,14 @@ export function atmosphere(scene,renderer,venue){
     light.color.set(climate.direct).lerp(stormLight,amount);
     light.intensity=climate.power*1.18*(1.-.945*amount);
   }
-  return {light,lightCar,switchSky,changingSky,goldenSky,wind:skyU.wind,direction};
+  function dispose(){
+    releaseProbe();
+    scene.environment=null;
+    for(const target of maps.values())target.dispose();
+    maps.clear();
+    light.shadow.dispose();
+  }
+  return {light,lightCar,switchSky,changingSky,goldenSky,wind:skyU.wind,direction,dispose};
 }
 
 export function rearView(car){
@@ -335,7 +348,8 @@ export function createGraphics(canvas,settings){
   renderer.shadowMap.autoUpdate=false;
   const scene=new T.Scene();
   const camera=new T.PerspectiveCamera(63,1,.064,MAX_DIST);
-  const {light:sun,lightCar,switchSky,changingSky,goldenSky,wind,direction}=atmosphere(scene,renderer,settings.venue);
+  const sky=atmosphere(scene,renderer,settings.venue);
+  const {light:sun,lightCar,switchSky,changingSky,goldenSky,wind,direction}=sky;
   const track=createTrack(scene,settings.venue);
   const waves=buildScenery(scene,track);
   // Static world geometry is baked in world space. Avoid recursively
@@ -395,6 +409,7 @@ export function createGraphics(canvas,settings){
     }
     const {quality}=settings;
     profile=graphicsBudget(settings);
+    if(!profile.cascade)cascades.dispose();
     track.setQuality?.(quality);
     configureAir(scene,settings);
     renderer.setPixelRatio(pixelRatio(settings,innerWidth,innerHeight,window.devicePixelRatio));
@@ -406,14 +421,15 @@ export function createGraphics(canvas,settings){
     Object.assign(sun.shadow.camera,{left:-r,right:r,top:r,bottom:-r});
     sun.shadow.camera.updateProjectionMatrix();
     const resolution=profile.shadow||1024;
-    if(sun.shadow.mapSize.x!==resolution){
+    if(!profile.shadow||sun.shadow.mapSize.x!==resolution){
       sun.shadow.map?.dispose();
       sun.shadow.map=null;
       sun.shadow.mapSize.set(resolution,resolution);
     }
     renderer.shadowMap.needsUpdate=true;
     reflect.resize(profile.reflection,canvas.width,canvas.height);
-    optics?.resize(quality,canvas.width,canvas.height,settings.profile5060||settings.preset===6);
+    optics?.resize(quality,canvas.width,canvas.height,settings.profile5060||settings.preset===6,
+      quality===3&&settings.preset===8);
     const mirrorWidth=profile.mirrorWidth;
     rear.rt.setSize(mirrorWidth,mirrorWidth/5);
     mirrorTime=0;
@@ -666,13 +682,13 @@ export function createGraphics(canvas,settings){
     updateSettings();
   }
   const preview=circuitPreview(renderer,scene,settings);
-  function dispose(){
+  const dispose=rendererDisposer(renderer,scene,updateSettings,()=>{
     preview.clear();
-    removeEventListener('resize',updateSettings);
+    rear.rt.dispose();
+    reflect.dispose();
+    optics?.dispose();
     cascades.dispose();
-    releaseScene(scene);
-    renderer.dispose();
-    renderer.forceContextLoss();
-  }
+    sky.dispose();
+  });
   return {renderer,track,draw,updateSettings,scene,camera,changeCar,preview,dispose};
 }

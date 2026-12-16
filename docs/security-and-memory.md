@@ -1,6 +1,23 @@
 # 4.10.1 · Security and memory stability
 
-**Planned patch between [4.10 and 4.11](../ROADMAP.md).** Keep the Windows game portable and offline. Preserve saves, wheel calibration, controller mappings, race handling, timing and replay. Keep 4.9.1 available while testing. This plan records the work to do. The 4.10 playtest does not contain these fixes.
+**In development between [4.10 and 4.11](../ROADMAP.md).** Keep the Windows game portable and offline. Preserve saves, wheel calibration, controller mappings, race handling, timing and replay. Keep 4.9.1 available while testing. The 4.10 playtest predates this work.
+
+## Candidate status
+
+The local build contains the six memory fixes, graphics recovery, audio suspension, bounded save parsing, wheel authorization, clean packaging and checks for the release workflow. The comparison baseline below is 4.10.0. No 4.10.1 release or public security report has been posted.
+
+| Area | Local evidence for 4.10.1 |
+| --- | --- |
+| Presets and effects | The same 300 cycles reused one outer light and one pair of uniform records. All 300 temporary targets were released. Switching straight to Low released the unused target. WebGL comparisons matched on return to Ultra+. |
+| Race lifetime | On one Chromium renderer the wet championship, solo, replay, 20 restarts and Home sequence released all tracked obsolete references. Eight separate renderer visits released all eight contexts and scene graphs. |
+| Benchmarks | The stationary case now aborts safely. Limits are 20 seconds without a metre of net progress, 300 seconds overall and 120,000 callbacks. Normal results matched the baseline on four special courses across 14,663 measured frames. |
+| Lap history and Photo mode | Time Trial and Practice each retained 64 recent laps after 5,000 simulated crossings. The photo encoder permits one job across reopenings. Eight URLs or 96 MiB cap the downloads awaiting expiry. |
+| Display and audio | Chromium tests induced WebGL interruption on every circuit and the selector. All eight returned Home. Five Web Audio graphs suspended, resumed and closed. A hardware reset and physical audio remain untested. |
+| Desktop and wheel | The Linux Electron test used a profile populated under 4.9.1. It retained the circuit, livery, assists and gearbox in the archived game and recovered from context loss. Mock wheels covered permission, caps, replacement, stalled writes, 20 reconnects and quit. |
+| Packaging | Cross-built the unsigned Windows ZIP. Checked the file list, embedded archive metadata, hashes and blocks, Electron fuses, helper identity, import list and PE flags. The Node inspector stays off. Local ASAR loading requires Electron’s file handler. Navigation is confined to a reload of the same game document. |
+| Automation | Local regression tests cover missing reports, audit failures and mismatched download bytes. Workflow lint passed. The candidate has 43 locked dependencies. No known advisories were returned for those or the separate Electron 45.7.0 lookup on 16 December 2026. |
+
+**Still open.** Run the branch in GitHub Actions, including CodeQL and the extracted Windows launch. Confirm native wheel confirmation and focus, stalled output, unplugging and shutdown on Windows. Measure a 60-minute hardware session. Publisher signing requires a separate decision. Keep all unverified checks explicit. See the [repeatable test commands](development.md#4101-security-and-memory-stability).
 
 ## What the reviews established
 
@@ -19,7 +36,7 @@ The table separates the findings by trigger. We rechecked the affected paths aga
 
 **What already passed on 4.10.** The [selector test](development.md#410-live-circuit-selection) changed circuits at a fixed preset. Both 50-cycle runs had stable resource counts. In a separate Chromium run with software rendering, `npm run test:disposal` visited all seven courses and returned to Port Azur. All eight WebGL contexts were released and all eight renderers and scene graphs were collected. Peak GPU memory during swaps still needs measurement on hardware. Keep both tests alongside the new preset check. Retain the existing bounded replay buffers and test that their capacity stays fixed.
 
-## Patch sequence
+## Implementation and acceptance criteria
 
 ### 1. Protect wheel users and the Windows package
 
@@ -28,12 +45,12 @@ The table separates the findings by trigger. We rechecked the affected paths aga
 - **Native protections.** Validate device names consistently, verify DirectInput loads from the system directory and check compiler support for stack protection. Inspect the emitted binary in CI. The local 4.10 helper already has the `DYNAMIC_BASE`, `HIGH_ENTROPY_VA` and `NX_COMPAT` flags.
 - **Build integrity.** Stage every ZIP in a new directory and check its file list against a manifest. Run two builds with an obsolete fixture in the first tree. Pin third-party Actions in both workflows to reviewed commits, record toolchain versions, isolate temporary output and check npm and the separately pinned Electron runtime for advisories. Keep the upstream runtime checksum check.
 - **Application integrity.** Package the app in a verified ASAR archive, restrict Electron to it and disable unused runtime, environment and debugging options. Update paths in the desktop entry point, wheel bridge, workflows and tests (`desktop.mjs`, `benchmark.mjs`, `windows.mjs`) together. Verify the external helper against a digest stored in the protected app before use. If verification fails, leave the helper off and keep keyboard and gamepad play available.
-- **Test what ships.** The current Playwright Electron launcher relies on the inspector. Prepare an independent Windows launch check before changing the inspector setting. Verify the exact final ZIP on a clean machine and with a 4.9.1 save. Check fullscreen, saved preferences, progress, offline startup, helper identity and safe handling of a failed integrity check.
+- **Test what ships.** Use the independent renderer connection in `tests/launch-archive.mjs` to test the hardened build with the Node inspector disabled. Verify the exact final ZIP on a clean machine and with a 4.9.1 save. Check fullscreen, saved preferences, progress, offline startup, helper identity and safe handling of a failed integrity check.
 - **Publisher decision.** Choose the publisher identity, certificate or signing service, budget and credential custodian before enabling signing. Sign and timestamp the final helper before binding its digest into the app. Finalize archive integrity and Electron settings before signing the launcher. Verify both signatures, then generate the ZIP checksum and provenance tied to the tested commit. Continue other fixes while that decision is open. Describe unsigned playtests accurately.
 
 ### 2. Fix retention and test interruption recovery
 
-Start with M1 and M4, then finish M2, M3, M5 and M6. Pair each fix with a regression test that exposes the original behavior.
+Keep a regression test for each of M1 through M6. Retain the older passing cases for ordinary race starts, replays and restarts.
 
 - **Graphics.** Give each renderer explicit cleanup for its own mirrors, lighting probes, shadow maps, reflections, post-processing, temporal history and preview resources. Preserve shared Garage assets. The release tests collected scenes after intentional context loss. Measure peak graphics memory separately during swaps.
 - **Recovery.** Exercise unexpected context loss and restoration on roads, flight, Earthrise, Borealis and in the selector. Pause physics and wheel output, show a recovery message and restore or offer a safe return to Home. Distinguish deliberate scene disposal. Never restart an old input loop or reapply force automatically.
@@ -48,7 +65,7 @@ Start with M1 and M4, then finish M2, M3, M5 and M6. Pair each fix with a regres
 
 ## GitHub Actions
 
-Extend the existing Windows build and public download workflows. They already test the game, check the ZIP on Windows and compare the published file with its checksum. The additional checks below are planned for 4.10.1.
+The branch extends the Windows build and public download workflows. The hosted runs still need verification. Scheduled runs and Dependabot take effect on the default branch. Merge enforcement requires repository rules.
 
 | When | Automated checks | What happens on failure |
 | --- | --- | --- |
@@ -57,7 +74,7 @@ Extend the existing Windows build and public download workflows. They already te
 | Windows release candidate | Repeat required checks at the release commit. Verify the archive manifest, Electron settings, helper protections, integrity checks and expected signing status. Check the checksum and launch the exact extracted game on Windows. Run the full memory suite. | Block publication if required evidence is missing, stale or failed. Rebuild and retest after any binary change. |
 | After publication | Download the public ZIP, compare its SHA-256 to the tested file, then verify that the README and results page refer to that version. | Flag the mismatch and withhold the success claim until resolved. |
 
-Configure required checks for protected branches and make the release job depend on the same policy at the tagged commit. Evaluate the scan findings explicitly. A completed scan can still contain alerts. Block unresolved high or critical findings and require a documented decision on remaining alerts.
+Configure required checks for protected branches and make the release job depend on the same policy at the tagged commit. Evaluate the scan findings explicitly. A completed scan can still contain alerts. The initial workflow stops on any reported security finding or known dependency advisory. Keep the results private for review.
 
 Save a small machine-readable record with the commit, test date, runner, check outcomes, archive name and SHA-256. Generate the player summary from that record after review. Only include hardware observations tied to the same candidate. A timeout, skipped check or unavailable advisory service must not produce a pass. Keep the record outside the ZIP so reporting cannot change the bytes players download.
 
@@ -75,7 +92,7 @@ Publish the results only after testing the fixes and verifying the public Window
 - Use a short table with one row each for download integrity, offline operation and permissions, wheel safety, and long-session stability. Support every result with a measurement or a link to the check for that build. Label pending checks and limitations explicitly. Separate simulated tests from physical devices.
 - Link to the release, matching SHA-256, source commit and build run. Include provenance if available. Summarize fixes in player terms. Keep raw reviews, private device details and unresolved security specifics out of the page. A matching checksum establishes file identity. It does not certify safety or identify the publisher.
 
-**Keep the evidence current.** Extend `scripts/check-download.mjs` and its workflow to verify that the linked results exist and match the README version, filename and published digest. Include results changes in the workflow triggers. Test missing and mismatched records. Keep older reports available. Update the link with every stable release, and never carry forward a previous build's verdict.
+**Keep the evidence current.** The download workflow runs `scripts/check-download.mjs` on README and results changes. It verifies the versioned report against the published evidence, including the filename and SHA-256. Keep tests for missing and mismatched records. Keep older reports available. Update the link with every stable release, and never carry forward a previous build's verdict.
 
 ## Before wider multiplayer tests
 

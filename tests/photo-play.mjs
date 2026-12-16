@@ -9,6 +9,7 @@ import {readFile} from 'node:fs/promises'
 const {outputFiles}=await build({stdin:{resolveDir:process.cwd(),contents:`
   import * as T from 'three'
   import {photo} from './src/photo.js'
+  window.photo=photo
   import {frameCamera,mechanismFraming,renderFrame} from './src/photoLens.js'
   import {createOptics} from './src/optics.js'
   const renderer=new T.WebGLRenderer({antialias:true})
@@ -114,6 +115,7 @@ const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bi
   args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-dev-shm-usage']})
 try{
   const page=await browser.newPage({viewport:{width:960,height:540},acceptDownloads:true})
+  await page.clock.install()
   const errors=[]
   page.on('pageerror',e=>errors.push(e.message))
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(-1600))})
@@ -159,4 +161,51 @@ try{
   assert.ok(contrast[0]>50&&contrast[1]<contrast[0]*.75)
   assert.ok(await page.evaluate(()=>window.finish()))
   assert.deepEqual(errors,[])
+
+  // Delay encoding across modal openings, then issue synthetic PNGs without
+  // allocating large pixel buffers or starting a burst of real downloads.
+  const checks=await page.evaluate(()=>{
+    const jobs=[],live=window.pngUrls=new Map()
+    let count=0,peak=0,bytes=0
+    URL.createObjectURL=file=>{
+      const url='blob:test-'+(++count)
+      live.set(url,file.size)
+      peak=Math.max(peak,live.size)
+      bytes=Math.max(bytes,[...live.values()].reduce((a,b)=>a+b,0))
+      return url
+    }
+    URL.revokeObjectURL=url=>live.delete(url)
+    HTMLAnchorElement.prototype.click=()=>{}
+    const canvas={width:3840,height:2160,toBlob:done=>jobs.push(done)}
+    const button=()=>document.querySelector('#still button[data-action="Enter"]')
+    const note=()=>document.querySelector('#still output').textContent
+    const save=()=>{photo.pad({0:true});photo.after(canvas)}
+    for(let i=0;i<5;i++){
+      photo.open()
+      save();save()
+      photo.close()
+    }
+    photo.open()
+    const pending=jobs.length,busy=button().disabled
+    jobs.shift()({size:123})
+    const reopened=!button().disabled&&!note()&&count===1
+    save();jobs.shift()(null)
+    const retry=!button().disabled&&note().includes('failed')
+    save();jobs.shift()({size:200*1024*1024})
+    const tooLarge=!button().disabled&&note().includes('too large')&&count===1
+    for(let i=0;i<16;i++){
+      save();jobs.shift()({size:i<12?128:31*1024*1024})
+    }
+    const ready=note().includes('3840 × 2160')&&!button().disabled
+    photo.close()
+    return {pending,busy,reopened,retry,tooLarge,ready,count,peak,bytes}
+  })
+  assert.equal(checks.pending,1)
+  assert.ok(checks.busy&&checks.reopened&&checks.retry&&checks.tooLarge&&checks.ready)
+  assert.equal(checks.count,17)
+  assert.ok(checks.peak<=8&&checks.bytes<=96*1024*1024)
+  await page.clock.fastForward(31000)
+  assert.equal(await page.evaluate(()=>window.pngUrls.size),0)
+  assert.deepEqual(errors,[])
+  console.log('One PNG across five openings. Failed captures can retry and all download URLs expire.')
 }finally{await browser.close()}

@@ -18,9 +18,11 @@ case "${1:-}" in
     ;;
   photos)
     export WIDTH=1440 PROFILE=8
-    DRY_ONLY=1 node tests/render.mjs
-    cp /tmp/apex04-sunny.jpg dist/extras/Cockpit.jpg
-    cp /tmp/apex04-sunbend.jpg dist/extras/Turn-in.jpg
+    shots=$(mktemp -d)
+    trap 'rm -rf -- "$shots"' EXIT
+    SHOTS="$shots" DRY_ONLY=1 node tests/render.mjs
+    cp "$shots/apex04-sunny.jpg" dist/extras/Cockpit.jpg
+    cp "$shots/apex04-sunbend.jpg" dist/extras/Turn-in.jpg
     MATCH='^(cockpit|burn)$' SHOTS=dist/space node tests/orbit-views.mjs
     cp dist/space/cockpit.jpg dist/extras/Earthrise.jpg
     cp dist/space/burn.jpg dist/extras/Thrusters.jpg

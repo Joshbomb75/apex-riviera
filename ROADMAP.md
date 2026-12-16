@@ -2,7 +2,7 @@
 
 ## Release plan
 
-[4.9.1](releases/4.9.1.md) is the stable Windows release. It includes the [4.8 landing changes](releases/4.8.0.md), [4.8.1 preferences](releases/4.8.1.md) and [4.9 contact and visibility work](releases/4.9.0.md). Keep those playtests for comparison. [4.10](releases/4.10.0.md) is in playtesting. The next planned patch is [4.10.1](docs/security-and-memory.md). The 4.11 and later milestones remain proposals.
+[4.9.1](releases/4.9.1.md) is the stable Windows release. It includes the [4.8 landing changes](releases/4.8.0.md), [4.8.1 preferences](releases/4.8.1.md) and [4.9 contact and visibility work](releases/4.9.0.md). Keep those playtests for comparison. [4.10](releases/4.10.0.md) is in playtesting. [4.10.1](docs/security-and-memory.md) is in development on a separate branch. The 4.11 and later milestones remain proposals.
 
 | Version | Driver experience | What to verify |
 | --- | --- | --- |
@@ -56,13 +56,35 @@ Record slow and rapid passes across all seven circuits and 16 lighting variants.
 
 #### 4.10.1 · Security and memory stability
 
-Schedule a dedicated patch before field-size changes in 4.11. Start with wheel consent and shutdown, release integrity, the shadow cache and stalled benchmarks. Then check race, graphics and audio cleanup, photo exports, unlimited laps and recovery after a display interruption. Keep saves, handling, replay and offline play compatible. The [analysis and verification plan](docs/security-and-memory.md) distinguishes reproduced findings from hardware checks and lists the signing decisions.
+The local candidate addresses the six [memory findings](docs/security-and-memory.md), wheel confirmation and shutdown, package integrity, idle audio and graphics recovery. Check every interrupted run for a safe return home without restoring wheel force. Verify saves, handling, replay and offline play against 4.9.1 and 4.10.
 
-**GitHub Actions.** [Automate the checks](docs/security-and-memory.md#github-actions) on changes, on a weekly schedule and on release candidates. Require a passing result for the exact Windows ZIP before publication. Verify the public download again. Record physical wheel and real GPU tests separately.
+**Local results.** The shadow test held one light and one pair of cache records through 300 preset changes. Eight scene visits released all eight renderers and scene graphs. The restart check covered 20 retries on one renderer. Time Trial and Practice each kept 64 recent results across 5,000 simulated laps. Separate browser checks recovered from WebGL loss in the selector and on all seven courses.
+
+**Pending.** Run the packaged candidate on Windows, check force feedback with a physical wheel and record 60 minutes of mixed play on a real GPU. Decide how to sign and timestamp the game and helper. The local candidate is unsigned.
+
+**GitHub Actions.** The branch includes [automated checks](docs/security-and-memory.md#github-actions) for changes, weekly reviews and release candidates. Confirm them on GitHub. Require a passing result for the exact Windows ZIP before publication. Verify the public download again. Record physical wheel and real GPU tests separately.
 
 **Public results.** Once the patched download is verified, add one **Security checks** link to the existing line under the README download. Link the same page from the release notes. The [reporting plan](docs/security-and-memory.md#public-results-for-players) covers what passed, the signing status and any remaining limits. Keep the existing verification instructions collapsed.
 
+#### 4.11 · Choose the field
+
+Count the player in the total, so a duel reads “2 cars · 1 rival”. Offer Solo through five for the four standalone special events and two through seven for standalone road Grands Prix. Keep five and seven as the respective defaults. Leave solo practice, Time Trial, qualifying, series, weekends and benchmarks unchanged.
+
+Drive every field size from setup to rematch. Compare spacing, AI, contact, overtakes, gate recovery, standings, HUD, map and replays. Reload older Solo and five-car saves, change the field, run a series and return. Keep existing ghosts and personal bests. Give new special-event field sizes their own records.
+
+#### 4.12 · Seven openings and a better finish
+
+Compare 3.5 and 4 seconds with the current 6.6-second Port Azur introduction. Reveal the harbour, then blend into the selected camera, seat, helmet and field of view. Give each remaining circuit a recognisable view of its own. Use the ridge, skyline, bridge, glacier, spaceport or ice channel, with the real grid and chosen conditions.
+
+Allow an immediate skip, honour Films off and keep retries, practice, qualifying, time trials and benchmarks fast. Hold lights and clock until the player has control. Test held Skip at 30 and 60 fps, night rain and off-centre grid slots. Film a leader, a close second and a pack finish from a low trackside angle that widens to show the gap. Use a chase fallback when blocked and keep standings quiet.
+
+#### 4.13 · Practice lines
+
+Offer Off, Corners and Full lap in Practice and Time Trial on all three roads. Default to Off. Indicate braking, coasting and acceleration with both shape and colour. Calibrate legal entry, apex and exit paths against quick valid laps in dry and wet conditions, with different tyres and grip. Test the finish seam, braking distances and readability with both drivers. Check that identical inputs leave physics, timing and record eligibility unchanged.
+
 #### 5.0 · Private racing
+
+Start with a dry Port Azur sprint. The host sees an empty guest spot until the second driver joins. Angle the live cars towards the camera, staggered by about half a car length, with names, roles and readiness alongside. Keep both noses visible. Reset readiness when settings change, start the countdown together and preserve local cameras, inputs and HUD. Keep offline records and series independent. Expand to other roads after the first race is reliable.
 
 Keep the network prototype outside the offline build. Complete the [private connection checks](docs/security-and-memory.md#before-wider-multiplayer-tests) before expanding beyond trusted test networks. Apply them to direct and relayed sessions.
 

@@ -2,8 +2,12 @@
 // of a three-lap GP to be rasterized by a software WebGL implementation.
 import { build } from 'esbuild';
 import { chromium } from 'playwright-core';
-import { writeFileSync } from 'node:fs';
+import { writeFileSync, mkdtempSync } from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import assert from 'node:assert/strict';
+const shots=process.env.SHOTS||mkdtempSync(join(tmpdir(),'riviera-'));
+console.log('Render captures',shots);
 const packageData=await build({
   stdin:{contents:`
     import {createGraphics} from './src/graphics.js';
@@ -54,7 +58,7 @@ try {
     if(name){
       const jpeg=Buffer.from(url.split(',')[1],'base64');
       assert.ok(jpeg.length>12000);
-      writeFileSync('/tmp/apex04-'+name+'.jpg',jpeg);
+      writeFileSync(join(shots,'apex04-'+name+'.jpg'),jpeg);
       console.log(name,s,finish);
     }
     assert.deepEqual(errors,[]);

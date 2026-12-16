@@ -13,7 +13,7 @@ export function createHud(track){
   const drawMap=raceMap(el('hud'),el('map'));
   const lamps=Array.from(el('lamps').children);
   let drawReplay;
-  let projectedSession,lastOrder,guideTime=-1;
+  let projectedOrders,lastOrder,guideTime=-1;
   const coach=el('coach');
   // Teach the gesture at a stop, never over the grid instructions. Once
   // the driver has used reverse, leave the normal turn cues alone.
@@ -51,18 +51,20 @@ export function createHud(track){
   function championship(s){
     const active=!!s.priorOrders;
     el('projection').hidden=!active;
+    if(!active||s.countdown>0)projectedOrders=lastOrder=null;
     if(!active)return;
     if(s.countdown>0){
       print('liveLabel','Round '+(s.round+1)+' / '+s.rounds);
       print('liveRank','Grid P'+(s.grid.indexOf(0)+1));
-      projectedSession=null;
       return;
     }
     print('liveLabel','Live title');
     const order=s.order.map(c=>c.id);
-    if(projectedSession===s&&lastOrder.every((id,i)=>id===order[i]))return;
+    // The round history contains driver IDs. Keeping the whole session here
+    // would also keep its race surface alive behind the next event.
+    if(projectedOrders===s.priorOrders&&lastOrder.every((id,i)=>id===order[i]))return;
     lastOrder=order;
-    projectedSession=s;
+    projectedOrders=s.priorOrders;
     const rounds=[...s.priorOrders,order];
     const rank=standings(rounds,rounds.length).findIndex(r=>r.id===0)+1;
     print('liveRank','P'+rank+'  /  +'+racePoints[order.indexOf(0)]+' pts');
@@ -134,6 +136,12 @@ export function createHud(track){
   display.replay=race=>{
     drawReplay??=raceMap(el('film'));
     drawReplay(track,race);
+  };
+  display.reset=()=>{
+    projectedOrders=lastOrder=null;
+    guideTime=-1;
+    driven=false;
+    coach.hidden=true;
   };
   return display;
 }

@@ -9,8 +9,9 @@ import {compounds} from './stewards.js'
 import {qualifyingGrid, validGrid} from './weekend.js'
 import {sanitizeWheel} from './wheelInput.js'
 import {trackChoices,shuffle,favourites} from './music.js'
+import {object,readSlot,writeProgress} from './storage.js'
 
-const object = value => value !== null && typeof value === 'object' && !Array.isArray(value)
+const roadLimit = 64 * 1024
 const indices = items => items.map((_, i) => i)
 const amounts = [0, .5, 1]
 const choices = {
@@ -87,13 +88,16 @@ function bySurface(source, qualifying) {
 
 function read(storage, key) {
   try {
-    const raw = storage.getItem(key)
-    if (typeof raw !== 'string') return
-    const data = JSON.parse(raw)
-    if (object(data)) return data
+    return readSlot(storage, key, roadLimit)
   } catch {
     // Storage can be blocked, or a single older entry can contain bad JSON.
   }
+}
+
+export function saveRoad(storage, prefs, value) {
+  writeProgress(storage, prefs, value, roadLimit, old =>
+    (old.season == null || restoreSeason(old.season)) &&
+    (old.cup == null || (Array.isArray(old.cup) && old.cup.length <= venues.length && old.cup.every(validGrid))))
 }
 
 export function loadSave(storage, prefs, defaults) {

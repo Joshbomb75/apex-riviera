@@ -8,7 +8,8 @@ const stages = ['neutral', 'left', 'right', 'throttle', 'brake', 'upshift', 'dow
 const minSpan = .23
 const axisValue = x => finite(x) && abs(x) <= 1
 const index = (n, size) => Number.isInteger(n) && n >= 0 && n < size
-const deviceName = s => typeof s === 'string' && s.length <= 260 && !/[\x00-\x1f\x7f]/.test(s) ? s.trim() : ''
+const deviceName = s => typeof s === 'string' && s.length <= 260 &&
+  !/[\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]/.test(s) ? s.trim() : ''
 
 function validDevice(d) {
   return d && deviceName(d.name) && Number.isInteger(d.axes) && d.axes >= 2 && d.axes <= 64 &&

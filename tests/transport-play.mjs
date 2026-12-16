@@ -53,6 +53,8 @@ const {outputFiles}=await build({stdin:{resolveDir:process.cwd(),contents:`
   renderer.setRenderTarget(null);
   renderer.setSize(width,height);
   renderer.toneMapping=T.ACESFilmicToneMapping;
+  const textures=()=>renderer.info.memory.textures;
+  const baseline=textures();
   const optics=createOptics(renderer);
   optics.resize(3,width,height);
   const sky=new T.Scene();
@@ -74,7 +76,13 @@ const {outputFiles}=await build({stdin:{resolveDir:process.cwd(),contents:`
     gl.readPixels(Math.floor(.372*width),Math.floor(.372*height),1,1,gl.RGBA,gl.UNSIGNED_BYTE,rgba);
     return rgba[1];
   }
-  Object.assign(window.stats,{sun:ghost(false),billboard:ghost(true),error:gl.getError()});
+  const sunGlow=ghost(false),billboard=ghost(true),high=textures();
+  optics.resize(0,width,height);
+  const low=textures();
+  optics.resize(3,width,height);
+  const restored=ghost(false);
+  optics.dispose();
+  Object.assign(window.stats,{sun:sunGlow,billboard,restored,high,low,baseline,final:textures(),error:gl.getError()});
 `},bundle:true,write:false});
 const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',
   args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-dev-shm-usage']});
@@ -85,8 +93,13 @@ try{
   page.on('pageerror',e=>errors.push(e.message));
   await page.addScriptTag({content:outputFiles[0].text});
   assert.deepEqual(errors,[]);
-  const {empty,dry,wet,noSSR,dryAO,off,error,sun,billboard}=await page.evaluate(()=>window.stats);
-  console.log({empty,dry,wet,noSSR,sun,billboard});
+  const {empty,dry,wet,noSSR,dryAO,off,error,sun,billboard,restored,high,low,baseline,final}=await page.evaluate(()=>window.stats);
+  console.log({empty,dry,wet,noSSR,sun,billboard,restored,high,low,baseline,final});
+  assert.ok(low<high);
+  // Only the fixed-size light meter and its two exposure buffers may remain.
+  assert.ok(low<=baseline+3);
+  assert.equal(restored,sun);
+  assert.equal(final,baseline);
   assert.equal(error,0);
   assert.equal(off,null);
   assert.equal(dry.invalid+wet.invalid+empty.invalid,0);

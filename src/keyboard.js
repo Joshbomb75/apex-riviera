@@ -1,5 +1,6 @@
 // Store physical key codes. Untrusted save data never becomes markup. Menu,
 // pause and replay controls remain available after any driving reassignment.
+import {readSlot} from './storage.js';
 export const bindings=[
   ['Accelerate','KeyW'],['Brake','KeyS'],['Steer left','KeyA'],['Steer right','KeyD'],
   ['Shift up','KeyE'],['Shift down','KeyQ'],['Deploy energy','ShiftLeft'],['Look back','Space'],
@@ -14,8 +15,8 @@ export class Keyboard {
   constructor(){
     this.map=standard();
     try{
-      const saved=JSON.parse(localStorage.getItem(storageKey));
-      const codes=Object.keys(this.map).map(k=>saved[k]);
+      const saved=readSlot(localStorage,storageKey,4096);
+      const codes=Object.keys(this.map).map(k=>saved?.[k]);
       if(codes.every(available)&&new Set(codes).size===codes.length)
         for(const k of Object.keys(this.map))this.map[k]=saved[k];
     }catch{}

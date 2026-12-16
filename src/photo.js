@@ -76,8 +76,37 @@ const markup=`
     <button data-action="Equal" aria-label="Increase">+</button>
   </section><p></p></footer>`
 
+// Give the browser time to start each download, but keep neither a burst of
+// small shots nor a few large PNGs alive indefinitely through their URLs.
+const downloads=new Map(),maxBytes=96*1024*1024
+let downloadBytes=0
+function revoke(url){
+  const item=downloads.get(url)
+  if(!item)return
+  clearTimeout(item.timer)
+  downloads.delete(url)
+  downloadBytes-=item.size
+  URL.revokeObjectURL(url)
+}
+function download(file){
+  while(downloads.size>=8||downloadBytes+file.size>maxBytes)revoke(downloads.keys().next().value)
+  const a=document.createElement('a')
+  const url=URL.createObjectURL(file)
+  downloadBytes+=file.size
+  downloads.set(url,{size:file.size,timer:setTimeout(revoke,30000,url)})
+  try{
+    a.href=url
+    a.download='Riviera-'+new Date().toISOString().slice(0,23).replaceAll(':','-')+'.png'
+    document.body.append(a)
+    a.click()
+  }catch(error){
+    revoke(url)
+    throw error
+  }finally{a.remove()}
+}
+
 export function createPhoto(){
-  let ui,rows,status,guide,root,saving=false,shot=false,dirty=false,padMode=false
+  let ui,rows,status,guide,root,saving=null,shot=false,dirty=false,padMode=false,clearNote
   let index=0,state,initial,drag,stamp=null,span=0,release
   const paint=()=>{
     rows.forEach((row,i)=>{
@@ -114,8 +143,17 @@ export function createPhoto(){
     release?.()
     ui=rows=guide=status=root=drag=release=null
     stamp=initial=null
-    saving=shot=false
+    // Closing cancels an unsent shot, never a toBlob already in flight.
+    if(saving)saving.note=null
+    clearTimeout(clearNote)
+    shot=false
     dirty=true
+  }
+  function saveButton(){
+    if(!ui)return
+    const button=ui.querySelector('button[data-action="Enter"]')
+    button.disabled=!!saving
+    button.textContent=saving?'Saving…':'Save PNG'
   }
   function capture(){
     if(saving)return
@@ -161,6 +199,7 @@ export function createPhoto(){
     rows=ui.querySelectorAll('button[data-row]')
     guide=ui.querySelector('aside')
     status=ui.querySelector('output')
+    saveButton()
     ui.onclick=e=>{
       const button=e.target.closest('button')
       if(!button)return
@@ -220,24 +259,27 @@ export function createPhoto(){
   // Read the WebGL backbuffer in the render callback, before the browser
   // presents it. Only the canvas is encoded. No DOM, HUD or guides.
   function after(canvas){
-    if(!shot||!ui)return
+    if(!shot||!ui||saving)return
     shot=false
-    saving=true
-    const note=status
-    note.textContent='Encoding PNG…'
+    const job=saving={note:status,width:canvas.width,height:canvas.height}
+    saveButton()
+    clearTimeout(clearNote)
+    status.textContent='Encoding PNG…'
     function done(file){
-      if(note===status)saving=false
-      if(!file){note.textContent='Capture failed. Try again.';return}
-      const a=document.createElement('a')
-      const url=URL.createObjectURL(file)
-      a.href=url
-      a.download='Riviera-'+new Date().toISOString().slice(0,23).replaceAll(':','-')+'.png'
-      document.body.append(a)
-      a.click()
-      a.remove()
-      setTimeout(()=>URL.revokeObjectURL(url),30000)
-      note.textContent='PNG ready   /   '+canvas.width+' × '+canvas.height
-      setTimeout(()=>{if(note===status&&!saving)note.textContent=''},2900)
+      if(job!==saving)return
+      let message='Capture failed. Try again.'
+      if(file?.size>maxBytes)message='PNG too large. Reduce the render scale and try again.'
+      else if(file?.size>0){
+        try{
+          download(file)
+          message='PNG ready   /   '+job.width+' × '+job.height
+        }catch{}
+      }
+      saving=null
+      saveButton()
+      if(!job.note)return
+      status.textContent=message
+      clearNote=setTimeout(()=>{status.textContent=''},2900)
     }
     try{canvas.toBlob(done,'image/png')}catch{done(null)}
   }

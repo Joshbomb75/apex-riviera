@@ -3,6 +3,7 @@
 import {courses,courseCard} from './courseCards.js';
 import {venues} from './paddock.js';
 import {roadKey,roadLabel} from './golden.js';
+import {readSlot} from './storage.js';
 const slot='riviera-last-race';
 export const discipline=['Road','Road','Road','Flight','Flight','Zero-G','Dive'];
 
@@ -14,7 +15,7 @@ export function raceMemory(venue,storage){
     weekend:venues.includes(course)&&trial!==true&&weekend===true,played:true
   });
   try{
-    const value=JSON.parse(storage.getItem(slot));
+    const value=readSlot(storage,slot,1024);
     if(courses.includes(value?.course)){
       last=race(value.course,value.trial,value.weekend);
       if(venues.includes(last.course))road=last.course;

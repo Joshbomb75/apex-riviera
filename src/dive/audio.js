@@ -98,7 +98,7 @@ export class DiveAudio{
   start(){
     if(!globalThis.AudioContext)return
     if(this.mix){
-      this.mix.ctx.resume()
+      this.mix.start()
       return
     }
     const mix=this.mix=new RaceAudio(length)
@@ -257,9 +257,9 @@ export class DiveAudio{
     if(!(dt>0))return
     const p=race.player
     this.playback=playback
+    if(mix.volume!==volume)mix.setVolume(volume)
     const live=this.events(dt*playback,race,p)
     this.muted=false
-    if(mix.volume!==volume)mix.setVolume(volume)
     if(!p.air){
       // Replays store the audible car channels, without a road solver.
       // Keep one stable object for RaceAudio's shift and turbo detectors.
@@ -346,8 +346,7 @@ export class DiveAudio{
   dispose(){
     if(!this.mix)return
     this.mute()
-    this.mix.output.disconnect()
-    if(this.mix.ctx.state!=='closed')this.mix.ctx.close()
+    this.mix.dispose()
     this.mix=this.cabin=this.race=null
   }
 }

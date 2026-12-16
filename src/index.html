@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-SCRIPT_HASH'; img-src data: blob:; font-src data:; style-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; script-src 'sha256-SCRIPT_HASH'; img-src data: blob:; font-src data:; style-src 'unsafe-inline'">
 <title>APEX • Riviera Grand Prix</title>
 <!--style-->
 </head>
@@ -48,7 +48,7 @@
     <nav id="choices"></nav>
     <div id="note"></div>
   </div>
-  <span id="version">4.10.0　/　RIVIERA</span>
+  <span id="version">4.10.1　/　RIVIERA</span>
   <div id="event"><div class="tricolor"></div><div>PORT AZUR<small>2.81 KM &nbsp; / &nbsp; 12 TURNS</small></div></div>
   <div id="liveView"></div>
   <div id="footer"></div>
@@ -57,6 +57,12 @@
 <div id="flightSample" hidden></div>
 <div id="fps" hidden></div>
 <div id="loading"><svg viewBox="0 0 216 141"><path fill="#32f7ce" d="M0 141L123 0H170L216 141H166L135 47L55 141Z"/><path fill="white" d="M88 141L133 87L149 141Z"/></svg><div id="status" role="status" aria-live="polite">Loading game</div></div>
+<dialog id="recovery" aria-labelledby="recoveryTitle" aria-describedby="recoveryText">
+  <small>APEX / RIVIERA</small>
+  <h2 id="recoveryTitle">Graphics interrupted</h2>
+  <p id="recoveryText">Driving stopped. Return home to reload the graphics. Your saved progress will be kept.</p>
+  <button type="button">Return home</button>
+</dialog>
 <!--credits-->
 <!--bundle-->
 </body>

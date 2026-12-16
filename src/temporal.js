@@ -247,6 +247,7 @@ export function createTemporal(src,pass){
   let phase=0,index=0,lastRace=null,lastTag=null,lastTime=0,accumulating=false;
   function reset(){
     lastRace=null;
+    resolve.uniforms.history.value=null;
     phase=0;
     accumulating=false;
     for(const buffer of buffers)buffer.setSize(1,1);
@@ -332,5 +333,10 @@ export function createTemporal(src,pass){
     phase++;
     return buffers[index];
   }
-  return {motion,reset,begin,finish};
+  function dispose(){
+    lastRace=null;
+    resolve.dispose();
+    for(const buffer of buffers)buffer.dispose();
+  }
+  return {motion,reset,begin,finish,dispose};
 }

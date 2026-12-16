@@ -227,7 +227,7 @@ function dirtyFilm(plane){
       }`
   }));
   flecks.frustumCulled=fold.frustumCulled=false;
-  return (renderer,view,visor,aspect,texture,dirt)=>{
+  function render(renderer,view,visor,aspect,texture,dirt){
     if(visor.grime>0&&dirt){
       uniforms.shape.value.set(aspect,visor.grime,visor.epoch);
       geo.instanceCount=Math.ceil(visor.grime);
@@ -238,7 +238,13 @@ function dirtyFilm(plane){
       fold.material.uniforms.src.value=texture;
       renderer.render(fold,view);
     }
-  };
+  }
+  function dispose(){
+    geo.dispose();
+    flecks.material.dispose();
+    fold.material.dispose();
+  }
+  return {render,dispose};
 }
 
 // One instanced pass on wet cockpits only. Water samples the HDR frame and
@@ -312,7 +318,7 @@ export function createVisor(renderer,source,glow){
   });
   const mesh=new T.Mesh(geo,material);
   mesh.frustumCulled=false;
-  return (view,frame,settings,texture)=>{
+  function render(view,frame,settings,texture){
     const {camera,race}=frame;
     let visor=states.get(race);
     if(!visor){
@@ -336,7 +342,14 @@ export function createVisor(renderer,source,glow){
     const autoClear=renderer.autoClear;
     renderer.autoClear=false;
     if((settings.wet||race.surface?.weather)&&state.count)renderer.render(mesh,view);
-    dirt(renderer,view,visor,a,texture,settings.dirt!==false);
+    dirt.render(renderer,view,visor,a,texture,settings.dirt!==false);
     renderer.autoClear=autoClear;
-  };
+  }
+  function dispose(){
+    dirt.dispose();
+    geo.dispose();
+    material.dispose();
+    plane.dispose();
+  }
+  return {render,dispose};
 }

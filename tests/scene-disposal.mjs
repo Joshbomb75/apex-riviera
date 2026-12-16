@@ -57,6 +57,7 @@ const {outputFiles}=await build({
         error=gl.getError()
       }finally{
         g.dispose()
+        g.dispose() // Cancellation and navigation may both tear down the same scene.
         canvas.remove()
       }
       return {course,triangles,error,lost:gl.isContextLost()}

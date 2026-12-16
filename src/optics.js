@@ -244,7 +244,13 @@ export function createOptics(renderer){
       gl_FragColor.rgb+=vec3(.004,.006,.01)*(1.-smoothstep(.0,.28,dot(film,luma)));
       gl_FragColor.rgb+=grain*.008;
     }`);
-  function resize(q,w,h,profile5060=false){
+  function resize(q,w,h,profile5060=false,ultraPlus=q===3){
+    // Low skips render() entirely, so release the half-size image here.
+    if(!ultraPlus){
+      transport.reset();
+      mat.uniforms.enhanced.value=false;
+      mat.uniforms.transport.value=null;
+    }
     const samples=q>=3?4:q>=2?2:0;
     if(samples!==hdr.samples){
       hdr.dispose();
@@ -332,7 +338,18 @@ export function createOptics(renderer){
     quad.material=mat;
     renderer.setRenderTarget(null);
     renderer.render(quad,view);
-    visor(view,frame,settings,picture.texture);
+    visor.render(view,frame,settings,picture.texture);
   }
-  return {resize,render,hdr};
+  let disposed=false;
+  function dispose(){
+    if(disposed)return;
+    disposed=true;
+    visor.dispose();
+    temporal.dispose();
+    transport.dispose();
+    for(const target of [hdr,...glow,field,...pupils])target.dispose();
+    for(const material of [mat,blur,collect,adapt])material.dispose();
+    quad.geometry.dispose();
+  }
+  return {resize,render,hdr,dispose};
 }

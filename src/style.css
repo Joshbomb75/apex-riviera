@@ -409,3 +409,11 @@ body.tuning #lens{display:none}
 #panel.sound button{height:2.46rem}
 #panel.sound h1{margin-bottom:.84rem}
 #film.replay #filmHelp{gap:.85rem;flex-wrap:wrap;justify-content:flex-end;max-width:73%}
+
+#recovery{color:white;background:#091722;padding:2.2rem;width:min(90vw,33rem);border:1px solid #446079;border-top:.22rem solid var(--a);text-align:left}
+#recovery::backdrop{background:#041019f5}
+#recovery small{color:var(--a);font-weight:700;letter-spacing:.17em}
+#recovery h2{font:italic 700 2.1rem/1.1 var(--cond);text-transform:uppercase;margin:.8rem 0}
+#recovery p{font:500 1.14rem/1.45 var(--reg);color:#d4e0e8;margin:.8rem 0 1.4rem}
+#recovery button{background:var(--a);color:#06151a;border:0;justify-content:center;width:100%}
+#recovery button:focus-visible{outline:2px solid white;outline-offset:3px}

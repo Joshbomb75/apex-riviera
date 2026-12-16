@@ -31,10 +31,12 @@ export function sunCascades(scene,sun){
   const direction=new Vector3(),ahead=new Vector3(),inverse=new Quaternion();
   let far=null;
   function dispose(){
-    if(!far)return;
+    if(!far?.parent)return;
     scene.remove(far,far.target);
+    // WebGLLights caches uniforms by light ID for the life of the scene.
+    // Keep this light for the next Ultra+ visit, but release both map slots.
     far.shadow.dispose();
-    far=null;
+    far.shadow.map=far.shadow.mapPass=null;
   }
   function update(profile,camera){
     if(!profile.cascade){dispose();return}
@@ -44,11 +46,13 @@ export function sunCascades(scene,sun){
       far.name='Outer sun cascade';
       far.castShadow=true;
       const {shadow}=far;
-      shadow.mapSize.setScalar(profile.cascade);
       Object.assign(shadow.camera,{left:-radius,right:radius,bottom:-radius,top:radius,near:1,far:720});
       shadow.camera.updateProjectionMatrix();
       shadow.normalBias=.072;
       shadow.bias=-.00018;
+    }
+    if(!far.parent){
+      far.shadow.mapSize.setScalar(profile.cascade);
       scene.add(far,far.target);
     }
     far.color.copy(sun.color);

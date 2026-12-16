@@ -393,9 +393,9 @@ export function orbitSky(scene,renderer,settings={}){
       return eclipse;
     },
     dispose(){
+      // releaseScene owns the star geometry and all sky texture uniforms.
+      scene.environment=null;
       env.dispose();
-      stars.geometry.dispose();stars.material.dispose();
-      for(const t of [coast,grain,atlas,lights])t.dispose();
     }
   };
 }

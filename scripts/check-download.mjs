@@ -1,9 +1,10 @@
-// node scripts/check-download.mjs [directory containing the two GitHub assets]
+// node scripts/check-download.mjs [directory containing the GitHub assets]
 // The published version is independent of an in-progress package.json bump.
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import {createReadStream, readFileSync} from 'node:fs'
 import {join} from 'node:path'
+import {checkEvidence,playerReport} from './release-evidence.mjs'
 
 const directory=process.argv[2]
 const readme=readFileSync(new URL('../README.md',import.meta.url),'utf8')
@@ -33,10 +34,33 @@ if(!directory){
   assert.ok(latest.ok,'GitHub latest release is unavailable')
   assert.equal(latest.url,releases+'/tag/v'+version,'README points to an older public build')
 }
-let checksum=''
-for await(const chunk of await asset('.sha256'))checksum+=Buffer.from(chunk).toString('utf8')
+async function metadata(suffix){
+  const chunks=[]
+  let total=0
+  for await(const chunk of await asset(suffix)){
+    total+=chunk.length
+    assert.ok(total<=16384,'Oversized release metadata')
+    chunks.push(chunk)
+  }
+  return Buffer.concat(chunks).toString('utf8')
+}
+const checksum=await metadata('.sha256')
 assert.deepEqual(checksum.trim().split(/\s+/),[hash,name],'Published checksum differs from README')
 const digest=createHash('sha256')
 for await(const chunk of await asset())digest.update(chunk)
 assert.equal(digest.digest('hex'),hash,'ZIP differs from published checksum')
+// 4.9.1 predates the separate evidence asset. Never label it with checks
+// from a later development build.
+const [major,minor,patch]=version.split('.').map(Number)
+if(major>4||major===4&&(minor>10||minor===10&&patch>=1)){
+  const record=JSON.parse(await metadata('.checks.json'))
+  checkEvidence(record,version,hash)
+  const path='releases/checks/'+version+'.md'
+  assert.equal((readme.match(/\[Security checks\]\(/g)||[]).length,1,'Expected one security link')
+  assert.ok(readme.includes('[Security checks]('+path+')'),'Incorrect security link')
+  const report=readFileSync(new URL('../'+path,import.meta.url),'utf8').replaceAll('\r\n','\n')
+  assert.ok(report.startsWith(playerReport(record)),'Security results differ from the tested release')
+}else{
+  assert.ok(!readme.includes('[Security checks]('),'This release predates the recorded checks')
+}
 console.log('Verified',name,'SHA-256',hash)

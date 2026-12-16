@@ -23,6 +23,7 @@ window.trackScene=()=>{
   window.maxOpen=Math.max(window.maxOpen,++window.scenes);
 };
 window.mode=()=>mode;
+window.interruptLap=()=>window.frame(last+301000);
 window.advance=(frames)=>{
   for(let n=0;n<frames;n++){
     if(mode!=='drive'&&mode!=='sky')break;
@@ -148,6 +149,18 @@ try{
   assert.match(await page.locator('#note').textContent(),/Highest section/)
   await layout()
   await checkOriginal()
+  // A prolonged interruption invalidates the entire benchmark. Preserve
+  // the last completed recommendation and restore the original settings.
+  await click('Run again')
+  for(let i=0;i<3;i++){await mode('drive');await advance(185)}
+  await mode('sky')
+  await advance(95)
+  await page.evaluate(()=>window.interruptLap())
+  await mode('tests')
+  assert.match(await page.locator('#note').textContent(),/Test incomplete.*Time limit/)
+  await checkOriginal()
+  await go('Last results','finish')
+  assert.deepEqual(await page.locator('.comparison tbody tr').allTextContents(),rows)
   await click('Run again')
   for(let i=0;i<3;i++){await mode('drive');await advance(185)}
   await mode('sky')

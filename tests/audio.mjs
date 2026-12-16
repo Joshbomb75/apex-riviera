@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {contacts, trafficMix, acoustics, passing, gripSounds, RaceAudio} from '../src/audio.js'
+import {AudioActivity} from '../src/audioActivity.js'
 import {Engineer} from '../src/engineer.js'
 import {radioClips} from '../src/radioClips.js'
 
@@ -163,6 +164,51 @@ test('pausing keeps the radio history while a session exit drops the old driver 
   sound.releaseSession()
   assert.equal(sound.engineer.session,null)
   assert.equal(sound.prevPlayer,null)
+})
+
+test('mute waits for the fade, restarts cancel it and a pending suspend cannot silence a restart',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']})
+  const calls=[]
+  let finish
+  const ctx={
+    state:'running',
+    suspend(){
+      calls.push('suspend')
+      return new Promise(resolve=>{finish=()=>{this.state='suspended';resolve()}})
+    },
+    async resume(){calls.push('resume');this.state='running'},
+    async close(){calls.push('close');this.state='closed'}
+  }
+  const activity=new AudioActivity(ctx)
+  activity.setActive(false)
+  t.mock.timers.tick(450)
+  activity.setActive(true)
+  t.mock.timers.tick(1000)
+  assert.deepEqual(calls,[])
+  activity.setActive(false)
+  t.mock.timers.tick(400)
+  activity.setActive(false)
+  t.mock.timers.tick(200)
+  assert.deepEqual(calls,['suspend'])
+  activity.setActive(true)
+  finish()
+  await Promise.resolve()
+  assert.deepEqual(calls,['suspend','resume'])
+  activity.setActive(false)
+  activity.close()
+  t.mock.timers.tick(1000)
+  assert.deepEqual(calls,['suspend','resume','close'])
+})
+
+test('muted driving keeps captions and never queues start beeps against a stopped clock',()=>{
+  const sound=new RaceAudio(),s=grid()
+  sound.setVolume(0)
+  sound.ctx={state:'suspended'}
+  sound.beep(true)
+  sound.update(1/60,s.player,s.race.cars,s,true)
+  s.race.time=1.5
+  sound.update(1/60,s.player,s.race.cars,s,true)
+  assert.equal(sound.caption,radioClips.wet.text)
 })
 
 test('the flag fades the shared output and retires sustained player and rival sounds',()=>{

@@ -8,24 +8,25 @@ const saved={version:1,name:'Bench',axes:3,buttons:2,steer:{axis:0,center:0,left
 const car={speed:44,slipFront:.075,loads:[2020,1850]};
 function rack(profile=saved){
   const settings={...wheelDefaults,wheelSource:'DirectInput',wheelProfile:profile};
-  const sent=[],pressed=[],enabled=[];
+  const sent=[],pressed=[],enabled=[],consent=[];
   let emit,lost=0;
-  const wheel=new DrivingWheel(settings,{native:true,subscribe:fn=>emit=fn,enable:x=>enabled.push(x),force:x=>sent.push(x)});
+  const wheel=new DrivingWheel(settings,{native:true,subscribe:fn=>emit=fn,enable:x=>enabled.push(x),force:x=>sent.push(x),
+    confirm:async level=>{consent.push(level);return true},revoke:()=>consent.push(0)});
   const sample=(buttons=[false,false],overrides={})=>{
     emit({connected:true,name:'Bench',axes:[.55,-1,1],buttons,ffb:true,...overrides});
     wheel.poll(true,k=>pressed.push(k),()=>lost++);
   };
-  return {settings,wheel,emit,sample,sent,pressed,enabled,lost:()=>lost};
+  return {settings,wheel,emit,sample,sent,pressed,enabled,consent,lost:()=>lost};
 }
-test('startup, paddles, feedback stop, hot unplug and recovery are edge driven',()=>{
-  const {sample,emit,wheel,sent,enabled,lost,pressed}=rack();
+test('startup, paddles, feedback stop, hot unplug and recovery are edge driven',async ()=>{
+  const {sample,emit,wheel,sent,enabled,lost,pressed,consent}=rack();
   assert.deepEqual(enabled,[true]);
   sample();
   wheel.updateForce(car,.016);
   assert.deepEqual(sent,[]);
   assert.equal(wheel.input.throttle,1);
   assert.equal(wheel.capable,true);
-  wheel.strength=.25;
+  assert.equal(await wheel.approve(.25),true);
   sample([true,false]);
   sample([true,false]);
   sample([false,true]);
@@ -41,13 +42,14 @@ test('startup, paddles, feedback stop, hot unplug and recovery are edge driven',
   sample();
   assert.equal(lost(),1);
   assert.equal(wheel.strength,0);
+  assert.deepEqual(consent,[.25,0]);
   assert.equal(wheel.input.brake,0);
 });
-test('device change, stale input and losing force capability revoke permission',()=>{
+test('device change, stale input and losing force capability revoke permission',async ()=>{
   for(const event of ['name','stale','ffb']){
     const t=rack();
     t.sample();
-    t.wheel.strength=1;
+    assert.equal(await t.wheel.approve(1),true);
     t.wheel.updateForce(car,.016);
     if(event==='stale'){
       t.wheel.received-=500;
@@ -55,7 +57,28 @@ test('device change, stale input and losing force capability revoke permission',
     }else t.sample(undefined,event==='name'?{name:'Replacement'}:{ffb:false});
     assert.equal(t.sent.at(-1),null);
     assert.equal(t.wheel.strength,0);
+    assert.deepEqual(t.consent,[1,0]);
   }
+});
+test('a lost graphics context or interrupted prompt leaves the renderer at Off',async ()=>{
+  const {wheel,consent,sample,sent}=rack();
+  sample();
+  let resolve;
+  wheel.bridge.confirm=()=>new Promise(done=>resolve=done);
+  const pending=wheel.approve(1);
+  wheel.updateForce(car,.016);
+  assert.equal(await wheel.approve(.25),false);
+  wheel.stop(true);
+  resolve(true);
+  assert.equal(await pending,false);
+  assert.deepEqual(consent,[0]);
+  wheel.bridge.confirm=async ()=>false;
+  assert.equal(await wheel.approve(.25),false);
+  wheel.bridge.confirm=async ()=>{throw new Error('interrupted')};
+  assert.equal(await wheel.approve(.25),false);
+  wheel.updateForce(car,.016);
+  assert.equal(wheel.strength,0);
+  assert.deepEqual(sent,[]);
 });
 test('steering axis other than X and missing bridge always use input only',()=>{
   const p=structuredClone(saved);

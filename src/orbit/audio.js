@@ -29,7 +29,7 @@ export class OrbitAudio {
   start(){
     if(!globalThis.AudioContext)return
     if(this.mix){
-      this.mix.ctx.resume()
+      this.mix.start()
       return
     }
     const mix=this.mix=new RaceAudio(length)
@@ -164,9 +164,9 @@ export class OrbitAudio {
     }
     if(!(dt>0))return
     const p=race.player
+    if(mix.volume!==volume)mix.setVolume(volume)
     this.events(race,p,dt)
     this.muted=false
-    if(mix.volume!==volume)mix.setVolume(volume)
     if(!p.air){
       // Replays keep poses, not the tyre solver. Maintain one driver
       // identity for shift detection and reconstruct its velocity axis.
@@ -240,8 +240,7 @@ export class OrbitAudio {
   dispose(){
     if(!this.mix)return
     this.mute()
-    this.mix.output.disconnect()
-    if(this.mix.ctx.state!=='closed')this.mix.ctx.close()
+    this.mix.dispose()
     this.mix=this.cabin=this.race=this.driver=null
   }
 }

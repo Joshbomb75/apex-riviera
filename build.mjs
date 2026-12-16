@@ -1,6 +1,5 @@
 import {build} from 'esbuild';
 import fs from 'node:fs';
-import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 
 const out='dist';
@@ -40,30 +39,9 @@ const html=fs.readFileSync('src/index.html','utf8').replace('SCRIPT_HASH',hash)
 fs.writeFileSync(out+'/index.html',html);
 console.log('Built offline app',html.length);
 if(process.argv.includes('--win')){
-  const base='Apex-Riviera',root='out/'+base,app=root+'/resources/app';
   const version='45.7.0',zip='electron-v'+version+'-win32-x64.zip';
-  const expected=fs.readFileSync('runtime/SHASUMS256.txt','utf8').split('\n').find(l=>l.endsWith(zip)).split(' ')[0];
+  const expected=fs.readFileSync('runtime/SHASUMS256.txt','utf8').split('\n').find(l=>l.endsWith('*'+zip)).split(' ')[0];
   if(createHash('sha256').update(fs.readFileSync('runtime/'+zip)).digest('hex')!==expected)throw Error('Electron checksum');
-  fs.mkdirSync(root,{recursive:true});
-  execFileSync('unzip',['-qo','runtime/'+zip,'-d',root,'-x','resources/default_app.asar','locales/*']);
-  execFileSync('unzip',['-qo','runtime/'+zip,'locales/en-US.pak','-d',root]);
-  fs.renameSync(root+'/electron.exe',root+'/Apex Riviera.exe');
-  fs.mkdirSync(app,{recursive:true});
-  fs.writeFileSync(app+'/package.json',JSON.stringify({name:'apex-riviera',version:JSON.parse(fs.readFileSync('package.json','utf8')).version,main:'desktop.cjs'}));
-  execFileSync(process.env.MINGW_CXX||'x86_64-w64-mingw32-g++-posix',[
-    '-std=c++17','-O2','-Wall','-Wextra','-static','-s','-Wl,--no-insert-timestamp',
-    'native/wheel.cpp','-o',app+'/wheel.exe','-ldinput8','-ldxguid','-luser32','-lole32'
-  ],{stdio:'inherit'});
-  for(const file of ['desktop.cjs','wheel-bridge.cjs','preload.cjs','icon.png'])fs.copyFileSync(file,app+'/'+file);
-  fs.copyFileSync(out+'/index.html',app+'/index.html');
-  fs.writeFileSync(root+'/GAME-LICENSES.txt',licenses);
-  fs.copyFileSync('PLAY.txt',root+'/PLAY.txt');
-  // Keep the executable at the root after Extract All. Build a new archive
-  // on each run so a renamed file from an earlier ZIP cannot be retained.
-  const release='Apex-Riviera-'+JSON.parse(fs.readFileSync('package.json','utf8')).version+'-Windows-x64.zip';
-  const stage=fs.mkdtempSync('out/package-');
-  execFileSync('zip',['-q','-r','-3','../../'+stage+'/'+release,'.'],{cwd:root});
-  fs.renameSync(stage+'/'+release,release);
-  fs.rmdirSync(stage);
-  console.log('Packaged',release);
+  const {packageWindows}=await import('./windows-package.mjs');
+  await packageWindows('runtime/'+zip,licenses);
 }

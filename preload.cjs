@@ -17,6 +17,15 @@ if (process.isMainFrame) {
       if (!value) { token = latest = null; sending = false; }
       ipcRenderer.send('riviera-wheel:enable', value);
     },
+    async confirm(level) {
+      if (!token || ![.25, .5, 1].includes(level)) return false;
+      sending = false;
+      return ipcRenderer.invoke('riviera-wheel:confirm', level, token);
+    },
+    revoke() {
+      sending = false;
+      ipcRenderer.send('riviera-wheel:revoke');
+    },
     force(value) {
       if (!Number.isFinite(value)) {
         if (sending) ipcRenderer.send('riviera-wheel:force', null);

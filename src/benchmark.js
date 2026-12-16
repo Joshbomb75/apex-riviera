@@ -74,6 +74,7 @@ class GpuTimer {
   }
   dispose(){
     const {gl,ext}=this;
+    this.gl=null;
     if(!ext)return;
     this.ext=null;
     if(this.active){

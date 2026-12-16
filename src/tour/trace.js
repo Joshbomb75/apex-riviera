@@ -3,11 +3,15 @@
 import {launch,split,merge,length} from '../dive/course.js'
 import {step} from '../session.js'
 import {crossedAt} from '../stewards.js'
+import {readSlot,writeProgress} from '../storage.js'
 const names=['','Ice Slot','Current Channel']
 // Preserve non-finite samples for validation, normalize signed zero for JSON.
 const round=n=>Math.round(n*10000)/10000+0
 const channels=['x','y','heading','pitch','bank','steer']
 const cap=90
+// Up to 1,440 frames with eight values rounded to four decimal places.
+const ghostLimit=128*1024
+const reference=({route,split,merge,frames})=>({route,split,merge,frames})
 const time=t=>t.toFixed(3)+' s'
 const signed=t=>(t<=-.0005?'−':t>=.0005?'+':'')+time(Math.abs(t))
 
@@ -49,8 +53,8 @@ export class DiveGhost {
     this.key='riviera-dive-ghost-21-'+[+inTour,+race.wet,+race.assist,race.cars.length,race.totalLaps].join('')
     try{
       this.storage=storage??localStorage
-      const r=JSON.parse(this.storage.getItem(this.key)??null)
-      if(valid(r))this.best=r
+      const r=readSlot(this.storage,this.key,ghostLimit)
+      if(valid(r))this.best=reference(r)
     }catch{this.unavailable=true}
     this.before=race.player.s
     this.lap=race.lap
@@ -91,7 +95,7 @@ export class DiveGhost {
       if(!valid(r)){this.banner=null;return}
       this.banner={run:r,until:race.time+4}
       this.runs.push({run:r,reference:this.reference})
-      if(!this.best||r.merge<this.best.merge){this.best=r;this.changed=true}
+      if(!this.best||r.merge<this.best.merge){this.best=reference(r);this.changed=true}
     }
   }
   // Sample once per display frame, independent of physics and replay rates.
@@ -103,7 +107,7 @@ export class DiveGhost {
   }
   save(){
     if(!this.changed)return
-    try{this.storage.setItem(this.key,JSON.stringify(this.best))}
+    try{writeProgress(this.storage,this.key,this.best,ghostLimit)}
     catch{this.unavailable=true}
   }
   show(race){

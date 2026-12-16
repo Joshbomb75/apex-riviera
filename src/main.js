@@ -7,7 +7,8 @@ import {lapLab} from './lab/lab.js';
 import {flightEvent,flightInput} from './flight/event.js';
 import {worldTour} from './tour/menu.js';
 import {seasonMenus} from './seasonMenu.js';
-import {loadSave} from './saves.js';
+import {watchGraphics} from './recovery.js';
+import {loadSave,saveRoad} from './saves.js';
 import {Keyboard,bindings} from './keyboard.js';
 import {eventFor,practice,qualify,classify} from './championship.js';
 import {DrivingWheel,wheelDefaults,wheelMenus} from './drivingWheel.js';
@@ -36,7 +37,7 @@ const app=navigator.userAgent.includes('Electron/');
 // Keep the original 0.7 records available if the player returns to that release.
 const prefs='riviera-08';
 const music=new Music();
-addEventListener('pagehide',()=>music.dispose(),{once:true});
+addEventListener('pagehide',()=>{music.dispose();audio?.dispose()},{once:true});
 const feedback=new Feedback(),tyrePanel=gripDisplay(el('grip'));
 const defaults={...wheelDefaults,...baseline,venue:"azur",chassis:0,livery:0,distance:3,golden:false,dynamic:false,startingTyre:"Medium",manual:false,coach:false,radio:true,helmet:false,dirt:true,hud:true,
   damage:false,preset:2,shadows:-1,mirrors:-1,reflections:-1,taa:true,goal:60,quality:2,profile5060:true,scale:1,seat:0,reach:0,apex:1,abs:true,tc:true,nintendo:false,rumble:.5,telemetry:false,deadzone:.08,view:0,motion:1,fov:63,assist:true,halo:0,volume:70,music:60,song:0,favourites:0,replayMusic:false,fps:false,wet:true,blur:.65,films:true};
@@ -63,7 +64,7 @@ function save(){
   if(tour)return; // Temporary test conditions never change the player's save.
   if(best!=null&&!worldConditions)records[surface()]=best;
   const current=worldConditions?{...settings,...worldConditions}:settings;
-  try{localStorage.setItem(prefs,JSON.stringify({settings:current,records,qualifications,cup:history,season}));saveFailed=false}
+  try{saveRoad(localStorage,prefs,{settings:current,records,qualifications,cup:history,season});saveFailed=false}
   catch{saveFailed=true}
   el('saveWarning').hidden=!saveFailed;
 }
@@ -154,8 +155,16 @@ function footer(){
     ?hint(['Navigate','LS / D-pad'],['Throttle','RT'],['Brake','LT'],['Camera','Y'],['Select','A'],['Back','B'])
     :hint(['Steer',key('KeyA'),key('KeyD')],['Throttle',key('KeyW')],['Brake',key('KeyS')],['Camera',key('KeyC')],['Select','Enter'],['Back','Esc']);
 }
-function buttonLabel(name,art,value){
-  return (art?icon(art):'')+name+'<i>'+(value!==undefined?icon('next')+value:'')+icon('next')+'</i>';
+function buttonLabel(button,name,art,value){
+  // Only the built-in icons are markup. Keep labels and option values as text.
+  button.innerHTML=art?icon(art):'';
+  const arrows=document.createElement('i');
+  if(value!==undefined){
+    arrows.innerHTML=icon('next');
+    arrows.append(value);
+  }
+  arrows.insertAdjacentHTML('beforeend',icon('next'));
+  button.append(name,arrows);
 }
 const inPicker=id=>id==='venues'||id==='raceSetup';
 function panel(id,title,sub,options,extra='',note='',which=0){
@@ -186,7 +195,7 @@ function panel(id,title,sub,options,extra='',note='',which=0){
   options.forEach(([name,action,art,value],i)=>{
     const b=document.createElement('button');
     if(value!==undefined)b.className='option';
-    b.innerHTML=buttonLabel(name,art,value);
+    buttonLabel(b,name,art,value);
     const pointerFocus=()=>{
       if(id==='venues')pads.suspendRepeat();
       if(i!==selected)focus(i);
@@ -213,6 +222,7 @@ const linkHelp=['Controls',()=>help(false),'help'];
 const linkHome=['Main menu',()=>home(),'back'];
 function home(which=lastHome){
   refreshRoad();
+  hud.reset();
   audio.releaseSession();
   lab.start(null);
   session=new Session(g.track,false,settings.wet);
@@ -260,6 +270,7 @@ function series(index=0){
 // set of shadow maps, temporal history buffers and scenery. Keep menus,
 // audio, keyboard/gamepad bindings and the animation loop alive.
 function visit(venue,ready){
+  if(graphicsLost())return;
   g.preview?.clear();
   if(venue===g.track.id){refreshRoad();ready();return}
   save();
@@ -269,6 +280,7 @@ function visit(venue,ready){
   el('status').textContent='Preparing '+venueName(venue);
   el('panel').hidden=true;
   requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    if(graphicsLost())return;
     try{
       recording=film=null;
       audio.releaseSession();
@@ -352,12 +364,14 @@ function previewCircuit(i){
     info.lighting==='changing'?'Dry qualifying. A shower and a drying line during the race.':info.controls||courseCard(id).description;
   // Keep even the dimmed actions consistent with the course in view.
   const start=commands.children[primary],type=commands.children[formatRow],weather=commands.children[weatherRow];
-  start.innerHTML=buttonLabel('Start '+(special?'event':info.weekend?'race':format),'race');
+  buttonLabel(start,'Start '+(special?'event':info.weekend?'race':format),'race');
   start.querySelector('i').prepend(info.distance);
   type.hidden=!!special;
-  type.innerHTML=type.hidden?'':buttonLabel('Format','time',format);
+  if(type.hidden)type.replaceChildren();
+  else buttonLabel(type,'Format','time',format);
   weather.hidden=id==='orbit';
-  weather.innerHTML=weather.hidden?'':buttonLabel('Conditions',info.lighting==='wet'?'rain':'sun',info.conditions);
+  if(weather.hidden)weather.replaceChildren();
+  else buttonLabel(weather,'Conditions',info.lighting==='wet'?'rain':'sun',info.conditions);
 }
 // Retain the buttons through confirmation and Back. Their opacity can then
 // transition in place, and an unmoved pointer can't steal the new focus.
@@ -617,6 +631,7 @@ function pitMenu(index=0){
     'Call before the pit entry. The crew takes over at 60 km/h. Choose a new compound before entry.',index);
 }
 function pause(){
+  if(graphicsLost())return;
   photo.close();
   if(mode==='sky'||mode==='skyReplay'){flight.pause();return}
   if(mode==='film'){
@@ -700,8 +715,8 @@ function nextTest(){
   const {event,course,name,label,venue,wet}=schedule[results.length];
   if(event){
     flight=event;
-    flight.surveyLap({course,wet},results.length+1,rows=>{
-      if(!rows){endTour(false);return}
+    flight.surveyLap({course,wet},results.length+1,(rows,message)=>{
+      if(!rows){endTour(false,message);return}
       results.push({name,label,stats:rows.at(-1),sectors:rows.slice(0,-1)});
       nextTest();
     });
@@ -715,7 +730,7 @@ function nextTest(){
     testPerformance();
   });
 }
-function endTour(completed){
+function endTour(completed,message=''){
   const {original,results,seven,homeIndex}=tour;
   benchmark?.dispose();
   benchmark=null;
@@ -726,7 +741,10 @@ function endTour(completed){
     audio.setWet(settings.wet);
     best=records[surface()];
     home(homeIndex);
-    if(!completed)testMenu();
+    if(!completed){
+      testMenu();
+      if(message)el('note').textContent=message;
+    }
     if(completed){
       lastReport={...tourReport(results,settings,g.renderer.domElement),csv:exportResults(results,settings,g.renderer.domElement),tour:true,seven,goal:settings.goal};
       previousReport(0);
@@ -1034,6 +1052,12 @@ function drive(){
   audio.start();audio.setVolume(settings.volume/100);
 }
 function start(solo,short=false,stage,round=null,timing=false){
+  // The hidden buttons and their keyboard actions can capture the session
+  // being restarted. The next panel rebuilds both lists.
+  list=[];
+  commands.replaceChildren();
+  hud.reset();
+  audio.releaseSession();
   if(!timing&&round==null&&(!stage||stage==='race'))recent.remember(settings.venue,solo,stage==='race');
   const grid=round!=null?season.qualifying?.grid:qualifications[surface()]?.grid;
   if(stage==='world')best=null;
@@ -1163,6 +1187,7 @@ addEventListener('keydown',e=>{
 addEventListener('keyup',e=>keys.delete(keyboard.action(e.code)));
 addEventListener('blur',()=>{keys.clear();wheel.stop(true);if(!photo.active)pause()});
 function resized(){
+  if(graphicsLost())return;
   dirty=true;
   if(mode==='display'||mode==='advanced')setup(mode,selected);
   // A replacement renderer can receive resize after this listener.
@@ -1326,6 +1351,7 @@ function soundtrack(){
   return 'off';
 }
 function loop(now){
+  if(graphicsLost())return;
   music.update(soundtrack(),settings);
   if(mode==='loading'||document.hidden){requestAnimationFrame(loop);return}
   readPad(now);
@@ -1367,7 +1393,7 @@ function loop(now){
   const menu=['home','weekend','venues','raceSetup','car','cup','resetCup'].includes(mode)||(['settings','help','display','advanced','driving','garage','sound'].includes(mode)&&prev==='home');
   if(running){
     const input=controls();
-    const laps=session.laps.length;
+    const laps=session.completedLaps;
     acc+=dt;
     while(acc>=step){
       const moving=session.countdown<=0;
@@ -1381,7 +1407,7 @@ function loop(now){
       if(session.finishTime!==null)break;
     }
     if(session.stage==='world')best=session.bestLap;
-    else if(session.laps.length>laps&&session.lapValid.at(-1)!==false&&!benchmark&&!session.weather){
+    else if(session.completedLaps>laps&&session.lapValid.at(-1)!==false&&!benchmark&&!session.weather){
       const lapTime=session.laps.at(-1);
       if(session.round!=null&&session.stage==='practice'&&practice(season,lapTime))save();
       if(!best||lapTime<best){
@@ -1436,7 +1462,23 @@ function loop(now){
 }
 // Release the previous scene before allocating the other circuit. Keep the
 // road save, calibration and the single input/animation loop alive.
-const flightOptions={settings,key,panel,keys,
+const graphicsLost=watchGraphics({
+  nintendo:()=>settings.nintendo,
+  stop(){
+    mode='loading';
+    keys.clear();
+    wheel.stop(true);
+    wheel.bridge?.enable(false);
+    feedback.stop();
+    audio?.dispose();
+    music.dispose();
+    flight.interrupt();
+    benchmark?.dispose();
+    benchmark=null;
+    photo.close();
+  }
+});
+const flightOptions={settings,key,panel,keys,graphicsLost,
   onStart:id=>recent.remember(id),
   home:(quick=false)=>paddock(quick?primary:setupRow),
   activate(id){
@@ -1447,6 +1489,7 @@ const flightOptions={settings,key,panel,keys,
     last=performance.now();
   },
   swap(title,ready,failed,returning=false){
+    if(graphicsLost())return;
     g?.preview?.clear();
     mode='loading';
     keys.clear();wheel.stop();audio.setVolume(0);
@@ -1454,6 +1497,7 @@ const flightOptions={settings,key,panel,keys,
     el('panel').hidden=el('hud').hidden=true;
     el('status').textContent=title;
     requestAnimationFrame(()=>requestAnimationFrame(async()=>{
+      if(graphicsLost())return;
       try{
         lab.start(null);
         audio.releaseSession();

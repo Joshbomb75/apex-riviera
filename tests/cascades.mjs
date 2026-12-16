@@ -1,8 +1,37 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {Scene,DirectionalLight,PerspectiveCamera,ShaderChunk} from 'three'
+import {Scene,DirectionalLight,PerspectiveCamera,ShaderChunk,WebGLRenderTarget} from 'three'
+import {WebGLLights} from 'three/src/renderers/webgl/WebGLLights.js'
 import {applyProfile,profiles,graphicsBudget,activeProfile} from '../src/profile.js'
 import {sunCascades} from '../src/cascades.js'
+
+test('300 Ultra+ to Low cycles reuse the same Three.js light records and release each shadow target',()=>{
+  const scene=new Scene(),sun=new DirectionalLight()
+  sun.castShadow=true
+  scene.add(sun,sun.target)
+  const cascades=sunCascades(scene,sun),lighting=WebGLLights()
+  const ids=new Set(),lights=new Set(),shadows=new Set()
+  let released=0
+  for(let i=1;i<=300;i++){
+    cascades.update(profiles[8])
+    const far=scene.getObjectByName('Outer sun cascade')
+    assert.equal(far.shadow.map,null)
+    far.shadow.map=new WebGLRenderTarget(16,16)
+    far.shadow.map.addEventListener('dispose',()=>released++)
+    lighting.setup([sun,far])
+    ids.add(far.id)
+    lights.add(lighting.state.directional[1])
+    shadows.add(lighting.state.directionalShadow[1])
+    cascades.update(profiles[0])
+    lighting.setup([sun])
+    assert.equal(released,i)
+    assert.deepEqual(scene.children,[sun,sun.target])
+    if(i%100===0)assert.deepEqual([ids.size,lights.size,shadows.size],[1,1,1])
+  }
+  cascades.dispose()
+  assert.equal(released,300)
+})
+
 test('Ultra+ keeps the near light stable and releases the far projection on manual overrides',()=>{
   const settings={}
   applyProfile(settings,profiles[8])

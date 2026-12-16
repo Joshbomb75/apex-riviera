@@ -1,4 +1,5 @@
 import {drivers,duration} from '../session.js'
+import {readSlot,writeProgress} from '../storage.js'
 import {startTour,restoreTour,tourKey,points,schedule,laps,next,standings,roadRound,score} from './series.js'
 
 const symbols={road:'race',air:'wing',orbit:'orbit',dive:'dive'}
@@ -34,16 +35,17 @@ function driversTable(results,table){
 export function worldTour({panel,row,icon,home,launchRoad,launchSpecial}){
   let state=startTour(),notice=''
   const unavailable='Storage unavailable. Tour progress lasts until you close the game.'
+  const tourLimit=16*1024
   try{
-    const data=localStorage.getItem(tourKey)
+    const data=readSlot(localStorage,tourKey,tourLimit)
     if(data){
-      const saved=restoreTour(JSON.parse(data))
+      const saved=restoreTour(data)
       if(saved)state=saved
-      else notice='The previous tour save is invalid. Finish a round to start a new record.'
+      else notice='Previous tour could not be loaded. New progress lasts until you close the game.'
     }
   }catch{notice=unavailable}
   function save(){
-    try{localStorage.setItem(tourKey,JSON.stringify(state));notice=''}
+    try{writeProgress(localStorage,tourKey,state,tourLimit,restoreTour);notice=''}
     catch{notice=unavailable}
   }
   const leave=()=>home()

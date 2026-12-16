@@ -2,7 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Scene} from 'three';
 import {createTrack} from '../src/track.js';
-import {Session,step,duration} from '../src/session.js';
+import {Session,step,duration,recentLapLimit} from '../src/session.js';
+import {WeekendSession} from '../src/weekend.js';
 import {baseline} from '../src/setup.js';
 import {Benchmark} from '../src/benchmark.js';
 import {Trace,Trial,trialKey,LapBook} from '../src/lab/trace.js';
@@ -142,6 +143,7 @@ test('even a very slow trial has bounded storage, precise splits and a mid-lap s
     s.player.s=85+track.length*i*step/time;
     if(i===time/step){
       s.start=s.race.time;
+      s.completedLaps++;
       s.laps.push(time);
       s.lapValid.push(true);
     }
@@ -154,6 +156,57 @@ test('even a very slow trial has bounded storage, precise splits and a mid-lap s
   trial.book.save(trial.key,last);
   assert.ok(db.getItem(trial.key).length<100000);
   assert.equal(new LapBook(db).read(trial.key,track.length).best.time,time);
+});
+
+for(const practice of [false,true])test((practice?'Practice':'Time trial')+' keeps timing after 5,000 laps',()=>{
+  const s=practice?new WeekendSession(track,false,'practice'):new Session(track,true);
+  const db=store(),trial=practice?null:new Trial(s,settings,new LapBook(db));
+  s.countdown=0;
+  // Skip the driving between sectors. Session still detects each crossing
+  // and owns the official time, validity, lap counter and notifications.
+  s.race.step=(_,input)=>{s.player.s=input.distance;s.race.time=input.time};
+  function cross(distance,time){
+    s.tick({distance,time});
+    trial?.tick();
+  }
+  const line=85,length=track.length;
+  cross(line,1);
+  const seconds=n=>n===1?52:n===5000?51:n%5===4?46:60+n%3;
+  for(let n=1;n<=5000;n++){
+    const origin=line+(n-1)*length,at=s.start,t=seconds(n);
+    const valid=n%5!==4;
+    if(!valid)s.invalidateLap();
+    cross(origin+length/3,at+t/3);
+    cross(origin+2*length/3,at+t*2/3);
+    cross(line+n*length,at+t);
+    assert.equal(s.completedLaps,n);
+    assert.equal(s.lap,n+1);
+    assert.equal(s.laps.length,Math.min(n,recentLapLimit));
+    assert.equal(s.lapValid.length,s.laps.length);
+    assert.equal(s.laps.at(-1),t);
+    assert.equal(s.lapValid.at(-1),valid);
+    assert.equal(s.message,'Lap '+n+'   /   '+(valid?duration(t):'Invalid'));
+    assert.equal(s.bestLap,n===5000?51:52);
+    if(trial){
+      assert.equal(trial.invalid,!valid);
+      assert.equal(trial.origin,line+n*length);
+      assert.equal(trial.pair.best.time,s.bestLap);
+    }
+  }
+  assert.equal(s.finishTime,null);
+  const recent=Array.from({length:recentLapLimit},(_,i)=>5001-recentLapLimit+i);
+  assert.deepEqual(s.laps,recent.map(seconds));
+  assert.deepEqual(s.lapValid,recent.map(n=>n%5!==4));
+  if(trial){
+    const saved=new LapBook(db).read(trial.key,length);
+    assert.equal(saved.best.time,51);
+    assert.equal(saved.reference.time,52);
+    assert.deepEqual(saved.best.sectors,[17,17,17]);
+    const midpoint=line+5000*length+length/2;
+    cross(midpoint-10,s.start+25.5);
+    assert.ok(Math.abs(trial.ghost().s-midpoint)<1e-6);
+    assert.ok(trial.delta>0);
+  }
 });
 
 test('ghost geometry follows all three cars and cleans up between views',()=>{

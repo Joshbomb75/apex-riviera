@@ -1,3 +1,5 @@
+import {mkdtempSync} from 'node:fs';
+import {tmpdir} from 'node:os';
 import { _electron } from 'playwright-core';
 import {resolve} from 'node:path';
 import assert from 'node:assert/strict';
@@ -5,7 +7,7 @@ const app=await _electron.launch({
   executablePath:resolve('runtime/linux/electron'),
   args:['--no-sandbox','--ozone-platform=headless','--enable-unsafe-swiftshader',
     '--use-angle=swiftshader','--use-gl=angle','--disable-dev-shm-usage',
-    '--user-data-dir=/tmp/apex-electron-bench',resolve('out/Apex-Riviera/resources/app')],
+    '--user-data-dir='+mkdtempSync(resolve(tmpdir(),'apex-test-')),resolve('dist/app.asar')],
   timeout:40000
 });
 try{

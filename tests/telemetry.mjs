@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Benchmark,recommend} from '../src/benchmark.js';
+import {LapTest} from '../src/flight/lapTest.js';
 
 const close=(actual,expected)=>assert.ok(Math.abs(actual-expected)<.00001,actual+' vs '+expected);
 
@@ -112,4 +113,27 @@ test('GPU timer releases queries on cancellation or context loss and degrades gr
   b.update(2);b.beginFrame();b.endFrame();b.update(.01);
   assert.equal(b.result().gpuMs,null);
   assert.equal(b.result().mean,100);
+});
+
+test('Stalls and cancellation release pending GPU queries from every lap sector',()=>{
+  const race={player:{s:0},finishTime:null};
+  for(const cancel of [false,true]){
+    const gl=mockGL(),lap=new LapTest(gl,60,{launch:400,landing:1000,length:2500},['A','B','C','D']);
+    race.player.s=0;
+    lap.update(2,race);
+    for(const s of [0,600,950,1500]){
+      race.player.s=s;
+      lap.update(.1,race);
+      lap.beginFrame(race);
+      if(!cancel||s!==1500)lap.endFrame();
+    }
+    assert.equal(gl.queries.size,4);
+    if(cancel)lap.dispose();
+    else assert.equal(lap.update(21,race),true);
+    assert.equal(gl.queries.size,0);
+    assert.equal(gl.active,null);
+    assert.ok(lap.sections.every(s=>s.timer.gl===null));
+    assert.equal(lap.result(),null);
+    lap.dispose();
+  }
 });

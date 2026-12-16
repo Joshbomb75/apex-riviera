@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {createTemporal} from '../src/temporal.js';
+import {createOptics} from '../src/optics.js';
 import {VisorState} from '../src/visor.js';
 
 function rig(){
@@ -21,6 +22,63 @@ function rig(){
   };
   return {camera,model,frame,settings,tick};
 }
+
+// Capture actual Three targets, uniforms and drawables, without needing a GPU.
+function effects(){
+  const {camera,frame,settings,tick}=rig();
+  const scene=new T.Scene(),resources=new Set();
+  const renderer={
+    extensions:{has:()=>true},
+    setRenderTarget(target){if(target)resources.add(target)},
+    render(mesh){
+      if(mesh.isMesh){resources.add(mesh.material);resources.add(mesh.geometry)}
+    }
+  };
+  const optics=createOptics(renderer);
+  Object.assign(settings,{quality:3,preset:8,wet:false});
+  optics.resize(3,3840,2160);
+  function draw(){
+    tick();
+    optics.render(scene,camera,frame.dt,settings,'drive',0,frame);
+  }
+  draw();
+  return {optics,draw,resources,settings};
+}
+
+test('switching Ultra+ directly to Low releases the transport image before another frame',()=>{
+  const {optics,draw,resources}=effects();
+  const image=[...resources].find(x=>x.width===1920&&x.height===1080);
+  const composite=[...resources].find(x=>x.uniforms?.transport);
+  const transport=[...resources].find(x=>x.uniforms?.traceReflections);
+  let releases=0;
+  image.addEventListener('dispose',()=>releases++);
+  assert.equal(composite.uniforms.transport.value,image.texture);
+  optics.resize(0,1350,760);
+  assert.equal(releases,1);
+  assert.deepEqual([image.width,image.height],[1,1]);
+  assert.equal(composite.uniforms.transport.value,null);
+  assert.equal(transport.uniforms.src.value,null);
+  assert.equal(transport.uniforms.sunShadows.value,null);
+  optics.resize(3,3840,2160);
+  draw();
+  assert.deepEqual([image.width,image.height],[1920,1080]);
+  assert.equal(composite.uniforms.transport.value,image.texture);
+  optics.dispose();
+});
+
+test('leaving the circuit releases every drawn post-processing resource exactly once',()=>{
+  const {optics,draw,settings,resources}=effects();
+  draw(); // swap the history and exposure buffers
+  settings.wet=true;
+  for(let i=0;i<30;i++)draw();
+  settings.tear++;
+  draw();
+  const released=new Map();
+  for(const item of resources)item.addEventListener('dispose',()=>released.set(item,(released.get(item)||0)+1));
+  optics.dispose();
+  optics.dispose();
+  for(const item of resources)assert.equal(released.get(item),1,item.type||item.constructor.name);
+});
 
 test('subpixel sampling preserves the mirror projection and rejects cuts, pauses and scene changes',()=>{
   const {frame,settings,camera,tick}=rig();

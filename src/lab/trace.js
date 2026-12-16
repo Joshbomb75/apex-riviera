@@ -4,11 +4,13 @@ import {getChassis} from '../constructor.js';
 import {baseline,tuning} from '../setup.js';
 import {crossedAt} from '../stewards.js';
 import {step} from '../session.js';
+import {readSlot,writeProgress} from '../storage.js';
 
 const channels=['x','yaw','steer','speed','pitch','roll','throttle','brake'];
 const switches=['assist','abs','tc','manual'];
 const clamp=(v,l,h)=>Math.min(h,Math.max(l,v));
 const frameBytes=20,maxSamples=1800;
+const pairLimit=100000;
 const every=Math.round(1/(step*15));
 
 function setupOf(settings){
@@ -140,15 +142,12 @@ export class LapBook {
     if(cached?.length===length)return cached;
     const pair={last:null,reference:null,best:null,length,persisted:true};
     try{
-      const raw=this.store.getItem(key);
-      if(raw&&raw.length<100000){
-        const saved=JSON.parse(raw);
-        if(saved.key===key&&saved.length===length){
-          for(const k of ['last','reference']){
-            try{pair[k]=unpack(saved[k],length)}catch{}
-          }
-          pair.best=faster(pair.last,pair.reference);
+      const saved=readSlot(this.store,key,pairLimit);
+      if(saved?.key===key&&saved.length===length){
+        for(const k of ['last','reference']){
+          try{pair[k]=unpack(saved[k],length)}catch{}
         }
+        pair.best=faster(pair.last,pair.reference);
       }
     }catch{pair.persisted=false}
     this.cache.set(key,pair);
@@ -160,7 +159,7 @@ export class LapBook {
     pair.last=last;
     pair.best=faster(last,pair.reference);
     try{
-      this.store.setItem(key,JSON.stringify({key,length:last.length,last:pack(last),reference:pack(pair.reference)}));
+      writeProgress(this.store,key,{key,length:last.length,last:pack(last),reference:pack(pair.reference)},pairLimit);
       pair.persisted=true;
     }catch{pair.persisted=false}
     return pair;
@@ -222,7 +221,7 @@ export class Trial {
         }else this.marker=null;
       }
       this.start=s.start;
-      this.origin=this.line+s.laps.length*this.length;
+      this.origin=this.line+s.completedLaps*this.length;
       this.setup=setupOf(this.settings);
       this.mixed=false;
       this.splits=[];

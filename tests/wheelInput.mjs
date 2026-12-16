@@ -180,6 +180,7 @@ test('saved profiles are rebuilt from known fields with no force feedback permis
   raw.steer.left = 0
   assert.deepEqual(clean,p)
   for (const bad of [null, {}, false, {...p,version:2}, {...p,name:'  '}, {...p,name:'Wheel\0'}, {...p,axes:1},
+    {...p,name:'Wheel\x7f'}, {...p,name:'Wheel\x84'}, {...p,name:'Wheel\u202e'}, {...p,name:'Wheel\u2066'},
     {...p,steer:null}, {...p,steer:{...p.steer,axis:4}}, {...p,steer:{...p.steer,center:Infinity}},
     {...p,steer:{...p.steer,right:.85}}, {...p,steer:{...p.steer,left:.11}},
     {...p,brake:p.throttle}, {...p,brake:{...p.brake,axis:p.steer.axis}},

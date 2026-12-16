@@ -25,9 +25,10 @@ try{
   await page.addInitScript(()=>{
     localStorage.setItem('riviera-06',JSON.stringify({settings:{wet:false,films:false,manual:true,volume:0},records:{'azur-dry':84.123}}));
     let receive,enabled=false;
-    window.sent=[];
+    window.sent=[];window.consent=[];window.allow=false;
     window.sample={name:'Rig <axis>',connected:true,axes:[0,1,1],buttons:[false,false],ffb:true,active:false};
-    window.rivieraWheel={native:true,subscribe:f=>receive=f,enable:on=>enabled=on,force:n=>window.sent.push(n)};
+    window.rivieraWheel={native:true,subscribe:f=>receive=f,enable:on=>enabled=on,force:n=>window.sent.push(n),
+      confirm:async n=>{window.consent.push(n);return window.allow},revoke:()=>window.consent.push(0)};
     // Provide a fresh mock bridge sample before each game poll. A timer
     // starved by a slow CI frame can look like a disconnected wheel.
     function sample(){
@@ -62,6 +63,11 @@ try{
   assert.equal(await page.locator('#forceLevel').textContent(),'Off');
   await click('Force feedback');
   await click('Enable 2.5%');
+  assert.equal(await page.locator('#forceLevel').textContent(),'Off');
+  assert.deepEqual(await page.evaluate(()=>window.consent),[.25,0]);
+  await page.evaluate(()=>window.allow=true);
+  await click('Force feedback');
+  await click('Enable 2.5%');
   assert.equal(await page.locator('#forceLevel').textContent(),'2.5%');
   if(process.env.CAPTURE)await page.screenshot({path:'/tmp/wheel-menu.jpg'});
   assert.deepEqual(await page.evaluate(()=>window.sent),[]);
@@ -77,6 +83,7 @@ try{
   await page.waitForSelector('#panel.pause');
   assert.match(await page.locator('#note').textContent(),/Wheel disconnected/);
   assert.equal(await page.evaluate(()=>window.sent.at(-1)),null);
+  assert.deepEqual(await page.evaluate(()=>window.consent),[.25,0,.25,0]);
   await open();
   await page.waitForFunction(()=>document.querySelector('#wheelStatus')?.textContent==='Calibrated');
   assert.equal(await page.locator('#forceLevel').textContent(),'Off');

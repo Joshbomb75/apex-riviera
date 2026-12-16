@@ -12,6 +12,19 @@ npm test
 npm run build
 ```
 
+## 4.10.1 security and memory stability
+
+See the [local evidence and remaining checks](security-and-memory.md). Keep the published download and README on the last verified release until a candidate has passed the release process.
+
+- Run `npm test` for the 300-cycle shadow test, direct graphics downgrade, stalled laps and query cleanup, 5,000-lap histories, saved progress, wheel consent, helper identity and release checks. The local menu checks require `npm run build` first.
+- With `CHROME` set to a WebGL 2 browser, run `npm run test:disposal`, `npm run test:recovery`, `node tests/race-retention.mjs`, `node tests/photo-play.mjs`, `node tests/audio-idle.mjs` and `npm run test:wheel`. The recovery fixture uses real WebGL loss events with small test renderers. The disposal and restart tests create game scenes and force garbage collection. Run `node tests/shadow-fade.mjs` and `node tests/transport-play.mjs` for the rendered preset comparisons.
+- Run `node scripts/security-check.mjs audit` with access to the npm registry. Use Node’s `--use-env-proxy` option when required by the environment. This covers both the lockfile and the separate Electron runtime. The hosted workflow also evaluates JavaScript and C++ CodeQL findings. An unavailable scanner, incomplete inventory or reported security finding prevents release.
+- On Windows, extract the exact candidate into a fresh folder. Test a clean profile and an upgrade from 4.9.1. Check focus and confirmation on a real DirectInput device. Test unplugging, sleep, graphics interruption and quit. Record a 60-minute session with hardware counters as described in the [hardware checklist](security-and-memory.md#evidence-before-release). Keep simulated and physical results separate.
+
+The branch workflow runs security checks alongside packaging. Only the tested ZIP can proceed through the Windows job and evidence checks. Tagged releases additionally attest the ZIP and checks record. The record is outside the ZIP. Keep signing credentials outside untrusted jobs and update the signature expectations when a publisher identity is configured.
+
+After publishing a candidate, download the three assets into the release checkout. Run `node scripts/release-evidence.mjs report Apex-Riviera-4.10.1-Windows-x64.zip` with the release version substituted as needed. Review the output against that run, put it under `releases/checks/<version>.md`, and link it from the release notes. Add one plain **Security checks** link on the README line under the matching download. Keep any additional hardware notes dated. Run `node scripts/check-download.mjs` to cross-check the public bytes, hash and report.
+
 ## 4.10 live circuit selection
 
 After building, set `CHROME` to your Chrome or Chromium executable. Use a WebGL 2 browser for the selector tests.
@@ -109,9 +122,12 @@ curl -fL https://github.com/electron/electron/releases/download/v45.7.0/electron
 npm run package
 version=$(node -p "require('./package.json').version")
 unzip -tq "Apex-Riviera-$version-Windows-x64.zip"
+node tests/package.mjs "Apex-Riviera-$version-Windows-x64.zip"
 ```
 
-The portable build uses an unmodified runtime executable with a new filename. The game itself is unsigned. The Linux desktop and benchmark smoke tests in tests/ are optional. They expect the matching Electron Linux x64 archive extracted under runtime/linux/ and the unpacked app directory from npm run package.
+The unsigned launcher includes the ASAR header digest and disables the Node inspector, environment options and RunAsNode. Electron’s file handler is needed to load the local game from the archive. The Windows test connects to a loopback-only renderer session with a temporary profile. The packaged game does not enable debugging for ordinary launches.
+
+Each package gets a clean staging directory and a checked ZIP manifest. The optional desktop and benchmark checks use the matching Linux Electron runtime under `runtime/linux/` and `dist/app.asar` from `npm run package`.
 
 ```sh
 node tests/desktop.mjs
@@ -122,9 +138,9 @@ On release tags, GitHub Actions packages the game, checks the archive, then laun
 
 ## Check the published download
 
-After the Windows job publishes a release, use the ZIP and matching `.sha256` from that GitHub release. A local build can have a different checksum. Update the [front page](../README.md) with the published version, filenames, links and SHA-256. Keep the latest release link separate.
+After the Windows job publishes a release, use the ZIP and matching `.sha256` from that GitHub release, plus the accompanying `.checks.json` starting with 4.10.1. A local build can have a different checksum. Update the [front page](../README.md) with the published version, filenames, links and SHA-256. Keep the latest release link separate.
 
-Run `node scripts/check-download.mjs` from the repository root. It streams both public assets from the links in the README and compares the archive digest with the checksum file and the printed hash. If you already downloaded both files, run `node scripts/check-download.mjs /path/to/downloads` for the same check offline.
+Run `node scripts/check-download.mjs` from the repository root. It streams both public assets from the links in the README and compares the archive digest with the checksum file and the printed hash. If you already downloaded the release assets, run `node scripts/check-download.mjs /path/to/downloads` for the same check offline.
 
 ## Where to make changes
 

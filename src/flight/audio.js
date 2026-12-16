@@ -18,7 +18,7 @@ export class FlightAudio {
   start() {
     if (!globalThis.AudioContext) return
     if (this.mix) {
-      this.mix.ctx.resume()
+      this.mix.start()
       return
     }
     const mix=new RaceAudio(length)
@@ -176,11 +176,11 @@ export class FlightAudio {
     }
     if (!(dt>0)) return
     const p=race.player, airborne=Number(p.air), inside=view===0
+    if (mix.volume!==volume) mix.setVolume(volume)
     this.events(race,p,dt)
     this.muted=false
     mix.trackLength=race.route?.length??length
     if (mix.wet!==race.wet) mix.setWet(race.wet)
-    if (mix.volume!==volume) mix.setVolume(volume)
     // Preserve a stable identity for RaceAudio's shift and impact detectors.
     // In particular, never attach audio state to a live car or replay frame.
     const d=this.driver, tyres=p.air ? null : race.road?.cars[p.id]
@@ -240,8 +240,7 @@ export class FlightAudio {
   dispose() {
     if (!this.mix) return
     this.mute()
-    this.mix.output.disconnect()
-    if (this.mix.ctx.state!=='closed') this.mix.ctx.close()
+    this.mix.dispose()
     this.mix=this.driver=this.race=this.rivals=null
     this.ground=this.servo=this.drive=this.wingPan=this.airflow=this.vortex=this.shudder=null
   }

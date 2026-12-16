@@ -3,12 +3,13 @@ import {getChassis} from '../constructor.js';
 import {duration} from '../session.js';
 import {LapBook,Trial} from './trace.js';
 import {signed,colour,sectionsFor,analysis,inspect} from './analysis.js';
+import {readSlot} from '../storage.js';
 
 const id='riviera-trial-controls-14';
 function preferences(){
   const saved={ghost:true,delta:true};
   try{
-    const parsed=JSON.parse(localStorage.getItem(id));
+    const parsed=readSlot(localStorage,id,1024);
     for(const k in saved)if(typeof parsed?.[k]==='boolean')saved[k]=parsed[k];
   }catch{}
   return saved;

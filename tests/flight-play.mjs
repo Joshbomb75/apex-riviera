@@ -19,6 +19,7 @@ window.advance=(seconds=0)=>{
   return {mode,track:g?.track.id,records,settings,roadSpeed:session?.player.speed,roadGear:session?.player.gear,...window.flightFrame};
 };
 window.currentMode=()=>mode;
+window.interruptLap=()=>window.nextFrame(last+301000);
 window.roadRun=()=>[session.stage,session.totalLaps,session.race.wet,!!session.weather];
 `;
 const bundle=await build({
@@ -436,6 +437,12 @@ try{
   assert.equal((await advance()).mode,'skyReport');
   await click('Run again');await advance(6);
   await key('Escape');await mode('focusTest');
+  assert.deepEqual(await orbitSave(),pb);
+  await click('Test full lap');await mode('sky');
+  await advance(6);
+  await page.evaluate(()=>window.interruptLap());await mode('focusTest');
+  assert.match(await text('#note'),/Test incomplete.*Time limit/);
+  assert.doesNotMatch(await text('#choices'),/Export CSV/);
   assert.deepEqual(await orbitSave(),pb);
   await click('Test full lap');await mode('sky');
   await advance(70);await mode('skyReport');

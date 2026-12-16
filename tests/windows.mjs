@@ -1,31 +1,28 @@
 // Exercise the executable from the extracted download on a Windows runner.
 // SwiftShader checks WebGL support without relying on a particular GPU.
-import { _electron } from 'playwright-core';
+import {launchArchive} from './launch-archive.mjs';
+import {extractFile} from '@electron/asar';
 import assert from 'node:assert/strict';
 import {resolve} from 'node:path';
-import {mkdtempSync} from 'node:fs';
 import {readFileSync} from 'node:fs';
-import {tmpdir} from 'node:os';
 
 import {execFileSync} from 'node:child_process';
-assert.deepEqual(JSON.parse(execFileSync(resolve('windows-check/resources/app/wheel.exe'),['--self-test'],{timeout:10000})),{selfTest:true});
+assert.deepEqual(JSON.parse(execFileSync(resolve('windows-check/resources/wheel.exe'),['--self-test'],{timeout:10000})),{selfTest:true});
 console.log('DirectInput initialization and helper self-test passed.');
-const app=await _electron.launch({
-  executablePath:resolve('windows-check/Apex Riviera.exe'),
-  args:['--enable-unsafe-swiftshader','--use-angle=swiftshader',
-    '--user-data-dir='+mkdtempSync(resolve(tmpdir(),'riviera-'))],
-  timeout:90000
-});
+const app=await launchArchive(resolve('windows-check/Apex Riviera.exe'));
 try {
   const errors=[];
-  const page=await app.firstWindow({timeout:90000});
+  const {page}=app;
   page.setDefaultTimeout(180000);
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,600))});
-  const version=await app.evaluate(({app})=>app.getVersion());
+  const {version}=JSON.parse(extractFile(resolve('windows-check/resources/app.asar'),'package.json'));
   assert.equal(version,JSON.parse(readFileSync('package.json','utf8')).version);
   await page.waitForSelector('#panel.home');
-  assert.equal(await page.locator('button').last().innerText(),'QUIT');
+  assert.equal(await page.locator('#choices button').last().innerText(),'QUIT');
+  assert.ok(page.url().endsWith('/resources/app.asar/index.html'));
+  assert.ok((await page.locator('#version').textContent()).startsWith(version));
+  assert.equal(await page.evaluate(()=>typeof window.require),'undefined');
   console.log('Packaged game opened',version,await page.title());
   await page.keyboard.press('Enter');
   await page.waitForSelector('#panel.venues');
@@ -233,6 +230,15 @@ try {
   assert.equal(prefs.manual,true);
   assert.equal(prefs.assist,false);
   console.log('Windows opened the Borealis Sound grid and returned to the main menu.');
+  // Browser-only checks cannot detect an Electron navigation guard that
+  // blocks the controlled reload after a graphics interruption.
+  await page.evaluate(()=>document.querySelector('#world').getContext('webgl2')
+    .getExtension('WEBGL_lose_context').loseContext());
+  await page.waitForSelector('#recovery[open]');
+  await Promise.all([page.waitForEvent('load'),page.keyboard.press('Enter')]);
+  await page.waitForSelector('#panel.home');
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('riviera-08')).settings.manual),true);
+  console.log('Recovered to Home with driving preferences intact.');
   assert.deepEqual(errors,[]);
   console.log('Time trial, tyre telemetry and pause passed on Windows.');
 } finally {

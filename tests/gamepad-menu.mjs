@@ -10,6 +10,11 @@ function createGraphics(el,settings){
   track.setLights=()=>{};
   return {renderer:{domElement:el},track,draw(){},updateSettings(){},changeCar(){},dispose(){}};
 }
+window.checkButtonText=()=>{
+  const button=document.createElement('button');
+  buttonLabel(button,'<b>Race</b>','race','<strong>7</strong>');
+  return [button.textContent,button.querySelectorAll('b,strong').length];
+};
 window.mix=()=>({
   scene:music.current?.scene??'off', fading:music.fading.length,
   volume:audio.output?.gain.value, recorded:recording?.end
@@ -63,6 +68,7 @@ try{
   await page.goto('http://localhost/controller');
   await page.waitForSelector('#panel.home');
   const choices=()=>page.locator('#choices button').allTextContents();
+  assert.deepEqual(await page.evaluate(()=>window.checkButtonText()),['<b>Race</b><strong>7</strong>',0]);
   const menu=await choices();
   assert.equal(menu.length,5);
   for(const [i,name] of ['Race','Conditions','Series','Garage','Settings'].entries())assert.ok(menu[i].startsWith(name));

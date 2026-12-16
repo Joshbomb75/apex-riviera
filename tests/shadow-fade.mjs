@@ -42,7 +42,8 @@ try{
   const errors=[];
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(-500))});
   await page.addScriptTag({content:outputFiles[0].text});
-  for(const dual of [false,true]){
+  const previous=new Map();
+  for(const dual of [false,true,false,true]){
     const [a,b]=await page.evaluate(d=>[window.strip(d,true),window.strip(d,false)],dual);
     assert.deepEqual(errors,[]);
     const radius=dual?158:32;
@@ -53,6 +54,8 @@ try{
     assert.ok(a[Math.floor(radius*.84)]>a[0]+20&&a[Math.floor(radius*.84)]<b[0]-12);
     const jumps=a.slice(1).map((v,i)=>v-a[i]);
     assert.ok(Math.min(...jumps)>=-1&&Math.max(...jumps)<(dual?10:41));
-    console.log(radius+' m shadow, peak edge step',Math.max(...jumps),'out of 255');
+    if(previous.has(dual))assert.deepEqual(a,previous.get(dual),'shadow changed after switching back');
+    else console.log(radius+' m shadow, peak edge step',Math.max(...jumps),'out of 255');
+    previous.set(dual,a);
   }
 }finally{await browser.close()}

@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 4.10.0 | Offline
+Windows x64 | 4.10.1 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -455,12 +455,20 @@ STEERING WHEEL
    then recalibrate. Steering follows your calibrated range linearly.
 
 Optional feedback requires a DirectInput X-axis force actuator supporting
-finite constant force. Begin with 2.5% and a low driver setting. Pause
+finite constant force. Confirm the limit for this wheel in the native
+menu. Choose Cancel to keep feedback off. Your calibration is saved, but
+motor permission ends with this connection. If the helper cannot be
+verified, use keyboard or gamepad instead.
+Begin with 2.5% and a low driver setting. Pause
 immediately if it pulls away from centre. Check Force direction or leave
 feedback off. 10% is the maximum nominal command. Actual torque depends on
 your hardware. Force is idle in menus, pit service and replays. Losing
 focus, unplugging or restarting the game switches feedback off. The game
 pauses if it loses a calibrated wheel while you are driving.
+
+After a graphics interruption the car stops and wheel feedback turns
+off. Choose Return home with Enter, A or a click to reload the game.
+Saved progress remains available. The interrupted race ends.
 
 If DirectInput cannot see your wheel, try Gamepad API and press a wheel
 button. This uses the first non-standard device exposed by the browser.

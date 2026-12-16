@@ -117,13 +117,16 @@ export function raceMap(parent,canvas=document.createElement('canvas')){
         channel.classList.toggle('deep',deep)
       }
     }
+    // Throttle updates within a race without owning its live or replay
+    // surface buffers while this map is hidden.
+    const sameRace=lastRace?.deref()===race
     if(route!==course){
       route=course
       plot=coursePlot(course)
       paintRoute(bg,plot)
       canvas.setAttribute('aria-label',(course.name??(course.dock?'Earthrise':'Borealis Sound'))+' circuit map')
-    }else if(lastRace===race&&jump===cut&&race.time>=lastTime&&race.time-lastTime<1/30-1e-6)return
-    lastRace=race
+    }else if(sameRace&&jump===cut&&race.time>=lastTime&&race.time-lastTime<1/30-1e-6)return
+    if(!sameRace)lastRace=new WeakRef(race)
     lastTime=race.time
     cut=jump
     ctx.clearRect(0,0,380,216)
