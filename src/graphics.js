@@ -18,6 +18,7 @@ import {createRain} from './rain.js';
 import {createCelebration} from './finish.js';
 import {finishCamera} from './finishCamera.js';
 import {openingCamera} from './opening.js';
+import {linePaint} from './linePaint.js';
 import {roadReplayCamera} from './replayCamera.js';
 import * as T from 'three';
 import { createCar, createHelmet } from './car.js';
@@ -387,6 +388,7 @@ export function createGraphics(canvas,settings){
   const rain=createRain(scene);
   const celebration=createCelebration(scene);
   const ghost=createGhost(scene,track);
+  const line=linePaint(scene,track);
   const garage=garageCars(settings);
   let car=garage.update();
   const models=colors.map((color,i)=>i?createCar(color,false,i):car);
@@ -446,7 +448,7 @@ export function createGraphics(canvas,settings){
   updateSettings();
   addEventListener('resize',updateSettings);
   let lastRecovery=-1,lastFrameTime=-1,pendingCar=false;
-  function draw(dt,t,race,lap,menu,behind,film=null,pad=null){
+  function draw(dt,t,race,lap,menu,behind,film=null,pad=null,racingLine='Off'){
     if(pendingCar)replaceCar(!menu||preview.returning||reducedMotion());
     if(!menu)garage.pause();
     if(menu)t=menuTime(t);
@@ -465,10 +467,12 @@ export function createGraphics(canvas,settings){
     const view=photo.active?1:film?.view??settings.view;
     glance.update(photo.active||film||menu||behind?null:pad,dt,settings.deadzone,race);
     const {quality}=settings;
+    track.updateLimit(settings);
     track.updatePit?.(race.cars,t);
     const p=race.cars[0],speed=p.speed;
     const recovery=race.recoveryTime??-1;
     if(lastRace!==race||lastRecovery!==recovery||t<lastFrameTime||t-lastFrameTime>.2){
+      line.reset();
       driver.reset();mirrorTime=latG=longG=camAngle=headRoll=signal=0;lastRace=race;
     }
     lastRecovery=recovery;lastFrameTime=t;
@@ -495,7 +499,7 @@ export function createGraphics(canvas,settings){
     // The hands and wheel are hidden in Garage. Update their final paint
     // once on the next cockpit frame, even if the user skipped the preview.
     if(cockpit)dress(settings.livery);
-    if(cockpit)wheel.userData.update(p.steer,Math.round(speed*3.6),p.gear,p.rpm,lap,p,t,wet,0,settings.motion);
+    if(cockpit)wheel.userData.update(p.steer,speed,p.gear,p.rpm,lap,p,t,wet,0,settings.motion,settings);
     const world=(v,x,y,z)=>v.set(x,y,z).applyQuaternion(car.quaternion).add(car.position);
     const fov=(angle)=>{
       camera.fov=angle;
@@ -612,8 +616,14 @@ export function createGraphics(canvas,settings){
       rain.update(frame);
       rain.visible=true;
     }
-    const tag=menu?'home':behind?'rear':(film?.kind||'drive')+view+(helmetCam?'helmet':'')+'/'+recovery;
+    // Only the main forward pass gets the lesson. Keep the decal out of
+    // the reflection, rear camera, mirrors, previews, replay and photos.
+    const guided=!menu&&!behind&&!film&&(racingLine==='Full lap'||racingLine==='Corners');
+    if(guided)line.show(racingLine,race.wet,p);
+    else line.reset();
+    const tag=menu?'home':behind?'rear':(film?.kind||'drive')+view+(helmetCam?'helmet':'')+'/'+recovery+(guided?racingLine:'');
     renderFrame(renderer,scene,camera,quality>0?optics:null,dt,settings,tag,cockpit?2.4:view===3?5.9:4.4,frame);
+    if(guided)line.hide();
     rain.visible=false;
     track.setReflection(null);
     // Refresh after the main pass so the moving player always casts a shadow.

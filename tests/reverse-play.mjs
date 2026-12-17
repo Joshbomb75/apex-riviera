@@ -2,12 +2,12 @@
 // Only the 3D scene is replaced. Observe distance at draw time, never set it.
 import assert from 'node:assert/strict';
 import {readFileSync as file} from 'node:fs';
-import {build} from 'esbuild';
+import {gameScript} from './browser-renderer.mjs';
 import {chromium} from 'playwright-core';
 
-const source=file('src/main.js','utf8').replace("import {createGraphics} from './graphics.js';", `
+const road=`
 import {createTrack} from './track.js';
-function createGraphics(el,settings){
+export function createGraphics(el,settings){
   const track=createTrack(null,settings.venue);
   track.setLights=()=>{};
   return {renderer:{domElement:el},track,updateSettings(){},dispose(){},
@@ -16,12 +16,24 @@ function createGraphics(el,settings){
       window.position={s,gear,time:race.time};
     }};
 }
-`);
-const bundle=await build({stdin:{contents:source,resolveDir:process.cwd()+'/src'},bundle:true,write:false});
+`
+const script=await gameScript({road,probe:`
+  window.observeResume=()=>{
+    const tick=session.tick;
+    session.tick=function(input,audio){
+      session.tick=tick;
+      const brake=input.brake;
+      tick.call(this,input,audio);
+      const {reverseHeld,reverseReady}=this.player;
+      window.firstStep={brake,reverseHeld,reverseReady};
+    };
+  };
+  window.reverseState=()=>[session.player.reverseHeld,session.player.reverseReady];
+`});
 const style=['style','raceMenu','raceHud'].map(name=>file('src/'+name+'.css','utf8')).join('\n');
 const html=file('src/index.html','utf8').replace(/<meta http-equiv=.*?>/,'')
   .replace('<!--style-->',()=>'<style>'+style+'</style>')
-  .replace('<!--bundle-->',()=>'<script>'+bundle.outputFiles[0].text+'</script>');
+  .replace('<!--bundle-->',()=>'<script>'+script+'</script>');
 
 function devices(kind){
   const settings={wet:false,manual:true,films:false,volume:0,view:1};
@@ -139,11 +151,22 @@ async function drive(browser,kind){
   await page.keyboard.press('Escape');
   const paused=await hold('brake',500);
   assert.equal(paused.timer,(await step(500)).timer);
+  if(kind==='keyboard')await page.evaluate(()=>window.observeResume());
   await click('Resume');
   const resumed=await step(800);
   check(resumed,1,'brake pressed in pause and held on resume');
   assert.equal(resumed.kmh,0);
   await hold('',200);
+  if(kind==='keyboard'){
+    // S navigates down in pause. Unlike a held analogue pedal it cannot
+    // count as a brake press on return, even for a single simulation step.
+    assert.deepEqual(await page.evaluate(()=>window.firstStep),{brake:0,reverseHeld:false,reverseReady:false});
+    assert.deepEqual(await page.evaluate(()=>window.reverseState()),[false,false]);
+    check(await hold('brake',500),1,'first fresh brake after navigating pause');
+    assert.deepEqual(await page.evaluate(()=>window.reverseState()),[true,false]);
+    await hold('',200);
+    assert.deepEqual(await page.evaluate(()=>window.reverseState()),[false,true]);
+  }
   const reverse=await hold('brake',3000);
   check(reverse,-1,'deliberate second brake');
   assert.match(reverse.notice,/reverse/i);

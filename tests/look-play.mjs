@@ -4,7 +4,7 @@
 // Control the frame clock and skip GPU painting except for requested captures.
 import assert from 'node:assert/strict'
 import {mkdirSync,readFileSync} from 'node:fs'
-import {build} from 'esbuild'
+import {gameScript} from './browser-renderer.mjs'
 import {chromium} from 'playwright-core'
 
 const {CHROME='/usr/bin/chromium',COURSE,SHOTS,WIDTH=960}=process.env
@@ -13,14 +13,6 @@ const courses={canyon:'Canyon Flight',fjord:'Frostfjord',orbit:'Earthrise',dive:
 const road=['azur','summit','dune']
 const read=path=>readFileSync(path,'utf8')
 const main=read('src/main.js').replaceAll('requestAnimationFrame(loop)','window.nextFrame=loop')
-  .replace("import {createGraphics} from './graphics.js';",`
-    import {createGraphics as roadGraphics} from './graphics.js'
-    import {createTrack} from './track.js'
-    // In special events only the home menu uses the road scene.
-    const createGraphics=(canvas,settings)=>window.special?
-      {renderer:{domElement:canvas},track:Object.assign(createTrack(null,settings.venue),{setLights(){}}),draw(){},dispose(){}}:
-      roadGraphics(canvas,settings)
-  `)
   .replace('lab.tick(session);','sampleStep(session.player,input);lab.tick(session);')
 // The trajectory-only pass never needs a GPU reflection map or shader warmup.
 const probe=`
@@ -30,8 +22,15 @@ window.currentMode=()=>mode
 window.pan=()=>photo.state?.x
 window.advance=millis=>window.nextFrame(last+millis)
 `
-const bundle=await build({
-  bundle:true,write:false,stdin:{contents:main+probe,resolveDir:process.cwd()+'/src'},
+const probeRenderer=`
+    import {createGraphics as roadGraphics} from './graphics.js'
+    import {createTrack} from './track.js'
+    // In special events only the home menu uses the road scene.
+    export const createGraphics=(canvas,settings)=>window.special?
+      {renderer:{domElement:canvas},track:Object.assign(createTrack(null,settings.venue),{setLights(){}}),draw(){},dispose(){}}:
+      roadGraphics(canvas,settings)
+  `
+const script=await gameScript({main,probe,road:probeRenderer,
   plugins:[{name:'observe-drive',setup(b){
     b.onLoad({filter:/[\\/]src[\\/]flight[\\/]event\.js$/},({path})=>{
       // Leave every argument intact for rendered shots, including traffic.
@@ -55,7 +54,7 @@ const bundle=await build({
 })
 const html=read('src/index.html').replace(/<meta http-equiv=.*?>/,'')
   .replace('<!--style-->',()=>read('dist/index.html').match(/<style>.*?<\/style>/s)[0])
-  .replace('<!--bundle-->',()=>'<script>'+bundle.outputFiles[0].text+'</script>')
+  .replace('<!--bundle-->',()=>'<script>'+script+'</script>')
 
 function controller({course,asphalt,captures}){
   // The clock advances by integer milliseconds, even on a restart.

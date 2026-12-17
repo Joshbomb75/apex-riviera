@@ -1,7 +1,7 @@
 // Stress the real selector in isolation. Only the Home/race renderer is
 // replaced. Capture the actual car, camera and sampled GPU texture during
 // render. menu-live.mjs also drives the unmodified packaged HTML.
-import {build} from 'esbuild';
+import {gameHtml} from './browser-renderer.mjs';
 import {chromium} from 'playwright-core';
 import {readFileSync,writeFileSync,readdirSync,mkdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
@@ -15,12 +15,12 @@ const source=path=>'data:image/jpeg;base64,'+readFileSync(path,'base64');
 const images=Object.fromEntries(readdirSync('media/preview').filter(f=>f.endsWith('.jpg')).map(f=>
   [f.slice(0,-4),source('media/preview/'+f)]));
 assert.equal(Object.keys(images).length,16);
-const main=readFileSync('src/main.js','utf8').replace("import {createGraphics} from './graphics.js';",`
+const road=`
   import * as T from 'three';
   import {createTrack} from './track.js';
   import {circuitPreview} from './circuitPreview.js';
   import {pixelRatio} from './profile.js';
-  function createGraphics(canvas,s){
+  export function createGraphics(canvas,s){
     const renderer=new T.WebGLRenderer({canvas,antialias:true});
     renderer.setPixelRatio(pixelRatio(s,innerWidth,innerHeight,devicePixelRatio));
     renderer.setSize(innerWidth,innerHeight,false);
@@ -62,15 +62,41 @@ const main=readFileSync('src/main.js','utf8').replace("import {createGraphics} f
       return {...renderer.info.memory,error:gl.getError(),lost:gl.isContextLost()};
     };
     window.sizeForStress=width=>renderer.setSize(width,Math.round(width*innerHeight/innerWidth),false);
-    window.elapsed=()=>clock;
     window.releaseProbe=()=>{picker=null};
+    // Start racing directly from Home, without a selector draw to submit
+    // speculative shader links. Observe the real driver calls even on
+    // software renderers that tolerate a link and delete in the same batch.
+    window.unseenPreview=()=>{
+      const link=gl.linkProgram,flush=gl.flush,remove=gl.deleteProgram;
+      let linked=0,deleted=0,early=0;
+      const warm=new Set(),pending=new Set();
+      gl.linkProgram=function(p){
+        link.call(this,p);
+        linked++;
+        warm.add(p);
+        pending.add(p);
+      };
+      gl.flush=function(){
+        flush.call(this);
+        pending.clear();
+      };
+      gl.deleteProgram=function(p){
+        if(pending.has(p))early++;
+        if(warm.has(p))deleted++;
+        remove.call(this,p);
+      };
+      preview.warm('azur','dry');
+      window.retirePreview=()=>{
+        preview.clear();
+        gl.linkProgram=link;gl.flush=flush;gl.deleteProgram=remove;
+        return {linked,deleted,early,...inspectFrame()};
+      };
+    };
     return {track,renderer,preview,draw(){},updateSettings(){},dispose(){},changeCar(){}};
   }
-`);
-const {outputFiles}=await build({stdin:{contents:main,resolveDir:process.cwd()+'/src'},
-  bundle:true,write:false,minify:true,define:{RIVIERA_BACKDROPS:JSON.stringify(images)}});
-const html=readFileSync('dist/index.html','utf8').replace(/<meta http-equiv=.*?>/,'')
-  .replace(/<script>[\s\S]*<\/script>/,()=>'<script>'+outputFiles[0].text+'</script>');
+`
+const html=await gameHtml({road,probe:'window.elapsed=()=>clock;',
+  minify:true,define:{RIVIERA_BACKDROPS:JSON.stringify(images)}});
 const browser=await chromium.launch({executablePath:CHROME,args:['--no-sandbox','--disable-accelerated-2d-canvas','--enable-unsafe-swiftshader',
   '--use-angle=swiftshader','--disable-dev-shm-usage']});
 const ids=['azur','summit','dune','canyon','fjord','orbit','dive'];
@@ -351,6 +377,15 @@ try{
     assert.ok(report.after.textures<ready.resources.textures);
     assert.ok(report.after.geometries<ready.resources.geometries);
     console.log(preset,report.frameMs,'after',report.after);
+    await page.evaluate(()=>unseenPreview());
+    await settle();
+    report.unseen=await page.evaluate(()=>retirePreview());
+    assert.ok(report.unseen.linked>0&&report.unseen.deleted>0);
+    assert.equal(report.unseen.early,0,'Submit unused preview shaders before disposal');
+    assert.equal(report.unseen.error,0);
+    assert.equal(report.unseen.lost,false);
+    assert.deepEqual(errors,[]);
+    console.log(preset,'unused preview released',report.unseen);
     writeFileSync(join(out,preset+'.json'),JSON.stringify(report)+'\n');
     await page.close();
   }

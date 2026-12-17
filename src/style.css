@@ -38,7 +38,6 @@ button.active{background:var(--a);color:var(--dark);border-color:white}
 button:not(.active):not(.option) i{opacity:.25}
 button.option{height:2.57rem;font-size:1.02rem;font-family:var(--reg);font-style:normal;font-weight:500;text-transform:none;letter-spacing:0}
 button.option i{font:700 .86rem/1 var(--reg);letter-spacing:.05em;text-transform:uppercase;gap:.55rem}
-button.option i svg{width:.83rem}
 button.option i svg:first-child{transform:rotate(180deg)}
 #panel.settings .sheet{width:27rem}
 /* Keep the centered sheet stationary when the selection changes. Each screen
@@ -70,7 +69,6 @@ kbd{font:700 .75rem/1 var(--reg);display:inline-flex;align-items:center;justify-
 #map{left:calc(var(--off) - .7rem);bottom:3vh;width:12.7rem;filter:drop-shadow(0 2px 4px #05131a88)}
 #dash{right:var(--off);bottom:calc(var(--top) + 3.6rem);width:12.5rem;padding:.52rem .78rem}
 #dash>div:last-child{display:flex;align-items:baseline;gap:.38rem;line-height:1}
-#gear{color:var(--a);font-size:3.5rem}
 #speed{font-size:2.55rem;flex:1;text-align:right}
 .rev{height:.3rem;background:#fff3;margin-bottom:.25rem}
 #tach{height:100%;background:linear-gradient(90deg,var(--a) 64%,#fe8723 85%,#ff345b);background-size:11rem 100%}
@@ -100,7 +98,7 @@ kbd{font:700 .75rem/1 var(--reg);display:inline-flex;align-items:center;justify-
 #filmSub{color:var(--a);font-size:.9rem;font-weight:700;margin-bottom:.4rem}
 #filmHelp,#filmTime{position:absolute;right:5.3%;bottom:12%;font-size:.8rem;font-weight:700;display:flex;gap:1.45rem;letter-spacing:.08em}
 #filmTime{display:none;bottom:17%}
-#film.replay #filmTime{display:block;font-variant-numeric:tabular-nums;white-space:pre}
+#film.replay #filmTime{display:block;font:700 max(10px,1rem)/1 var(--reg);font-variant-numeric:tabular-nums;white-space:pre}
 #film.replay #filmTitle{font-size:2.6rem}
 #film.replay #caption{bottom:11%}
 #strip{position:absolute;bottom:5.6%;height:.16rem;width:100%;background:#9ca5af66}
@@ -150,7 +148,7 @@ body.tuning #lens{display:none}
 #panel:is(.seating,.display,.advanced) button.option{height:2.4rem}
 #panel:is(.display,.advanced) #extra{display:flex;gap:1.8rem;margin-bottom:.8rem}
 :is(.display,.advanced) .row{gap:.55rem;font-size:.83rem}
-#panel.help .sheet{width:29rem}
+#panel.help .sheet{width:36rem}
 #panel:is(.help,.flightHelp) .sheet{margin-bottom:2.3rem}
 .help .row{line-height:1.9}
 .help .row b{color:#bde6e3}
@@ -204,7 +202,7 @@ body.tuning #lens{display:none}
 #panel.weekend button{height:2.5rem}
 #panel.driving nav{gap:.30rem}
 @media(max-width:710px){#panel.strategy .wingReport{left:calc(100% + 2vw);width:min(44vw,26rem);padding:1rem}}
-#panel.help .row{line-height:1.6}
+#panel.help .row{line-height:1.5;column-gap:.5rem}
 #panel.help #note{margin-top:.82rem;min-height:2lh;text-transform:none;letter-spacing:.02em;font-size:.89rem;line-height:1.32}
 /* Riviera Cup paddock */
 #panel:is(.car,.cup,.resetCup) .sheet{width:26.5rem}
@@ -242,6 +240,7 @@ body.tuning #lens{display:none}
 #panel:is(.worldTour,.worldTable,.worldReset,.worldArchive) .sheet{width:min(32vw,26rem)}
 #panel:is(.worldTour,.worldTable,.worldReset,.worldArchive) h1{font-size:2.96rem}
 #panel:is(.worldTour,.worldTable,.worldReset,.worldArchive) #note{min-height:4em;text-transform:none;letter-spacing:.012em;font-size:1rem;line-height:1.35}
+#panel.worldTour #note{min-height:4lh}
 #panel:is(.worldTour,.worldTable,.worldReset,.worldArchive) button{height:2.68rem;font-size:1.22rem}
 #panel:is(.worldTour,.worldArchive) button.option{font:500 1rem var(--reg)}
 .worldTour .seasonBoard{padding-top:1.34rem}
@@ -257,7 +256,7 @@ body.tuning #lens{display:none}
 #diveDelta.behind{color:#ffb572}
 #diveHUD #diveDelta b{color:inherit;font-size:1.36rem;letter-spacing:.015em}
 #panel.skyResults .sheet{width:min(27rem,47vw)}
-#panel.skyResults .row{line-height:1.82}
+#panel:is(.skyPause,.skyResults) .row{line-height:1.82}
 @media(max-height:510px){
   #panel:is(.worldTour,.worldTable,.worldArchive) .sheet{transform:none}
   .worldTour .calendarEntry{height:3.2rem}
@@ -353,6 +352,8 @@ body.tuning #lens{display:none}
 #panel.keyboard .sheet{width:38rem}
 #panel.keyboard nav{grid-template-columns:1fr 1fr}
 #panel.keyboard button.option i svg{display:none}
+#panel.keyboard button:last-child{grid-column:1 / -1}
+#panel.keyboard #note{min-height:2lh}
 #panel.keyboard button.option:not(.active) i{color:var(--a)}
 #panel.keyboard #note,#panel.capture #note{text-transform:none;letter-spacing:.02em;font-size:1rem}
 #coach{position:absolute;bottom:calc(3vh + 12.7rem);left:var(--off);width:10.6rem;padding:.62rem .85rem;border-left:.22rem solid var(--a)}
@@ -392,3 +393,13 @@ body.tuning #lens{display:none}
 #recovery p{font:500 1.14rem/1.45 var(--reg);color:#d4e0e8;margin:.8rem 0 1.4rem}
 #recovery button{background:var(--a);color:#06151a;border:0;justify-content:center;width:100%}
 #recovery button:focus-visible{outline:2px solid white;outline-offset:3px}
+
+#panel.finish .decision{
+  margin-top:.7rem;border-left:.2rem solid #ffae60;padding:.52rem .78rem;
+  font:700 max(13px,1.02rem)/1.35 var(--reg);background:#051525de;color:#ffca84;font-variant-numeric:tabular-nums
+}
+#panel.finish .decision div{color:#d5e3f3;margin-top:.18rem;font-weight:500}
+#panel.finish .decision b{color:white}
+#film.finish #caption{padding:.65rem 1.25rem;background:linear-gradient(90deg,#031321ee,#031321bf);max-width:70%}
+#film.finish #filmSub{font-size:max(12px,1rem);line-height:1.3}
+#panel.keyboard button:disabled{opacity:.5;cursor:default}

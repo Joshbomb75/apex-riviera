@@ -1,9 +1,11 @@
+import {driverTurn,brakeHelp} from '../drivingAssist.js'
+import {launchRetry} from '../speed.js'
 // The ring and its approach decks rotate together. The ground model uses
 // the road car's contact patches and springs. Free flight advances a point
 // mass in an inertial frame before projecting it back onto the course map.
 import {
   groundReverse,groundFields,drivingInput,prepareGround,engageGround,
-  groundContacts,clearGround,assistedTurn
+  groundContacts,clearGround,assistedTurn,behindOnGround
 } from '../flight/ground.js'
 import {approachMode,approachBlend} from '../flight/approach.js'
 import {dockIssue,dockLimits,dockSpeed,borderline,captureEnd} from './dock.js'
@@ -42,7 +44,7 @@ const roadFields = [...groundFields,'spin']
 function vehicle(id){
   return {
     id,x:lane(id),s:id*13,y:0,speed:0,heading:0,pitch:0,bank:0,
-    spin:0,steer:0,brake:0,throttle:0,gear:1,manual:false,reverseReady:false,limiter:false,stopReverse:false,rpm:.26,ride:0,shock:0,
+    spin:0,steer:0,brake:0,throttle:0,gear:1,manual:false,shiftDenied:0,reverseReady:false,limiter:false,stopReverse:false,rpm:.26,ride:0,shock:0,
     slip:0,latG:0,longG:0,impact:0,impactSide:0,scrape:0,air:false,deploy:0,stall:false,
     vertical:0,climb:0,alpha:0,ghost:0,resets:0,gates:0,finishTime:null,
     lap:1,aided:false,canopy:0,jets:0,capture:false,thrust:0,reverse:0,
@@ -318,6 +320,7 @@ export class OrbitRace {
       if(b===c||c.ghost||b.ghost||b.finishTime!==null)continue
       const gap=this.road.gap(c,b)
       if(gap<0||gap>80||abs(c.x-b.x)>3.8||abs(c.y-b.y)>4)continue
+      if(behindOnGround(c,b,gap,this.starts[b.id]))continue
       if(c.id&&!c.air&&gap<60&&b.speed+8<c.speed)offset=b.x>0?-4.6:4.6
       limit=min(limit,max(0,b.speed+.95*(gap-10)))
     }
@@ -345,10 +348,10 @@ export class OrbitRace {
       const goal=bot?offset:steer*6
       const accel=(min(limit,c.targetSpeed)-v)*4
       throttle=min(throttle,clamp((accel+drag)/d.power))
-      brake=max(brake,clamp((-accel-drag)/t.peakBraking(v)))
+      brake=brakeHelp(d,brake,accel,drag,t.peakBraking(v),c.targetSpeed,(limit-v)*4)
       const k=curvature(c.s+v*.14)
       const aim=k/(1-k*c.x)+(4*(goal-c.x)-3.9*v*sin(d.heading))/max(14,v)**2
-      steer=assistedTurn(d,aim/lock)
+      steer=driverTurn(d,input,dt,steer,assistedTurn(d,aim/lock),k,lock)
     }else if(input.digital){
       // At racing speed a held key commands the station's turning radius.
       // Damping fades at low speed so a trapped car can turn off the wall.
@@ -378,7 +381,7 @@ export class OrbitRace {
   release(c){
     const heading=this.road.cars[c.id].heading
     if(c.speed<launchSpeed||abs(heading)>.19||abs(wrap(c.heading))>.36){
-      this.reset(c,'Launch straight above 160 km/h')
+      this.reset(c,launchRetry)
       return
     }
     clearGround(this,c)
@@ -531,8 +534,8 @@ export class OrbitRace {
     this.time+=dt
     this.messageTime=max(0,this.messageTime-dt)
     if(!this.messageTime)this.message=''
+    for(const c of this.cars)this.starts[c.id]=c.s
     for(const c of this.cars){
-      this.starts[c.id]=c.s
       if(c.finishTime!==null)continue
       c.ghost=max(0,c.ghost-dt)
       c.aided=this.assist||!!c.id

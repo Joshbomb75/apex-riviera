@@ -1,11 +1,11 @@
 // The recorder samples at 30 Hz, independent of render rate. Keep the last
 // 30 seconds of simulation, including a finite, exact finish-line sample.
-import {ImpactHistory} from './impact.js';
 import {step} from './session.js';
 
 const rate=30, stride=Math.round(1/(step*rate)), capacity=rate*30+2;
-const fields=['s','x','speed','spin','steer','yaw','rpm','gear','latG','longG',
-  'curb','slip','impact','impactSide','scrape','throttle','brake','draft','cut','heading','lateral',
+// Spin interpolation reads the gear and speed from this seek.
+const fields=['s','x','speed','gear','spin','steer','yaw','rpm','latG','longG',
+  'curb','slip','throttle','brake','draft','cut','heading','lateral',
   'omegaFL','omegaFR','omegaRL','omegaRR','spinFL','spinFR','spinRL','spinRR',
   'lockup','wheelspin','understeer','oversteer','beta','yawRate','downforce',
   'absActive','tcActive','ride','roll','pitch','shock','dirtyAir','manual','shiftTime',
@@ -23,7 +23,12 @@ export class Recorder {
     this.interval=(fields.length+4*channels.length)*race.cars.length;
     this.frames=new Float32Array(capacity*this.interval);
     this.times=new Float64Array(capacity);
-    this.impacts=new ImpactHistory(capacity,race.cars.length);
+    this.poseTicks=new Float64Array(capacity);
+    this.temporary=false;
+    // The pose cadence is too slow for a short scrape or the instant
+    // speed change at impact. Keep those channels at the simulation rate.
+    this.tickTimes=new Float64Array(capacity*stride);
+    this.contacts=new Float64Array(this.tickTimes.length*4*race.cars.length);
     this.cuts=new Float64Array(capacity);
     this.length=this.tick=0;
     this.surfaces=[];
@@ -31,9 +36,33 @@ export class Recorder {
     this.record(race);
   }
   record(race,final=false){
-    this.impacts.record(race);
-    if(this.tick++%stride && !final)return;
-    const slot=this.length++%capacity;
+    const tick=this.tick++;
+    if(tick%stride===0||final)this.complete(race,true);
+    else this.contact(race);
+  }
+  contact(race){
+    const index=(this.tick-1)%this.tickTimes.length;
+    this.tickTimes[index]=race.time;
+    let i=index*4*race.cars.length;
+    for(const c of race.cars){
+      this.contacts[i++]=c.speed;
+      this.contacts[i++]=c.impact;
+      this.contacts[i++]=c.impactSide;
+      this.contacts[i++]=c.scrape;
+    }
+  }
+  // Pause or recovery can update the latest state between regular
+  // poses. Replace just this temporary sample on resume. An explicit
+  // record(race,true) always commits its own pose, even in a short gap.
+  complete(race,commit=false){
+    this.contact(race);
+    const tick=this.tick-1;
+    if(!this.length||this.poseTicks[(this.length-1)%capacity]!==tick){
+      if(!this.temporary)this.length++;
+      this.temporary=!commit;
+    }
+    const slot=(this.length-1)%capacity;
+    this.poseTicks[slot]=tick;
     this.times[slot]=race.time;
     this.cuts[slot]=race.recoveryTime??-1;
     // Track conditions evolve much more slowly than the contact patches.
@@ -53,15 +82,33 @@ export class Recorder {
   }
   get end(){return this.times[(this.length-1)%capacity]}
   get start(){return Math.max(this.times[Math.max(this.length-capacity,0)%capacity],this.end-30)}
+  playbackTime(seconds){
+    // The player clock can reach a 120 Hz deadline a fraction before
+    // the simulation clock does. Align only those deadlines. A direct
+    // seek with at() still honours the actual recorded timestamp.
+    const start=this.start,elapsed=seconds-start;
+    const k=Math.round(elapsed/step);
+    if(Math.abs(elapsed-k*step)>1e-10)return seconds;
+    const oldest=Math.max(0,this.length-capacity)%capacity;
+    const first=Math.max(this.poseTicks[oldest],this.tick-1-30/step);
+    const tick=first+k;
+    if(tick<0||tick>=this.tick)return seconds;
+    const time=this.tickTimes[tick%this.tickTimes.length];
+    return Math.abs(time-seconds)<step/2?time:seconds;
+  }
   at(seconds){
     const t=Math.max(this.start,Math.min(seconds,this.end));
-    let a=Math.min(this.length-1,Math.floor(t*rate+1e-6));
-    const oldest=Math.max(0,this.length-capacity);
-    a=Math.max(a,oldest);
-    // The frame estimate rounds through tiny timestamp differences.
-    // Never let that tolerance move a pending hit ahead of its tick.
-    if(a>oldest&&this.times[a%capacity]>t)a--;
+    let a=Math.max(0,this.length-capacity),end=this.length;
+    while(a+1<end){
+      const n=(a+end)>>1;
+      if(this.times[n%capacity]<=t)a=n;
+      else end=n;
+    }
     const b=Math.min(this.length-1,a+1)%capacity;
+    const n=this.tickTimes.length;
+    let tick=this.poseTicks[a%capacity];
+    while(tick+1<this.tick&&this.tickTimes[(tick+1)%n]<=t)tick++;
+    let sample=tick%n*4*this.replay.cars.length;
     a%=capacity;
     const blend=a===b?0:Math.min(1,Math.max(0,(t-this.times[a])/(this.times[b]-this.times[a])));
     // A manual reset can teleport the player across several lanes in
@@ -85,7 +132,10 @@ export class Recorder {
         }
         c[key]=discrete.has(key)?(mix<.5?x:y):x+diff*mix;
       }
-      if(blend>0&&blend<1)this.impacts.read(c,c.id,t,this.times[a]);
+      c.speed=this.contacts[sample++];
+      c.impact=this.contacts[sample++];
+      c.impactSide=this.contacts[sample++];
+      c.scrape=this.contacts[sample++];
       c.pitPhase=pitPhases[c.pitCode]||'';
       c.compound=tyreNames[c.tyreCode]||'';
       c.replacement=tyreNames[c.replacementCode]||'';

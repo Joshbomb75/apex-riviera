@@ -4,6 +4,8 @@ import {
   length, launch, landing, touchdown, sample, reference, distance, rampAngle,
   curvature, radius, north, south, gates
 } from '../src/flight/course.js'
+import {OrbitRace} from '../src/orbit/race.js'
+import {DiveRace} from '../src/dive/race.js'
 import {CanyonRace, launchSpeed, stallSpeed} from '../src/flight/race.js'
 
 const dt = 1/120
@@ -227,4 +229,22 @@ test('a stranded car with extended wings cannot trap the field on the next lap',
   assert.equal(r.player.deploy,0)
   until(r,()=>r.cars.slice(1).every(c=>c.lap===2 && c.gates===2),()=>({brake:1}))
   assert.ok(r.cars.slice(1).every(c=>c.resets===0))
+})
+
+test('Cars abreast on a launch ramp leave one leader when the other car moves first',()=>{
+  for(const course of ['canyon','fjord','orbit','dive'])for(const gap of [-.8,-.15,0,.15,.8]){
+    const Simulation=course==='orbit'?OrbitRace:course==='dive'?DiveRace:CanyonRace
+    const race=new Simulation({course,wet:true,cars:2})
+    race.countdown=0
+    for(const c of race.cars){
+      const s=(Simulation===CanyonRace?race.route.launch-95:120)+(c.id?gap:0)
+      for(const car of [c,race.road.cars[c.id]])
+        Object.assign(car,{s,x:c.id?-3:0,speed:80,gear:6,deploy:.6})
+    }
+    race.tick(dt,flat)
+    const leader=race.cars[+(gap>0)]
+    const follower=race.cars[+(gap<=0)]
+    assert.equal(leader.brake,0,course+' '+gap+' leader')
+    assert.ok(follower.brake>.05,course+' '+gap+' follower')
+  }
 })

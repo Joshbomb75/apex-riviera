@@ -1,3 +1,4 @@
+import {leaveFromPause} from './pause-exit.mjs';
 import { chromium } from 'playwright-core';
 import {resolve} from 'node:path';
 import {readFileSync} from 'node:fs';
@@ -111,7 +112,7 @@ try {
   await page.waitForSelector('#world.helmet');
   await shot('apex-helmet04');
   await key('Escape');
-  await choose('Main menu');
+  await leaveFromPause(page,choose,'Main menu');
   await choose('Race');await choose('Port Azur');await choose('Race setup');await choose('Conditions');
   await shot('apex-dry');
   assert.match(await page.locator('button.active').textContent(),/Sunny day/);

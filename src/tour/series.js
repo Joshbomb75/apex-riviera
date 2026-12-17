@@ -39,6 +39,10 @@ function clean(record,event) {
   }
   const result={course:event.course,assist,order:order.slice(),times:times.slice()}
   if(approach!==undefined)result.approach=approach
+  // Older archives only have the adjusted finish. Retain that order
+  // even when the optional road penalty detail is absent or malformed.
+  const {penalty}=record
+  if(event.type==='road'&&Number.isSafeInteger(penalty)&&penalty>0&&penalty<times[0])result.penalty=penalty
   return result
 }
 export function restoreTour(value) {
@@ -93,6 +97,7 @@ export function score(tour,round,s,classification) {
   const result=clean({
     course:event.course, assist:road?null:pilot.assist,
     approach:!road&&!pilot.assist?pilot.approach:undefined, order:s.order.map(c=>c.id),
+    penalty:road?s.finishPenalty(s.player):undefined,
     times:race.cars.map(c=>road?s.results.get(c)??null:c.finishTime)
   },event)
   if(!result||result.times[0]!==s.finishTime)return false

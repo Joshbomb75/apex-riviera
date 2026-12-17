@@ -1,17 +1,8 @@
 // Review two full time trial laps using the real UI and simulation.
-import {build} from 'esbuild';
+import {gameHtml} from './browser-renderer.mjs';
 import {chromium} from 'playwright-core';
-import {readFileSync as file} from 'node:fs';
 import assert from 'node:assert/strict';
-const js=file('src/main.js','utf8').replace("import {createGraphics} from './graphics.js';", `
-import {createTrack} from './track.js';
-function createGraphics(el,settings){
-  const track=createTrack(null,settings.venue);
-  track.setLights=()=>{};
-  return {renderer:{domElement:el,getContext:()=>null},track,draw(){},updateSettings(){},dispose(){}};
-}
-`);
-const timing=`
+const probe=`
 window.simulate=wing=>{
   const bot=new Benchmark();
   const goal=session.laps.length+1;
@@ -27,9 +18,7 @@ window.simulate=wing=>{
   return {laps:session.laps,valid:session.lapValid};
 };
 `;
-const bundle=await build({stdin:{contents:js+timing,resolveDir:process.cwd()+'/src'},bundle:true,write:false});
-const html=file('dist/index.html','utf8').replace(/<meta http-equiv=.*?>/,'')
-  .replace(/<script>[\s\S]*<\/script>/,()=>'<script>'+bundle.outputFiles[0].text+'</script>');
+const html=await gameHtml({probe});
 const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',args:['--no-sandbox']});
 try{
   const page=await browser.newPage({viewport:{width:1280,height:720}});

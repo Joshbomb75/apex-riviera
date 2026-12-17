@@ -10,6 +10,38 @@ export const bindings=[
 const standard=()=>Object.fromEntries(bindings.map(([,action])=>[action,action]));
 const available=code=>typeof code==='string'&&/^(Key[A-OQ-Z]|Digit[0-9]|Numpad[0-9]|ShiftLeft|Space|Comma|Period|Slash|Minus|Equal|BracketLeft|BracketRight|Semicolon)$/.test(code);
 const label=code=>({ShiftLeft:'Shift',Comma:',',Period:'.',Slash:'/',Minus:'−',Equal:'=',BracketLeft:'[',BracketRight:']',Semicolon:';'}[code]||code.replace(/^(Key|Digit)/,''));
+export function pilotKeys({key=label,pilotArrows}={}){
+  return {
+    up:pilotArrows?'↑':key('KeyE'),down:pilotArrows?'↓':key('KeyQ'),
+    left:pilotArrows?'←':key('KeyA'),right:pilotArrows?'→':key('KeyD'),
+    throttle:key('KeyW'),brake:key('KeyS')
+  };
+}
+export function pilotSummary(settings,type){
+  const {up,down,left,right,throttle,brake}=pilotKeys(settings);
+  return up+' / '+down+(type==='dive'?' depth':' pitch')+
+    ' · '+left+' / '+right+(type==='dive'?' steer':type==='orbit'?' jets':' bank')+
+    ' · '+throttle+' / '+brake+' power/brake.';
+}
+
+// Keys contain actions after remapping. Only the vertical arrows trade
+// pedals for pitch. A held accelerator stays on through every transition.
+export function drivingKeys(keys,arrowPitch){
+  const left=keys.has('KeyA')||keys.has('ArrowLeft');
+  const right=keys.has('KeyD')||keys.has('ArrowRight');
+  return {
+    steer:Number(right)-Number(left),
+    throttle:Number(keys.has('KeyW')||!arrowPitch&&keys.has('ArrowUp')),
+    brake:Number(keys.has('KeyS')||!arrowPitch&&keys.has('ArrowDown'))
+  };
+}
+export function releaseDirections(keys,vertical=true){
+  for(const key of ['KeyE','KeyQ','KeyA','KeyD','ArrowLeft','ArrowRight'])keys.delete(key);
+  if(vertical){
+    keys.delete('ArrowUp');
+    keys.delete('ArrowDown');
+  }
+}
 const storageKey='riviera-keys-10';
 export class Keyboard {
   constructor(){

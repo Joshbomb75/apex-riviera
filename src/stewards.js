@@ -1,3 +1,4 @@
+import {pitSpeed as limit,pitControl} from './speed.js'
 import {wingTime,tyreTime,replaceWing} from './damage.js'
 import {forecastStop,updateStrategy} from './weather.js'
 // Pit coordinates are shared by all circuits. s=0 is the last grid row,
@@ -11,7 +12,7 @@ import {xs,zs} from './suspension.js'
 export const compounds=['Soft','Medium','Hard']
 export const allCompounds=[...compounds,'Wet']
 const {sin,cos,sqrt,min,max,abs,floor,atan,exp}=Math
-const gate=-165, box=20, release=128, limit=60/3.6
+const gate=-165, box=20, release=128
 const clamp=(v,a=0,b=1)=>max(a,min(b,v))
 const smooth=x=>(x=clamp(x),x*x*(3-2*x))
 const spins=['FL','FR','RL','RR']
@@ -38,7 +39,7 @@ export function prepareOfficials(session){
 // if there is one. The pits close before the final run to the chequered flag.
 export function nextPitLap(s){
   const c=s.player
-  if(s.solo||s.finishTime!==null||c.pitting)return null
+  if(!s.pitsOpen||s.finishTime!==null||c.pitting)return null
   let lap=max(1,Math.ceil((c.s-gate)/s.track.length))
   // Coming back across the commitment line must not open a second entry.
   if(c.pitBase===lap*s.track.length)lap++
@@ -47,7 +48,7 @@ export function nextPitLap(s){
 
 export function requestPit(s){
   const c=s.player
-  if(s.solo||s.finishTime!==null||c.pitting)return false
+  if(!s.pitsOpen||s.finishTime!==null||c.pitting)return false
   if(c.pitRequested){
     c.pitRequested=false
     s.notify('Pit stop cancelled')
@@ -108,6 +109,12 @@ function strategy(c,race,lap){
   if(c.pitRequested)c.replacement=next||c.compound
 }
 
+// Follow the entry braking ramp until the limiter takes over.
+function entryDistance(c,t){
+  const braking=min(t,max(0,(c.speed-limit)/c.pitDecel))
+  return (c.speed-.5*c.pitDecel*braking)*braking+min(limit,c.speed)*(t-braking)
+}
+
 // Check the approach before committing. A car already alongside on the
 // right, or overtaking under braking, must have space to continue racing.
 function entryConflict(c,race){
@@ -125,8 +132,7 @@ function entryConflict(c,race){
     for(let t=0;t<2.5;t+=.06){
       // Continue checking after reaching the limiter. Cars making a
       // slow approach used to skip every check, even when side by side.
-      const braking=min(t,max(0,(c.speed-limit)/c.pitDecel))
-      const d=(c.speed-.5*c.pitDecel*braking)*braking+min(limit,c.speed)*(t-braking)
+      const d=entryDistance(c,t)
       const z=c.pitStart+d
       if(z> -83)break
       if(abs(gap+(velocity+2*t)*t-d)>6.1)continue
@@ -167,7 +173,8 @@ function enter(s,c,lap){
   c.pitPhase='entry'
   c.pitServiced=false
   c.wingChange=!!(c.wingDamage&&c.repairWing)
-  c.invalidLap=true
+  if(c===s.player)s.invalidateLap('Pit stop')
+  else c.invalidLap=true
   c.passing=null
   c.drs=c.eligible=c.deploying=false
   c.qualified=false
@@ -178,7 +185,7 @@ function enter(s,c,lap){
   resetTyres(c)
   if(!c.id){
     c.replacement=s.nextCompound
-    s.notify('Pit control   /   60 km/h',2.4)
+    s.notify(pitControl,2.4)
   }
   return true
 }
@@ -199,17 +206,79 @@ function path(c,z){
   return 12-7*smooth((z-72)/50)
 }
 
-// Predict traffic at the exit rather than ejecting the car into the pack.
-// Waiting cars stay in the lane, behind the end of the concrete divider.
+// A car against the wall near the timing line may pull out as the
+// pit car passes. Allow half a metre more once the paths converge.
+const mergeMargin=station=>station<85?2.5:3
+
+// Predict through the whole crossing. The holding line is at 70 m.
 function mergeConflict(c,race,z){
   const eta=(sqrt(c.speed*c.speed+12*(121-z))-c.speed)/6
+  // At the limiter to the holding line, then 6 m/s² for the next
+  // 20 m. A faster road car can change lanes during the crossing.
+  const first=max(0,70-z)/limit+(sqrt(limit*limit+12*20)-limit)/6
   for(const q of race.cars){
     if(q===c||q.pitting)continue
     const exitX=q.x+clamp(q.speed*sin(q.heading)*eta,-4,4)
-    if(max(q.x,exitX)<1.4)continue
     const gap=race.gap(c,q)
-    const relative=gap+q.speed*cos(q.heading)*eta-(121-z)
+    const v=q.speed*cos(q.heading),station=z+gap
+    // The car reaches the divider near 90 m, puts its left wheels
+    // on track near 100 m and straightens by 121 m. Allow 12 m
+    // extra for fast traffic, projecting 4 m/s² of acceleration.
+    if(v>limit&&station+(v+2*first)*first<102&&station+(v+2*eta)*eta>100)return true
+    if(max(q.x,exitX)<1.4)continue
+    // A stopped car can block the beginning of the merge.
+    const at=station+v*eta
+    if(v<=limit&&at>=70&&at<=release+6&&exitX>=path(c,at+5)-mergeMargin(at))return true
+    const relative=at-121
     if(abs(relative)<12+.52*q.speed)return true
+  }
+  return false
+}
+
+// A driver can brake or start moving as we leave the pit lane.
+function mergeSpeed(c,q,station,gap,dt){
+  const speed=max(0,q.speed*cos(q.heading))
+  // Before the paths meet, continue past a slower car if matching
+  // speed would need more than 16 m/s². Braking alongside traps both.
+  const closing=max(0,c.speed-speed)
+  if(station<87&&gap<closing*closing/32)return Infinity
+  // Look one second ahead, including up to 3 m for acceleration.
+  const at=station+speed+min(3,speed*6)
+  if(abs(q.x-path(c,at+5))>mergeMargin(at))return Infinity
+  // Follow eight metres back under normal pit braking (9 m/s²).
+  // Account for harder braking ahead and limit emergency deceleration.
+  const leadStop=speed*speed/(2*max(9,-9.81*q.longG))
+  const target=sqrt(18*max(0,leadStop+gap-8))
+  return max(c.speed-24*dt,target)
+}
+
+// A car can change its line after the first check. Before a rival
+// turns across the apron, compare the two trajectories once more.
+function crossingTraffic(c,race,z){
+  for(const q of race.cars){
+    if(q===c||q.pitting)continue
+    const d=race.gap(c,q)
+    if(d< -90||d>50)continue
+    const v=q.speed*cos(q.heading), lateral=q.speed*sin(q.heading)
+    const grip=.7*race.tyres.lateralGrip(q.speed)
+    const turn=clamp(q.speed*q.speed*Math.tan(q.steer)/wheelbase,-grip,grip)
+    // First leave room for a straight, accelerating follower without
+    // automatic braking. A guided follower can already see us slowing.
+    const early=z< -120
+    if(early&&(q.stability||d>=0||abs(lateral)>1||abs(turn)>2||q.longG<=0))continue
+    const acceleration=early?9.81*q.longG:4
+    // Check everyone over the final 16 m. In the last 8 m also
+    // look through the turn, while the rival can still stay out.
+    const horizon=early?.90:z< -112?.32:.70
+    for(let t=0;t<=horizon;t+=.04){
+      const distance=entryDistance(c,t)
+      const next=z+distance
+      if(next> -77)break
+      // One car length and a little more than one car width.
+      if(abs(d+(v+.5*acceleration*t)*t-distance)>5.5)continue
+      const lane=min(race.wall-.05,q.x+(lateral+.5*turn*t)*t)
+      if(abs(path(c,next)-lane)<2.25)return true
+    }
   }
   return false
 }
@@ -217,6 +286,16 @@ function mergeConflict(c,race,z){
 function pitStep(s,c,dt){
   const race=s.race
   const z=c.s-c.pitBase
+  // Allow a short run after commitment to observe the response to
+  // braking. Never drop a player out of automatic pit control.
+  if(c.id&&z>gate+14&&z< -104&&crossingTraffic(c,race,z)){
+    c.pitting=false
+    c.pitPhase=''
+    c.lane=c.x
+    c.tactic='line'
+    resetTyres(c)
+    return
+  }
   if(z>=release){
     c.pitting=false
     c.pitPhase=''
@@ -228,18 +307,25 @@ function pitStep(s,c,dt){
 
   let distance=Infinity
   if(!c.pitServiced)distance=box-z
-  if(c.pitServiced&&z>=40&&z<=70){
-    c.pitWaiting=mergeConflict(c,race,z)
-    if(c.pitWaiting)distance=min(distance,70-z)
+  if(c.pitServiced&&z>=40&&(z<=70||c.pitWaiting)){
+    // A late conflict can appear too close to the line for an ordinary
+    // stop. The remaining braking distance still fits on the pit side.
+    const wait=mergeConflict(c,race,z)
+    if(wait&&!c.pitWaiting)c.pitHold=max(70,z+c.speed*c.speed/18)
+    c.pitWaiting=wait
+    if(wait)distance=max(0,c.pitHold-z)
   }
   // One service bay. A following car queues at least eight metres back.
   let leaderSpeed=Infinity
   for(const q of race.cars){
-    if(c===q||!q.pitting)continue
+    if(q===c)continue
     const gap=race.gap(c,q)
-    if(gap>0&&gap<50){
+    if(gap<=0||gap>=50)continue
+    if(q.pitting){
       leaderSpeed=min(leaderSpeed,sqrt(q.speed*q.speed+19*max(0,gap-8)))
       distance=min(distance,max(0,gap-7.8))
+    }else if(c.pitServiced&&z>=70&&z+gap<=release+6){
+      leaderSpeed=min(leaderSpeed,mergeSpeed(c,q,z+gap,gap,dt))
     }
   }
   const old=c.speed
@@ -311,7 +397,7 @@ function pitStep(s,c,dt){
 }
 
 export function pits(s,dt){
-  if(s.solo)return
+  if(!s.pitsOpen)return
   const race=s.race
   const length=s.track.length
   for(const c of race.cars){
@@ -328,30 +414,42 @@ export function pits(s,dt){
   }
 }
 
+// The active offence and its anti-repeat latch have separate lifetimes.
+// Rejoining before a timing line can start a clean lap immediately.
+export const cutting=c=>c.outTime>=.08
+
 // Count one excursion until the car has stayed back inside both lines.
-// Kerb contact alone is legal. All four wheel centres have to be beyond
-// the painted edge or the driver must have run wide into the outer wall.
+// Like suspension(), project each axle's inside hub onto the road normal.
+// The white line is part of the track. An impact is never a second test.
 export function trackLimits(s,dt){
+  const line=(s.track.paintEdge??s.track.width*.5)+1e-9
   for(const c of s.race.cars){
     if(c.pitting||s.results.has(c))continue
-    const edge=abs(c.x)-s.track.width*.5
-    if(edge<-.15){
-      c.inTime+=dt
-      if(c.inTime>.25)c.offTrack=false
-    }else c.inTime=0
     const yaw=sin(c.yaw)*Math.sign(c.x),along=abs(cos(c.yaw))
-    if(edge>max(xs[1]*along+zs[1]*yaw,xs[3]*along+zs[3]*yaw)||
-        (c.wallTimer>0&&edge>.15))c.outTime+=dt
+    const inside=abs(c.x)-max(xs[1]*along+zs[1]*yaw,xs[3]*along+zs[3]*yaw)
+    const outside=abs(c.x)+max(xs[1]*along-zs[1]*yaw,xs[3]*along-zs[3]*yaw)
+    if(outside<=line){
+      c.inTime+=dt
+      if(c.inTime>=.25-1e-9)c.offTrack=false
+    }else c.inTime=0
+    if(inside>line)c.outTime+=dt
     else c.outTime=0
-    if(c.offTrack||c.outTime<.08)continue
+    if(!cutting(c))continue
+    if(!c.invalidLap){
+      if(c===s.player)s.invalidateLap('Track limits')
+      else c.invalidLap=true
+    }
+    if(c.offTrack)continue
     c.offTrack=true
-    c.invalidLap=true
     c.warnings++
     const penalty=!s.solo&&c.warnings%3===0
     if(penalty)c.penalty+=3
     if(c===s.player){
-      if(s.solo)s.notify('Track limits   /   Lap invalid',2.5)
-      else s.notify('Track limits   /   '+(penalty?'+3 s penalty':'Warning '+(c.warnings%3)+' of 3'),2.5)
+      // Lap, gear and radio messages have their own lifetimes. The ruling
+      // must survive a crossing on this very step, even at the flag.
+      const result=s.solo?(s.start===null?'Before timing':'Lap invalid'):
+        penalty?'+3 s applied':c.warnings%3===2?'2/3 · next +3 s':'1/3'
+      s.trackRuling(result)
     }
   }
 }
@@ -368,12 +466,13 @@ export function crossedAt(time,dt,before,after,line){
 // player's exact finish-line sample and keep the live road and film frozen.
 export function settlePenalties(s,dt){
   const live=s.race
-  const deadline=max(...s.results.values())
+  let deadline=max(...s.results.values())
   if(deadline<=live.time||s.results.size===live.cars.length)return
-  // At most 97 m/s plus the shorter radius on the inside of a bend.
+  // Allow 120 m/s for the shorter inside radius, plus room for contact.
   const reach=(deadline-live.time)*120
-  if(!live.cars.some(c=>!s.results.has(c)&&s.finish-c.s<=reach))return
-  const race=Object.assign(Object.create(Object.getPrototypeOf(live)),live,{cars:structuredClone(live.cars)})
+  if(!live.cars.some(c=>!s.results.has(c)&&s.finish-c.s<=reach+10))return
+  const race=Object.assign(Object.create(Object.getPrototypeOf(live)),live,
+    structuredClone({cars:live.cars,touches:live.touches}))
   if(live.wet||live.surface?.weather){
     race.surface=Object.assign(Object.create(Object.getPrototypeOf(live.surface)),structuredClone(live.surface))
   }
@@ -386,22 +485,36 @@ export function settlePenalties(s,dt){
   const pending=new Map()
   for(const c of race.cars){
     if(s.results.has(live.cars[c.id]))exclude(c)
-    else if(s.finish-c.s<=reach)pending.set(c,live.cars[c.id])
+    else pending.set(c,live.cars[c.id])
   }
-  const old=[]
+  // A rival assessed a penalty during review can extend the deadline.
+  // Run everyone from the same clock, stopping as soon as even the
+  // maximum approach speed cannot bring another driver into contention.
+  const old=[],crossings=[]
   while(race.time<deadline&&pending.size){
-    for(const c of pending.keys())old[c.id]=c.s
+    let nearest=Infinity
+    for(const c of pending.keys()){
+      old[c.id]=c.s
+      nearest=min(nearest,s.finish-c.s)
+    }
+    if(nearest>(deadline-race.time)*120+10)break
     for(const c of race.cars)if(c.pitting&&c.pitPhase)pitStep(officials,c,dt)
     race.step(dt,{})
     if(race.wet||race.surface?.weather)race.surface.step(race.cars,dt)
     trackLimits(officials,dt)
-    for(const [c,original] of pending){
+    crossings.length=0
+    for(const c of pending.keys()){
       const at=crossedAt(race.time,dt,old[c.id],c.s,s.finish)
-      if(at!==null&&at<=deadline){
-        s.results.set(original,at+c.penalty)
-        pending.delete(c)
-        exclude(c)
-      }
+      if(at!==null)crossings.push({c,at})
+    }
+    // One finish can extend the review to another in the very same tick.
+    if(crossings.length>1)crossings.sort((a,b)=>a.at-b.at)
+    for(const {c,at} of crossings){
+      if(at>deadline)break
+      s.classify(pending.get(c),at,c.penalty)
+      deadline=max(deadline,at+c.penalty)
+      pending.delete(c)
+      exclude(c)
     }
   }
 }

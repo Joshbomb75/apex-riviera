@@ -282,3 +282,37 @@ test('replay preserves reverse selection on its exact tick, stationary wheels an
   assert.equal(clip.at(change-dt/2).player.waterReverse,false)
   assert.ok(clip.frames.byteLength*5<24_000_000)
 })
+
+test('brief waterjet reversals and rearming cues survive inside one replay pose',()=>{
+  for(const offset of [0,1,2,3])for(const ticks of [1,2,3,4]){
+    const r=underwater(1030),clip=new FlightReplay(),live=[]
+    const record=()=>{
+      clip.record(r)
+      const {waterReverse,reverseHeld,reverseReady}=r.player
+      live.push([r.time,waterReverse,reverseHeld,reverseReady])
+    }
+    record()
+    run(r,brake,60,record)
+    run(r,{},7+offset,record)
+    run(r,brake,ticks,record)
+    assert.ok(r.player.waterReverse)
+    run(r,forward,30,record)
+    assert.ok(!r.player.waterReverse)
+    for(const [t,active,held,ready] of live.reverse())for(const fraction of [0,.75]){
+      const p=clip.at(t+fraction*dt).player
+      assert.deepEqual([p.waterReverse,p.reverseHeld,p.reverseReady],[active,held,ready])
+    }
+  }
+})
+
+test('waterjet braking and readiness preserve record eligibility until reverse travel',()=>{
+  const r=underwater(720)
+  ready(r)
+  assert.ok(!r.reversed)
+  const stopped=r.player.s
+  run(r,brake,20)
+  assert.ok(r.player.s<stopped)
+  run(r,forward,120)
+  assert.ok(r.player.vz<0)
+  assert.equal(r.reversed,true)
+})

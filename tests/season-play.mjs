@@ -1,24 +1,14 @@
 // Run node tests/season-play.mjs after building. The browser runs the
 // game UI and real 120 Hz practice, qualifying and race sessions. Only the
 // 3D renderer is replaced so six full weekends do not require a fast GPU.
+import {leaveFromPause} from './pause-exit.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {resolve} from 'node:path';
-import {build} from 'esbuild';
+import {gameScript} from './browser-renderer.mjs';
 import {chromium} from 'playwright-core';
 
 const source = name => readFileSync('src/'+name, 'utf8');
-const renderer = "import {createGraphics} from './graphics.js';";
-const main = source('main.js');
-assert.ok(main.includes(renderer), 'Renderer import changed');
-const js = main.replace(renderer, `
-import {createTrack} from './track.js';
-function createGraphics(el,settings) {
-  const track=createTrack(null,settings.venue);
-  track.setLights=()=>{};
-  return {renderer:{domElement:el,getContext:()=>null},track,draw(){},updateSettings(){},dispose(){}};
-}
-`) + `
+const probe = `
 // Run only to just before the timing line. The game's normal animation loop
 // crosses it and handles personal bests, results, persistence and navigation.
 const pilots=new WeakMap();
@@ -50,12 +40,10 @@ window.seasonTest={
   repeatResults:()=>results()
 };
 `;
-const bundle = await build({
-  stdin:{contents:js, resolveDir:resolve('src')}, write:false, bundle:true, format:'iife'
-});
+const script = await gameScript({probe});
 const html = source('index.html').replace(/<meta http-equiv=.*?>/,'')
   .replace('<!--style-->',()=>readFileSync('dist/index.html','utf8').match(/<style>.*?<\/style>/s)[0])
-  .replace('<!--bundle-->',()=>'<script>'+bundle.outputFiles[0].text+'</script>');
+  .replace('<!--bundle-->',()=>'<script>'+script+'</script>');
 
 const old = {
   settings:{venue:'dune',wet:true,films:false,volume:0,radio:false,distance:3},
@@ -132,8 +120,9 @@ try {
   const pauseToHub=async()=>{
     await page.keyboard.press('Escape');
     await panel('pause');
-    await go('Championship','championship');
+    await leaveFromPause(page,click,'Championship');await panel('championship');
   };
+  const focused=()=>page.textContent('#choices button.active');
   const checkRanks=async results=>{
     await go('Standings','standings');
     const rows=await page.locator('#classification .driverLine[data-id]').evaluateAll(nodes=>nodes.map(n=>({
@@ -141,7 +130,16 @@ try {
     })));
     assert.deepEqual(rows,classification(results));
     assert.equal(rows.reduce((sum,row)=>sum+row.points,0),94*results.length);
+    if(results.length===1){
+      // A single result needs neither a one-value selector nor a second
+      // route to the parent table.
+      await go('Round results','archive');
+      assert.deepEqual(await page.locator('#choices button').allTextContents(),['Back']);
+      await page.keyboard.press('Escape');await panel('standings');
+      assert.equal(await focused(),'Round results');
+    }
     await go('Back','championship');
+    assert.equal(await focused(),'Standings');
   };
 
   await page.goto('http://localhost/season-play');
@@ -265,11 +263,21 @@ try {
     assert.equal(details.Penalty,'+'+result.penalty+' s');
   }
   await page.setViewportSize(viewport);
+  await click('Round');
+  const selectedRound=await focused();
+  await go('Standings','standings');
+  assert.deepEqual(await page.locator('#choices button').allTextContents(),['Back']);
+  await go('Back','archive');
+  assert.equal(await focused(),'Standings');
+  assert.equal(await page.textContent('#choices button:first-child'),selectedRound);
   await go('Back','championship');
+  assert.equal(await focused(),'Round results');
   await go('New season','championship');
   await go('Start season','replaceSeason');
   await go('Keep season','championship');
+  assert.equal(await focused(),'Start season');
   await go('Back','championship');
+  assert.equal(await focused(),'New season');
   assert.deepEqual((await season()).results,completed);
   assert.deepEqual((await saved()).cup,old.cup);
   assert.deepEqual((await saved()).qualifications,old.qualifications);
@@ -319,11 +327,11 @@ try {
       if(series==='Riviera Cup'){
         const cup=await start('Race Port Azur','cup');
         assert.deepEqual([cup.order.length,cup.wet,cup.golden,cup.dynamic],[7,wet,golden,false]);
-        await back();await go('Riviera Cup','cup');
+        await back();await leaveFromPause(page,click,'Riviera Cup');await panel('cup');
       }else{
         const tour=await start('Start round','world');
         assert.equal(tour.order.length,5);
-        await back();await go('World Tour','worldTour');
+        await back();await leaveFromPause(page,click,'World Tour');await panel('worldTour');
       }
       await preserved();
       await back();await panel('series');await go('Championship','championship');

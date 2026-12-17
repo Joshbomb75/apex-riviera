@@ -1,8 +1,9 @@
 // Exercise the seven real race loops, menus, input router and HUD in Chromium.
 // Only drawing and frame scheduling are replaced. No driver state is injected.
+import {leaveFromPause} from './pause-exit.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {build} from 'esbuild'
+import {gameScript} from './browser-renderer.mjs'
 import {chromium} from 'playwright-core'
 
 const read=file=>readFileSync(file,'utf8')
@@ -30,31 +31,22 @@ window.driveState=()=>{
     wear:car.wear.map(v=>Math.round(v*100)),brakes:car.brakeTemp?.map(Math.round)};
 };
 `
-const bundle=await build({stdin:{contents:main+clock,resolveDir:process.cwd()+'/src'},bundle:true,write:false,
-  plugins:[{name:'headless-graphics',setup(builder){
-    builder.onLoad({filter:/[\\/]src[\\/]graphics\.js$/},()=>({contents:`
-      import {createTrack} from './track.js';
-      export function createGraphics(canvas,settings){
-        const track=createTrack(null,settings.venue);
-        track.setLights=()=>{};
-        return {renderer:{domElement:canvas},track,draw(){},updateSettings(){},dispose(){}};
-      }`}))
-    builder.onLoad({filter:/[\\/](flight|orbit|dive)[\\/]render\.js$/},()=>({contents:`
-      export {createFlightGraphics as createOrbitGraphics,createFlightGraphics as createDiveGraphics};
-      export function createFlightGraphics(canvas){
-        return {renderer:{getContext:()=>null,domElement:canvas},draw(dt,race){
-          if(!race.replay)window.eventRace=race;
-        },dispose(){window.eventRace=null}};
-      }`}))
-  }}]})
-const css=['style','flight/event','lab/lab','orbit/hud','dive/hud','raceMenu','raceHud'].map(n=>read('src/'+n+'.css'))
+const events=`
+  export {createFlightGraphics as createOrbitGraphics,createFlightGraphics as createDiveGraphics};
+  export function createFlightGraphics(canvas){
+    return {renderer:{getContext:()=>null,domElement:canvas},draw(dt,race){
+      if(!race.replay)window.eventRace=race;
+    },dispose(){window.eventRace=null}};
+  }`;
+const script=await gameScript({main,probe:clock,events});
+const css=['style','flight/event','lab/lab','orbit/hud','dive/hud','raceMenu','raceHud','leaveRace'].map(n=>read('src/'+n+'.css'))
 for(const [name,weight,style='normal'] of [['barlow',500],['barlow',700],['barlow',900,'italic'],['barlow-condensed',600],['barlow-condensed',700,'italic']]){
   const data=readFileSync('node_modules/@fontsource/'+name+'/files/'+name+'-latin-'+weight+'-'+style+'.woff2','base64')
   css.push('@font-face{font-family:'+name+';font-weight:'+weight+';font-style:'+style+';src:url(data:font/woff2;base64,'+data+')}')
 }
 const html=read('src/index.html').replace(/<meta http-equiv=.*?>/,'')
   .replace('<!--style-->',()=>'<style>'+css.join('\n')+'</style>')
-  .replace('<!--bundle-->',()=>'<script>'+bundle.outputFiles[0].text+'</script>')
+  .replace('<!--bundle-->',()=>'<script>'+script+'</script>')
 
 function inspect(){
   const panel=document.querySelector('#grip'),rect=panel.getBoundingClientRect()
@@ -206,9 +198,9 @@ try{
     if(i%2){assert.equal(await shown(),false);await key('t');await advance()}
     assert.equal((await check()).resets,0,name+' restart')
     await key('Escape');await mode(paused)
-    if(road)await click('Main menu')
+    if(road)await leaveFromPause(page,click,'Main menu')
     else{
-      await click('Leave race');await mode('hangar')
+      await leaveFromPause(page,click,'Leave race');await mode('hangar')
       await key('Escape');await mode('venues')
       await key('Escape');await key('Escape')
     }

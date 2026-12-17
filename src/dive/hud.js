@@ -1,8 +1,9 @@
 import * as course from './course.js'
+import {pilotKeys} from '../keyboard.js'
 import {cabinState} from '../cabin.js'
 import {approachCue} from '../flight/approach.js'
 import {reverseCue} from '../flight/ground.js'
-import {eventHud,roadGear} from '../eventHud.js'
+import {eventHud} from '../eventHud.js'
 import {length,gates,launch,split,merge,landing,waterIn,waterOut,hairpin,distance} from './course.js'
 import {diveCue,waterReverseCue} from './race.js'
 
@@ -10,16 +11,18 @@ const m=n=>Math.round(Math.max(0,n))+' m'
 const put=(el,text)=>{if(el.textContent!==text)el.textContent=text}
 const signed=n=>Math.abs(n)<.05?'0.0':(n>0?'+':'')+n.toFixed(1)
 
-export function diveHud(){
-  const {start,showReplay,hide,cue,speed,views,detail:depth,hud}=eventHud('dive',course)
-  function drive(r,view,hidden,pad,key){
-    if(!start(r,view,hidden))return
+export function diveHud(settings){
+  const {start,showReplay,hide,cue,speed,views,detail:depth,hud}=eventHud('dive',settings,course)
+  function drive(r,view,hidden,pad,key,camera,wheel){
+    if(!start(r,view,hidden,pad,key,wheel))return
     const p=r.player,s=distance(p.s),deep=(p.route||p.selection)===2
     const seal=cabinState(p.canopy,s>=waterOut)
     depth.classList.toggle('locking',p.canopy>0&&p.canopy<.985)
     const inWater=s>=waterIn&&s<waterOut
     const target=diveCue(p)
-    const down=pad?'Stick ↑':key('KeyQ'),up=pad?'Stick ↓':key('KeyE')
+    const keys=pilotKeys(settings??{key})
+    const down=pad?'Stick ↑':wheel?'Paddle −':keys.down
+    const up=pad?'Stick ↓':wheel?'Paddle +':keys.up
     const assist=r.assist?'Assisted':'Direct'
     const gate=gates[p.gates]
     // Show only rivals already committed ahead, never reveal AI intent.
@@ -75,8 +78,7 @@ export function diveHud(){
     put(depth.children[1],inWater?p.depth.toFixed(1)+' m':p.canopy>0?Math.round(100*p.canopy)+'%':p.wetTyres>0?'Wet':'Dry')
     put(depth.lastElementChild,inWater?signed(p.vertical)+' m/s  ·  '+m(p.targetDepth)+' target':
       p.canopy>0?seal+'   /   Jets '+Math.round(100*p.jets)+'%':views[view])
-    put(speed.firstElementChild,p.air&&(p.waterReverse||p.vz>0)?'Reverse':inWater?'Waterjets':roadGear(p))
-    put(speed.children[1],String(Math.round(p.speed*3.6)))
+    if(p.air)put(speed.firstElementChild,p.waterReverse||p.vz>0?'Reverse':'Waterjets')
     put(speed.lastElementChild,inWater&&p.current>.1?'Current  '+signed(p.current)+' m/s':assist)
   }
   return {drive,showReplay,hide}

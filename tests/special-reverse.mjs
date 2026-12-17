@@ -232,3 +232,46 @@ test('Shifts are single-step road commands, then Q/E and paddles become pitch af
     assert.equal(pilot.tick(stick,true).pitch,-1)
   }
 })
+
+test('moving in reverse costs the event best on every grid, selecting R while stopped does not',()=>{
+  for(const [course,Race] of courses){
+    const r=new Race({course,solo:true})
+    r.countdown=0
+    tick(r,{manual:true,shift:-1})
+    tick(r,{manual:true},10)
+    assert.equal(r.player.gear,-1)
+    assert.equal(r.player.speed,0)
+    assert.ok(!r.reversed)
+    tick(r,{manual:true,throttle:1},60)
+    assert.ok(r.player.s<0)
+    tick(r,{manual:true,brake:1},100)
+    tick(r,{manual:true,shift:1})
+    assert.equal(r.player.gear,1)
+    assert.equal(r.reversed,true)
+    assert.equal(r.player.resets,0)
+  }
+})
+
+for(const [course,Race] of courses){
+  test(course+' ignores a stationary reverse pulse followed by a shove, but detects delayed drive',()=>{
+    for(const presses of [1,2]){
+      const s=new Race({course,assist:false,cars:2})
+      s.countdown=0
+      const [p,q]=s.cars
+      Object.assign(p,{s:45,x:0})
+      Object.assign(q,{s:90,x:0})
+      tick(s,brake)
+      tick(s,{})
+      tick(s,brake,presses)
+      tick(s,{},120)
+      assert.equal(p.gear,-1)
+      assert.equal(p.s<45,presses===2)
+      assert.equal(!!s.reversed,presses===2)
+      Object.assign(q,{s:p.s+5.5,x:p.x,speed:60,yaw:Math.PI,heading:Math.PI})
+      Object.assign(s.road.cars[1],{yaw:Math.PI,heading:Math.PI})
+      tick(s,{},3)
+      assert.ok(p.impact>0)
+      assert.equal(!!s.reversed,presses===2)
+    }
+  })
+}

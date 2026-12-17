@@ -2,7 +2,7 @@ import {resetTransmission} from '../transmission.js'
 import {approachMode} from './approach.js'
 
 const clamp=(n,low=0)=>Math.max(low,Math.min(1,n||0))
-const gearFields=['gear','manual','rpm','limiter','reverseReady','stopReverse']
+const gearFields=['gear','manual','rpm','limiter','shiftDenied','reverseReady','stopReverse']
 export const groundFields=['s','x','speed','steer',...gearFields,
   'throttle','brake','impact','impactSide','scrape','latG','longG','ride','shock','slip']
 
@@ -13,6 +13,7 @@ export function setDrivingMode(race,config,settings){
   race.assist=p.aided=!!config.assist
   race.approach=approachMode(config)
   race.overriding=false
+  race.road.cars[0].steerHold=0
   disarmReverse(race)
   if(!settings)return
   const {manual,assist,abs,tc}=settings
@@ -42,6 +43,15 @@ export function drivingInput(race,controls){
   }
 }
 
+// Cars move in sequence. When nearly abreast the first can pass the
+// second within this tick, making both brake behind an apparent leader.
+// Compare their order on the same tick. Let the lower ID win a tie.
+export function behindOnGround(c,other,gap,start){
+  if(c.air||other.air)return false
+  const lead=gap-(other.s-(start??other.s))
+  return lead<0||lead===0&&c.id<other.id
+}
+
 export function prepareGround(race,c,input){
   const d=race.road.cars[c.id]
   d.s=c.s
@@ -55,7 +65,7 @@ export function prepareGround(race,c,input){
 // history only while its wheels are on the deck.
 export function clearGround(race,c){
   race.road.clearContact(race.road.cars[c.id])
-  c.scrape=c.impactSide=0
+  c.scrape=c.impactSide=c.shiftDenied=0
 }
 
 export function groundContacts({road,cars,time}){
@@ -121,6 +131,7 @@ export function groundReverse(race,c,d,dt,input,p,deploy,clear){
   }
   const handled=race.road.reverseGround(d,dt,input)
   if(d.gear===-1)race.reverseUsed=true
+  if(d.reversing)race.reversed=true
   return handled
 }
 

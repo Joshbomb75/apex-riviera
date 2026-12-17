@@ -1,0 +1,21 @@
+/* Keep the destructive action beyond the right edge of the pause rows.
+   A second click at the same spot must never abandon the session. */
+#panel.leaveRace{padding:0;justify-content:center;background:#020b16a8}
+#panel.leaveRace .sheet{
+  transform:none;width:39rem;padding:2.15rem 2.4rem 2.4rem;
+  background:linear-gradient(115deg,#112733,#091826 67%,#091421);
+  box-shadow:0 1rem 4rem #01071180;border-top:.18rem solid var(--a)
+}
+#panel.leaveRace #subtitle{display:flex;align-items:center;gap:.64rem;font-size:max(10px,.87rem);margin:0 0 .8rem}
+#panel.leaveRace #subtitle::before{content:"";width:.26rem;height:.85rem;border-inline:.23rem solid}
+#panel.leaveRace #heading{margin:0 0 1.22rem;font-size:3.05rem;word-spacing:.08em}
+#panel.leaveRace #extra{font-size:max(13px,1.15rem);line-height:1.5;color:#c0d2e1;margin-bottom:1.84rem}
+#panel.leaveRace #extra strong{display:block;color:white}
+#panel.leaveRace nav{grid-template-columns:1fr 2fr;gap:.7rem}
+#panel.leaveRace button{
+  background:#203445;min-height:38px;font-size:max(14px,1.32rem);
+  letter-spacing:.035em;gap:.72rem;justify-content:center
+}
+#panel.leaveRace button i,#panel.leaveRace #note:empty{display:none}
+#panel.leaveRace button.active{background:var(--a)}
+#panel.leaveRace button:last-child.active{background:#ffbb76}

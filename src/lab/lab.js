@@ -56,7 +56,7 @@ export function lapLab({panel,settings,back}){
     const {at,html}=analysis(trial,section,part);
     const move=m=>{
       cursor=Math.max(part.start,Math.min(part.end,m));
-      inspect(pair,part,cursor);
+      inspect(pair,part,cursor,settings);
     };
     const items=[];
     function switchItem(title,key){
@@ -79,7 +79,7 @@ export function lapLab({panel,settings,back}){
     const sub=['Time trial',s.track.name,getChassis(settings.chassis).code,roadLabel(settings)].join('   /   ');
     const notes=[];
     if(!pair.persisted)notes.push('Local storage unavailable. Laps kept until you exit.');
-    if(trial.invalid)notes.push('Last lap invalid. Reference unchanged.');
+    if(trial.invalid)notes.push('Last lap invalid'+(s.lastLapReason?' · '+s.lastLapReason:'')+'. Reference unchanged.');
     if(pair.last?.mixed||pair.reference?.mixed)notes.push('Setup changed mid-lap. Showing starting values.');
     if(!notes.length&&pair.last)notes.push('Drag the graph or adjust Inspect. Use Section to zoom into a sector or turn.');
     panel('lab','Lap analysis',sub,items,html,notes.join('  '),selected);

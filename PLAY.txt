@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 4.12.0 | Offline
+Windows x64 | 4.13.0 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -25,7 +25,9 @@ the main menu and choose Quit at the bottom, or press End then Enter.
 Move with Up / Down, W / S or Tab / Shift+Tab. Home and End jump to the
 first and last options. Left / Right adjusts a value. Press Enter or
 Space to select, click an item with the mouse or press Esc to go back.
-Esc also cancels a reset without losing keys or wheel calibration.
+On the Keyboard screen, use all four arrows to move between bindings.
+Back returns to the row that opened the screen. Esc cancels a reset
+without losing keys or wheel calibration.
 
 Race       Choose a circuit, start driving or change the race setup.
 Conditions Change road lighting and weather on the live grid. This row
@@ -43,21 +45,26 @@ Full and Reduced override it. Driving cameras stay the same.
 CONTROLLER
 Use the left stick or D-pad to navigate. Left and right adjust values.
 A selects and B backs out. Settings > Gamepad shows live inputs, an
-Xbox or Nintendo layout, a vibration test and a controller selector.
-Automatic follows the last pad used in a menu. Racing locks the active
-pad. Manual device selection lasts for the session.
+Xbox or Nintendo layout, vibration, stick dead zone and a controller
+selector. Automatic follows the last pad used in a menu. Racing locks
+the active pad. Manual device selection lasts for the session. After
+connecting a pad or switching back from another window, release held
+buttons and centre the stick before selecting.
 
 RACE
 All seven circuits offer Grand Prix. Road, Flight, Zero-G and Dive tell
 you what to expect on each lap. Choose Race and use Up / Down or hover
 to preview a circuit. Click or press Enter / A to confirm. A green check
-marks your choice and the cursor jumps to Start. Press again to drive
-or open Race setup. Esc, B or Back returns to the highlighted circuit.
-Press Back again to go Home.
+marks your choice. Press again to drive, or move Right from Start
+to Race setup. Up and Down move through the available choices. Left
+and Right on a value change it. Esc, B or Back returns to the chosen
+circuit. Press Back again to go Home.
 
 Open Garage with G, Y or the Garage button before or after confirming.
 You can change paint, chassis and setup against the circuit you see.
-On return, you can keep browsing or start the race you confirmed.
+G or Y while browsing returns to your preview. After confirmation,
+G or Y returns to Garage on the same circuit. Down from Garage moves
+to Start. Selecting the Garage button always returns to that button.
 
 On roads, Format switches between Grand Prix and Time trial. Choose
 Race setup > Sessions for one weekend, or Series > Championship on
@@ -128,6 +135,16 @@ you the whole road for as many laps as you want. Sessions opens a single
 weekend with practice, qualifying and a choice of race distance, tyres,
 weather and damage. Only the sprint uses your Grand Prix field.
 
+To try a sprint without service, leave collision damage off and choose
+Race setup > Pit stops > Off. You and every rival stay out on the same
+tyres. Wear still matters. The engineer stays quiet and the pit request
+and strategy controls are unavailable. The choice stays saved. Select
+On to restore service and your usual radio setting. On is the default.
+
+This trial applies only to standalone three-lap road Grands Prix in
+fixed conditions. Races with repairs, longer races, changing weather,
+weekends and series keep pit service.
+
 Use Conditions to choose Night rain, Sunny day or Golden hour. Each has
 separate records. Sunny day keeps a fixed sun. Golden hour runs from
 afternoon into sunset. Allow more room to brake in the rain.
@@ -137,7 +154,16 @@ The same layout follows you through all seven circuits. Check position
 and lap in the upper left and timing in the upper right. The next turn,
 gate or landing cue is beside your position. A flag or urgent message
 can take priority. Speed and other instruments sit in the lower right.
-In the cockpit, check the wheel for road speed and gear.
+The large numeral beside speed shows the engaged gear, including R.
+Watch it stay put on a blocked downshift. In the cockpit, read the
+wheel. The driving overlay shows the active controls in flight, orbit
+and water. The gear returns when your tyres touch down.
+
+Settings > Speed units switches between km/h (default) and mph.
+You can change this in Pause. It follows you across circuits and
+restarts, including the steering wheel, pit limiter, approach cues,
+replay and Lap analysis. Distances stay metric. Wind, current, drift
+and vertical speed stay in m/s. Timing, records and exports stay the same.
 
 The lower-left map keeps the orientation of the Race card. The mint
 arrow shows your heading. Orange dots mark rivals. An orange number
@@ -153,12 +179,53 @@ Hide the overlay with H or use Photo mode for a clean picture.
 DRIVING CONTROLS
 Open Settings > Controls from Home or Pause for a quick reference.
 Settings > Keyboard lets you change 14 driving keys. Select an action and
-press a free key. Esc cancels. Arrow keys always work. Menus and replays
-keep their original bindings. The table shows defaults for an Xbox pad.
+press a free key. Esc cancels. The table shows the default keyboard
+and Xbox controls.
 
+ARROW KEYS
+In Settings > Keyboard, highlight Arrow keys and press Enter, A or
+click the row to switch layouts. Both layouts steer with Left / Right.
+On pavement, Up accelerates and Down brakes.
+
+Driving    The original layout. Up and Down keep controlling power
+           and braking after launch. Upgrading keeps this choice.
+Piloting   After launch, Up climbs or rises. Down descends or dives.
+           Left and Right bank, fire side jets or steer underwater.
+           Use W / S or your own accelerator and brake keys for power
+           and braking. You can still use Q / E or their replacements.
+
+Release and press again when a key changes jobs, including takeoff,
+touchdown, recovery or a pause. Check your keys in Race setup >
+Flight controls or Dive controls. Reset keys restores the original
+bindings and Driving arrows. Menus and replay keep their controls.
+
+CORNER GUIDE
 A turn cue gives direction and distance. Settings > Driving aids >
 Corner guide suggests a braking point and apex speed based on your
 grip. Brake early in traffic. The guide works even with all aids off.
+
+RACING LINE
+In Settings > Driving aids, select Racing line. You can also pause
+to change it. Off is the default. Corners shows the approach, turn
+and exit. Full lap joins them through the straights.
+
+Try Time trial or Race setup > Sessions > Practice on Port Azur,
+Col du Vent or Sirocco Park. Championship Practice works too. The
+line stays hidden in qualifying, races, replays and the rear view.
+
+  Red double bars     Brake before the bend. Ease off as you turn.
+  Amber diamonds      Coast or balance the throttle to hold speed.
+  Mint chevrons       Feed in power as you straighten the wheel.
+
+Look ahead to the next change of shape. Follow a clean flying lap
+before chasing a time. A standing start can need less braking.
+Allow extra room on cold tyres and in rain. The marks respond to
+your speed and grip. Start tyres applies to races. These solo runs
+use Medium tyres in the dry and Wet tyres in night rain.
+
+Corner guide and Driving HUD have separate switches. Pay attention
+to any Brake warning. The line gives advice only. Steering, braking,
+lap rules, personal bests and ghosts work as before.
 
 DRIVE
                        Keyboard                    Controller
@@ -199,6 +266,18 @@ toggles the HUD.
 When you pause, recover or reconnect a controller, centre the sticks.
 Release LB, held keys, triggers, pedals and paddles before using them again.
 
+LEAVING A RACE
+Pause with Esc or Start. Open Settings to change an aid. Back out to
+the paused menu and choose Resume to continue from the same spot.
+
+If you choose Main menu, Leave race or a series destination during
+an unfinished session, check where you will go and what you will lose.
+Stay is selected first. Press Enter or A to stay, or cancel with Esc
+or B. The clock stays stopped. To leave, move Right and select the
+destination. You keep completed rounds and your saved qualifying grid.
+You will restart an unfinished race from the grid. Leaving completed
+results needs no confirmation.
+
 LAP ANALYSIS
 In Time trial, cross the line and complete a clean lap to record a ghost.
 Press Esc > Lap analysis. Section selects the full lap, sectors or turns.
@@ -209,7 +288,8 @@ can be switched off separately. Invalid laps leave the reference intact.
 
 RACE WEEKEND
 Choose a road in Race, then Race setup > Sessions. Practice runs
-until you pause and choose Race weekend. Qualifying starts at 160 km/h.
+until you confirm leaving for Race weekend. A flying qualifying lap
+starts at 160 km/h (99 mph).
 Accelerate to the timing line and drive one clean flying lap against six
 reference times. The grid saves locally by venue and conditions. An invalid
 qualifying lap puts you at the back. You can repeat qualifying. Practice
@@ -232,11 +312,34 @@ Use Pause > Pit strategy to check the next available stop and choose
 tyres. Press X or D-pad right to request or cancel a stop. A request
 after the entry line books the next available lap. The pit window closes
 on the final lap. Stops are optional. The car enters on the right, slows
-to 60 km/h, changes tyres and merges automatically.
+to 60 km/h (37 mph), changes tyres and merges automatically.
 
-On road circuits, running too far beyond the edge, recovering the car
-or visiting the pits invalidates a timed lap. In a race, every third
-track warning adds three seconds. Recovery adds five seconds.
+Stay on the track side of the black and yellow stripe. Only pit control
+can take you across. The panels lower for a car entering or leaving the
+pits. Keep clear even when the panels are down for someone else.
+If traffic closes the gap on entry, a rival may stay out. Pit control
+can slow or wait for an opening before merging back onto the track.
+
+On a road circuit, you can brush the wall and still set a best lap.
+Contact costs speed and can cause damage. The red arrows warn about
+nearby cars. Neither cue is a ruling.
+
+Track limits apply when all four wheel centres stay beyond the outside
+edge of the white line for about 0.08 seconds. The line itself counts
+as track. To finish an excursion, bring all four centres back inside
+or onto the white line for a quarter of a second. A continuous scrape
+can draw only one warning.
+
+A cut, recovery, reversing during a timed lap or passing through the
+pits invalidates that lap. If you cross the timing line still cutting
+the course or in pit control, the next lap is invalid too. Solo laps
+get no time penalty. Pause to check the current and last lap.
+
+In a race, look for 1/3, then 2/3 with the next penalty shown. On the
+third warning, +3 s applied means three seconds added to your race time.
+The count restarts at 0/3. Each recovery adds five seconds separately.
+At the finish, compare your raw time and position with the adjusted
+result. The adjusted order decides points.
 
 CONTACT
 Brake before the corner. A light scrape takes a little speed. Pushing
@@ -270,10 +373,21 @@ choice. Back leaves the decision open. Your best times carry over.
 
 DRIVING AIDS
 Shifting defaults to automatic. Braking & steering assist, anti-lock
-brakes (ABS) and traction control (TC) start on. You still choose the
-line. Tap the keys for small corrections. Switch off each aid separately
-in Settings > Driving aids. Gamepads with dual rumble can signal kerbs,
-contact and lost grip. Raise the stick dead zone for steering or camera drift.
+brakes (ABS) and traction control (TC) start on. Switch each option
+separately in Settings > Driving aids, including during a pause.
+
+Tap a key or move the stick or wheel a little to adjust your line.
+Hold a firm turn and the steering help eases off. You can reach the
+wall even on a launch straight. Ease off the steering before you reach
+your line. The car needs time to straighten up.
+
+The assist can lift the throttle and brake for bends and slower cars.
+Brake earlier for more margin. Holding the throttle and leaving the
+steering centred can still put you in the wall at the first turn.
+
+Gamepads with dual rumble can signal kerbs, contact and lost grip.
+Open Settings > Gamepad to adjust Vibration or raise Stick dead zone
+for steering or camera drift.
 
 To learn the handling, try a gamepad and Sunny day in Time trial.
 Turn off Braking & steering assist first. Watch the 150, 100 and 50 metre
@@ -316,7 +430,7 @@ circuits, recovering the car keeps tyre wear and heat.
 REVERSE ON PAVEMENT
 Stop before changing direction. Look behind with Space or LB. Watch
 for R on the steering wheel or speed display. Reverse is limited to
-29 km/h. You can steer while backing away.
+29 km/h (18 mph). You can steer while backing away.
 
 Automatic   Brake to a stop. Release, then press the brake again (S,
             Down, LT or pedal) and hold to back up. The throttle slows
@@ -361,16 +475,18 @@ load when you begin a session. Return to Garage on the main menu to
 change your chassis or livery.
 
 Practice is unlimited. Your fastest clean lap saves at the line. Pause
-and select Race weekend to move on. Qualifying gives you a flying lap
-against six reference times. You can retry. Every attempt replaces the
-previous one, including an invalid lap. Skip qualifying or set an invalid
-time and you start seventh. Standalone Race weekend grids stay separate.
+and confirm leaving for Race weekend to move on. Qualifying gives you
+a flying lap against six reference times. You can retry. Every completed
+attempt replaces the previous one, including an invalid lap. Skip
+qualifying or set an invalid time and you start seventh. Standalone
+Race weekend grids stay separate.
 
 Start race uses the saved grid. Pick starting tyres in dry weather.
 Live title shows your projected championship rank and the points from
 the current race order. Final classification includes time penalties.
-Rivals still running when you finish are ordered by progress. The game
-awards 25, 18, 15, 12, 10, 8 and 6 points from first to seventh. Ties use
+After the penalty review, the game ranks drivers without a finish time
+by progress. They appear as On track. The game awards 25, 18, 15, 12,
+10, 8 and 6 points from first to seventh. Ties use
 wins, then second places and so on, then the most recent race result.
 
 Completed results save at the flag. Leaving a race early keeps the grid,
@@ -394,7 +510,8 @@ which to keep on the Guidance row before starting.
 FLIGHT, ORBIT AND DIVE SETUP
 Choose Canyon Flight, Frostfjord, Earthrise or Borealis Sound in Race.
 Open Race setup to check your gearbox, guidance and controls. Start
-Grand Prix uses these settings. Pause > Leave race returns to setup.
+Grand Prix uses these settings. Confirm Pause > Leave race to return
+to setup.
 
 Field       Choose Solo or two to five cars. Best times stay separate
             by field, circuit, conditions, distance and guidance class.
@@ -415,11 +532,14 @@ Release and press again after a transition. Gears resume on pavement.
 For an assisted lap, use Automatic, turn on Braking & steering assist
 and choose Follow road. Hold W or RT. With Manual you still shift on
 tarmac. Open Flight controls or Dive controls in Race setup for a
-briefing. The wheel motor stays off on these tracks.
+briefing. Optional wheel feedback works on the road and stops during
+flight, diving, landing assistance and recovery.
 
 Press H or D-pad left to hide the HUD. R or X recovers the car. Wait a
-second between recoveries. The clock keeps running. Recovery rules out
-a personal best, but you can still finish and score World Tour points.
+second between recoveries. The clock keeps running. A recovery or a
+move in reverse under power rules out a personal best for the whole Grand Prix
+on these circuits. This includes reverse thrust underwater. Selecting R
+at rest is safe. You can still finish and score World Tour points.
 
 Records depend on circuit, field, distance, conditions and the strongest
 help you used. Braking & steering assist on pavement or Assisted
@@ -449,11 +569,11 @@ before the ramp. A / D, the left stick or the wheel steers and banks.
 Use E to climb and Q to descend. On a controller pull the left stick
 back to climb or push forward to descend.
 
-In Direct, reach at least 188 km/h before the ramp. Tap climb at launch.
+In Direct, reach 188 km/h (117 mph) before the ramp. Tap climb at launch.
 Expect rising air and gusts. Leave room behind other cars and bank out
 of the wake before passing. Keep both wing tips inside each ring. Lower
-the nose to recover from a stall. Carry at least 123 km/h through
-each ring. After the last ring, descend, centre on the runway, level
+the nose to recover from a stall. Carry at least 123 km/h (76 mph)
+through each ring. After the last ring, descend, centre on the runway, level
 the wings and gently raise the nose for touchdown.
 
 Aim for the mint chevrons. The second distance counts down to the red
@@ -473,7 +593,7 @@ In the cockpit, the wheel shows the next gate, height,
 vertical speed and drift. Pressure difference rises in the airlock and
 falls on return. Side bars show jet activity and then magnetic capture.
 
-In Direct, reach at least 160 km/h at launch. The white chevron marks
+In Direct, aim for 160 km/h (100 mph) or more. The white chevron marks
 your nose and the mint circle shows your direction of travel. Steer
 with the left stick, A / D or the wheel to fire the side jets. You
 can turn with both triggers released. Centre the stick to coast or
@@ -485,8 +605,8 @@ Clear all three rings. After the last ring the white marker shows your
 offset. The diamond shows where you'll cross the deck if you coast.
 Aim inside the green strip. Keep your nose straight, level out close
 to the surface and cancel sideways drift. Carry as much forward speed
-as you like in Manual or Cues. Keep at least 72 km/h. A close approach
-can still lock in the first 10 m past the dock line.
+as you like in Manual or Cues. Keep at least 72 km/h (45 mph). A close
+approach can still lock in the first 10 m past the dock line.
 
 The magnets settle the car onto its tyres. Faster arrivals use more
 of the straight. Watch for the brake marker for the banked right turn
@@ -510,6 +630,7 @@ merge and follow the lights up the slipway. Brake early for the hairpin.
 Grip recovers as the tyres dry.
 
 For reverse thrust underwater, brake to a stop in either gearbox.
+With Piloting arrows, use S or your brake key. Down makes you dive.
 Let sideways and vertical drift settle until you see Release brake.
 Lift off the brake. At Reverse ready, aim the fins and hold the brake
 again to back up. Full brake gives 4 m/s along the channel. Hold Space
@@ -522,6 +643,8 @@ Crossing a gate backwards gives no extra credit.
 A clean dive creates a ghost from the slipway to the merge. Compare the
 split and merge times to judge your route. H hides both HUD and ghost.
 The tour and each standalone configuration have separate references.
+The split, merge and sector ghost keep their own timing rules. You can
+still improve the sector after using reverse on a run.
 
 STEERING WHEEL
 1. Install your wheel manufacturer's Windows driver. Secure the wheel and
@@ -646,6 +769,11 @@ Ultra+. High is the default for a new save. Older settings keep their
 exact rendering limits and individual adjustments under the new names
 until you change preset. The old Performance preset appears as Medium.
 Balanced and RTX 5060 appear as High. Cinematic appears as Ultra.
+
+Click the left arrow twice to go from High to Medium to Low. One more
+click wraps to Ultra+. You can also tap or hold Left or Right on the
+keyboard, D-pad or stick. On Flight, Zero-G and Dive, graphics quality
+changes made while paused take effect the next time the circuit loads.
 
 Low        Simpler road highlights. No real-time shadows, bloom, full
            scene reflections or motion blur. Up to 1350 pixels wide.

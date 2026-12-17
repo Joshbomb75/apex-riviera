@@ -152,6 +152,7 @@ if(process.env.ORBIT_LAYOUT)test('cockpit, chase and T-cam keep approach and ret
           check(cameraView(),'missing dock readout')
           check(node('orbitTravel').getClientRects().length,'missing velocity marker')
           const speed=node('orbitSpeed'),cue=node('orbitCue'),readout=speed.parentElement
+          const controls=readout.querySelector('.pilotControls')
           check(speed.textContent.toLowerCase().includes(approach),'approach label')
           check(speed.querySelector('b').getClientRects().length===Number(view!==0),'duplicate speed')
           check(node('orbitDock').textContent.includes('right'),'drift direction')
@@ -172,7 +173,11 @@ if(process.env.ORBIT_LAYOUT)test('cockpit, chase and T-cam keep approach and ret
           for(const s of [Orbit.dock-170,Orbit.dock-45,Orbit.dock-2,Orbit.dock+2]){
             Object.assign(p,{s,vz:105,speed:105,vx:0,x:0})
             draw()
-            check(!/Brake|187|Too fast|speed band/i.test(readout.textContent+cue.textContent),'speed cap')
+            // The fixed pedal label names a brake binding. Any additional
+            // brake prompt anywhere in the instruments is still a failure.
+            const pedals=controls.lastElementChild.textContent
+            check(!controls.hidden&&pedals==='Power / brakeKeyW / KeyS','missing pedal bindings')
+            check(!/Brake|187|Too fast|speed band/i.test(readout.textContent.replace(pedals,'')+cue.textContent),'speed cap')
             check(speed.textContent.includes('Aligned')&&!speed.classList.contains('risk'),'high speed warning')
             if(s===Orbit.dock-2&&(approach==='manual'||approach==='cues'))
               check(cue.textContent.includes('Hold line'),'late correction on clean approach')
@@ -222,6 +227,7 @@ if(process.env.ORBIT_LAYOUT)test('cockpit, chase and T-cam keep approach and ret
           Object.assign(p,{capture:true,ghost:0,s:Orbit.dock+70,gates:3,vz:105})
           draw()
           check(!cameraView()&&cue.textContent.includes('Magnetic lock'),'capture')
+          check(controls.hidden,'pilot inputs shown during magnetic lock')
           check(cue.textContent.includes(Math.ceil(Orbit.captureEnd(p)-p.s)+' m'),'early wheel contact')
           check(!/Brake|187/.test(cue.textContent+speed.textContent),'speed target on capture')
           Object.assign(p,{capture:false,air:false,s:Orbit.ring-240,speed:105})

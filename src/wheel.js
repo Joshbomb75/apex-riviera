@@ -1,3 +1,4 @@
+import {speedUnit,speedValue,pitLimit} from './speed.js';
 // Cockpit controls. All geometry under the steering column is specified in mm.
 import * as THREE from 'three';
 import {glovePanel,paddleAngle} from './glove.js';
@@ -27,11 +28,11 @@ function map(ctx, dynamic = false) {
   return tex;
 }
 
-function pitSignal(car) {
+function pitSignal(car,settings) {
   if(car.pitPhase==='service')return 'STOP '+Math.max(0,car.serviceLeft??0).toFixed(1)+' s';
   if(car.pitPhase==='queue')return 'WAIT';
   if(car.pitPhase==='merge')return 'MERGE';
-  if(car.pitting)return 'PIT 60';
+  if(car.pitting)return 'PIT '+pitLimit(settings).toUpperCase();
   return car.pitRequested?'BOX REQUEST':'';
 }
 
@@ -79,10 +80,10 @@ function dashboard(rotor, customPage) {
   };
   const mint = '#1affce';
   const pale = '#d2e2ef';
-  let prev = '', next = 0, stamp = 0, state = '';
+  let prev = '', next = 0, stamp = 0, state = '', lastImpact = 0;
   // Replace the road readouts while the tyres are clear of the deck.
   // The same instruments stay visible with the HUD off and in replays.
-  function flightPage(c,speed,lap,gateCount){
+  function flightPage(c,speed,lap,gateCount,unit){
     const orbital=c.canopy!=null,returning=c.gates>=gateCount;
     const target=returning?(orbital?'DOCK':'LAND'):'GATE';
     const caution=c.stall||c.reverse>.13||returning&&c.vertical<-7;
@@ -93,7 +94,7 @@ function dashboard(rotor, customPage) {
     const drift=Math.round((orbital?c.drift:c.bank)*180/Math.PI);
     const climb=Math.round(c.vertical);
     const height=Math.max(0,Math.round(c.y));
-    const key=['air',speed,lap,c.gates,height,climb,drift,mode,caution].join('-');
+    const key=['air',speed,unit,lap,c.gates,height,climb,drift,mode,caution].join('-');
     if(prev===key)return;
     prev=key;
     ctx.fillStyle=glass;
@@ -107,7 +108,7 @@ function dashboard(rotor, customPage) {
     label(returning?'↓':c.gates+1,88,176,returning?72:110,'#02121b');
     label(target,88,214,33,'#02121b');
     label(speed,334,186,141,'#fff',900);
-    label('KM/H',335,221,30,pale);
+    label(unit,335,221,30,pale);
     ctx.fillStyle='#183448';
     ctx.fillRect(12,235,488,58);
     const signed=x=>(x>0?'+':'')+x;
@@ -117,33 +118,37 @@ function dashboard(rotor, customPage) {
     label((orbital?'DRIFT ':'BANK ')+signed(drift)+'°',345,341,37,color);
     texture.needsUpdate=true;
   }
-  return (speed, gear, rpm, lap, c={}, t=0, wet=false, gateCount=0) => {
+  return (speed, gear, rpm, lap, c={}, t=0, wet=false, gateCount=0, settings) => {
     // Throttle ordinary texture uploads. A new gear, warning, page or
     // replay seek must still be drawn immediately, even if paused there.
     const now = performance.now();
-    const pit=pitSignal(c);
+    const unit=speedUnit(settings).toUpperCase();
+    const pit=pitSignal(c,settings);
     const alert=wheelAlert(c,pit);
-    const urgent=[gear,lap,c.air,c.gates,c.capture,c.drs,c.eligible,c.deploying,alert].join('|');
-    if (now<next && state===urgent && t>stamp && t-stamp<.05) return;
+    const urgent=[unit,gear,lap,c.air,c.gates,c.capture,c.drs,c.eligible,c.deploying,alert].join('|');
+    // Contact can cost several gears' worth of speed in one step.
+    // Refresh the wheel on the same rise that drives audio and rumble.
+    const impact=c.impact||0, hit=impact>lastImpact+.025;
+    lastImpact=impact;
+    if (!hit && now<next && state===urgent && t>stamp && t-stamp<.05) return;
     stamp=t;
     state=urgent;
     next = now + 32;
-    if(customPage?.(ctx,c,speed,lap)){
+    if(customPage?.(ctx,c,speed,lap,settings)){
       prev='';
       texture.needsUpdate=true;
       return;
     }
-    if(c.air&&gateCount)return flightPage(c,speed,lap,gateCount);
+    if(c.air&&gateCount)return flightPage(c,speed,lap,gateCount,unit);
     wet=wet||c.compound==='Wet';
     const shift = (rpm >= 0.968 || c.limiter) && Math.floor(t * 5) % 2 === 1;
     const rev = Math.round(rpm * 100);
-    const kmh = Math.round(Math.abs(speed));
     const warning=alert;
     const charge=Math.round(100*THREE.MathUtils.clamp(c.energy??1,0,1));
     const brake=Math.round((c.brake||0)*12),power=Math.round((c.throttle||0)*12);
     const tyre=[0,1,2,3].map(i=>Math.round(c.temps?.[i]??(wet?60:78)));
     const rubber=tyre.map((v,i)=>Math.round(66*(1-(c.wear?.[i]??0))));
-    const key = [kmh,gear,rev,lap,shift,warning,brake,power,c.manual,wet,charge,c.deploying,c.drs,c.eligible,...tyre,...rubber].join('-');
+    const key = [speed,unit,gear,rev,lap,shift,warning,brake,power,c.manual,wet,charge,c.deploying,c.drs,c.eligible,...tyre,...rubber].join('-');
     if (prev === key) return;
     prev = key;
     ctx.fillStyle = '#07090e';
@@ -188,8 +193,8 @@ function dashboard(rotor, customPage) {
     ctx.fillRect(12, 75, 138, 152);
     label(gear < 0 ? 'R' : gear || 'N', 82, 191, 137, '#031116', 900);
     label(c.manual?'MAN':'AUTO', 82, 220, 27, '#05202b');
-    label(kmh, 324, 187, 140, '#fff', 900);
-    label('KM/H',214,220,27,pale);
+    label(speed, 324, 187, 140, '#fff', 900);
+    label(unit,214,220,27,pale);
     ctx.fillStyle=c.drs?mint:c.eligible?'#ffb23c':'#172431';
     ctx.fillRect(254,193,72,33);
     label('DRS',290,219,28,c.drs||c.eligible?'#00101b':'#a6bdd6');
@@ -765,13 +770,14 @@ export function createWheel(liveryIndex=0, customPage, palette) {
   for (const [mat, geo] of batches) rotor.add(new THREE.Mesh(mergeGeometries(geo), mat));
 
   const draw = dashboard(rotor, customPage);
-  column.userData.update = (steer, kmh, gear, rpm, lap, currentCar, t=0, wet=false,gateCount=0,motion=1) => {
+  column.userData.update = (steer, mps, gear, rpm, lap, currentCar, t=0, wet=false,gateCount=0,motion=1,settings) => {
     // Submillimetre rack kick and shift pulses share the driver's motion
     // preference. Tie them to simulation time so seeking is repeatable.
     illuminate(currentCar);
     const g=THREE.MathUtils.clamp(currentCar?.latG??0,-5,5);
     const load=THREE.MathUtils.clamp(-(currentCar?.longG??0),-2,5);
-    const thump=currentCar?.thump?Math.max(...currentCar.thump)*Math.min(1,kmh/36):0;
+    // Preserve the original rack response independently of the display.
+    const thump=currentCar?.thump?Math.max(...currentCar.thump)*Math.min(1,Math.round(mps*3.6)/36):0;
     const kick=motion*((currentCar?.shock??0)*.9+thump+.17*rpm);
     // A one-sided kerb nudges the rack toward the unloaded tyre. Leave
     // the steering command alone and keep a paused replay perfectly still.
@@ -820,7 +826,7 @@ export function createWheel(liveryIndex=0, customPage, palette) {
         -146+.45*lift+motion*load*1.6,294-.09*lift-motion*load*3);
       sleeve.quaternion.setFromUnitVectors(forward,direction.subVectors(elbow,sleeve.position).normalize());
     }
-    draw(kmh, gear, rpm, lap,currentCar,t,wet,gateCount);
+    draw(speedValue(mps,settings),gear,rpm,lap,currentCar,t,wet,gateCount,settings);
   };
   const forward = new THREE.Vector3(0,0,1), direction = new THREE.Vector3();
   column.userData.update(0, 0, 1, 0.18, 1);

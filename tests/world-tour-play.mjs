@@ -1,9 +1,10 @@
 // Exercise world tour scoring, the two event controllers, replays and saves
 // in Chromium. The test supplies throttle and a road pilot, stubs only the
 // renderers, and advances the real simulation in 125 ms display frames.
+import {leaveFromPause} from './pause-exit.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {build} from 'esbuild'
+import {gameScript} from './browser-renderer.mjs'
 import {chromium} from 'playwright-core'
 import {schedule,standings,tourKey} from '../src/tour/series.js'
 import {createSeason} from '../src/championship.js'
@@ -32,32 +33,28 @@ window.advance=(frames)=>{
   return {mode,track:g?.track.id,field:session?.race.cars.length,wet:settings.wet,golden:settings.golden,
     special:window.special,stage:session?.stage};
 };`
-const bundle=await build({
-  stdin:{contents:main+clock,resolveDir:process.cwd()+'/src'},bundle:true,write:false,
-  plugins:[{name:'mock-renderers',setup(builder){
-    builder.onLoad({filter:/[\\/]src[\\/]graphics\.js$/},()=>({contents:`
-      import {createTrack} from './track.js';
-      export function createGraphics(canvas,settings){
-        window.trackScene();
-        const track=createTrack(null,settings.venue);
-        track.setLights=()=>{};
-        return {renderer:{domElement:canvas,getContext:()=>null},track,draw(){window.draws++},updateSettings(){},dispose(){window.scenes--}};
-      }`}))
-    builder.onLoad({filter:/[\\/](flight|orbit|dive)[\\/]render\.js$/},()=>({contents:`
-      export {createFlightGraphics as createOrbitGraphics,createFlightGraphics as createDiveGraphics};
-      export function createFlightGraphics(canvas,settings){
-        window.trackScene();
-        return {renderer:{domElement:canvas,getContext:()=>null},draw(dt,race){
-          window.special={course:race.course,field:race.cars.length,assist:race.assist,wet:race.wet};
-        },dispose(){window.scenes--;window.special=null}};
-      }`}))
-  }}]
-})
+const road=`
+  import {createTrack} from './track.js';
+  export function createGraphics(canvas,settings){
+    window.trackScene();
+    const track=createTrack(null,settings.venue);
+    track.setLights=()=>{};
+    return {renderer:{domElement:canvas,getContext:()=>null},track,draw(){window.draws++},updateSettings(){},dispose(){window.scenes--}};
+  }`;
+const events=`
+  export {createFlightGraphics as createOrbitGraphics,createFlightGraphics as createDiveGraphics};
+  export function createFlightGraphics(canvas,settings){
+    window.trackScene();
+    return {renderer:{domElement:canvas,getContext:()=>null},draw(dt,race){
+      window.special={course:race.course,field:race.cars.length,assist:race.assist,wet:race.wet};
+    },dispose(){window.scenes--;window.special=null}};
+  }`;
+const script=await gameScript({main,probe:clock,road,events});
 // Run npm run build first to check the packaged fonts and style cascade.
 const style=read('dist/index.html').match(/<style>.*?<\/style>/s)[0]
 const html=read('src/index.html').replace(/<meta http-equiv=.*?>/,'')
   .replace('<!--style-->',()=>style)
-  .replace('<!--bundle-->',()=>'<script>'+bundle.outputFiles[0].text+'</script>')
+  .replace('<!--bundle-->',()=>'<script>'+script+'</script>')
 const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',args:['--no-sandbox']})
 try{
   const page=await browser.newPage({viewport:{width:1280,height:720}})
@@ -185,6 +182,12 @@ try{
     const final=road?'finish':'skyResults'
     if(index===0||index===3){
       if(!road){
+        // Returning from the table keeps Standings focused. The next
+        // round's driving advice belongs to Start round.
+        assert.equal(await page.textContent('#choices button.active'),'Standings')
+        assert.match(await page.textContent('#note'),/points, wins and podiums/)
+        await page.keyboard.press('Home')
+        assert.equal(await page.textContent('#choices button.active'),'Start round')
         assert.match(await page.locator('#choices').textContent(),/Guidance\s*Profile/)
         assert.match(await page.locator('#note').textContent(),/Direct · Manual/)
       }
@@ -197,7 +200,7 @@ try{
       if(!road)assert.equal(restarted.special.assist,false)
       await page.keyboard.press('Escape')
       await mode(pause)
-      await go('World Tour','worldTour')
+      await leaveFromPause(page,click,'World Tour');await mode('worldTour')
       assert.equal((await get(tourKey))?.results.length||0,index)
     }
     if(index===3){
@@ -282,12 +285,19 @@ try{
     assert.deepEqual(table,standings(saved).map(d=>[d.id,d.points]))
     await go('Round results','worldArchive')
     assert.equal(await page.locator('#heading').textContent(),event.name)
+    const buttons=await page.locator('#choices button').allTextContents()
+    assert.equal(buttons.some(name=>name.startsWith('Round')),index>0)
+    assert.ok(!buttons.includes('Standings'),'Back must be the only route to this table')
+    await go('Back','worldTable')
+    assert.match(await page.textContent('#choices button.active'),/^Round results/)
     await go('Back','worldTour')
+    assert.match(await page.textContent('#choices button.active'),/^Standings/)
     console.log(event.name,saved.results.at(-1).times[0].toFixed(3),'s, round reloaded')
   }
   await layout()
   await go('New tour','worldReset')
   await go('Keep tour','worldTour')
+  assert.equal(await page.textContent('#choices button.active'),'New tour')
   assert.equal((await get(tourKey)).results.length,7)
   await go('New tour','worldReset')
   await go('Replace tour','worldTour')

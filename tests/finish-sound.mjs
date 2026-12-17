@@ -3,17 +3,10 @@
 // and bring up the audio clock for the last 175 metres through Race again.
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {build} from 'esbuild'
+import {gameScript} from './browser-renderer.mjs'
 import {chromium} from 'playwright-core'
 
-const source=readFileSync('src/main.js','utf8').replace("import {createGraphics} from './graphics.js';",`
-  import {createTrack} from './track.js'
-  function createGraphics(el,settings){
-    const track=createTrack(null,settings.venue)
-    track.setLights=()=>{}
-    return {renderer:{domElement:el},track,updateSettings(){},dispose(){},draw(){}}
-  }
-`)+`
+const probe=`
   function steering(){
     const p=session.player
     const error=p.x+.3*p.speed*p.heading
@@ -38,9 +31,9 @@ const source=readFileSync('src/main.js','utf8').replace("import {createGraphics}
     status(){return {laps:session.laps.length,time:session.finishTime,speed:session.player.speed}}
   }
 `
-const bundle=await build({stdin:{contents:source,resolveDir:process.cwd()+'/src'},bundle:true,write:false})
+const script=await gameScript({probe})
 const html=readFileSync('src/index.html','utf8').replace(/<meta http-equiv=.*?>/,'')
-  .replace('<!--bundle-->',()=>'<script>'+bundle.outputFiles[0].text+'</script>')
+  .replace('<!--bundle-->',()=>'<script>'+script+'</script>')
 
 function init(settings){
   localStorage.setItem('riviera-08',JSON.stringify({settings}))

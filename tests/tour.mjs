@@ -1,24 +1,15 @@
 // Drive the benchmark menus with a shortened sample, without relying on a GPU.
-import {build} from 'esbuild';
+import {leaveFromPause} from './pause-exit.mjs';
+import {gameHtml} from './browser-renderer.mjs';
 import {chromium} from 'playwright-core';
 import {readFileSync as file} from 'node:fs';
 import assert from 'node:assert/strict';
-const js=file('src/main.js','utf8').replace("import {createGraphics} from './graphics.js';", `
-import {createTrack} from './track.js';
-function createGraphics(el,settings){
-  const track=createTrack(null,settings.venue);
-  track.setLights=()=>{};
-  return {renderer:{domElement:el,getContext:()=>null},track,draw(){},updateSettings(){},dispose(){}};
-}
-`);
-const timing=`
+const probe=`
 const frame=Benchmark.prototype.update;
 Benchmark.prototype.update=function(){return frame.call(this,4)};
 window.inspect=()=>({mode,settings,records,results:tour?.results,track:g.track.id});
 `;
-const bundle=await build({stdin:{contents:js+timing,resolveDir:process.cwd()+'/src'},bundle:true,write:false});
-const html=file('dist/index.html','utf8').replace(/<meta http-equiv=.*?>/,'')
-  .replace(/<script>[\s\S]*<\/script>/,()=>'<script>'+bundle.outputFiles[0].text+'</script>');
+const html=await gameHtml({probe});
 const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',args:['--no-sandbox']});
 try{
   const page=await browser.newPage({viewport:{width:1280,height:720}});
@@ -134,7 +125,7 @@ try{
   await page.keyboard.down('j');
   await page.waitForFunction(()=>document.querySelector('#throttle').style.width!=='0%');
   await page.keyboard.up('j');
-  await key('Escape');await click('Main menu');
+  await key('Escape');await leaveFromPause(page,click,'Main menu');
   await click('Race');
   assert.equal(await page.textContent('#survey strong'),'Col du Vent');
   assert.match(await page.locator('button.active').textContent(),/^Col du Vent/);
@@ -142,7 +133,7 @@ try{
   assert.match(await page.locator('button.active').textContent(),/^Start Time trialUnlimited/);
   await key('Enter');await page.waitForSelector('#hud');
   await page.waitForFunction(()=>document.getElementById('laps').hidden);
-  await key('Escape');await click('Main menu');await click('Settings');await click('Keyboard');
+  await key('Escape');await leaveFromPause(page,click,'Main menu');await click('Settings');await click('Keyboard');
   await click('Reset keys');await click('Reset keys');
   assert.match(await page.locator('#note').textContent(),/Original bindings/);
   assert.match(await page.locator('#choices button').first().textContent(),/AccelerateW/);

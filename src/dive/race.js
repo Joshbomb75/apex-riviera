@@ -1,9 +1,10 @@
+import {driverTurn,brakeHelp} from '../drivingAssist.js'
 // Borealis Sound. Contact with a slipway uses the normal four-tyre model.
 // Between the slipways the car can move on three independent axes. World
 // +Y is up and -Z points down the channel. Distances and speeds are SI.
 import {
   groundReverse,groundFields,drivingInput,prepareGround,engageGround,
-  groundContacts,clearGround,assistedTurn
+  groundContacts,clearGround,assistedTurn,behindOnGround
 } from '../flight/ground.js'
 import {approachMode,approachBlend} from '../flight/approach.js'
 import {resistance,buoyancy,wakeAt} from './hydrodynamics.js'
@@ -33,7 +34,7 @@ const reverseEnd=launch+2
 function car(id){
   return {
     id,s:id*13,x:lane(id),y:quay,speed:0,heading:0,pitch:0,bank:0,
-    spin:0,wheelOmega:0,impeller:0,steer:0,brake:0,throttle:0,gear:1,manual:false,reverseReady:false,limiter:false,stopReverse:false,rpm:.26,ride:0,shock:0,
+    spin:0,wheelOmega:0,impeller:0,steer:0,brake:0,throttle:0,gear:1,manual:false,shiftDenied:0,reverseReady:false,limiter:false,stopReverse:false,rpm:.26,ride:0,shock:0,
     slip:0,latG:0,longG:0,impact:0,impactSide:0,scrape:0,air:false,deploy:0,stall:false,
     vertical:0,climb:0,alpha:0,ghost:0,resets:0,gates:0,finishTime:null,
     lap:1,aided:false,canopy:0,jets:0,capture:false,thrust:0,reverse:0,
@@ -339,6 +340,7 @@ export class DiveRace {
       if(b===c||c.ghost||b.ghost||b.finishTime!==null)continue
       const gap=this.road.gap(c,b)
       if(gap<0||gap>78||gap===0&&c.id<b.id)continue
+      if(behindOnGround(c,b,gap,this.starts[b.id]))continue
       const backing=b.air&&(b.waterReverse||b.vz>0)
       if(c.air&&!backing){
         const wake=wakeAt(c,b,gap,this.time)
@@ -382,10 +384,10 @@ export class DiveRace {
       const {limit,offset}=this.traffic(c,input)
       const accel=5*(min(limit,c.targetSpeed)-v)
       throttle=min(throttle,clamp((accel+drag)/d.power))
-      brake=max(brake,clamp((-accel-drag)/t.peakBraking(v)))
+      brake=brakeHelp(d,brake,accel,drag,t.peakBraking(v),c.targetSpeed,(limit-v)*5)
       const k=curvature(c.s+v*.135)
       const aim=k/(1-k*c.x)+(4*(offset-c.x)-3.9*v*sin(d.heading))/max(14,v)**2
-      steer=assistedTurn(d,aim/lock)
+      steer=driverTurn(d,input,dt,steer,assistedTurn(d,aim/lock),k,lock)
     }else if(input.digital){
       const k=abs(curvature(c.s+v*.16))
       const aim=steer*min(lock,max(.005,k+.0002))-(input.keyboardDamping?d.heading/max(9,v*.43):0)
@@ -460,6 +462,7 @@ export class DiveRace {
     }
     const guide=approachBlend(this,c,start,gates,landing-54,input)
     swim(c,start,input,dt,this.traffic(c,input),guide)
+    if(!c.id&&c.waterReverse&&distance(c.s)<start)this.reversed=true
     const p=distance(c.s)
     const gate=gates[c.gates]
     if(gate&&start<=gate.s&&p>=gate.s&&p>start){
@@ -543,8 +546,8 @@ export class DiveRace {
     this.time+=dt
     this.messageTime=max(0,this.messageTime-dt)
     if(!this.messageTime)this.message=''
+    for(const c of this.cars)this.starts[c.id]=c.s
     for(const c of this.cars){
-      this.starts[c.id]=c.s
       if(c.finishTime!==null)continue
       c.ghost=max(0,c.ghost-dt)
       c.aided=this.assist||!!c.id

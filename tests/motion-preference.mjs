@@ -2,18 +2,18 @@
 // display clock by hand so the first frame after each image decode is observable.
 import assert from 'node:assert/strict'
 import {readFileSync,readdirSync} from 'node:fs'
-import {build} from 'esbuild'
+import {gameScript} from './browser-renderer.mjs'
 import {chromium} from 'playwright-core'
 
 const read=path=>readFileSync(path,'utf8')
 const plates=Object.fromEntries(readdirSync('media/preview').filter(name=>name.endsWith('.jpg'))
   .map(name=>[name.slice(0,-4),'/'+name]))
-const main=read('src/main.js').replace("import {createGraphics} from './graphics.js';",`
+const road=`
   import * as T from 'three'
   import {createTrack} from './track.js'
   import {menuCamera,menuTime} from './menuCamera.js'
   import {circuitPreview} from './circuitPreview.js'
-  function createGraphics(canvas,s){
+  export function createGraphics(canvas,s){
     const track=createTrack(null,s.venue)
     track.setLights=()=>{}
     const camera=new T.PerspectiveCamera(),look=new T.Vector3()
@@ -34,11 +34,10 @@ const main=read('src/main.js').replace("import {createGraphics} from './graphics
       window.view={position:camera.position.toArray()}
     },updateSettings(){},changeCar(){},dispose(){}}
   }
-`)
-const code=await build({stdin:{contents:main,resolveDir:process.cwd()+'/src'},bundle:true,
-  define:{RIVIERA_BACKDROPS:JSON.stringify(plates)},write:false})
+`
+const script=await gameScript({road,define:{RIVIERA_BACKDROPS:JSON.stringify(plates)}})
 const html=read(process.env.HTML||'dist/index.html').replace(/<meta http-equiv=.*?>/,'')
-  .replace(/<script>[\s\S]*<\/script>/,()=>'<script>'+code.outputFiles[0].text+'</script>')
+  .replace(/<script>[\s\S]*<\/script>/,()=>'<script>'+script+'</script>')
 const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',
   args:['--no-sandbox','--disable-gpu']})
 try{

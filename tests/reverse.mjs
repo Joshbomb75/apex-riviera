@@ -212,3 +212,32 @@ test('a spun car backing in the race direction can advance but cannot post a rec
   assert.deepEqual(s.lapValid,[false])
   assert.ok(s.lap===2 && p.invalidLap && s.bestLap===Infinity)
 })
+
+test('a stopped driver pushed in R keeps the timed lap until they reverse under power',()=>{
+  const track=createTrack(null,'azur')
+  for(const side of [-1,1])for(const wait of [0,1,120]){
+    const s=new Session(track,false,false,3,1)
+    const [p,q]=s.race.cars
+    s.countdown=0
+    s.start=0
+    s.race.time=2
+    Object.assign(p,{s:115,x:0})
+    Object.assign(q,{s:150,x:0})
+    s.tick({...idle,...down})
+    assert.equal(p.gear,-1)
+    if(wait){
+      s.tick({...idle,manual:true,throttle:1})
+      for(let i=0;i<wait;i++)s.tick({...idle,manual:true})
+      assert.equal(p.speed,0)
+    }
+    const heading=side>0?Math.PI:0
+    Object.assign(q,{s:p.s+5.5*side,x:p.x,speed:60,yaw:heading,heading})
+    for(let i=0;i<30;i++)s.tick({...idle,manual:true})
+    assert.ok(p.impact>0&&side*(p.s-115)<-.1)
+    assert.equal(p.invalidLap,false)
+    for(let i=0;i<30;i++)s.tick({...idle,manual:true,throttle:1})
+    assert.equal(p.invalidLap,true)
+    assert.equal(s.lapReason,'Reverse')
+    assert.equal(p.penalty,0)
+  }
+})

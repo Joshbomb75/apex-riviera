@@ -1,5 +1,6 @@
 // Road saves are independent of the flight mode and key bindings. Read
 // historical slots without writing to them, so older installs still work.
+import {racingLines} from './practiceLine.js'
 import {roadFields} from './field.js'
 import {restoreSeason} from './championship.js'
 import {chassis, liveries} from './constructor.js'
@@ -11,13 +12,13 @@ import {qualifyingGrid, validGrid} from './weekend.js'
 import {sanitizeWheel} from './wheelInput.js'
 import {trackChoices,shuffle,favourites} from './music.js'
 import {object,readSlot,writeProgress} from './storage.js'
-import {guidanceValues,approachValues,motionValues,preserveDriver,roadSlots} from './driverProfile.js'
+import {speedUnits,guidanceValues,approachValues,motionValues,preserveDriver,roadSlots} from './driverProfile.js'
 
 const roadLimit = 64 * 1024
 const indices = items => items.map((_, i) => i)
 const amounts = [0, .5, 1]
 const choices = {
-  guidance:guidanceValues, approach:approachValues, menuMotion:motionValues, profileEdited:['none','view','guidance'],
+  speedUnits, racingLine:racingLines, guidance:guidanceValues, approach:approachValues, menuMotion:motionValues, profileEdited:['none','view','guidance'],
   roadCars:roadFields, lastRoad:venues, venue:venues, chassis:indices(chassis), livery:indices(liveries), distance:[3, 9], startingTyre:compounds,
   wheelSource:['Off', 'Gamepad API', 'DirectInput'], wheelDead:[0, .01, .02, .05],
   preset:indices(profiles), quality:[0, 1, 2, 3], scale:[.7, .8, .9, 1], goal:[45, 60, 90, 120],

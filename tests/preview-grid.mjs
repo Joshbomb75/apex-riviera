@@ -1,43 +1,42 @@
 // Trace the selector → grid handoff without WebGL. Keep the real menus,
 // saved preferences, circuit switch, race constructors and weather system.
+import {leaveFromPause} from './pause-exit.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync as read} from 'node:fs';
-import {build} from 'esbuild';
+import {gameScript} from './browser-renderer.mjs';
 import {chromium} from 'playwright-core';
 
-const bundle=await build({entryPoints:['src/main.js'],bundle:true,write:false,
-  plugins:[{name:'grid-probes',setup(builder){
-    builder.onLoad({filter:/[\\/]src[\\/]graphics\.js$/},()=>({contents:`
-      import {createTrack} from './track.js';
-      export function createGraphics(canvas,settings){
-        const track=createTrack(null,settings.venue);
-        track.setLights=()=>{};
-        const grid={course:track.id};
-        function changeCar(){grid.chassis=settings.chassis;grid.livery=settings.livery}
-        function updateSettings(){grid.wet=settings.wet;grid.golden=settings.golden}
-        changeCar();
-        updateSettings();
-        const preview={
-          select(course,lighting){
-            window.preview={course,lighting,chassis:settings.chassis,livery:settings.livery};
-          },
-          warm(){},
-          draw(){return window.preview.course+'-'+window.preview.lighting},
-          clear(){window.preview=null}
-        };
-        return {renderer:{domElement:canvas},track,preview,changeCar,updateSettings,dispose(){},
-          draw(dt,t,race){window.firstFrame(grid,race)}};
-      }`}));
-    builder.onLoad({filter:/[\\/](flight|orbit|dive)[\\/]render\.js$/},()=>({contents:`
-      export {createFlightGraphics as createOrbitGraphics,createFlightGraphics as createDiveGraphics};
-      export function createFlightGraphics(canvas,settings){
-        return {renderer:{domElement:canvas},draw(dt,race){window.firstFrame(settings,race)},dispose(){}};
-      }`}));
-  }}]});
-const css=['style','flight/event','raceMenu'].map(path=>read('src/'+path+'.css','utf8')).join('\n');
+const road=`
+  import {createTrack} from './track.js';
+  export function createGraphics(canvas,settings){
+    const track=createTrack(null,settings.venue);
+    track.setLights=()=>{};
+    const grid={course:track.id};
+    function changeCar(){grid.chassis=settings.chassis;grid.livery=settings.livery}
+    function updateSettings(){grid.wet=settings.wet;grid.golden=settings.golden}
+    changeCar();
+    updateSettings();
+    const preview={
+      select(course,lighting){
+        window.preview={course,lighting,chassis:settings.chassis,livery:settings.livery};
+      },
+      warm(){},
+      draw(){return window.preview.course+'-'+window.preview.lighting},
+      clear(){window.preview=null}
+    };
+    return {renderer:{domElement:canvas},track,preview,changeCar,updateSettings,dispose(){},
+      draw(dt,t,race){window.firstFrame(grid,race)}};
+  }`;
+const events=`
+  export {createFlightGraphics as createOrbitGraphics,createFlightGraphics as createDiveGraphics};
+  export function createFlightGraphics(canvas,settings){
+    return {renderer:{domElement:canvas},draw(dt,race){window.firstFrame(settings,race)},dispose(){}};
+  }`;
+const script=await gameScript({road,events});
+const css=['style','flight/event','raceMenu','leaveRace'].map(path=>read('src/'+path+'.css','utf8')).join('\n');
 const html=read('src/index.html','utf8').replace(/<meta http-equiv=.*?>/,'')
   .replace('<!--style-->',()=>'<style>'+css+'</style>')
-  .replace('<!--bundle-->',()=>'<script>'+bundle.outputFiles[0].text+'</script>');
+  .replace('<!--bundle-->',()=>'<script>'+script+'</script>');
 const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',args:['--no-sandbox']});
 try{
   const page=await browser.newPage({offline:true,viewport:{width:1280,height:720}});
@@ -134,9 +133,9 @@ try{
     assert.equal(last.course,course);
     assert.equal(last.weekend,changing);
     await back();
-    if(road)await click('Main menu');
+    if(road)await leaveFromPause(page,click,'Main menu');
     else{
-      await click('Leave race');await page.waitForSelector('#panel.hangar');
+      await leaveFromPause(page,click,'Leave race');await page.waitForSelector('#panel.hangar');
       await back();await back();await back();
     }
     await page.waitForSelector('#panel.home');

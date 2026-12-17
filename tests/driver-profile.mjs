@@ -47,6 +47,27 @@ test('new drivers follow road steering independently of gears and do not create 
   assert.deepEqual(storage.writes,[road,road])
 })
 
+test('speed and arrow choices survive upgrade without changing gear, guidance, records or the legacy profile',()=>{
+  for(const old of [{},{speedUnits:'m/s',pilotArrows:'true'},{speedUnits:['mph'],pilotArrows:1}]){
+    const storage=memory({...original,[road]:{...original[road],settings:{...original[road].settings,...old}}})
+    const raw=storage.raw[road]
+    const {save,settings,driver}=load(storage)
+    assert.equal(settings.speedUnits,'km/h')
+    assert.equal(settings.pilotArrows,false)
+    assert.ok(driver.choices.length>1)
+    assert.deepEqual(storage.writes,[])
+    for(const speedUnits of ['mph','km/h'])for(const pilotArrows of [true,false]){
+      Object.assign(settings,{speedUnits,pilotArrows})
+      saveRoad(storage,road,save)
+      const restored=load(storage)
+      assert.deepEqual(restored.save,save)
+      assert.deepEqual(restored.driver.choices,driver.choices)
+      assert.equal(JSON.parse(storage.raw[backup])[road],raw)
+      assert.equal(restored.save.records['azur-dry'],88)
+    }
+  }
+})
+
 test('common settings persist, including High chase, without accepting unsafe field values',()=>{
   for (const guidance of ['follow','direct','assisted']) for (const menuMotion of ['system','full','reduced']) {
     const storage = memory()

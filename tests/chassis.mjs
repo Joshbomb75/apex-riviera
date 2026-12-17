@@ -168,7 +168,7 @@ test('rack pose and light pipes follow driver inputs, including a backwards seek
   const wheel=createWheel(0)
   const part=name=>wheel.getObjectByName(name)
   const lights=part('Control light pipes')
-  const draw=(c,t=1)=>wheel.userData.update(.06,208,4,.77,1,c,t)
+  const draw=(c,t=1)=>wheel.userData.update(.06,208/3.6,4,.77,1,c,t)
   const colour=i=>Array.from(lights.instanceColor.array.slice(i*3,i*3+3))
   draw({})
   const initial=colour(0)
@@ -217,3 +217,33 @@ test('garage changes preserve live assets, then venue exit releases shared resou
   releaseScene(active)
   assert.deepEqual(counts,[1,1,1,1])
 })
+
+test('wheel redraws units at rest and in flight, preserves rack motion and shows the actual pit limit',()=>withCanvas(labels=>{
+  const wheel=createWheel();
+  const car={manual:true,thump:[.01,.02,0,0],pitting:true};
+  let time=1;
+  function draw(speedUnits,speed){
+    labels.length=0;
+    wheel.userData.update(0,speed,1,.35,1,car,time,false,2,1,{speedUnits});
+    time+=.001;
+    assert.ok(labels.includes(speedUnits.toUpperCase()));
+  }
+  draw('km/h',0);
+  assert.ok(labels.includes('PIT 60 KM/H'));
+  draw('mph',0);
+  assert.ok(labels.includes('PIT 37 MPH'));
+  car.pitting=false;
+  draw('km/h',7);
+  const y=wheel.children[0].position.y;
+  time-=.001;
+  draw('mph',7);
+  assert.equal(wheel.children[0].position.y,y);
+  assert.ok(labels.includes(16));
+  Object.assign(car,{air:true,gates:1,y:12,vertical:-3,bank:0});
+  draw('km/h',12.3);
+  assert.ok(labels.includes(44));
+  draw('mph',12.3);
+  assert.ok(labels.includes(28)&&labels.includes('-3 M/S'));
+  draw('km/h',0);
+  draw('mph',0);
+}));

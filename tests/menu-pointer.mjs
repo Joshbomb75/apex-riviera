@@ -2,26 +2,17 @@
 // the shipped fonts and styles. Substitute only the WebGL renderer and the
 // time spent driving before the chequered flag.
 import assert from 'node:assert/strict'
-import {readFileSync} from 'node:fs'
-import {build} from 'esbuild'
+import {gameHtml} from './browser-renderer.mjs'
 import {chromium} from 'playwright-core'
 
-const read=file=>readFileSync(file,'utf8')
-const main=read('src/main.js').replace("import {createGraphics} from './graphics.js';",`
-  import {createTrack} from './track.js'
-  function createGraphics(canvas,settings){
-    const track=createTrack(null,settings.venue)
-    track.setLights=()=>{}
-    return {renderer:{domElement:canvas},track,draw(){},changeCar(){},dispose(){},updateSettings(){}}
-  }`)+`
+const probe=`
   window.finishRace=()=>{
     if(mode!=='drive'||session.solo)throw Error('Expected a Grand Prix')
     session.finishTime=180
     session.results.set(session.player,session.finishTime)
     results()
   }`
-const js=(await build({stdin:{contents:main,resolveDir:process.cwd()+'/src'},bundle:true,write:false})).outputFiles[0].text
-const html=read('dist/index.html').replace(/<meta http-equiv=.*?>/,'').replace(/<script>[\s\S]*<\/script>/,()=>'<script>'+js+'</script>')
+const html=await gameHtml({probe})
 // Avoid software GPU frame pacing on high-resolution CI desktops.
 const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',
   args:['--no-sandbox','--disable-gpu','--disable-frame-rate-limit']})
@@ -115,6 +106,76 @@ async function play(width,height){
     await focused(name)
     await page.mouse.up()
   }
+  async function presetArrows(){
+    const preset=button('Preset')
+    const value=()=>preset.locator('i').textContent()
+    const arrows=()=>preset.locator('i svg').evaluateAll(nodes=>nodes.map(n=>{
+      const {x,y,width,height}=n.getBoundingClientRect()
+      return {x:x+width/2,y:y+height/2,width,height}
+    }))
+    await preset.focus()
+    assert.equal(await value(),'High')
+    const targets=await arrows()
+    assert.equal(targets.length,2)
+    // Two uninterrupted left clicks from High used to return to High.
+    // The next two clicks from Low used to return to Low. Never re-aim.
+    for(const [side,expected] of [
+      ['Medium','Low','Ultra+','Ultra','High'],
+      ['Ultra','Ultra+','Low','Medium','High']
+    ].entries()){
+      const {x,y,width:w,height:h}=targets[side]
+      await page.mouse.move(x,y)
+      const samples=[]
+      for(const label of expected){
+        await page.mouse.down()
+        if(label===expected[0]){
+          await page.waitForTimeout(160)
+          assert.equal(await value(),'High')
+        }
+        await page.mouse.up()
+        await focused('Preset')
+        assert.equal(await value(),label,width+'px preset click')
+        samples.push(await arrows())
+      }
+      for(const sample of samples)assert.deepEqual(sample,targets,width+'px preset targets moved')
+      assert.ok(w>=23&&h>=20,'Arrow hit area at '+width+'px')
+    }
+    // A one-pixel resize previously replaced the pressed button before
+    // Chromium could dispatch click. Keep both the press and its target.
+    if(width===1280){
+      const {x,y}=targets[0]
+      await page.mouse.move(x,y)
+      await page.mouse.down()
+      await page.setViewportSize({width:width+1,height})
+      await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))))
+      await page.mouse.up()
+      assert.equal(await value(),'Medium')
+      await page.setViewportSize({width,height})
+      await key('ArrowRight')
+      assert.equal(await value(),'High')
+    }
+  }
+  // These options previously reversed a stationary decrement in the same
+  // way as the preset. Compare fixed-position clicks with keyboard taps.
+  async function fixedLeft(name,count){
+    const row=button(name),value=()=>row.locator('i').textContent()
+    await row.focus()
+    const start=await value(),expected=[]
+    for(let i=0;i<count;i++){
+      await key('ArrowLeft')
+      expected.push(await value())
+    }
+    assert.equal(expected.at(-1),start)
+    assert.equal(new Set(expected).size,count)
+    const {x,y,width:w,height:h}=await row.locator('i svg').first().boundingBox()
+    await page.mouse.move(x+w/2,y+h/2)
+    for(const label of expected){
+      await page.mouse.down()
+      await page.mouse.up()
+      await focused(name)
+      assert.equal(await value(),label,name+' at '+width+'px')
+    }
+  }
   await sweep('home')
   await button('Series').hover()
   await key('ArrowDown');await focused('Garage')
@@ -130,9 +191,12 @@ async function play(width,height){
     await choose(name);await sweep(id);await back();await focused(name)
   }
   await choose('Graphics');await sweep('display')
+  await presetArrows()
+  await fixedLeft('Menu motion',3)
   await choose('Advanced');await sweep('advanced');await back()
   await choose('Performance test');await sweep('tests');await back();await back()
   await back();await choose('Garage');await sweep('car')
+  await fixedLeft('Chassis',3);await fixedLeft('Livery',8)
   await choose('Car setup');await sweep('garage')
   await back();await choose('Done',true)
   await choose('Race');await sweep('venues')
@@ -147,6 +211,37 @@ async function play(width,height){
   for(const name of ['Start','Race setup','Format','Conditions']){
     await clickDisabled(name);await focused('Port Azur')
   }
+  // Browse and Ready reuse the same buttons. Even a disabled Start can
+  // receive a native click if it becomes enabled before the mouse comes up.
+  async function heldAcrossPhase(name,keys,ready,course='Col du Vent'){
+    const {x,y,width:w,height:h}=await button(name).boundingBox()
+    await page.mouse.move(x+w/2,y+h/2)
+    await page.mouse.down()
+    for(const code of keys)await key(code)
+    await page.mouse.up()
+    const phase=await page.evaluate(()=>{
+      const panel=document.getElementById('panel')
+      return [!panel.hidden&&panel.classList.contains('venues'),panel.hasAttribute('data-ready'),
+        document.querySelector('#survey strong')?.textContent]
+    })
+    assert.deepEqual(phase,[true,ready,course],width+'px stale '+name+' during '+keys.join(' '))
+    await focused(ready?'Start':course)
+  }
+  await heldAcrossPhase('Start',['Enter'],true,'Port Azur')
+  await heldAcrossPhase('Start',['Escape','Enter'],true,'Port Azur')
+  await heldAcrossPhase('Start',['Escape','ArrowDown','Enter'],true)
+  await heldAcrossPhase('Port Azur',['Escape'],false)
+  await heldAcrossPhase('Race setup',['Enter'],true)
+  await heldAcrossPhase('Race setup',['Escape','Enter'],true)
+  await choose('Race setup');await focused('Grand Prix')
+  await back();await focused('Race setup')
+  for(const name of ['Garage','Back']){
+    await heldAcrossPhase(name,['Escape'],false)
+    await heldAcrossPhase(name,['ArrowUp','Enter'],true)
+  }
+  await choose('Back');await focused('Col du Vent')
+  await choose('Port Azur');await focused('Start')
+  await back();await focused('Port Azur')
   // Move through the intervening rows toward Garage instead of teleporting.
   // No temporary course, confirmation or race start should leak through.
   await button('Col du Vent').hover();await focused('Col du Vent')
@@ -155,20 +250,50 @@ async function play(width,height){
   await page.mouse.move(stop.x+stop.width*.47,stop.y+stop.height/2,{steps:5})
   await page.waitForSelector('#panel.venues[data-course=dune] .route.active')
   await focused('Sirocco Park')
-  await button('Col du Vent').hover();await focused('Col du Vent')
-  await page.evaluate(()=>{
-    window.crossed=[]
-    window.observeCourse=new MutationObserver(()=>window.crossed.push(document.getElementById('panel').dataset.course))
-    window.observeCourse.observe(document.getElementById('panel'),{attributes:true,attributeFilter:['data-course']})
+  // A quick vertical pass must highlight each circuit during that very
+  // pointer event. A one-pixel wobble must not look like a diagonal.
+  const centres=await page.evaluate(()=>{
+    const routes=[...document.querySelectorAll('#choices .route')]
+    const hits=[],panel=document.getElementById('panel')
+    const visit=e=>hits.push(e.isTrusted?[routes.findIndex(b=>b.classList.contains('active')),panel.dataset.course]:null)
+    document.addEventListener('pointermove',visit)
+    window.endPass=()=>{
+      document.removeEventListener('pointermove',visit)
+      return hits
+    }
+    return routes.map(b=>{
+      const {x,y,width,height}=b.getBoundingClientRect()
+      return [x+width/2,y+height/2]
+    })
   })
+  const order=[0,1,2,3,4,5,6,5,4,3,2,1,0,6]
+  for(const jitter of [0,1])for(const i of order){
+    const [x,y]=centres[i]
+    await page.mouse.move(x+(i%2)*jitter,y)
+  }
+  const circuits=['azur','summit','dune','canyon','fjord','orbit','dive']
+  const previews=order.map(i=>[i,circuits[i]])
+  assert.deepEqual(await page.evaluate(()=>window.endPass()),[...previews,...previews],width+'px direct previews')
+  // Fewer samples can cross one or more entire rows on the way to Garage.
   const garage=await button('Garage').boundingBox()
-  await page.mouse.move(garage.x+garage.width/2,garage.y+garage.height/2,{steps:36})
-  await focused('Garage')
-  assert.deepEqual(await page.evaluate(()=>{window.observeCourse.disconnect();return window.crossed}),[],width+'px path to Garage')
+  for(const steps of [3,4,6,8,12,36]){
+    await page.mouse.move(...centres[1]);await focused('Col du Vent')
+    await page.evaluate(()=>{
+      window.crossed=[]
+      const panel=document.getElementById('panel')
+      window.observeCourse=new MutationObserver(()=>window.crossed.push(panel.dataset.course))
+      window.observeCourse.observe(panel,{attributes:true,attributeFilter:['data-course']})
+    })
+    await page.mouse.move(garage.x+garage.width/2,garage.y+garage.height/2,{steps})
+    await focused('Garage')
+    const crossed=await page.evaluate(()=>{window.observeCourse.disconnect();return window.crossed})
+    assert.deepEqual(crossed,[],width+'px '+steps+'-step path to Garage')
+  }
   await choose('Garage',true);await focused('Chassis')
   await choose('Car setup')
   assert.equal(await page.textContent('#sheet strong'),'Col du Vent')
-  await back();await choose('Done');await focused('Col du Vent')
+  await back();await focused('Car setup');await choose('Done');await focused('Garage')
+  await key('ArrowUp');await focused('Col du Vent')
   assert.ok(await button('Start').isDisabled())
   assert.ok(await button('Col du Vent').isEnabled())
   await choose('Earthrise',true);await focused('Start')
@@ -176,6 +301,7 @@ async function play(width,height){
   assert.equal(await page.textContent('#survey strong'),'Earthrise')
   await sweep('venues[data-ready]')
   await choose('Race setup');await sweep('hangar')
+  await fixedLeft('Camera',4)
   await back();await focused('Race setup')
   await choose('Back');await focused('Earthrise')
   await choose('Port Azur');await sweep('venues[data-ready]')
@@ -183,9 +309,13 @@ async function play(width,height){
   await choose('Sessions');await sweep('weekend');await back()
   await choose('Grand Prix',true);await page.waitForSelector('#hud')
   await back();await sweep('pause')
+  await choose('Main menu',true);await sweep('leaveRace');await back();await focused('Main menu')
   await choose('Resume');await page.evaluate(()=>window.finishRace())
   await sweep('finish');await choose('Main menu',true)
   await page.waitForSelector('#panel.home')
+  // A fresh press on the same Start button still launches normally.
+  await choose('Race');await choose('Port Azur');await choose('Start')
+  await page.waitForSelector('#hud')
   assert.deepEqual(errors,[])
   await page.close()
   console.log(width+' × '+height+' · '+screens+' screens, '+hits+' trusted pointer moves')

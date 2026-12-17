@@ -1,5 +1,6 @@
 // Use the actual single-file distribution. Software WebGL exercises disposal
 // and the re-created scene as well as the controller-driven screens.
+import {leaveFromPause} from './pause-exit.mjs';
 import { chromium } from 'playwright-core';
 import { resolve } from 'node:path';
 import { readFileSync } from 'node:fs';
@@ -65,12 +66,12 @@ try{
   await choose('Practice');
   await ready('#hud');
   await esc();
-  await choose('Race weekend');
+  await leaveFromPause(page,choose,'Race weekend');
   await choose('Qualifying');
   await ready('#hud');
   assert.match(await page.locator('#stint').textContent(),/Quali/);
   await esc();
-  await choose('Race weekend');
+  await leaveFromPause(page,choose,'Race weekend');
   await choose('Start race');
   await ready('#hud');
   assert.match(await page.locator('#laps').textContent(),/9/);
@@ -85,14 +86,14 @@ try{
   assert.match(await page.locator('#choices').textContent(),/Cancel stop/);
   await choose('Cancel stop');
   await esc();
-  await choose('Main menu');
+  await leaveFromPause(page,choose,'Main menu');
   await choose('Race');
   await choose('Sirocco Park');
   await choose('Race setup');
   await choose('Time trial');
   await ready('#hud');
   await esc();
-  await choose('Main menu');
+  await leaveFromPause(page,choose,'Main menu');
   await ready('#panel.home');
   assert.match(await page.locator('#event').textContent(),/Sirocco Park/);
   await choose('Series');

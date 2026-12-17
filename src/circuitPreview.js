@@ -200,9 +200,12 @@ function stage(renderer,world,settings){
     if(!id){
       // Precompile the panorama, rainfall and final overlay too.
       renderer.compile(scene,camera);
-      return;
+    }else{
+      renderer.compile(car.prepare(id),camera,scene);
     }
-    renderer.compile(car.prepare(id),camera,scene);
+    // This idle pass may never draw. Submit links before a quick race start
+    // can delete the programs in the same batch on parallel shader drivers.
+    renderer.getContext().flush();
   }
   function draw(selection,time,dt,still,home,road){
     scene.environment=world.environment;

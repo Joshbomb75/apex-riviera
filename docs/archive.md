@@ -4,6 +4,12 @@
 
 The controls, menu names and images below describe the builds in which they appeared. For the current controls, see [PLAY.txt](../PLAY.txt).
 
+## [4.13.0 · Find your racing line](../releases/4.13.0.md)
+
+Start a **Time trial** at Port Azur and choose **Settings → Driving aids → Racing line → Full lap**. Brake at the red double bars, coast at the amber diamonds and feed in power at the mint chevrons. Switch to **Corners** for the next lap, then try the same turns from memory. The guide also works in Practice on all three road circuits.
+
+[Windows release and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.13.0) · [Security checks](../releases/checks/4.13.0.md)
+
 ## [4.12.0 · Seven starts and a closer finish](../releases/4.12.0.md)
 
 Set **Race setup → Field** to two cars for a duel at Port Azur. Watch the harbour sweep past before the five lights count down to **GO**. At the flag, the camera pulls back to show the gap. Your camera, gearbox and driving aids follow you across all seven circuits. **Race again** takes you straight to the grid.

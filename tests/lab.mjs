@@ -225,3 +225,66 @@ test('ghost geometry follows all three cars and cleans up between views',()=>{
   ghost.update(null);
   assert.equal(scene.children[0].visible,false);
 });
+
+for(const assist of [false,true])test('last timed step with assistance changed from '+assist+' marks only the completed lap',()=>{
+  // Stage the approaches but let Session drive the tyre and timing ticks.
+  for(const revert of [false,true]){
+    const s=new Session(track,true),db=store(),setup={...settings,assist};
+    const trial=new Trial(s,setup,new LapBook(db));
+    function cross(part){
+      s.race.time=3+18*part;
+      Object.assign(s.player,{s:85+track.length*part/3-.1,x:0,speed:45,gear:4});
+      s.tick({...setup,setup,steer:0,throttle:1,brake:0,digital:true});
+      assert.equal(s.player.stability,setup.assist);
+      trial.tick();
+    }
+    s.countdown=0;
+    cross(0);cross(1);cross(2);
+    setup.assist=!assist;
+    if(revert)setup.assist=assist; // Paused edits alone never use an aid.
+    cross(3);
+    const read=()=>new LapBook(db).read(trial.key,track.length).last;
+    assert.equal(read().setup.assist,assist);
+    assert.equal(read().mixed,!revert);
+    assert.equal(read().time,s.laps[0]);
+    cross(4);cross(5);cross(6);
+    assert.equal(read().setup.assist,setup.assist);
+    assert.equal(read().mixed,false);
+    assert.equal(read().time,s.laps[1]);
+  }
+});
+
+test('a quicker lap after a wall brush replaces the saved ghost but a cut touching the same wall cannot',()=>{
+  const db=store();
+  function fly(ticks){
+    const s=new Session(track,true),p=s.player,pilot=new Benchmark();
+    const trial=new Trial(s,settings,new LapBook(db));
+    let hit;
+    s.countdown=0;
+    for(let i=1;i<11000&&!s.laps.length;i++){
+      const input={...pilot.control(s)};
+      if(i>=462&&i<=(ticks===80?611:731))input.steer=+(i<462+ticks);
+      s.tick(input);
+      trial.tick();
+      if(p.wallTimer)hit??=i;
+    }
+    assert.ok(hit);
+    assert.equal(s.laps.length,1);
+    return {s,trial};
+  }
+  const cut=fly(76);
+  assert.ok(cut.trial.invalid);
+  assert.equal(cut.trial.pair.best,null);
+  const first=fly(120);
+  assert.deepEqual(first.s.lapValid,[true]);
+  const {s,trial}=fly(80);
+  assert.deepEqual(s.lapValid,[true]);
+  assert.ok(s.bestLap<first.s.bestLap);
+  const saved=new LapBook(db).read(trial.key,track.length);
+  assert.equal(saved.best.time,s.bestLap);
+  assert.equal(saved.reference.time,first.s.bestLap);
+  assert.ok(saved.best.samples.some(point=>point.x>7));
+  const before=db.getItem(trial.key);
+  assert.ok(fly(76).trial.invalid);
+  assert.equal(db.getItem(trial.key),before);
+});

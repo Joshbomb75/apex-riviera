@@ -1,8 +1,9 @@
+import {speedText,launchMessage} from '../speed.js'
 import * as course from './course.js'
 import {cabinState} from '../cabin.js'
 import {approachCue} from '../flight/approach.js'
 import {reverseCue} from '../flight/ground.js'
-import {eventHud,roadGear} from '../eventHud.js'
+import {eventHud} from '../eventHud.js'
 import {replayOnly} from '../flight/camera.js'
 import {Vector3} from 'three'
 import {length,launch,turnIn,turnOut,dock,ring,gates,distance,reference,sample} from './course.js'
@@ -46,7 +47,6 @@ export function burnCue(p){
   return {steer,pitch,brake:false,coast:false}
 }
 
-const kmh=v=>Math.round(v*3.6)
 const side=(value,unit)=>Math.abs(value)<.1?'Centre':Math.abs(value).toFixed(1)+' '+unit+(value<0?' left':' right')
 const pct=n=>Math.max(4,Math.min(96,n))+'%'
 
@@ -82,19 +82,20 @@ function dockReadout(vector){
   return update
 }
 
-export function orbitHud(){
-  const {start,showReplay,hide,cue,speed,views,detail:vector,aim}=eventHud('orbit',course,`<div id="orbitAim">
+export function orbitHud(settings){
+  const {start,showReplay,hide,cue,speed,views,detail:vector,aim}=eventHud('orbit',settings,course,`<div id="orbitAim">
       <svg viewBox="-20 -10 40 20" id="orbitNose"><path d="M-19 1h10L0 5L9 1h10"/></svg>
       <svg viewBox="-20 -15 40 30" id="orbitTravel"><circle r="7"/><path d="M-19 0h12M0-7v-7M7 0h12"/></svg>
-    </div>`)
+    </div>`,p=>onFinal(p)?p.vz:p.speed)
   const readDock=dockReadout(vector)
   const retry=document.createElement('div')
   retry.id='orbitRecovery'
   retry.className='raceRecovery'
   cue.append(retry)
   let lastCue=null,cueTime=0,resets=0
-  function drive(r,view,hidden,pad,key,camera){
-    if(!start(r,view,hidden))return
+  function drive(r,view,hidden,pad,key,camera,wheel){
+    if(!start(r,view,hidden,pad,key,wheel))return
+    const message=launchMessage(r.message,launchSpeed,settings)
     const p=r.player,s=distance(p.s),f=sample(s)
     const seal=cabinState(p.canopy,s>=dock)
     vector.classList.toggle('locking',p.canopy>0&&p.canopy<.985)
@@ -115,13 +116,13 @@ export function orbitHud(){
     if(!air||r.assist||p.resets!==resets)lastCue=null
     resets=p.resets
     retry.hidden=!air||!recovery
-    set(retry,retry.hidden?'':r.message)
+    set(retry,retry.hidden?'':message)
     const reverse=reverseCue(r)
     if(reverse){
       label=reverse.label;guide=reverse.guide;warn=!!reverse.warn
     }else if(!air&&r.message){
       label=recovery?'Recovery':'Earthrise'
-      guide=r.message
+      guide=message
       warn=p.ghost>0
     }else if(p.capture){
       label='Touchdown   /   '+m(captureEnd(p)-s)
@@ -144,7 +145,7 @@ export function orbitHud(){
     }else if(s<launch){
       label='Launch   /   '+m(launch-s)
       warn=s>220&&p.speed<launchSpeed
-      guide=warn?'Accelerate   /   160 km/h':p.jets===1?'Ready for release':
+      guide=warn?'Accelerate   /   '+speedText(launchSpeed,settings,Math.ceil):p.jets===1?'Ready for release':
         p.jets>0?'Jets extending':p.canopy>0?seal:'Full throttle'
     }else if(s<ring){
       const brake=r.assist?0:brakeDistance(p.speed)
@@ -168,12 +169,11 @@ export function orbitHud(){
     set(cue.children[1],guide)
 
     const pilot=r.assist?'Guided':r.approach==='assist'?'Assist':r.approach==='cues'?'Cues':'Manual'
-    set(speed.firstElementChild,final?'Dock   /   '+pilot:air?mode+'   /   Zero-g':roadGear(p))
-    set(speed.children[1],String(kmh(final?p.vz:p.speed)))
+    if(air)set(speed.firstElementChild,final?'Dock   /   '+pilot:mode+'   /   Zero-g')
     const vectoring=Math.abs(p.jetX)>.02||Math.abs(p.jetY)>.02
     const slow=final&&p.vz<dockLimits.minSpeed
     speed.classList.toggle('risk',!!(final?.warning||final?.wide))
-    if(final)set(speed.lastElementChild,slow?'Add thrust · '+kmh(dockLimits.minSpeed)+' km/h min':
+    if(final)set(speed.lastElementChild,slow?'Add thrust · '+speedText(dockLimits.minSpeed,settings,Math.ceil)+' min':
       final.warning||(final.wide?'Wide of deck':final.issue?'Line up':'Aligned'))
     else set(speed.lastElementChild,p.capture?'Magnetic lock':
       air?(p.reverse>.04?'Retro thrust':p.thrust>.04?'Thrust':vectoring?'Vectoring':'Coasting'):views[view])

@@ -4,7 +4,7 @@ The [studio development plan](docs/plan/README.md) explores how to build and tes
 
 ## Release plan
 
-[4.12.0](releases/4.12.0.md) is the stable Windows release. It adds opening and finish films, shared driving settings and a choice of field sizes across all seven circuits. [4.10.2](releases/4.10.2.md) brought [live circuit previews](releases/4.10.0.md) into Garage and included the [4.10.1 security and memory fixes](docs/security-and-memory.md). [4.9.1](releases/4.9.1.md) also remains available. Playtest notes cover 4.11 through [4.12](docs/playtests/4.12.0.md). Later builds are proposed.
+[4.13.0](releases/4.13.0.md) is the stable Windows release. It adds an optional racing line for Practice and Time trial on all three road circuits. [4.12.0](releases/4.12.0.md) added opening and finish films, shared driving settings and a choice of field sizes across all seven circuits. [4.10.2](releases/4.10.2.md) brought [live circuit previews](releases/4.10.0.md) into Garage and included the [4.10.1 security and memory fixes](docs/security-and-memory.md). [4.9.1](releases/4.9.1.md) also remains available. Playtest notes cover 4.11 through [4.13.0](docs/playtests/4.13.0.md). Later builds are proposed.
 
 **First, make the same car feel familiar on all seven grids.** The [4.10.2 playtest assessment](docs/playtests/4.10.2.md) confirms that four circuits handle driver preferences and ground contact differently. Fix the controls before judging difficulty. Tune contact and rivals on the familiar layouts before changing grid sizes or moving corners.
 
@@ -195,6 +195,8 @@ Compare 3.5 and 4 seconds with the current 6.6-second Port Azur introduction bef
 
 #### 4.12.1 · Menus and leaving a race
 
+[4.12.1 playtest notes and remaining driver checks](docs/playtests/4.12.1.md) · [Test inventory](docs/test-inventory.md)
+
 **Find and change a setting.** Map where each D-pad and left-stick direction, Select and Back go on Home, Series, Browse, Ready, Race setup, Garage, Settings, pause and results. Skip hidden and disabled options. Ask each driver to change a preset, edit conditions and field size, find a weekend, change an aid mid-race and return. Compare presses, backtracking, wrong turns and requests for help with 4.11.4. Remove repeated choices. Keep Browse confirmation, quick starts and silent navigation. Restore focus to the action that opened each screen. Repeat the [menu stability checks](#regression-checks-for-later-releases), including diagonal stick travel, held buttons and device changes.
 
 **Graphics.** Keep both arrow targets wide and stationary as labels change. Two clicks in the same spot on the left arrow must give High → Medium → Low. Cycle all five presets both ways with pointer, keys, D-pad and stick. Check one change per tap, controlled repeat, reversal, focus, pause and reload. Preserve legacy overrides until the driver changes preset. Check the saved value against the applied graphics on the next load.
@@ -202,6 +204,8 @@ Compare 3.5 and 4 seconds with the current 6.6-second Port Azur introduction bef
 **Leave race?** Before abandoning an unfinished race for Main menu or a series screen, name the destination and explain which progress will be lost. Default to Stay. Back, Esc or Cancel returns to the same paused selection with time and wheel force stopped. Require a fresh confirmation to leave. Test both race menus, held inputs, saved grids and Tour points. Keep ordinary Back and completed results free of this prompt.
 
 #### 4.12.2 · Instruments and keyboard controls
+
+[4.12.2 playtest notes and remaining driver checks](docs/playtests/4.12.2.md) · [Test inventory](docs/test-inventory.md)
 
 **Gear and speed.** Show the engaged gear, including R, prominently beside speed in Low chase, T-cam, High chase and rear view on all seven circuits. Check Manual at speed with telemetry on and off, from 800 × 450 to ultrawide. Verify a rejected shift, a camera change and the first frame back on tyres. Show the active flight, jet or dive controls while shifting is unavailable. Preserve cockpit instruments and the driver's HUD choice.
 
@@ -211,11 +215,15 @@ Add **Settings → Speed units**. Save km/h by default or mph by choice. Switch 
 
 #### 4.12.3 · Driver control with aids on
 
+[4.12.3 playtest notes and remaining driver checks](docs/playtests/4.12.3.md) · [Test inventory](docs/test-inventory.md)
+
 Repeat the [seven starts](docs/playtests/louis.md#steering-and-braking) on the completed 4.11.x contact model. Reduce steering correction as the driver holds a deliberate input. Tune automatic braking separately against early and late braking into the same bend. Compare requested and applied steering, throttle and brake, line and stopping distance. Have a new driver try small corrections and an experienced driver deliberately miss the apex on keyboard, pad and wheel, dry and wet.
 
 Keep ABS, traction control, pilot guidance and final approach choices independent. Check the aid history for records and compare aids-off runs with identical inputs. Retain the [throttle-only, wall-riding and recovery checks](#49--handling-and-visibility). Recheck landings, post-spin braking and deliberate reverse.
 
 #### 4.12.4 · Warnings, lap times and pit stops
+
+[4.12.4 playtest notes and remaining driver checks](docs/playtests/4.12.4.md) · [Test inventory](docs/test-inventory.md#4124-coverage)
 
 **Contact and track limits.** A wall hit alone must leave a lap eligible for a personal best. Keep the physical speed loss and damage. Suppress repeated alerts during a scrape. Separate proximity arrows and impact cues from track rulings. Count a sustained four-wheel excursion once, then wait for a clean rejoin. Show the reason, **1/3**, then **2/3 · next +3 s**. On the third race offence show **+3 s applied**, restart the count and carry the time into classification exactly once. Compare raw and adjusted times in a close finish. In solo driving explain any invalid lap without a race penalty.
 
@@ -224,6 +232,8 @@ Save and reload a faster legal lap and ghost after a brush. A real cut, a cut fo
 **Pit trial.** Compare service on and off only in standalone three-lap road races with fixed weather and damage off. When off, hide strategy and requests, suppress radio calls and keep rivals out too. Check tyre wear and results before adopting the change. Retain service for long races, changing weather, repairs, weekends and series. Defer the full overhaul to a separate playtest covering call and cancel, safe entry, queuing, tyres and repairs, release into traffic, a single timing crossing and saved results.
 
 #### 4.13 · Practice lines
+
+[4.13.0 playtest notes and remaining driver checks](docs/playtests/4.13.0.md) · [Test inventory](docs/test-inventory.md#413-coverage)
 
 Offer Off, Corners and Full lap in Practice and Time Trial on all three roads. Default to Off. Indicate braking, coasting and acceleration with both shape and colour. Calibrate legal entry, apex and exit paths against quick valid laps in dry and wet conditions, with different tyres and grip. Have each driver follow the line for a full lap on every road in both dry and wet conditions. Check track limits, the finish seam, braking distances and readability. Replaying identical inputs with the line on and off must preserve physics, timing and record eligibility.
 

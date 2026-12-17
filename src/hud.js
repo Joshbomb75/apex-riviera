@@ -1,6 +1,7 @@
+import {speedUnit,speedValue,speedText,pitControl,pitLimit} from './speed.js';
 import {showSignals} from './countdown.js';
 import {raceMap} from './raceMap.js';
-import {nextCorner} from './coach.js';
+import {brakeWarning,nextCorner} from './coach.js';
 import {standings,racePoints} from './weekend.js';
 import {duration} from './session.js';
 const el=id=>document.getElementById(id);
@@ -13,7 +14,7 @@ function bar(id,f){el(id).style.width=Math.max(0,Math.min(100,100*f))+'%'}
 export function createHud(track){
   const drawMap=raceMap(el('hud'),el('map'));
   let drawReplay;
-  let projectedOrders,lastOrder,guideTime=-1;
+  let projectedOrders,lastOrder,guideTime=-1,guideUnits;
   const coach=el('coach');
   // Teach the gesture at a stop, never over the grid instructions. Once
   // the driver has used reverse, leave the normal turn cues alone.
@@ -37,7 +38,8 @@ export function createHud(track){
     const p=s.player;
     if(!el('toast').hidden||s.countdown>0||p.pitting||p.gear<0||s.solo&&p.invalidLap&&p.speed<1){coach.hidden=true;return}
     const now=s.race.time;
-    if(!coach.hidden&&now>=guideTime&&now-guideTime<.05)return;
+    if(!coach.hidden&&now>=guideTime&&now-guideTime<.05&&guideUnits===settings.speedUnits)return;
+    guideUnits=settings.speedUnits;
     guideTime=now;
     const turn=nextCorner(track,s.race,p);
     coach.hidden=!turn;
@@ -45,7 +47,7 @@ export function createHud(track){
     coach.firstElementChild.textContent='T'+turn.number+'  /  '+turn.side;
     coach.children[1].textContent=settings.coach?turn.phase:turn.range;
     coach.lastElementChild.hidden=!settings.coach;
-    coach.lastElementChild.textContent=turn.target+' km/h';
+    coach.lastElementChild.textContent=speedText(turn.apexSpeed,settings);
     coach.classList.toggle('braking',settings.coach&&turn.brake);
   }
   function championship(s){
@@ -89,31 +91,42 @@ export function createHud(track){
     bar('charge',p.energy??1);
     el('charge').className=p.deploying?'active':'';
     print('battery',(p.deploying?'Boost  ':'ERS  ')+Math.round(100*(p.energy??1))+'%');
-    print('stint',p.pitting?(p.pitPhase==='service'?'Service  '+p.serviceLeft.toFixed(1)+' s':'Pit lane   /   60 km/h'):
-      p.pitRequested?'Box   /   '+s.nextCompound:(s.stage==='qualifying'?'Quali':s.stage==='practice'?'Practice':p.compound||'')+'   /   '+Math.round(100*Math.max(...p.wear))+'% wear');
+    print('stint',p.pitting?(p.pitPhase==='service'?'Service  '+p.serviceLeft.toFixed(1)+' s':'Pit lane   /   '+pitLimit(settings)):
+      s.pitsOpen&&p.pitRequested?'Box   /   '+s.nextCompound:(s.stage==='qualifying'?'Quali':s.stage==='practice'?'Practice':p.compound||'')+'   /   '+Math.round(100*Math.max(...p.wear))+'% wear');
     el('wingHealth').hidden=!p.wingDamage;
     if(p.wingDamage){
       const tip=Math.abs(p.wingLeft-p.wingRight)<.05?'Wing':p.wingLeft>p.wingRight?'Wing L':'Wing R';
       const action=(p.pitting?p.wingChange:p.pitRequested&&p.repairWing)?'Replace':'+'+race.wingDelta(p).toFixed(1)+' s/lap';
       print('wingHealth',tip+'  ·  '+action);
     }
-    const notice=p.invalidLap&&s.solo?'Lap invalid':p.penalty?'Penalty   +'+p.penalty+' s':p.warnings?'Limits   '+p.warnings:'';
+    // A shift, radio call or lap split can occupy the ordinary message.
+    // Retain the invalidation reason over the line for either session.
+    const previous=race.time<s.lastLapUntil&&s.lastLapReason?'Last lap · '+s.lastLapReason:'';
+    const recovered=race.time-race.recoveryTime<4;
+    const notice=solo?(p.invalidLap&&s.start!==null?'Lap invalid · '+s.lapReason:previous):
+      [recovered?'Recovery +5 s':previous,p.warnings?'Limits '+p.warnings%3+'/3':'',
+        p.penalty&&(!recovered||p.penalty>5)?'+'+p.penalty+' s total':''].filter(Boolean).join(' · ');
+    const ruled=race.time<s.rulingUntil;
+    el('ruling').hidden=!ruled;
+    if(ruled)print('decision',s.decision);
     el('officials').hidden=!notice;
     print('officials',notice);
     championship(s);
     print('rank',solo?'Solo':'P'+s.position); print('lap',s.lap);
     print('time',duration(s.elapsed));print('best',duration(best));
     el('dash').hidden=settings.view===0&&!behind;
-    print('speed',Math.round(p.speed*3.6));print('gear',p.gear<0?'R':p.gear);
+    print('speedUnit',speedUnit(settings).toUpperCase());
+    print('speed',speedValue(p.speed,settings));print('gear',p.gear<0?'R':p.gear);
     bar('tach',p.rpm);bar('throttle',p.throttle);bar('brake',p.brake);
     showSignals(s.onGrid?s.signal:'',pad,settings.key,wheel);
     const active=race.time<s.messageTime;
     if(s.countdown>0)driven=false;
     const reverse=reverseHint(s,settings,pad);
-    const brake=p.gear>0&&!p.pitting&&!settings.assist&&p.speed>p.targetSpeed+.25&&p.brake<.36;
+    const brake=brakeWarning(p,settings.assist);
     const shift=p.shiftDenied>0?(p.gear<0?'Stop to shift':'Downshift blocked'):
       p.limiter&&p.gear>0&&p.gear<8?(pad?'Shift up  ·  A':'Shift up  ·  '+settings.key('KeyE')):'';
-    const message=shift||(active?s.message:reverse||(brake?'Brake':''));
+    const update=s.message===pitControl?pitControl+'   /   '+pitLimit(settings):s.message;
+    const message=shift||(active?update:reverse||(brake?'Brake':''));
     el('toast').hidden=s.countdown>0||!message;
     el('toast').style.color=active||reverse?'':'#ff795e';
     print('toast',message);

@@ -1,6 +1,6 @@
 // Render the real HUD and maps with a controlled animation clock and no WebGL.
 import {readFileSync as file} from 'node:fs';
-import {build} from 'esbuild';
+import {gameScript} from './browser-renderer.mjs';
 
 const main=file('src/main.js','utf8').replaceAll('requestAnimationFrame(loop)','window.nextFrame=loop');
 const clock=`
@@ -25,35 +25,35 @@ window.vehicle=()=>{
 `;
 
 export async function hudGame(probe=''){
-  const bundle=await build({
-    stdin:{contents:main+clock+probe,resolveDir:process.cwd()+'/src'},bundle:true,write:false,
-    plugins:[{name:'headless-graphics',setup(builder){
-      builder.onLoad({filter:/[\\/]src[\\/]graphics\.js$/},()=>({contents:`
-        import {createTrack} from './track.js';
-        export function createGraphics(canvas,settings){
-          const track=createTrack(null,settings.venue);
-          let lights;
-          track.setLights=beat=>lights=beat;
-          return {renderer:{domElement:canvas,getContext:()=>null},track,draw(dt,t,race,lap,menu,behind,film){
-            window.roadFrame=race;
-            window.drawnLights=lights;
-            window.drawnView=film?.view??settings.view;
-          },updateSettings(){},dispose(){}};
-        }`}));
-      builder.onLoad({filter:/[\\/](flight|orbit|dive)[\\/]render\.js$/},()=>({contents:`
-        export {createFlightGraphics as createOrbitGraphics,createFlightGraphics as createDiveGraphics};
-        export function createFlightGraphics(canvas,settings){
-          return {renderer:{getContext:()=>null,domElement:canvas},draw(dt,race,view){
-            if(!race.replay)window.gridRace=race;
-            window.eventFrame=race;
-            window.drawnView=view;
-            window.flightFrame={p:{...race.player},count:race.cars.length,laps:race.totalLaps,
-              view,wet:settings.wet,time:race.time,replay:!!race.replay};
-          },dispose(){window.flightFrame=null}};
-        }`}));
-    }}]
-  });
+  const road=`
+      import {createTrack} from './track.js';
+      export function createGraphics(canvas,settings){
+        const track=createTrack(null,settings.venue);
+        let lights;
+        track.setLights=beat=>lights=beat;
+        return {renderer:{domElement:canvas,getContext:()=>null},track,draw(dt,t,race,lap,menu,behind,film,pad,racingLine){
+          window.drawnLine=racingLine;
+          window.drawnLook=pad?.axes[2]??null;
+          window.drawnRear=!!behind;
+          window.roadFrame=race;
+          window.drawnLights=lights;
+          window.drawnView=film?.view??settings.view;
+        },updateSettings(){},dispose(){}};
+      }`;
+  const events=`
+      export {createFlightGraphics as createOrbitGraphics,createFlightGraphics as createDiveGraphics};
+      export function createFlightGraphics(canvas,settings){
+        return {renderer:{getContext:()=>null,domElement:canvas},draw(dt,race,view,pad,behind){
+          window.drawnRear=!!behind;
+          if(!race.replay)window.gridRace=race;
+          window.eventFrame=race;
+          window.drawnView=view;
+          window.flightFrame={p:{...race.player},count:race.cars.length,laps:race.totalLaps,
+            view,wet:settings.wet,time:race.time,replay:!!race.replay};
+        },dispose(){window.flightFrame=null}};
+      }`;
+  const script=await gameScript({main,probe:clock+probe,road,events});
   return file('src/index.html','utf8').replace(/<meta http-equiv=.*?>/,'')
     .replace('<!--style-->',()=>file('dist/index.html','utf8').match(/<style>.*?<\/style>/s)[0])
-    .replace('<!--bundle-->',()=>'<script>'+bundle.outputFiles[0].text+'</script>');
+    .replace('<!--bundle-->',()=>'<script>'+script+'</script>');
 }

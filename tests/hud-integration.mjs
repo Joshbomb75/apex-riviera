@@ -1,11 +1,60 @@
 // Run from the repository root with CHROME pointing at a Chromium executable.
 // Replace only the two renderers and RAF scheduling. The original menus,
 // event, fixed-step physics, replay, controls and storage run in Chromium.
+import {leaveFromPause} from './pause-exit.mjs';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright-core';
 import {hudGame} from './hud-browser.mjs';
 
-const html=await hudGame();
+const html=await hudGame(`
+import {resetTyres} from './tyres.js';
+import {trackLimits} from './stewards.js';
+window.requested=()=>session.player.pitRequested;
+window.lesson=()=>({
+  id:session.track.id, stage:session.stage??'trial', wet:session.race.wet,
+  compound:session.player.compound, racingLine:window.drawnLine,
+  live:window.roadFrame===session.race, round:session.round
+});
+// Enter the final metres looking right. Releasing on the crossing
+// frame is different from omitting the pad, since free look is damped.
+window.finishLook=release=>{
+  const pad={id:'Look test',index:0,mapping:'standard',connected:true,
+    axes:[0,0,1,0],buttons:Array.from({length:17},()=>({pressed:false,value:0}))};
+  navigator.getGamepads=()=>[pad];
+  const s=session,p=s.player;
+  s.countdown=0;s.signal='';s.race.time=171;s.start=116;
+  if(!s.solo){s.lap=3;s.completedLaps=2;s.laps=[55,55]}
+  Object.assign(p,{s:s.finish-5,x:0,speed:41,gear:4});
+  resetTyres(p);
+  window.advance(.05);
+  const before=[mode,window.drawnLook,window.drawnLine];
+  if(release)pad.axes[2]=0;
+  window.advance(.1);
+  return {solo:s.solo,stage:s.stage??null,before,after:[mode,window.drawnLook,window.drawnLine]};
+};
+// Put two cars at the flag. The next real physics step decides the
+// offence, crossing times, penalty review, film, order and results.
+window.atFlag=(priors,showFilm)=>{
+  settings.films=showFilm;
+  const s=session,[p,q]=s.race.cars;
+  s.countdown=0;s.signal='';s.race.time=171;s.start=116;
+  s.lap=3;s.completedLaps=2;s.laps=[55,55];
+  function hold(x,n){p.x=x;for(let j=0;j<n;j++)trackLimits(s,step)}
+  for(let i=0;i<priors;i++){hold(7.99,10);hold(0,31)}
+  Object.assign(p,{s:s.finish-.1,speed:41,gear:4,yaw:0,heading:0});
+  Object.assign(q,{s:s.finish-25,speed:41,x:0});
+  hold(7.99,9);
+  resetTyres(p);resetTyres(q);
+  window.advance(.009);
+};
+window.beforeRecovery=()=>{
+  const s=session,p=s.player;
+  s.countdown=0;s.signal='';s.race.time=55;s.start=1;
+  Object.assign(p,{s:s.track.length+85-.08,speed:45,gear:4,x:2});
+  for(const c of s.race.cars)if(c!==p)c.s=p.s-110*c.id;
+  resetTyres(p);
+};
+`);
 const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',args:['--no-sandbox']});
 try{
   const page=await browser.newPage({viewport:{width:1280,height:720}});
@@ -65,9 +114,9 @@ try{
     await checkMap(name,road?'film':host,true);
     await key('Escape');await mode(road?'pause':'skyPause');
     assert.deepEqual(await layout(),[]);
-    if(road)await click('Main menu');
+    if(road)await leaveFromPause(page,click,'Main menu');
     else{
-      await click('Leave race');await mode('hangar');
+      await leaveFromPause(page,click,'Leave race');await mode('hangar');
       await key('Escape');await mode('venues');
       await key('Escape');
       assert.ok((await text('#choices button.active')).startsWith(name));
@@ -145,7 +194,8 @@ try{
       else if(speed>31.5)assert.ok(gear>1,name+' gear '+gear);
       if(!road){
         const kind=i===6?'dive':i===5?'orbit':'flight';
-        assert.equal(await text('#'+kind+'Speed small'),(manual?'Manual':'Auto')+' · Gear '+gear);
+        assert.equal(await text('#'+kind+'Speed small'),(manual?'Manual':'Auto')+' · Gear');
+        assert.equal(await text('#'+kind+'Speed .raceGear'),String(gear));
       }
       assert.ok(Math.abs(dragFactor-(manual?1.06*(1+.013*4+.027*3):1))<1e-6);
       assert.deepEqual(car,{manual,assist:!manual,tc:!manual,abs:!manual,
@@ -174,9 +224,9 @@ try{
       await click('Restart');await mode(live);await advance(.1);
       assert.equal((await inspect()).manual,manual,name+' restart');
       await key('Escape');await mode(paused);
-      if(road)await click('Main menu');
+      if(road)await leaveFromPause(page,click,'Main menu');
       else{
-        await click('Leave race');await mode('hangar');
+        await leaveFromPause(page,click,'Leave race');await mode('hangar');
         await key('Escape');await key('Escape');await key('Escape');
       }
       await mode('home');
@@ -188,5 +238,124 @@ try{
       console.log('Verified',name,manual?'Manual':'Automatic','gear',gear,'paused settings, restart and saved view');
     }
   }
+  // Upgrade an existing save, opt out of sprint stops, and relaunch.
+  await page.setViewportSize({width:800,height:450});
+  await page.evaluate(()=>{
+    localStorage.clear();
+    localStorage.setItem('riviera-08',JSON.stringify({settings:{wet:false,films:false,radio:true,volume:0}}));
+  });
+  const setup=async()=>{
+    await page.reload();await mode('home');
+    await click('Race');await click('Port Azur');await click('Race setup');
+  };
+  await setup();
+  assert.match(await text('#choices'),/Pit stopsOn/);
+  await click('Pit stops');
+  assert.match(await text('#note'),/mutes the engineer/);
+  await setup();
+  assert.match(await text('#choices'),/Pit stopsOff/);
+  await click('Grand Prix');await mode('drive');await key('x');
+  const sprint=await advance(6.1);
+  assert.equal(sprint.settings.radio,true);
+  assert.equal(await page.evaluate(()=>window.requested()),false);
+  assert.equal(await visible('#radio'),false);
+  await key('Escape');await mode('pause');
+  assert.doesNotMatch(await text('#choices'),/Pit strategy/);
+  await click('Restart');await mode('drive');
+  await page.evaluate(()=>window.beforeRecovery());
+  await key('r');await advance(.009);
+  assert.match(await text('#toast'),/Lap 1.*Invalid/);
+  assert.match(await text('#officials'),/Recovery .*5 s/);
+  await key('Escape');await mode('pause');
+  assert.doesNotMatch(await text('#extra'),/Track limits/);
+  assert.match(await text('#extra'),/Recovery.*5 s/);
+  for(const n of [0,1,2]){
+    await setup();await click('Grand Prix');await mode('drive');
+    await page.evaluate(n=>window.atFlag(n,n<2),n);
+    const decision=['1/3','2/3 · next +3 s','+3 s applied'][n];
+    if(n<2){
+      await mode('film');
+      assert.ok((await text('#filmSub')).includes(decision));
+      await key('Enter');
+    }
+    await mode('finish');
+    const summary=await text('#extra .decision');
+    assert.ok(summary.includes('Track limits')&&summary.includes(decision));
+    if(n===2)assert.match(summary,/Raw P1 2:51\.002 → Adjusted P2 2:54\.002/);
+    else assert.doesNotMatch(summary,/Adjusted/);
+  }
+  console.log('Checked closed sprint, recovery and final rulings at the flag');
+
+  // An older save starts with the line off. Exercise actual settings,
+  // launch, tyre choice and the instruction passed to the road renderer.
+  const priorProfile=await page.evaluate(()=>Object.entries(localStorage));
+  const guide=async(id,stage,wet,racingLine,round=null)=>{
+    await mode('drive');
+    assert.deepEqual(await page.evaluate(()=>window.lesson()),{
+      id,stage,wet,compound:wet?'Wet':'Medium',racingLine,live:true,round
+    });
+  };
+  await setup();
+  await click('Time trial');await guide('azur','trial',false,'Off');
+  await key('Escape');await click('Settings');await click('Driving aids');
+  assert.match(await text('#choices'),/Racing lineOff/);
+  await click('Racing line');
+  assert.equal(await text('#choices button.active'),'Racing lineCorners');
+  assert.deepEqual(await page.locator('.lineLegend span').allTextContents(),['Brake','Coast','Accelerate']);
+  await key('Escape');await key('Escape');await click('Resume');
+  await advance(.01);await guide('azur','trial',false,'Corners');
+  await advance(5);await key('Escape');await click('Settings');await click('Driving aids');
+  await click('Racing line');await key('Escape');await key('Escape');await click('Restart');
+  await guide('azur','trial',false,'Full lap');
+  await advance(6);await key('Escape');await click('Instant replay');await mode('film');await advance(.05);
+  assert.ok(!['Full lap','Corners'].includes(await page.evaluate(()=>window.drawnLine)));
+  await key('Escape');await leaveFromPause(page,click,'Main menu');
+  await page.reload();await mode('home');
+  await click('Race');await click('Col du Vent');await click('Race setup');
+  await click('Conditions');await click('Conditions');
+  assert.match(await text('#choices'),/ConditionsNight rain/);
+  await key('Escape');await click('Race setup');await click('Sessions');await mode('weekend');
+  assert.match(await text('#choices'),/Race weatherNight rain/);
+  await click('Practice');await guide('summit','practice',true,'Full lap');
+  await key('Escape');await leaveFromPause(page,click,'Race weekend');
+  await click('Qualifying');await advance(.01);await guide('summit','qualifying',true,'Off');
+  await key('Escape');await leaveFromPause(page,click,'Main menu');
+  await click('Series');await click('Championship');await click('Start season');await click('Race weekend');
+  await click('Practice');await guide('azur','practice',false,'Full lap',0);
+  await key('Escape');await leaveFromPause(page,click,'Race weekend');
+  await click('Start race');await guide('azur','race',false,'Off',0);
+  console.log('Checked racing line selection, solo grids, restart, replay, relaunch and championship');
+  for(const qualifying of [false,true])for(const release of [false,true]){
+    await setup();
+    if(qualifying)await click('Sessions');
+    await click(qualifying?'Qualifying':'Grand Prix');await mode('drive');
+    const {settings}=await advance(.01);
+    assert.equal(settings.films,false);
+    assert.equal(settings.racingLine,'Full lap');
+    const frame=await page.evaluate(release=>window.finishLook(release),release);
+    assert.deepEqual(frame,{
+      solo:qualifying,stage:qualifying?'qualifying':null,
+      before:['drive',1,'Off'],after:['finish',null,'Off']
+    });
+  }
+  console.log('Checked held and released right stick at the flag in Grand Prix and qualifying');
+  await page.evaluate(values=>{
+    localStorage.clear();
+    for(const [key,value] of values)localStorage.setItem(key,value);
+  },priorProfile);
+
+  // Gated run, real reverse controls and rejected local storage writes.
+  await page.reload();await mode('home');await click('Race');await click('Canyon Flight');
+  await click('Start Grand Prix');await mode('sky');
+  await page.keyboard.down('s');await advance(5);await page.keyboard.up('s');await advance(.12);
+  await page.keyboard.down('s');await advance(.6);await page.keyboard.up('s');
+  assert.match(await text('#flightTime'),/No record · Reverse/);
+  await key('Escape');await mode('skyPause');
+  assert.match(await text('#extra'),/Ineligible after reverse/);
+  await click('Resume');await mode('sky');
+  await page.evaluate(()=>{Storage.prototype.setItem=()=>{throw new DOMException('Blocked','SecurityError')}});
+  await page.keyboard.down('w');await advance(95);await page.keyboard.up('w');await mode('skyResults');
+  assert.match(await text('#note'),/Storage unavailable.*Reversing rules out a personal best/);
+  console.log('Checked reverse status on the road, pause and gated finish with blocked storage');
   assert.deepEqual(errors,[]);
 }finally{await browser.close()}
