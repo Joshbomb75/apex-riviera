@@ -121,7 +121,7 @@ export function seasonMenus({panel,icon,row,home,returnToSeries=home,current,beg
     const info=row('Practice best',duration(s.practice))+row('Qualifying',q?q.time?duration(q.time):'Invalid':'No time')+
       row('Starting position','P'+grid,true);
     const items=[
-      ['Practice',()=>launch('practice'),'go',undefined,'Unlimited laps. Your best clean lap saves at the line. Pause to leave practice.'],
+      ['Practice',()=>launch('practice'),'go',undefined,'Clean best saves at the line. Pause to leave or set Racing line in Settings → Driving aids.'],
       ['Qualifying',()=>launch('qualifying'),'time',undefined,'One flying lap. A retry replaces your time and grid position, even if invalid.'],
       ['Start race',()=>launch('race'),'race',undefined,'Start from P'+grid+' on '+(next.wet?'Wet':tyre())+' tyres. Press '+pitKey()+' or D-pad right to request a stop.']
     ];

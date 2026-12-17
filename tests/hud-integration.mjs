@@ -10,6 +10,28 @@ const html=await hudGame(`
 import {resetTyres} from './tyres.js';
 import {trackLimits} from './stewards.js';
 window.requested=()=>session.player.pitRequested;
+window.lesson=()=>({
+  id:session.track.id, stage:session.stage??'trial', wet:session.race.wet,
+  compound:session.player.compound, racingLine:window.drawnLine,
+  live:window.roadFrame===session.race, round:session.round
+});
+// Enter the final metres looking right. Releasing on the crossing
+// frame is different from omitting the pad, since free look is damped.
+window.finishLook=release=>{
+  const pad={id:'Look test',index:0,mapping:'standard',connected:true,
+    axes:[0,0,1,0],buttons:Array.from({length:17},()=>({pressed:false,value:0}))};
+  navigator.getGamepads=()=>[pad];
+  const s=session,p=s.player;
+  s.countdown=0;s.signal='';s.race.time=171;s.start=116;
+  if(!s.solo){s.lap=3;s.completedLaps=2;s.laps=[55,55]}
+  Object.assign(p,{s:s.finish-5,x:0,speed:41,gear:4});
+  resetTyres(p);
+  window.advance(.05);
+  const before=[mode,window.drawnLook,window.drawnLine];
+  if(release)pad.axes[2]=0;
+  window.advance(.1);
+  return {solo:s.solo,stage:s.stage??null,before,after:[mode,window.drawnLook,window.drawnLine]};
+};
 // Put two cars at the flag. The next real physics step decides the
 // offence, crossing times, penalty review, film, order and results.
 window.atFlag=(priors,showFilm)=>{
@@ -263,6 +285,64 @@ try{
     else assert.doesNotMatch(summary,/Adjusted/);
   }
   console.log('Checked closed sprint, recovery and final rulings at the flag');
+
+  // An older save starts with the line off. Exercise actual settings,
+  // launch, tyre choice and the instruction passed to the road renderer.
+  const priorProfile=await page.evaluate(()=>Object.entries(localStorage));
+  const guide=async(id,stage,wet,racingLine,round=null)=>{
+    await mode('drive');
+    assert.deepEqual(await page.evaluate(()=>window.lesson()),{
+      id,stage,wet,compound:wet?'Wet':'Medium',racingLine,live:true,round
+    });
+  };
+  await setup();
+  await click('Time trial');await guide('azur','trial',false,'Off');
+  await key('Escape');await click('Settings');await click('Driving aids');
+  assert.match(await text('#choices'),/Racing lineOff/);
+  await click('Racing line');
+  assert.equal(await text('#choices button.active'),'Racing lineCorners');
+  assert.deepEqual(await page.locator('.lineLegend span').allTextContents(),['Brake','Coast','Accelerate']);
+  await key('Escape');await key('Escape');await click('Resume');
+  await advance(.01);await guide('azur','trial',false,'Corners');
+  await advance(5);await key('Escape');await click('Settings');await click('Driving aids');
+  await click('Racing line');await key('Escape');await key('Escape');await click('Restart');
+  await guide('azur','trial',false,'Full lap');
+  await advance(6);await key('Escape');await click('Instant replay');await mode('film');await advance(.05);
+  assert.ok(!['Full lap','Corners'].includes(await page.evaluate(()=>window.drawnLine)));
+  await key('Escape');await leaveFromPause(page,click,'Main menu');
+  await page.reload();await mode('home');
+  await click('Race');await click('Col du Vent');await click('Race setup');
+  await click('Conditions');await click('Conditions');
+  assert.match(await text('#choices'),/ConditionsNight rain/);
+  await key('Escape');await click('Race setup');await click('Sessions');await mode('weekend');
+  assert.match(await text('#choices'),/Race weatherNight rain/);
+  await click('Practice');await guide('summit','practice',true,'Full lap');
+  await key('Escape');await leaveFromPause(page,click,'Race weekend');
+  await click('Qualifying');await advance(.01);await guide('summit','qualifying',true,'Off');
+  await key('Escape');await leaveFromPause(page,click,'Main menu');
+  await click('Series');await click('Championship');await click('Start season');await click('Race weekend');
+  await click('Practice');await guide('azur','practice',false,'Full lap',0);
+  await key('Escape');await leaveFromPause(page,click,'Race weekend');
+  await click('Start race');await guide('azur','race',false,'Off',0);
+  console.log('Checked racing line selection, solo grids, restart, replay, relaunch and championship');
+  for(const qualifying of [false,true])for(const release of [false,true]){
+    await setup();
+    if(qualifying)await click('Sessions');
+    await click(qualifying?'Qualifying':'Grand Prix');await mode('drive');
+    const {settings}=await advance(.01);
+    assert.equal(settings.films,false);
+    assert.equal(settings.racingLine,'Full lap');
+    const frame=await page.evaluate(release=>window.finishLook(release),release);
+    assert.deepEqual(frame,{
+      solo:qualifying,stage:qualifying?'qualifying':null,
+      before:['drive',1,'Off'],after:['finish',null,'Off']
+    });
+  }
+  console.log('Checked held and released right stick at the flag in Grand Prix and qualifying');
+  await page.evaluate(values=>{
+    localStorage.clear();
+    for(const [key,value] of values)localStorage.setItem(key,value);
+  },priorProfile);
 
   // Gated run, real reverse controls and rejected local storage writes.
   await page.reload();await mode('home');await click('Race');await click('Canyon Flight');

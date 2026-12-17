@@ -192,3 +192,10 @@
   #panel.lab nav{grid-template-columns:repeat(3,minmax(0,1fr))}
   #panel.lab button.option{--option-width:10.45rem}
 }
+
+/* The legend fits in the second reserved line of Driving aids help. */
+.lineLegend{display:flex;gap:1.6rem;font-weight:700}
+.lineLegend span{display:flex;align-items:center;gap:.44rem}
+.lineLegend span::before{content:"";width:1.2em;height:.86em;background:#ff6556;clip-path:polygon(0 0,100% 0,100% 34%,0 34%,0 66%,100% 66%,100% 100%,0 100%)}
+.lineLegend span:nth-child(2)::before{background:#ffbe48;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+.lineLegend span:nth-child(3)::before{background:#40f4be;clip-path:polygon(50% 0,100% 60%,100% 100%,50% 48%,0 100%,0 60%)}

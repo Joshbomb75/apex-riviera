@@ -36,6 +36,7 @@ import {Music} from './music.js';
 import {RaceAudio,filmAudio} from './audio.js';
 import {Session,duration,drivers,step} from './session.js';
 import {createHud} from './hud.js';
+import {activeLine,racingLines} from './practiceLine.js';
 import {exportResults,exportButton} from './exports.js';
 import {playLabel,nextSpeed} from './replayControls.js';
 import {wingReport} from './wingReport.js';
@@ -49,7 +50,7 @@ const prefs='riviera-08';
 const music=new Music();
 addEventListener('pagehide',()=>{music.dispose();audio?.dispose()},{once:true});
 const feedback=new Feedback(),tyrePanel=gripDisplay(el('grip'));
-const defaults={...driverDefaults,...wheelDefaults,...baseline,roadCars:7,lastRoad:null,venue:"azur",chassis:0,livery:0,distance:3,golden:false,dynamic:false,startingTyre:"Medium",manual:false,coach:false,radio:true,helmet:false,dirt:true,hud:true,
+const defaults={...driverDefaults,...wheelDefaults,...baseline,roadCars:7,lastRoad:null,venue:"azur",chassis:0,livery:0,distance:3,golden:false,dynamic:false,startingTyre:"Medium",manual:false,coach:false,racingLine:'Off',radio:true,helmet:false,dirt:true,hud:true,
   damage:false,sprintStops:true,preset:2,shadows:-1,mirrors:-1,reflections:-1,taa:true,goal:60,quality:2,profile5060:true,scale:1,seat:0,reach:0,apex:1,abs:true,tc:true,nintendo:false,rumble:.5,telemetry:false,deadzone:.08,view:0,motion:1,fov:63,assist:true,halo:0,volume:70,music:60,song:0,favourites:0,replayMusic:false,fps:false,wet:true,blur:.65,films:true};
 const loaded=loadSave({getItem:k=>localStorage.getItem(k)},prefs,defaults);
 const {settings,records,qualifications}=loaded;
@@ -140,6 +141,9 @@ function focus(index){
     previewCircuit(browseIndex);
   }
   if(list.some(item=>item[4]))el('note').textContent=list[selected]?.[4]??defaultNote;
+  if(mode==='driving'&&list[selected][0]==='Racing line'){
+    el('note').insertAdjacentHTML('beforeend','<div class="lineLegend"><span>Brake</span><span>Coast</span><span>Accelerate</span></div>');
+  }
   if(mode==='garage')document.querySelectorAll('#sheet .setting').forEach((n,i)=>n.classList.toggle('focused',i===selected));
   highlight(commands,selected);
 }
@@ -423,6 +427,7 @@ function previewCircuit(i){
   showCourse(id,info);
   el('extra').innerHTML=describeCircuit(i,info,!circuitReady);
   el('note').textContent=!circuitReady?courseCard(id).description:
+    info.trial?'Solo with a ghost. Racing line in Settings → Driving aids.':
     info.lighting==='changing'?'Dry qualifying. A shower and a drying line during the race.':info.controls||courseCard(id).description;
   // Keep even the dimmed actions consistent with the course in view.
   const start=commands.children[primary],type=commands.children[formatRow],weather=commands.children[weatherRow];
@@ -545,7 +550,7 @@ function roadSetup(index=0){
       save();
       roadSetup(1);
     }),
-    ['Time trial',()=>startRoad(true),'time',undefined,'Practise alone with a ghost and lap analysis.'],
+    ['Time trial',()=>startRoad(true),'time',undefined,'Solo laps, ghost and analysis. Find Racing line in Settings → Driving aids.'],
     ['Sessions',()=>{raceFormat=weekendFormat;visit(id,()=>weekend())},'trophy',undefined,
       'One weekend with practice, qualifying and a seven-car race. For a season, choose Series → Championship.'],
     ['Conditions',dir=>{
@@ -671,7 +676,7 @@ function weekend(index=0){
   const position=qualified?'P'+rank+'   /   '+duration(previous.time):'P7   /   No time';
   const stats=row('Grid position',position,true)+row('Race field',fieldLabel(7))+row('Start tyres',settings.wet?'Wet':settings.startingTyre);
   const items=[
-    ['Practice',()=>start(true,true,'practice'),'go',undefined,'Unlimited laps. Pause to return to the weekend.'],
+    ['Practice',()=>start(true,true,'practice'),'go',undefined,'Unlimited laps. Pause to leave or choose Settings → Driving aids → Racing line.'],
     ['Qualifying',()=>start(true,true,'qualifying'),'time',undefined,'One flying lap. A valid time sets your starting position.'],
     ['Start race',()=>start(false,false,'race'),'race',undefined,'Starting P'+rank+'. Press '+key('KeyX')+' or D-pad right to call for tyres.'],
     option('Race distance','distance',[3,9],['3 laps','9 laps'],()=>weekend(3))
@@ -1108,6 +1113,8 @@ function setup(id,index=0){
       'Driving aids are saved on this device.'];
     items.forEach((item,i)=>item[4]=notes[i]);
     items.push(['Flight & dive',()=>setup('pilot'),'wing',undefined,'Choose guidance for flight, zero-G and diving, independently of your gearbox.']);
+    change('Racing line','racingLine',racingLines,racingLines);
+    items.at(-1)[4]='Practice and Time trial only';
     note=notes.at(-1);
   }else if(id==='pilot'){
     title='Flight & dive';
@@ -1255,7 +1262,7 @@ function drive(){
   if(!benchmark&&!session.player.pitting)session.race.configureCar(session.player,controls());
   el('film').hidden=true;
   g.track.setLights(session.signal);
-  if(session.onGrid)g.draw(0,clock,session.race,session.lap,false,false);
+  if(session.onGrid)g.draw(0,clock,session.race,session.lap,false,false,null,null,activeLine(session,settings.racingLine,benchmark));
   hud(session,settings,padUsed,best,false,!!wheel.input);
   lab.hud(session);
   el('hud').hidden=!settings.hud&&!benchmark;el('panel').hidden=true;
@@ -1776,8 +1783,11 @@ function loop(now){
     const view=selected===0?settings.view:0;
     if(preview)el('liveView').textContent=(view===0&&settings.helmet?'Helmet':cameras[view])+(view===0?'    /    '+(settings.fov+(settings.helmet?3:0))+'°':'');
     benchmark?.beginFrame();
+    // The last tick can open results. Check the current mode before
+    // supplying the look stick or the racing line to the final frame.
     g.draw(dt,clock,session.race,session.lap,menu,running&&!benchmark&&lookingBack(),
-      preview?{view,kind:'setup'}:null,mode==='drive'&&!benchmark?pad:null);
+      preview?{view,kind:'setup'}:null,mode==='drive'&&!benchmark?pad:null,
+      mode==='drive'&&!lookingBack()?activeLine(session,settings.racingLine,benchmark):'Off');
     benchmark?.endFrame();
     dirty=false;
   }

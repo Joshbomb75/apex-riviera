@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 4.12.4 | Offline
+Windows x64 | 4.13.0 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -203,6 +203,29 @@ CORNER GUIDE
 A turn cue gives direction and distance. Settings > Driving aids >
 Corner guide suggests a braking point and apex speed based on your
 grip. Brake early in traffic. The guide works even with all aids off.
+
+RACING LINE
+In Settings > Driving aids, select Racing line. You can also pause
+to change it. Off is the default. Corners shows the approach, turn
+and exit. Full lap joins them through the straights.
+
+Try Time trial or Race setup > Sessions > Practice on Port Azur,
+Col du Vent or Sirocco Park. Championship Practice works too. The
+line stays hidden in qualifying, races, replays and the rear view.
+
+  Red double bars     Brake before the bend. Ease off as you turn.
+  Amber diamonds      Coast or balance the throttle to hold speed.
+  Mint chevrons       Feed in power as you straighten the wheel.
+
+Look ahead to the next change of shape. Follow a clean flying lap
+before chasing a time. A standing start can need less braking.
+Allow extra room on cold tyres and in rain. The marks respond to
+your speed and grip. Start tyres applies to races. These solo runs
+use Medium tyres in the dry and Wet tyres in night rain.
+
+Corner guide and Driving HUD have separate switches. Pay attention
+to any Brake warning. The line gives advice only. Steering, braking,
+lap rules, personal bests and ghosts work as before.
 
 DRIVE
                        Keyboard                    Controller

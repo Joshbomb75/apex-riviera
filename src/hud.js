@@ -1,7 +1,7 @@
 import {speedUnit,speedValue,speedText,pitControl,pitLimit} from './speed.js';
 import {showSignals} from './countdown.js';
 import {raceMap} from './raceMap.js';
-import {nextCorner} from './coach.js';
+import {brakeWarning,nextCorner} from './coach.js';
 import {standings,racePoints} from './weekend.js';
 import {duration} from './session.js';
 const el=id=>document.getElementById(id);
@@ -122,7 +122,7 @@ export function createHud(track){
     const active=race.time<s.messageTime;
     if(s.countdown>0)driven=false;
     const reverse=reverseHint(s,settings,pad);
-    const brake=p.gear>0&&!p.pitting&&!settings.assist&&p.speed>p.targetSpeed+.25&&p.brake<.36;
+    const brake=brakeWarning(p,settings.assist);
     const shift=p.shiftDenied>0?(p.gear<0?'Stop to shift':'Downshift blocked'):
       p.limiter&&p.gear>0&&p.gear<8?(pad?'Shift up  ·  A':'Shift up  ·  '+settings.key('KeyE')):'';
     const update=s.message===pitControl?pitControl+'   /   '+pitLimit(settings):s.message;

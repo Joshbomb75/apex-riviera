@@ -31,7 +31,9 @@ export async function hudGame(probe=''){
         const track=createTrack(null,settings.venue);
         let lights;
         track.setLights=beat=>lights=beat;
-        return {renderer:{domElement:canvas,getContext:()=>null},track,draw(dt,t,race,lap,menu,behind,film){
+        return {renderer:{domElement:canvas,getContext:()=>null},track,draw(dt,t,race,lap,menu,behind,film,pad,racingLine){
+          window.drawnLine=racingLine;
+          window.drawnLook=pad?.axes[2]??null;
           window.drawnRear=!!behind;
           window.roadFrame=race;
           window.drawnLights=lights;

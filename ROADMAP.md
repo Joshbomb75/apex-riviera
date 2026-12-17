@@ -2,7 +2,7 @@
 
 ## Release plan
 
-[4.12.0](releases/4.12.0.md) is the stable Windows release. It adds opening and finish films, shared driving settings and a choice of field sizes across all seven circuits. [4.10.2](releases/4.10.2.md) brought [live circuit previews](releases/4.10.0.md) into Garage and included the [4.10.1 security and memory fixes](docs/security-and-memory.md). [4.9.1](releases/4.9.1.md) also remains available. Playtest notes now cover 4.11 through [4.12.4](docs/playtests/4.12.4.md). Later builds are proposed.
+[4.12.0](releases/4.12.0.md) is the stable Windows release. It adds opening and finish films, shared driving settings and a choice of field sizes across all seven circuits. [4.10.2](releases/4.10.2.md) brought [live circuit previews](releases/4.10.0.md) into Garage and included the [4.10.1 security and memory fixes](docs/security-and-memory.md). [4.9.1](releases/4.9.1.md) also remains available. Playtest notes now cover 4.11 through [4.13.0](docs/playtests/4.13.0.md). Later builds are proposed.
 
 **First, make the same car feel familiar on all seven grids.** The [4.10.2 playtest assessment](docs/playtests/4.10.2.md) confirms that four circuits handle driver preferences and ground contact differently. Fix the controls before judging difficulty. Tune contact and rivals on the familiar layouts before changing grid sizes or moving corners.
 
@@ -230,6 +230,8 @@ Save and reload a faster legal lap and ghost after a brush. A real cut, a cut fo
 **Pit trial.** Compare service on and off only in standalone three-lap road races with fixed weather and damage off. When off, hide strategy and requests, suppress radio calls and keep rivals out too. Check tyre wear and results before adopting the change. Retain service for long races, changing weather, repairs, weekends and series. Defer the full overhaul to a separate playtest covering call and cancel, safe entry, queuing, tyres and repairs, release into traffic, a single timing crossing and saved results.
 
 #### 4.13 · Practice lines
+
+[4.13.0 playtest notes and remaining driver checks](docs/playtests/4.13.0.md) · [Test inventory](docs/test-inventory.md#413-coverage)
 
 Offer Off, Corners and Full lap in Practice and Time Trial on all three roads. Default to Off. Indicate braking, coasting and acceleration with both shape and colour. Calibrate legal entry, apex and exit paths against quick valid laps in dry and wet conditions, with different tyres and grip. Have each driver follow the line for a full lap on every road in both dry and wet conditions. Check track limits, the finish seam, braking distances and readability. Replaying identical inputs with the line on and off must preserve physics, timing and record eligibility.
 

@@ -20,3 +20,9 @@ export function nextCorner(track,race,p){
   const phase=brake?'Brake':distance>0?range:distance>-(t.end-t.start)/2?'Turn in':'Exit';
   return {number:i+1,range,side:t.dir>0?'Right':'Left',apexSpeed,target,brake,phase};
 }
+
+// The optional racing line and the unassisted speed warning must agree
+// even when the driver reaches a planned acceleration zone too quickly.
+export function brakeWarning(p, assist){
+  return p.gear>0&&!p.pitting&&!assist&&p.speed>p.targetSpeed+.25&&p.brake<.36;
+}

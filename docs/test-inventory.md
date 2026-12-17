@@ -35,6 +35,7 @@ Every row runs in `npm test` locally and in the **regression** job of Security C
 | A held turn blocked by lane guidance, overbraking, barrier gains, bad glances, pair impulses, squeezes, pileups or unsafe recoveries | [handling](../tests/handling.mjs), [contact](../tests/contact.mjs), [sport10](../tests/sport10.mjs), [spin-recovery](../tests/spin-recovery.mjs) |
 | Draft, overtakes, DRS, hybrid energy, wing damage, traffic at pit entry, service, warnings and time penalties | [racecraft](../tests/racecraft.mjs), [damage](../tests/damage.mjs), [stewards](../tests/stewards.mjs) |
 | Practice and qualifying eligibility, wrong grid or season, interrupted Tour scoring and standings | [weekend](../tests/weekend.mjs), [championship](../tests/championship.mjs), [world-tour](../tests/world-tour.mjs) |
+| Racing line scope, tyre grip, legal entry and exit, braking cues, lap seam and record integrity | [practice-line](../tests/practice-line.mjs) |
 | Time trial sector totals, stale ghosts, setup changes on the crossing step, weather comparisons or unbounded history | [lab](../tests/lab.mjs) |
 | Gearbox, braking, tyre or steering choices change at launch or touchdown, a rejected shift disappears on replay, or pavement contact breaks on a special course | [transform-driving](../tests/transform-driving.mjs), [special-reverse](../tests/special-reverse.mjs), [pavement](../tests/pavement.mjs) |
 | A gate, landing mark, approach cue or retry on Canyon or Frostfjord is wrong, or a rival blocks recovery | [canyon](../tests/canyon.mjs), [aero15](../tests/aero15.mjs), [landing-guidance](../tests/landing-guidance.mjs), [flight-retry](../tests/flight-retry.mjs) |
@@ -80,7 +81,7 @@ These switches add cases that do **not** run in plain `npm test`. Set them only 
 | Clipped controls, moving arrow targets, preset cycles, applied and saved graphics, focus, held inputs, menu sound or unwanted motion | `npm run test:menu` | Package runs individual files. Gamepad runs through `bash scripts/cloud-setup.sh --check` | [menu-layout](../tests/menu-layout.mjs), [menu-pointer](../tests/menu-pointer.mjs), [gamepad-menu](../tests/gamepad-menu.mjs), [motion-preference](../tests/motion-preference.mjs) |
 | Shipped HTML fails to load, live grid stalls or weather and Garage changes never draw | `npm run test:menu` | Package runs `WIDTH=960 SCALE=.7 node tests/menu-live.mjs` | [menu-live](../tests/menu-live.mjs) |
 | Preview and grid differ, unused preview programs are freed too soon, stale scene retained or failed image displaces current selection | `npm run test:preview` | Package. Controlled grid starts plus real WebGL selector on Low and Ultra+ | [preview-grid](../tests/preview-grid.mjs), [preview-play](../tests/preview-play.mjs) |
-| HUD, maps, gear, telemetry or replay information missing on real DOM, including controlled draws | `npm run test:hud` | Package | [race-hud](../tests/race-hud.mjs), [hud-integration](../tests/hud-integration.mjs), [telemetry-play](../tests/telemetry-play.mjs) |
+| HUD, maps, gear, telemetry or replay information missing on real DOM, including controlled draws, right-stick look at the flag, racing line selection, mounted tyre, restart, replay and session scope | `npm run test:hud` | Package | [race-hud](../tests/race-hud.mjs), [hud-integration](../tests/hud-integration.mjs), [telemetry-play](../tests/telemetry-play.mjs) |
 | Gear obscured, wrong after a rejected shift or stale on touchdown, pilot controls missing | `npm run test:hud` | Package | [hud-gears](../tests/hud-gears.mjs) |
 | Arrows change an upgraded layout, operate the wrong control or leak across a transition | `npm run test:hud` | Package | [pilot-layout](../tests/pilot-layout.mjs) |
 | Changed units missing on the HUD, in advice, replay or lap analysis | `npm run test:hud` | Package | [speed-play](../tests/speed-play.mjs) |
@@ -140,7 +141,7 @@ These switches add cases that do **not** run in plain `npm test`. Set them only 
 | Water entry, exit, restart or preset change | `node tests/dive-entry.mjs` then `SWITCH=1` and `SWITCH=wet` | Local | [dive-entry](../tests/dive-entry.mjs) |
 | Wrong gate credit, route or ramp cue | `node tests/slipway-view.mjs` then repeat with `DEEP=1` | Local | [slipway-view](../tests/slipway-view.mjs) |
 
-For extended selector stress run `WIDTH=960 STRESS_WIDTH=384 CYCLES=50 node tests/preview-play.mjs`. Keep both presets and inspect the results beside the actual game in `dist/menu-live/`. The [controlled entry and camera comparisons](playtests/4.11.2.md) include the before/after commands and renderer requirements.
+For extended selector stress run `WIDTH=960 STRESS_WIDTH=384 CYCLES=50 node tests/preview-play.mjs`. The ordinary run makes seven visits per preset. This extended command makes 350 visits per preset. Keep both presets and inspect the results beside the actual game in `dist/menu-live/`. The [controlled entry and camera comparisons](playtests/4.11.2.md) include the before/after commands and renderer requirements.
 
 ### Packaged applications
 
@@ -221,6 +222,7 @@ Record pass, failure or pending with the exact build, device, settings and evide
 - **Windows gaming GPU.** Follow the [60-minute procedure](security-and-memory.md#evidence-before-release) on a fresh profile and an upgrade. Sample frame times, private bytes, GPU memory, handles, threads and audio at comparable returns Home. Check cold and warm selection, paint changes, water entry, Earthrise line, interrupted graphics, preset changes, replay seeks, exports and all seven circuits. Publisher signing and timestamping remain open.
 - **Wheel and controller.** Test a real DirectInput wheel, pedals and paddles through calibration, reconnect, focus loss, interruption, sleep and quit. Verify that force stays off until fresh consent. Repeat with physical gamepads for rumble, stick and trigger behavior, held presses, rapid reversals and mixed input at different frame rates.
 - **Driver judgement.** Repeat [navigation, saved race, reverse and distribution checks](../ROADMAP.md#regression-checks-for-later-releases) without coaching. Test a novice and an experienced driver for braking, spins, impact recovery, manual approaches, gear and tyre readability at speed, contact, passing and camera comfort.
+- **Practice lines.** Both drivers independently find all three settings, read cues by shape and drive a full timed lap on every road, dry and wet. Compare braking points, missed turns, visibility and comfort in Practice and Time trial with default and Manual minimal aids.
 - **Opening and finish.** Compare first-start and skip at 30 and 60 fps across all grids, views, weather and field positions. Can a new driver identify release without colour, sound or a gantry view? Inspect solo, close second and pack finishes. Listen through skip, flag, standings, replay and next start on speakers and headphones. Compare the separate Home music trial with silence. Keep navigation quiet.
 - **Two PCs, then two homes.** Repeat live throttle on a trusted LAN, swap hosts and finish in both orders with contact off. Record both screens. On a private network between homes test direct and forced relay, latency, visible corrections, both results and a mid-lap rejoin. Review [security and operation](security-and-memory.md#before-wider-multiplayer-tests) before wider testing. Loopback cannot establish network readiness. Hosting, costs and maintenance remain open.
 
@@ -291,6 +293,48 @@ Keep the browser checks alongside the direct seeks. In the first replay timing f
 
 - **4.12.0 finish audio.** With Chromium 156 and PCM capture enabled, `node tests/finish412-sound.mjs` completed Canyon, then exceeded the 30 s page load timeout before Frostfjord. The machine was busy and the process ran at reduced priority. An independent run on the same game, test and HTML (SHA-256 prefix `291926a7`) at normal priority passed all seven routes in 303.19 s. The newer build `82d0640e` also passed all seven. The cause remains unconfirmed. The timeout and assertions stayed unchanged.
 - **4.11.4 resize.** Two earlier preset probes missed a step after resizing. Repeats with event logging or a settled viewport passed. Resizing between press and release can remove the clicked button, but the original probes did not record the device. Keep that cause unconfirmed. Track the reproducible [stationary arrow error](playtests/louis.md#starts-menus-and-instruments) separately. The quick menu selection checks preset order and save logic. It cannot reproduce a pointer miss in the browser.
+
+## 4.13 coverage
+
+### Louis’s test review
+
+The [original review](playtests/louis.md#code-and-test-cleanup) timed 619 cases once in 71.47 s. The [4.12.3 measurement](#4123-coverage) used an early build with 760 cases. That release reached 765, then [4.12.4](https://github.com/Joshbomb75/apex-riviera/tree/0f92ab55a3fdd641797a489dd4a01178f9d23cf7) added 29.
+
+These are wall seconds including npm startup. Each row uses three fresh processes in sequence on fixed inputs. Both builds used Debian 13 x86-64, Node 24.22.3, npm 11.19.1, the same locked dependencies and no optional switches. The offline HTML SHA-256 prefixes were `37483b9f` and `bfab31e3` at the two timing checkpoints. The final column gives mean busy CPUs across all work on a machine sharing four CPUs and 16 GiB with scripted drives and software rendering.
+
+| Revision and command | Cases each | First | Second | Third | Median | Busy CPUs |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| 4.12.4 · `npm test` | 794 | 142.32 | 143.87 | 173.82 | 143.87 | 1.82 / 2.31 / 3.46 |
+| 4.12.4 · `npm run quick:menu` | 70 | 2.03 | 1.95 | 1.65 | 1.95 | 3.55 / 3.51 / 3.71 |
+| 4.12.4 · `npm run quick:handling` | 73 | 6.80 | 10.53 | 10.67 | 10.53 | 3.31 / 3.94 / 4.00 |
+| 4.13.0 · `npm test` | 803 | 220.25 | 257.31 | 138.41 | 220.25 | 3.90 / 3.89 / 1.87 |
+| 4.13.0 · `npm run quick:menu` | 70 | 1.38 | 1.56 | 1.42 | 1.42 | 1.67 / 1.42 / 1.50 |
+| 4.13.0 · `npm run quick:handling` | 73 | 7.01 | 8.02 | 7.20 | 7.20 | 2.05 / 2.86 / 2.28 |
+
+All 18 runs passed without skips or cancellations. The nine new cases together took 2.01, 0.90, 1.04 s in the full runs. The shared CPU quota throttled work in 3.30% / 20.99% / 34.64% of scheduling periods during the full suite on 4.12.4, then 80.57% / 85.43% / 2.46% on 4.13.0. The two runs closest in load took 142.32 s and 138.41 s. These timings cannot isolate the cost of the changes.
+
+The ten slowest tests per run took 64.05, 59.51, 72.80 s on 4.12.4 and 99.96, 110.11, 63.25 s on 4.13.0. The interrupted World Tour alone took 12.78, 16.96, 15.97 s and 34.19, 19.69, 14.41 s respectively. Keep it to compare saved standings against continuous play after each of seven rounds and reject double scoring. The seven-car Port Azur races in `alpha.mjs` track tyres and wall contact through the rivals’ finishes. The wet race in `film.mjs` seeks backwards through 30 seconds of replay and checks the live result stays frozen.
+
+### Which checks to keep
+
+All 96 previous default test files were unchanged. The 794 cases ran in the same order with the same repeat counts. The inventory grew from 170 to 171 modules, 97 in `npm test`. Two existing browser files changed. The shared HUD fixture records the requested line, and `hud-integration.mjs` adds a driving sequence and restores the previous save. The old assertions remain. No checks were retired.
+
+- Run `node --test tests/practice-line.mjs` for the additions. Early drafts jumped sideways at the track wrap, flashed between power and braking in wet Port Azur and showed power arrows during a Brake warning in Sirocco. Check both the wrap and the separate 85 m timing beam. Compare grip, braking lead, line shape, mesh reuse and the exact trajectory, splits and saved ghost during a wet lap.
+- Run `npm run test:hud` after building. Check the live session, mounted tyres and guide through reload, wet Practice, qualifying, Championship Practice, racing and replay. The HUD fixture uses a controlled clock and replacement renderers. Repeat with WebGL in the offline game and keep the [human laps](#still-open-on-hardware) open.
+- The menu shortcut checks preset order. Keep `npm run test:menu` for two clicks without moving at High and Low, a one-pixel resize during a press and saved versus applied graphics after reload. Keep the 300 shadow allocation cycles in `cascades.mjs`, direct graphics downgrade in `optics.mjs` and WebGL shadow fade check.
+- The handling shortcut compares clean driving with wall riding through the following straight. All 24 printed time margins matched, from 0.971 to 2.432 s. Keep `npm run test:handling` for ten minutes at full throttle while six rivals finish. The [130 m brush](playtests/louis.md#warnings-and-records) in `stewards.mjs` checks speed and the ruling. The laps in `lab.mjs` check that a legal brush can replace a ghost while a cut against the same wall cannot.
+
+### Failure checks
+
+Each new case caught a deliberate fault in a private copy. Twenty separate changes included lost settings, a guide leaking into qualifying, omitted coasting and extra tyre wear that changed lap time by just 68 microseconds. Four older cases still rejected reversed preset cycling, a false wall warning, a leaked shadow target and a lost pit-service replay frame.
+
+One 4.12.4 draft overwrote consecutive service frames. Another let a Race setup hint overlap the footer in night rain at 1280 × 720. Keep the unchanged checks alongside uneven captures, wheel seeks and the pit toggle at 510 and 511 px high. Two separate 4.12.4 pit probes timed out before assertions, in Golden hour and at 20 psi. Both passed on retry, the latter with a longer page load limit. Retain those timeouts and the [earlier intermittent observations](#intermittent-observations).
+
+### Results camera retest
+
+The 4.13.0 timings above use the first candidate. That build could leave the results view turned sideways if the driver held or just released the right stick at the flag. The corrected final draw centres the view. All files in the three timed Node commands are unchanged.
+
+After building, run `node tests/hud-integration.mjs`. With Race cinematics off, repeat both stick inputs at the end of a Grand Prix and in qualifying. The HUD test checks the session, the look input before and at the flag, and that a saved Full lap guide stays hidden. Check the camera view in the [offline game](playtests/4.13.0.md#repeat-the-checks) too.
 
 ## Keeping the inventory current
 
