@@ -1,7 +1,7 @@
 import {gridSignal} from './countdown.js';
 import {Surface} from './surface.js';
 import { Race } from './physics.js';
-import {compounds,allCompounds,updatePitAdvice,prepareOfficials,requestPit,pits,trackLimits,settlePenalties,crossedAt} from './stewards.js';
+import {compounds,allCompounds,updatePitAdvice,prepareOfficials,requestPit,pits,trackLimits,cutting,settlePenalties,crossedAt} from './stewards.js';
 
 export const drivers=['You','F. Marchi','A. Torres','K. Mori','M. Aubry','L. Becker','S. Blake'];
 const startLine=85;
@@ -32,6 +32,10 @@ export class Session {
     this.countdown=3.95;
     this.finishTime=null;
     this.results=new Map();
+    this.crossings=new Map();
+    this.sprintStops=true;
+    this.decision=this.lapReason=this.lastLapReason='';
+    this.rulingUntil=this.lastLapUntil=0;
     this.totalLaps=totalLaps===9?9:3;
     this.finish=startLine+this.totalLaps*track.length;
     this.finishers=[];
@@ -46,8 +50,14 @@ export class Session {
     updatePitAdvice(this);
     return true;
   }
+  // The standalone sprint trial never overrides a weekend, series,
+  // changing weather, repairs or a longer distance.
+  get pitsOpen(){
+    return !this.solo&&(this.sprintStops||!!this.stage||this.totalLaps!==3||
+      !!this.weather||this.race.damageEnabled);
+  }
   cycleCompound(direction=1){
-    if(!this.race.wet&&!this.player.pitting){
+    if(this.pitsOpen&&!this.race.wet&&!this.player.pitting){
       const available=this.weather?allCompounds:compounds;
       const i=available.indexOf(this.nextCompound);
       this.nextCompound=available[(i+Math.sign(direction)+available.length)%available.length];
@@ -61,7 +71,29 @@ export class Session {
     updatePitAdvice(this);
     return requested;
   }
-  invalidateLap(){this.player.invalidLap=true}
+  invalidateLap(reason=''){
+    this.player.invalidLap=true;
+    this.lapReason||=reason;
+  }
+  get ruling(){return this.decision?'Track limits   /   '+this.decision:''}
+  trackRuling(decision){
+    this.decision=decision;
+    this.rulingUntil=this.race.time+4;
+  }
+  // Judge each side of the line. A stop, a continuing excursion or
+  // driving in reverse through the beam also affects the following lap.
+  beginLap(backing){
+    const p=this.player;
+    this.lapReason=p.pitting?'Pit stop':cutting(p)?'Track limits':backing?'Reverse':'';
+    p.invalidLap=!!this.lapReason;
+    // The timing beam can fall inside the four seconds of a ruling.
+    // Keep its original expiry and make clear which lap is affected.
+    if(this.solo&&this.race.time<this.rulingUntil){
+      if(cutting(p))this.decision='Lap invalid';
+      else if(this.completedLaps)this.decision='Lap '+this.completedLaps+' invalid';
+      else{this.decision='';this.rulingUntil=0}
+    }
+  }
   recover(){
     const p=this.player;
     if(this.finishTime!==null||this.countdown>0||p.pitting||this.race.time<(this.recoverAfter??0))return false;
@@ -71,10 +103,22 @@ export class Session {
     }
     this.recoverAfter=this.race.time+1;
     this.race.recoveryTime=this.race.time;
-    this.invalidateLap();
+    this.invalidateLap('Recovery');
     if(!this.solo)p.penalty+=5;
-    this.notify(this.solo?'Recovery   /   Lap invalid':'Recovery   /   +5 s penalty',2.5);
+    this.notify(!this.solo?'Recovery   /   +5 s penalty':
+      this.start===null?'Recovery':'Recovery   /   Lap invalid',2.5);
     return true;
+  }
+  classify(car,raw,penalty=car.penalty){
+    // A rival can cross in the penalty review after the live film ends.
+    // Preserve those facts without overwriting the frozen car.
+    this.crossings.set(car,{raw,penalty});
+    this.results.set(car,raw+penalty);
+  }
+  finishPenalty(car){return this.crossings.get(car)?.penalty??car.penalty}
+  rawTime(car){
+    if(!this.results.has(car))return null;
+    return this.crossings.get(car)?.raw??this.results.get(car)-car.penalty;
   }
   get order(){
     return this.race.cars.slice().sort((a,b)=>{
@@ -82,7 +126,7 @@ export class Session {
       if(ta===undefined&&tb===undefined)return b.s-a.s||a.id-b.id;
       // Resolve a dead heat on adjusted time using physical arrival. Never
       // reorder classified rivals by how far they drove past the flag.
-      return (ta??Infinity)-(tb??Infinity)||b.penalty-a.penalty||a.id-b.id;
+      return (ta??Infinity)-(tb??Infinity)||this.finishPenalty(b)-this.finishPenalty(a)||a.id-b.id;
     });
   }
   get position(){return this.order.indexOf(this.player)+1}
@@ -119,12 +163,15 @@ export class Session {
     // Race progress is the unwrapped distance travelled around the course.
     // Reverse can clear an obstruction but cannot set a timed record, even
     // if a spun car happens to back across a line in the race direction.
-    const backing=p.gear<0&&(p.speed>0||p.s!==old[p.id]);
-    if(backing&&this.start!==null)this.invalidateLap();
+    const backing=p.reversing;
+    if(backing&&this.start!==null&&!p.invalidLap){
+      this.invalidateLap('Reverse');
+      if(!this.solo)this.notify('Reverse   /   Lap invalid',2.5);
+    }
     const cross=(c,line)=>crossedAt(this.race.time,step,old[c.id],c.s,line);
     if(this.start===null){
       this.start=cross(p,startLine);
-      if(this.start!==null)p.invalidLap=p.offTrack||backing;
+      if(this.start!==null)this.beginLap(backing);
     }
     const line=startLine+this.lap*this.track.length;
     const at=cross(p,line);
@@ -140,7 +187,9 @@ export class Session {
       const valid=!p.invalidLap;
       this.lapValid.push(valid);
       if(valid)this.bestLap=Math.min(this.bestLap,delta);
-      p.invalidLap=p.offTrack||p.pitting||backing;
+      this.lastLapReason=this.lapReason;
+      this.lastLapUntil=this.race.time+4;
+      this.beginLap(backing);
       this.lap++;
       if(!p.pitting)this.notify('Lap '+this.completedLaps+'   /   '+(valid?duration(delta):'Invalid'),2.5);
     }
@@ -148,7 +197,7 @@ export class Session {
       for(const c of this.race.cars){
         if(this.results.has(c))continue;
         const time=cross(c,this.finish);
-        if(time!==null)this.results.set(c,time+c.penalty);
+        if(time!==null)this.classify(c,time);
       }
       if(this.results.has(p)){
         this.finishTime=this.results.get(p);

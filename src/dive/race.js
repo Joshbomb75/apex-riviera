@@ -462,6 +462,7 @@ export class DiveRace {
     }
     const guide=approachBlend(this,c,start,gates,landing-54,input)
     swim(c,start,input,dt,this.traffic(c,input),guide)
+    if(!c.id&&c.waterReverse&&distance(c.s)<start)this.reversed=true
     const p=distance(c.s)
     const gate=gates[c.gates]
     if(gate&&start<=gate.s&&p>=gate.s&&p>start){

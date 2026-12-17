@@ -39,7 +39,7 @@ export class Engineer {
     if (this.session !== s || time < this.time) this.reset(s)
     const dt = time - this.time
     this.time = time
-    if (s.countdown > 0 || s.finishTime != null) return
+    if (s.countdown > 0 || s.finishTime != null || (!s.solo && s.pitsOpen === false)) return
     const p = s.player
     const place = s.position
     if (place < this.position) this.pass += dt

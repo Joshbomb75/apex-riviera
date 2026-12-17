@@ -80,7 +80,7 @@ function dashboard(rotor, customPage) {
   };
   const mint = '#1affce';
   const pale = '#d2e2ef';
-  let prev = '', next = 0, stamp = 0, state = '';
+  let prev = '', next = 0, stamp = 0, state = '', lastImpact = 0;
   // Replace the road readouts while the tyres are clear of the deck.
   // The same instruments stay visible with the HUD off and in replays.
   function flightPage(c,speed,lap,gateCount,unit){
@@ -126,7 +126,11 @@ function dashboard(rotor, customPage) {
     const pit=pitSignal(c,settings);
     const alert=wheelAlert(c,pit);
     const urgent=[unit,gear,lap,c.air,c.gates,c.capture,c.drs,c.eligible,c.deploying,alert].join('|');
-    if (now<next && state===urgent && t>stamp && t-stamp<.05) return;
+    // Contact can cost several gears' worth of speed in one step.
+    // Refresh the wheel on the same rise that drives audio and rumble.
+    const impact=c.impact||0, hit=impact>lastImpact+.025;
+    lastImpact=impact;
+    if (!hit && now<next && state===urgent && t>stamp && t-stamp<.05) return;
     stamp=t;
     state=urgent;
     next = now + 32;

@@ -231,3 +231,30 @@ test('Recovering between the split and merge voids the current reference attempt
   assert.equal(ghost.runs.length,0)
   assert.equal(ghost.best,undefined)
 })
+
+test('a road penalty is counted once in a saved tour and explained in review',()=>{
+  const tour=startTour(),s=roadRound(tour,createTrack(null,'azur'))
+  const [p,q]=s.race.cars
+  s.laps=[55,55,55]
+  s.lap=3
+  p.penalty=3
+  s.classify(p,170)
+  s.classify(q,171)
+  s.finishTime=s.results.get(p)
+  assert.equal(score(tour,0,s),true)
+  assert.equal(score(tour,0,s),false)
+  const saved=reload(tour),result=saved.results[0]
+  assert.equal(result.times[0],173)
+  assert.equal(result.penalty,3)
+  assert.equal(result.order.indexOf(0),1)
+  const menu=tourMenu(saved,{})
+  menu.click('Round results')
+  assert.match(menu.panel.body,/Raw 2:50.000 · \+3 s/)
+  assert.match(menu.panel.body,/Adjusted.*2:53.000/)
+  for(const junk of [undefined,173,'<b>',Infinity,-1]){
+    result.penalty=junk
+    const old=reload(saved).results[0]
+    assert.equal(old.times[0],173)
+    assert.equal(old.penalty,undefined)
+  }
+})

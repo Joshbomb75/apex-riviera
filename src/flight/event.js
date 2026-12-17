@@ -390,7 +390,7 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
       exitChoice([round?'World Tour':'Leave race',exit,'back'])
     ],row('Gearbox',gearbox())+row('Guidance',drivingMode(config))+row('Camera',views[config.view])+
       row('Lap',race.lap+' / '+race.totalLaps)+row('Time',duration(race.time))+
-      (round?'':row('Record',race.player.resets?'Ineligible after recovery':drivingMode(race.assistHistory.classify(projected(config))))),brief(config),index);
+      (round?'':row('Record',race.player.resets?'Ineligible after recovery':race.reversed?'Ineligible after reverse':drivingMode(race.assistHistory.classify(projected(config))))),brief(config),index);
   }
   function finish(){
     hud.hide();rumble.stop();keys.clear();
@@ -399,7 +399,7 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
     if(round)round.receipt=round.award(race,driven);
     else{
       const id=eventKey(driven);
-      if(!race.player.resets&&(!records[id]||race.finishTime<records[id])){
+      if(!race.player.resets&&!race.reversed&&(!records[id]||race.finishTime<records[id])){
         records[id]=race.finishTime;record=true;
       }
       save();
@@ -415,8 +415,10 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
   function results(index=0){
     hud.hide();rumble.stop();sound.fadeFinish();keys.clear();
     const headline=race.cars.length===1?'Solo complete':'P'+race.position+'  /  '+race.cars.length;
-    const status=!saved?'Storage unavailable. This time is kept in memory.':race.player.resets?'Recovered '+race.player.resets+(race.player.resets===1?' time':' times')+'. Complete a clean race to set a record.':
-      record?'New personal best for this field, distance, weather and guidance level.':'All gates cleared on every lap.';
+    const reason=race.player.resets?'Recovered '+race.player.resets+(race.player.resets===1?' time':' times')+'. Complete a clean race to set a record.':
+      race.reversed?'Reversing rules out a personal best for this race.':'';
+    const status=!saved?'Storage unavailable. '+(reason||(record?'This time is kept in memory.':'Personal best unchanged.')):
+      reason||(record?'New personal best for this field, distance, weather and guidance level.':'All gates cleared on every lap.');
     const replayButton=['Watch replay',()=>watch(round?1:0),'film'];
     const buttons=round?[['World Tour',exit,'trophy'],replayButton]:
       [replayButton,['Race again',restart,'retry'],['Leave race',exit,'back']];

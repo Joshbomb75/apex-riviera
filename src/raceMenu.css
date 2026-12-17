@@ -145,6 +145,10 @@
 #panel:is(.raceSetup,.series) button:not(.option,.active) i svg{color:#afc6d6}
 #panel.raceSetup .fieldSize{margin-bottom:.55rem}
 #panel.raceSetup .fieldSize:not(.active){background:linear-gradient(100deg,#163341ef,#0b2333cd)}
+/* With the extra Pit stops choice, tighten the four summary rows so the
+   full help area clears the footer without shrinking the controls. */
+#panel.raceSetup .sheet:has(button:nth-child(7)){margin-bottom:2.5rem}
+#panel.raceSetup .sheet:has(button:nth-child(7)) .row{line-height:1.6}
 #panel.weekend .sheet{width:26rem}
 #panel.weekend h1{font:italic 700 3.25rem/1 var(--cond);letter-spacing:.01em;margin-bottom:1rem}
 #panel.weekend button{height:2.49rem}

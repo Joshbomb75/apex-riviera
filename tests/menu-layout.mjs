@@ -258,6 +258,22 @@ try{
          if(n===0){
            await shot(i===courses.length-1?'setup':'setup-'+id)
            assert.match(await page.textContent('#footer'),/Navigate.*Adjust.*Select.*Back/)
+           if(id==='azur'&&width===1280){
+             // Check both sides of the short-sheet scaling breakpoint.
+             const stops=button('Pit stops')
+             await stops.focus()
+             for(const h of [510,511]){
+               await page.setViewportSize({width,height:h})
+               const target=await stops.boundingBox()
+               for(const value of ['Off','On']){
+                 await key('ArrowRight');await option('Pit stops',value)
+                 assert.match(await page.textContent('#note'),/Off mutes the engineer/)
+                 assert.deepEqual(await stops.boundingBox(),target,'Pit stops moved')
+                 await shot('setup-pits-'+value+'-'+h+'-')
+               }
+             }
+             await page.setViewportSize({width,height})
+           }
            const field=button('Field')
            const bounds=await field.locator('i svg').first().boundingBox()
            for(let cars=road?6:4;cars>=1;cars--){

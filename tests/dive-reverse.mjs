@@ -304,3 +304,15 @@ test('brief waterjet reversals and rearming cues survive inside one replay pose'
     }
   }
 })
+
+test('waterjet braking and readiness preserve record eligibility until reverse travel',()=>{
+  const r=underwater(720)
+  ready(r)
+  assert.ok(!r.reversed)
+  const stopped=r.player.s
+  run(r,brake,20)
+  assert.ok(r.player.s<stopped)
+  run(r,forward,120)
+  assert.ok(r.player.vz<0)
+  assert.equal(r.reversed,true)
+})

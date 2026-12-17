@@ -149,7 +149,7 @@ function guidance(pair,part,settings){
 export function analysis(trial,section,part){
   const {pair}=trial;
   if(!pair.last)return {html:'<section id="labEmpty"><small>Time trial</small><strong>Set a clean lap</strong>'+
-    '<p>Cross the timing line and complete a lap within track limits. Recoveries invalidate the lap.</p>'+
+    '<p>After the timing line, avoid recovery and reversing. Keep at least one wheel centre on the track or the white line. Wall contact alone is legal.</p>'+
     '<p>Each circuit, weather setting and chassis keeps its own reference. Your next clean lap unlocks a comparison of three sectors and both setups.</p></section>'};
   const note=guidance(pair,part,trial.settings);
   return {at:note.at,html:lapTimes(pair,section)+'<div id="labReview"><section>'+chart(pair,part,trial.settings)+'</section>'+

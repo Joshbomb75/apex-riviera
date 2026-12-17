@@ -261,6 +261,7 @@ export class Race {
     const brake = reversing ? clamp(input.manual ? input.brake : input.throttle) : 0
     const drive = reversing ? clamp(input.manual ? input.throttle : input.brake) : 0
     car.brake = ease(car.brake, brake, dt, 29)
+    car.reverseDrive = brake <= .08 && drive > 0
     car.throttle = ease(car.throttle, brake > .08 ? 0 : drive, dt, 18)
     car.power = 5.6
     car.draft = car.dirtyAir = 0
@@ -511,6 +512,13 @@ export class Race {
     const accel = force - drag - scrub - runoff * v * .36 + grade * clamp(v) - (braced ? barrierDrag(car) : 0)
     if (!reverse) car.lateral += car.bank * clamp(v / 6)
     car.speed = clamp(v + dt * accel, 0, reverse ? reverseLimit : speedCeiling)
+    // Judge reverse before collisions. A short pulse can move the car
+    // from rest just after the clutch engages. Once rolling, distinguish
+    // a new command or coasting from a shove with residual throttle.
+    if (!car.id) {
+      const driven = !car.cut && (car.reverseDrive || v === 0 && car.throttle > 0)
+      car.reversing = reverse && car.speed > 0 && (driven || v > 0 && !!car.reversing)
+    }
     const direction = reverse ? -1 : 1
     car.latG = direction * car.lateral / 9.81
     car.longG = direction * (car.speed - v) / (9.81 * dt)

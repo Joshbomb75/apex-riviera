@@ -89,7 +89,7 @@ export function createTrack(scene,id='azur') {
   }
   // Space the paired banks clear of the four timing bridges.
   const lampSpacing = length / (id==='azur'?153:Math.round(length/19))
-  const track = {id,name,circuit,elevation:height,bounds,length,width:14,curvature,sample,turns,lampSpacing,lampOffset:lampSpacing*.19}
+  const track = {id,name,circuit,elevation:height,bounds,length,width:14,paintEdge:7.14,curvature,sample,turns,lampSpacing,lampOffset:lampSpacing*.19}
   if (scene) buildCircuit(scene,track)
   return track
 }
@@ -847,15 +847,15 @@ function buildCircuit(scene,track) {
         const drift=track.id==='dune'&&!pit
           ? smooth((min(s,length-s)-148)/84)*(.77+.24*cos(.046*s+side)+.14*sin(.17*s))
           : 0
-        strip(trim,7,0,7.14,.002,white,.79,.874)
+        strip(trim,track.width/2,0,track.paintEdge,.002,white,.79,.874)
         if(kerb){
           const c=i%2===0?circuit.kerb:0xfbf8ee
-          strip(trim,7.14,.002,7.39,.044,c,.004,.094)
+          strip(trim,track.paintEdge,.002,7.39,.044,c,.004,.094)
           strip(trim,7.39,.044,7.96,.041,c,.094,.326)
           strip(trim,7.96,.041,8.06,.01,c,.326,.38)
           strip(trim,8.06,.01,8.72,0,[circuit.verge,circuit.edge,circuit.edge,circuit.verge],.41,.76,drift)
         } else {
-          strip(trim,7.14,.002,8.72,0,[0x686c70,0x444b50,0x444b50,0x686c70],.41,.76,drift)
+          strip(trim,track.paintEdge,.002,8.72,0,[0x686c70,0x444b50,0x444b50,0x686c70],.41,.76,drift)
         }
         if(pit){
           strip(trim,8.72,0,9,0,0x57595e,.41,.76)

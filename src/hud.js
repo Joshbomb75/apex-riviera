@@ -92,14 +92,23 @@ export function createHud(track){
     el('charge').className=p.deploying?'active':'';
     print('battery',(p.deploying?'Boost  ':'ERS  ')+Math.round(100*(p.energy??1))+'%');
     print('stint',p.pitting?(p.pitPhase==='service'?'Service  '+p.serviceLeft.toFixed(1)+' s':'Pit lane   /   '+pitLimit(settings)):
-      p.pitRequested?'Box   /   '+s.nextCompound:(s.stage==='qualifying'?'Quali':s.stage==='practice'?'Practice':p.compound||'')+'   /   '+Math.round(100*Math.max(...p.wear))+'% wear');
+      s.pitsOpen&&p.pitRequested?'Box   /   '+s.nextCompound:(s.stage==='qualifying'?'Quali':s.stage==='practice'?'Practice':p.compound||'')+'   /   '+Math.round(100*Math.max(...p.wear))+'% wear');
     el('wingHealth').hidden=!p.wingDamage;
     if(p.wingDamage){
       const tip=Math.abs(p.wingLeft-p.wingRight)<.05?'Wing':p.wingLeft>p.wingRight?'Wing L':'Wing R';
       const action=(p.pitting?p.wingChange:p.pitRequested&&p.repairWing)?'Replace':'+'+race.wingDelta(p).toFixed(1)+' s/lap';
       print('wingHealth',tip+'  ·  '+action);
     }
-    const notice=p.invalidLap&&s.solo?'Lap invalid':p.penalty?'Penalty   +'+p.penalty+' s':p.warnings?'Limits   '+p.warnings:'';
+    // A shift, radio call or lap split can occupy the ordinary message.
+    // Retain the invalidation reason over the line for either session.
+    const previous=race.time<s.lastLapUntil&&s.lastLapReason?'Last lap · '+s.lastLapReason:'';
+    const recovered=race.time-race.recoveryTime<4;
+    const notice=solo?(p.invalidLap&&s.start!==null?'Lap invalid · '+s.lapReason:previous):
+      [recovered?'Recovery +5 s':previous,p.warnings?'Limits '+p.warnings%3+'/3':'',
+        p.penalty&&(!recovered||p.penalty>5)?'+'+p.penalty+' s total':''].filter(Boolean).join(' · ');
+    const ruled=race.time<s.rulingUntil;
+    el('ruling').hidden=!ruled;
+    if(ruled)print('decision',s.decision);
     el('officials').hidden=!notice;
     print('officials',notice);
     championship(s);

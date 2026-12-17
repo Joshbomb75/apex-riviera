@@ -2,7 +2,7 @@
 
 ## Release plan
 
-[4.12.0](releases/4.12.0.md) is the stable Windows release. It adds opening and finish films, shared driving settings and a choice of field sizes across all seven circuits. [4.10.2](releases/4.10.2.md) brought [live circuit previews](releases/4.10.0.md) into Garage and included the [4.10.1 security and memory fixes](docs/security-and-memory.md). [4.9.1](releases/4.9.1.md) also remains available. Playtest notes now cover 4.11 through [4.12.3](docs/playtests/4.12.3.md). Later builds are proposed.
+[4.12.0](releases/4.12.0.md) is the stable Windows release. It adds opening and finish films, shared driving settings and a choice of field sizes across all seven circuits. [4.10.2](releases/4.10.2.md) brought [live circuit previews](releases/4.10.0.md) into Garage and included the [4.10.1 security and memory fixes](docs/security-and-memory.md). [4.9.1](releases/4.9.1.md) also remains available. Playtest notes now cover 4.11 through [4.12.4](docs/playtests/4.12.4.md). Later builds are proposed.
 
 **First, make the same car feel familiar on all seven grids.** The [4.10.2 playtest assessment](docs/playtests/4.10.2.md) confirms that four circuits handle driver preferences and ground contact differently. Fix the controls before judging difficulty. Tune contact and rivals on the familiar layouts before changing grid sizes or moving corners.
 
@@ -220,6 +220,8 @@ Repeat the [seven starts](docs/playtests/louis.md#steering-and-braking) on the c
 Keep ABS, traction control, pilot guidance and final approach choices independent. Check the aid history for records and compare aids-off runs with identical inputs. Retain the [throttle-only, wall-riding and recovery checks](#49--handling-and-visibility). Recheck landings, post-spin braking and deliberate reverse.
 
 #### 4.12.4 · Warnings, lap times and pit stops
+
+[4.12.4 playtest notes and remaining driver checks](docs/playtests/4.12.4.md) · [Test inventory](docs/test-inventory.md#4124-coverage)
 
 **Contact and track limits.** A wall hit alone must leave a lap eligible for a personal best. Keep the physical speed loss and damage. Suppress repeated alerts during a scrape. Separate proximity arrows and impact cues from track rulings. Count a sustained four-wheel excursion once, then wait for a clean rejoin. Show the reason, **1/3**, then **2/3 · next +3 s**. On the third race offence show **+3 s applied**, restart the count and carry the time into classification exactly once. Compare raw and adjusted times in a close finish. In solo driving explain any invalid lap without a race penalty.
 

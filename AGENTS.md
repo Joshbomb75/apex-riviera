@@ -18,7 +18,14 @@ a requested range. Honour an explicit list and stopping point.
 Only the coordinator manages the Goal, queue and acceptance. Assigned agents
 follow their own briefs without recreating the team. On resume, preserve
 work, active agents, checks and approvals. A side task does not change the
-Goal. Resolve findings and record evidence before starting the next version.
+Goal. Leave accepted builds closed.
+
+Before each playable version, record [what must pass](docs/version-workflow.md#finish-line)
+and how to verify it. Block handoff for missing or failed required checks,
+any regression this version introduces, or a verified problem that materially
+affects driving, saves or race results. Record the reproduction for other
+findings and defer the fix. Keep independent review and exact-build Windows
+verification intact.
 
 Default to **playtests only**. Check authorization before sharing source or
 builds. Keep the default branch, stable download, release tags and existing

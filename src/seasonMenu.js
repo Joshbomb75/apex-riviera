@@ -49,7 +49,7 @@ function seasonRecord(r){
 
 // The season remains live while editing a replacement. A player can back out
 // without losing the current qualifying grid or previous race classifications.
-export function seasonMenus({panel,icon,row,home,returnToSeries=home,current,begin,launch,tyre,cycleTyre}){
+export function seasonMenus({panel,icon,row,home,returnToSeries=home,current,begin,launch,tyre,cycleTyre,pitKey=()=>'X'}){
   const review=seriesReview(hub,standings,archive);
   let draft=null;
   const leave=()=>home();
@@ -108,10 +108,11 @@ export function seasonMenus({panel,icon,row,home,returnToSeries=home,current,beg
     const s=current(),r=s.results[index],count=s.results.length;
     const detail=stats([['Grid','P'+(1+r.grid.indexOf(0))],['Finish','P'+(1+r.order.indexOf(0))],['Points','+'+racePoints[r.order.indexOf(0)]]])+
       row('Practice best',duration(r.practice))+row('Qualifying',duration(r.qualifying))+row('Best race lap',duration(r.bestLap),true)+
-      row('Pit stops',r.stops)+row('Penalty','+'+r.penalty+' s');
+      row('Pit stops',r.stops)+row('Penalty','+'+r.penalty+' s')+
+      (r.penalty?row('Raw time',duration(r.times[0]-r.penalty))+row('Adjusted',duration(r.times[0]),true):'');
     panel('archive',venueName(r.venue),'Round results   /   '+weather(r.wet),review.rounds(index,count,back),
       seasonRecord(r)+detail,(count>1?'Use left and right to review races. ':'')+
-      'Times include penalties. Cars still racing at your finish are ranked by progress.',focus);
+      'Times include penalties. Drivers listed as “On track” are ranked by progress.',focus);
   }
   function round(i=0){
     const s=current(),next=eventFor(s);
@@ -122,7 +123,7 @@ export function seasonMenus({panel,icon,row,home,returnToSeries=home,current,beg
     const items=[
       ['Practice',()=>launch('practice'),'go',undefined,'Unlimited laps. Your best clean lap saves at the line. Pause to leave practice.'],
       ['Qualifying',()=>launch('qualifying'),'time',undefined,'One flying lap. A retry replaces your time and grid position, even if invalid.'],
-      ['Start race',()=>launch('race'),'race',undefined,'Start from P'+grid+' on '+(next.wet?'Wet':tyre())+' tyres. Press X or D-pad right to request a stop.']
+      ['Start race',()=>launch('race'),'race',undefined,'Start from P'+grid+' on '+(next.wet?'Wet':tyre())+' tyres. Press '+pitKey()+' or D-pad right to request a stop.']
     ];
     if(!next.wet)items.push(['Start tyres',d=>{cycleTyre(d);round(3)},null,tyre(),'Soft has the most grip. Hard lasts longer in a nine-lap race.']);
     items.push(['Championship',()=>hub(),'back',undefined,'Return to the season calendar.']);

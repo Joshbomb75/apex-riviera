@@ -122,9 +122,9 @@ export function worldTour({settings,panel,row,icon,home,launchRoad,launchSpecial
         '<strong>'+pad(index+1)+'</strong><b>'+drivers[id]+'</b><span>'+(r.times[id]?duration(r.times[id]):'On track')+
         '</span><strong>'+points[index]+'</strong></div>').join('')
     panel('worldArchive',event.name,'Riviera World Tour   /   Results',review.rounds(i,n,back),
-      board(body,r.assist==null?'Road':drivingMode({approach:'manual',...r}),'3 laps')+
-      stats([['Finish','P'+(place+1)],['Time',duration(r.times[0])],['Points','+'+points[place]]]),
-      (n>1?'Use left and right to review races. ':'')+'Times include penalties. Drivers still on track at your finish are ranked by progress.',focus)
+      board(body,r.penalty?'Raw '+duration(r.times[0]-r.penalty)+' · +'+r.penalty+' s':r.assist==null?'Road':drivingMode({approach:'manual',...r}),'3 laps')+
+      stats([['Finish','P'+(place+1)],[r.penalty?'Adjusted':'Time',duration(r.times[0])],['Points','+'+points[place]]]),
+      (n>1?'Use left and right to review races. ':'')+'Times include penalties. Drivers listed as “On track” are ranked by progress.',focus)
   }
   function confirm(){
     panel('worldReset','Start over?','Riviera World Tour',[

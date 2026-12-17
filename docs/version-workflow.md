@@ -24,9 +24,8 @@ is identical for a single version and the last version in a long queue.
    and reconcile overlapping edits without losing findings or requirements.
 3. Record the ordered versions exactly once. Expand requested ranges in
    roadmap order, respect explicit lists and stop at the stated endpoint.
-   Assign only the current version. A bug discovered during that version
-   belongs in its review loop. Investigate unrelated risks, record evidence
-   and explain any separate scope decision.
+   Assign only the current version. Apply the [finish line](#finish-line)
+   to new findings during review. Preserve previously accepted builds.
 
 The coordinator starts or extends **one** matching persistent Codex Goal for
 multiple versions when supported and authorized. Follow the client's Goal
@@ -58,18 +57,49 @@ Checkpoint UTC | requested outcome | authorized destinations | protected refs
 Queue / endpoint | accepted versions and evidence | active version / stage
 Baseline SHA | branch | source snapshot or Git tree | candidate SHA
 Owners and active work | running tests, jobs and attempts | outputs
-Open findings | blockers and dependencies | next concrete action
+Required checks and evidence | blockers | deferred reproductions | next action
 ```
 
-Copy this table into the version record. Use one row per requirement,
-including previous player reports, negative cases and shared guarantees.
-Decide which checks block acceptance and which require later hardware or
-driver sessions from the plan and user instructions. Never silently move a
-failed check into the latter group.
+### Finish line
 
-| ID and source | Expected outcome and failure case | Baseline | Method and owner | Observed and evidence | Status |
+Before assigning the team or changing files for **each** playable version,
+write the must-pass list in its version record. Share it with the developer,
+tester and independent reviewer. Use the approved scope, player reports,
+shared engineering and regression commitments, independent review and
+delivery checks. Use one row per requirement, including its failure case and
+the evidence needed for a pass. Reuse the existing acceptance table where
+available. Identify any human or hardware trials allowed to remain open.
+Date agreed scope changes. Never drop a requirement to clear a failure.
+
+| ID and source | What must pass | Baseline and failure case | Check and owner | Result and evidence | Status |
 | --- | --- | --- | --- | --- | --- |
-| [requirement] | [measurable result] | [version, reproduction] | [command or route] | [candidate, measurement, file] | pending / pass / fail |
+| [requirement] | [observable result] | [version and reproduction] | [command or drive] | [candidate and receipt] | pending / pass / fail |
+
+**Hold the handoff if any of these apply.**
+
+1. A required check failed, was skipped or lacks evidence for this candidate.
+2. A comparison shows a regression introduced by this version, even if the
+   affected behaviour was outside the original feature list.
+3. A verified issue materially affects driving, saved data or race results,
+   even if it also occurs in the baseline. Examples include lost steering,
+   an overwritten ghost or an incorrect finishing order.
+
+For every other finding, record the reproduction and defer the fix. Capture
+what was tried if it did not reproduce. An inherited cosmetic flaw with no
+required check at stake belongs here. Keep it out of this build and leave
+future scheduling to planning. A new cosmetic regression still blocks.
+List permitted pending human and hardware trials separately. Never turn a
+failed required check into a hardware follow-up.
+
+```text
+Finding | build and setup | steps and inputs | expected / actual | baseline
+Impact and evidence | blocking reason or why deferred | fix and retest if blocking
+```
+
+At handoff, match the list to the final evidence. Record **hold** with the
+remaining blockers, or **pass** when all required checks pass, independent
+review is complete and no blocker remains. Close only on **pass**.
+Carry deferred reproductions forward without reopening accepted builds.
 
 ## Assign a fresh team
 
@@ -158,15 +188,18 @@ Give the reviewer the original brief, baseline, candidate snapshot, full diff,
 test changes and raw evidence. They inspect actual gameplay and visuals,
 repeat critical cases independently, test neighbouring paths and check that
 each requirement has credible evidence. Challenge passes as well as failures.
-Return actionable findings to the developer. Fix the cause, preserve the
-reproduction, rerun the affected and broader regressions, then have the
-reviewer repeat the case and inspect the final changes.
+Apply the [finish line](#finish-line) to every finding. Return blockers to
+the developer. Fix the cause, preserve the reproduction, rerun the affected
+and broader regressions, then have the reviewer repeat the case and inspect
+the final changes. Keep the independent review and all exact-build Windows
+checks in place even when the initial list passes.
 
 ```text
 Reviewer / date | baseline | reviewed tree and candidate SHA
 Criterion | evidence inspected | independent reproduction and result
-Finding | impact | original failing case | correction | retest evidence
-Remaining limitations | decision and reasons | conditions to reopen
+Blocker | impact | original failing case | correction | independent retest evidence
+Deferred finding | reproduction and baseline | impact | evidence and reason
+Remaining limitations | decision and reasons | remaining blockers before acceptance
 ```
 
 For GitHub delivery, check the branch trigger below before freezing the
@@ -252,7 +285,7 @@ receipt and a new one that explains the change.
   work before repeating commands or assigning replacements. Reconstruct
   missing state from durable evidence. Record gaps as pending.
 - Advance only after matching the review and all required evidence to the
-  final candidate, resolving findings, verifying delivery and recording the
+  final candidate, resolving blockers, verifying delivery and recording the
   decision. Keep any permitted [hardware trials](security-and-memory.md#evidence-before-release)
   visibly pending. A missing required check blocks advancement. Preserve the
   work, record the smallest next action and escalate a genuine blocker.
@@ -264,7 +297,8 @@ Use one report per build and link each from the final summary.
 
 ```text
 Version | changes and tradeoffs | baseline → accepted commit | branch
-Criteria and gameplay comparisons | test totals | review and retests
+Must-pass list and evidence | gameplay comparisons | test totals | review and retests
+Blockers and resolutions | deferred reproductions and impact
 Run / attempt and jobs | evidence | Windows ZIP name and SHA-256
 Download link | verified access and expiry | extraction and signing notes
 Human or hardware checks | status and next opportunity | playtest priorities

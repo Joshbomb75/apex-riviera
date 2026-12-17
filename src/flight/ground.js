@@ -131,6 +131,7 @@ export function groundReverse(race,c,d,dt,input,p,deploy,clear){
   }
   const handled=race.road.reverseGround(d,dt,input)
   if(d.gear===-1)race.reverseUsed=true
+  if(d.reversing)race.reversed=true
   return handled
 }
 

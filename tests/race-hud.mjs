@@ -21,6 +21,7 @@ const html=read('src/index.html').replace(/<meta http-equiv="Content-Security-Po
   .replace('<!--style-->',()=>'<style>'+css.join('\n')+'</style>')
 const {outputFiles}=await build({bundle:true,write:false,format:'iife',globalName:'Test',stdin:{resolveDir:process.cwd(),contents:`
   export {createHud} from './src/hud.js'
+  export {trackLimits} from './src/stewards.js'
   export {gripDisplay} from './src/feedback.js'
   export {lapLab} from './src/lab/lab.js'
   export {Session,step} from './src/session.js'
@@ -242,8 +243,26 @@ function prepare(){
         live()
         insist(!visible(by('coach'))&&visible(by('toast')),'two road priority cues')
         layout(root)
+        const {x,yaw}=p
+        p.warnings=1
+        p.x=7.99
+        p.yaw=0
+        for(let i=0;i<10;i++)Test.trackLimits(session,1/120)
+        Object.assign(p,{x,yaw,shiftDenied:.4})
+        live()
+        insist(visible(by('ruling'))&&by('ruling').textContent.includes('Track limits'),'missing reason')
+        const ruling=solo?'Lap invalid':'2/3 · next +3 s'
+        insist(by('decision').textContent===ruling,'wrong ruling')
+        insist(visible(by('officials'))&&visible(by('toast'))&&visible(by('radio')),'concurrent notices')
+        layout(root)
         session.recover()
-      }else race.recover()
+      }else{
+        race.reversed=true
+        live()
+        insist(root.querySelector('.raceClock small').textContent==='No record · Reverse','missing record status')
+        layout(root)
+        race.recover()
+      }
       live()
       layout(root)
       match(map,p)

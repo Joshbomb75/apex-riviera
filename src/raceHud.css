@@ -215,3 +215,13 @@
 @media(max-aspect-ratio:4/3){
   #film.replay .raceMap{bottom:calc(20vh + 5rem)}
 }
+
+/* Stewards have a separate lane opposite gear and lap messages. */
+#hud #ruling{
+  position:absolute;right:var(--next);top:var(--top);width:min(20rem,25vw);
+  min-height:4.9rem;padding:.65rem .94rem;background:var(--face);clip-path:var(--edge-cut);
+  border-top:.18rem solid #ffae60;text-align:right
+}
+#hud #ruling small{display:block;color:#ffca84;font:700 max(10px,.85rem)/1.15 var(--reg);letter-spacing:.06em}
+#hud #decision{display:block;margin-top:.38rem;font:italic 700 1.85rem/1.05 var(--cond)}
+#hud #officials{font-size:max(10px,.85rem);letter-spacing:.03em;text-wrap:balance}

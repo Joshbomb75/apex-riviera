@@ -253,3 +253,38 @@ for(const assist of [false,true])test('last timed step with assistance changed f
     assert.equal(read().time,s.laps[1]);
   }
 });
+
+test('a quicker lap after a wall brush replaces the saved ghost but a cut touching the same wall cannot',()=>{
+  const db=store();
+  function fly(ticks){
+    const s=new Session(track,true),p=s.player,pilot=new Benchmark();
+    const trial=new Trial(s,settings,new LapBook(db));
+    let hit;
+    s.countdown=0;
+    for(let i=1;i<11000&&!s.laps.length;i++){
+      const input={...pilot.control(s)};
+      if(i>=462&&i<=(ticks===80?611:731))input.steer=+(i<462+ticks);
+      s.tick(input);
+      trial.tick();
+      if(p.wallTimer)hit??=i;
+    }
+    assert.ok(hit);
+    assert.equal(s.laps.length,1);
+    return {s,trial};
+  }
+  const cut=fly(76);
+  assert.ok(cut.trial.invalid);
+  assert.equal(cut.trial.pair.best,null);
+  const first=fly(120);
+  assert.deepEqual(first.s.lapValid,[true]);
+  const {s,trial}=fly(80);
+  assert.deepEqual(s.lapValid,[true]);
+  assert.ok(s.bestLap<first.s.bestLap);
+  const saved=new LapBook(db).read(trial.key,track.length);
+  assert.equal(saved.best.time,s.bestLap);
+  assert.equal(saved.reference.time,first.s.bestLap);
+  assert.ok(saved.best.samples.some(point=>point.x>7));
+  const before=db.getItem(trial.key);
+  assert.ok(fly(76).trial.invalid);
+  assert.equal(db.getItem(trial.key),before);
+});

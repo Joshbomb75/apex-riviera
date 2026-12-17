@@ -53,7 +53,7 @@ Every row runs in `npm test` locally and in the **regression** job of Security C
 | Wheel calibration, consent, focus, disconnect, helper identity and desktop navigation restrictions | [wheelInput](../tests/wheelInput.mjs), [driving-wheel](../tests/driving-wheel.mjs), [wheel-bridge](../tests/wheel-bridge.mjs), [desktop-policy](../tests/desktop-policy.mjs) |
 | Audit, CodeQL, release evidence or download verification accepts an incomplete or mismatched result | [security-automation](../tests/security-automation.mjs) |
 
-The [130 m Port Azur wall brush](playtests/louis.md#warnings-and-records) is a pre-fix observation. The existing stewards file covers repeated excursions and scoring. A dedicated regression for that exact brush remains due with the track-limits work.
+Run `node --test tests/stewards.mjs` to reproduce the [130 m Port Azur wall brush](playtests/louis.md#warnings-and-records) on either side, then check the [4.12.4 comparisons](playtests/4.12.4.md).
 
 ## Optional runs
 
@@ -279,6 +279,13 @@ Two earlier candidates each failed an existing replay check. The first showed a 
 The first candidate passed direct seeks but missed short burns when the display and simulation clocks accumulated different rounding errors. Run `node --test tests/dive-replay.mjs tests/tactile.mjs` for [paced playback](playtests/4.12.3.md#checking-a-short-burn-in-replay) at 30, 60 and 120 Hz, speed changes, three-second seeks and the first retained frame of a five-minute clip. A direct lookup uses the recorded instant. Only the player clock aligns a frame due on a simulation step with that step's recorded time.
 
 Keep the browser checks alongside the direct seeks. In the first replay timing fix, the recorded position was correct but the HUD and camera used the recording timestamp as the requested position. The paused three-second seek in `npm run test:hud` returned 2.999999999999992 seconds. The nine-second seek in `npm run test:flight` also failed. Both checks still require exact times. The HUD and renderer now show the requested position while the pose, sound and touchdown effects use the actual recorded instant. The tactile checks follow both clocks through Photo, speed changes, a jump back from 16 to 13 seconds, a five-minute wrap and a restart. Between simulation steps, retain the requested fraction.
+
+### 4.12.4 coverage
+
+- Run `node --test tests/stewards.mjs tests/lab.mjs` for contact, painted edges, rejoining, lap and finish crossings, projected penalties, service eligibility and saved ghosts. The prior 7.95 m straight-car fixture stays in the suite as an on-paint check. The inside front centre is at 7.111 m. The same sustained-cut and penalty assertions now run at 7.99 m, with that centre at 7.151 m. The outer paint edge is at 7.14 m.
+- Use `node --test tests/reverse.mjs tests/special-reverse.mjs tests/dive-reverse.mjs` to compare driving in R with a stationary shift, a short pedal input, a rival pushing the car, gate retries and underwater reverse. Run `node --test tests/championship.mjs tests/world-tour.mjs` for scoring and saved classifications.
+- Run `node --test tests/film.mjs` for impact timing, immediate replay, seeks and recovery cuts. Compare the 40 Hz sample at step 453 with the post-contact speed at the wheel. Keep `npm run quick:handling` and `npm run test:handling` for the clean and wall-riding comparisons.
+- After building, use `node tests/race-hud.mjs` for simultaneous notices and `node tests/hud-integration.mjs` for the saved sprint preference, a last-step ruling through film and results, and a reversing driver with blocked storage. Both retain their original checks. The latter uses the shared controlled clock and replacement renderers. Repeat starts, collisions, replays and the pit toggle in the offline game with WebGL. Keep `npm run test:hud`, `node tests/strategy-play.mjs` and the full handling and pit checks above.
 
 ### Intermittent observations
 

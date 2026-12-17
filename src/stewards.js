@@ -39,7 +39,7 @@ export function prepareOfficials(session){
 // if there is one. The pits close before the final run to the chequered flag.
 export function nextPitLap(s){
   const c=s.player
-  if(s.solo||s.finishTime!==null||c.pitting)return null
+  if(!s.pitsOpen||s.finishTime!==null||c.pitting)return null
   let lap=max(1,Math.ceil((c.s-gate)/s.track.length))
   // Coming back across the commitment line must not open a second entry.
   if(c.pitBase===lap*s.track.length)lap++
@@ -48,7 +48,7 @@ export function nextPitLap(s){
 
 export function requestPit(s){
   const c=s.player
-  if(s.solo||s.finishTime!==null||c.pitting)return false
+  if(!s.pitsOpen||s.finishTime!==null||c.pitting)return false
   if(c.pitRequested){
     c.pitRequested=false
     s.notify('Pit stop cancelled')
@@ -173,7 +173,8 @@ function enter(s,c,lap){
   c.pitPhase='entry'
   c.pitServiced=false
   c.wingChange=!!(c.wingDamage&&c.repairWing)
-  c.invalidLap=true
+  if(c===s.player)s.invalidateLap('Pit stop')
+  else c.invalidLap=true
   c.passing=null
   c.drs=c.eligible=c.deploying=false
   c.qualified=false
@@ -396,7 +397,7 @@ function pitStep(s,c,dt){
 }
 
 export function pits(s,dt){
-  if(s.solo)return
+  if(!s.pitsOpen)return
   const race=s.race
   const length=s.track.length
   for(const c of race.cars){
@@ -413,30 +414,42 @@ export function pits(s,dt){
   }
 }
 
+// The active offence and its anti-repeat latch have separate lifetimes.
+// Rejoining before a timing line can start a clean lap immediately.
+export const cutting=c=>c.outTime>=.08
+
 // Count one excursion until the car has stayed back inside both lines.
-// Kerb contact alone is legal. All four wheel centres have to be beyond
-// the painted edge or the driver must have run wide into the outer wall.
+// Like suspension(), project each axle's inside hub onto the road normal.
+// The white line is part of the track. An impact is never a second test.
 export function trackLimits(s,dt){
+  const line=(s.track.paintEdge??s.track.width*.5)+1e-9
   for(const c of s.race.cars){
     if(c.pitting||s.results.has(c))continue
-    const edge=abs(c.x)-s.track.width*.5
-    if(edge<-.15){
-      c.inTime+=dt
-      if(c.inTime>.25)c.offTrack=false
-    }else c.inTime=0
     const yaw=sin(c.yaw)*Math.sign(c.x),along=abs(cos(c.yaw))
-    if(edge>max(xs[1]*along+zs[1]*yaw,xs[3]*along+zs[3]*yaw)||
-        (c.wallTimer>0&&edge>.15))c.outTime+=dt
+    const inside=abs(c.x)-max(xs[1]*along+zs[1]*yaw,xs[3]*along+zs[3]*yaw)
+    const outside=abs(c.x)+max(xs[1]*along-zs[1]*yaw,xs[3]*along-zs[3]*yaw)
+    if(outside<=line){
+      c.inTime+=dt
+      if(c.inTime>=.25-1e-9)c.offTrack=false
+    }else c.inTime=0
+    if(inside>line)c.outTime+=dt
     else c.outTime=0
-    if(c.offTrack||c.outTime<.08)continue
+    if(!cutting(c))continue
+    if(!c.invalidLap){
+      if(c===s.player)s.invalidateLap('Track limits')
+      else c.invalidLap=true
+    }
+    if(c.offTrack)continue
     c.offTrack=true
-    c.invalidLap=true
     c.warnings++
     const penalty=!s.solo&&c.warnings%3===0
     if(penalty)c.penalty+=3
     if(c===s.player){
-      if(s.solo)s.notify('Track limits   /   Lap invalid',2.5)
-      else s.notify('Track limits   /   '+(penalty?'+3 s penalty':'Warning '+(c.warnings%3)+' of 3'),2.5)
+      // Lap, gear and radio messages have their own lifetimes. The ruling
+      // must survive a crossing on this very step, even at the flag.
+      const result=s.solo?(s.start===null?'Before timing':'Lap invalid'):
+        penalty?'+3 s applied':c.warnings%3===2?'2/3 · next +3 s':'1/3'
+      s.trackRuling(result)
     }
   }
 }
@@ -453,12 +466,13 @@ export function crossedAt(time,dt,before,after,line){
 // player's exact finish-line sample and keep the live road and film frozen.
 export function settlePenalties(s,dt){
   const live=s.race
-  const deadline=max(...s.results.values())
+  let deadline=max(...s.results.values())
   if(deadline<=live.time||s.results.size===live.cars.length)return
-  // At most 97 m/s plus the shorter radius on the inside of a bend.
+  // Allow 120 m/s for the shorter inside radius, plus room for contact.
   const reach=(deadline-live.time)*120
-  if(!live.cars.some(c=>!s.results.has(c)&&s.finish-c.s<=reach))return
-  const race=Object.assign(Object.create(Object.getPrototypeOf(live)),live,{cars:structuredClone(live.cars)})
+  if(!live.cars.some(c=>!s.results.has(c)&&s.finish-c.s<=reach+10))return
+  const race=Object.assign(Object.create(Object.getPrototypeOf(live)),live,
+    structuredClone({cars:live.cars,touches:live.touches}))
   if(live.wet||live.surface?.weather){
     race.surface=Object.assign(Object.create(Object.getPrototypeOf(live.surface)),structuredClone(live.surface))
   }
@@ -471,22 +485,36 @@ export function settlePenalties(s,dt){
   const pending=new Map()
   for(const c of race.cars){
     if(s.results.has(live.cars[c.id]))exclude(c)
-    else if(s.finish-c.s<=reach)pending.set(c,live.cars[c.id])
+    else pending.set(c,live.cars[c.id])
   }
-  const old=[]
+  // A rival assessed a penalty during review can extend the deadline.
+  // Run everyone from the same clock, stopping as soon as even the
+  // maximum approach speed cannot bring another driver into contention.
+  const old=[],crossings=[]
   while(race.time<deadline&&pending.size){
-    for(const c of pending.keys())old[c.id]=c.s
+    let nearest=Infinity
+    for(const c of pending.keys()){
+      old[c.id]=c.s
+      nearest=min(nearest,s.finish-c.s)
+    }
+    if(nearest>(deadline-race.time)*120+10)break
     for(const c of race.cars)if(c.pitting&&c.pitPhase)pitStep(officials,c,dt)
     race.step(dt,{})
     if(race.wet||race.surface?.weather)race.surface.step(race.cars,dt)
     trackLimits(officials,dt)
-    for(const [c,original] of pending){
+    crossings.length=0
+    for(const c of pending.keys()){
       const at=crossedAt(race.time,dt,old[c.id],c.s,s.finish)
-      if(at!==null&&at<=deadline){
-        s.results.set(original,at+c.penalty)
-        pending.delete(c)
-        exclude(c)
-      }
+      if(at!==null)crossings.push({c,at})
+    }
+    // One finish can extend the review to another in the very same tick.
+    if(crossings.length>1)crossings.sort((a,b)=>a.at-b.at)
+    for(const {c,at} of crossings){
+      if(at>deadline)break
+      s.classify(pending.get(c),at,c.penalty)
+      deadline=max(deadline,at+c.penalty)
+      pending.delete(c)
+      exclude(c)
     }
   }
 }
