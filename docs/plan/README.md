@@ -18,6 +18,8 @@
 
 ## One coordinator at a time
 
+The [studio checks guide](../studio-preflight.md) explains how to run focused tests in parallel, capture vehicle poses and recover an interrupted run.
+
 Keep the active queue and acceptance decisions with one coordinator. At a handoff, record the last accepted commit, current branch, unfinished edits, active jobs, evidence, blockers and next action. Resume existing jobs before starting replacements. Keep private logs and access details out of Git.
 
 For the proposed P1 trial after 4.16, agree on one playable update with three internal checkpoints. Assign navigation, course art and driving tests to separate authors. Integrate one change at a time. A gameplay tester and an independent reviewer check the combined result. A required test that fails or lacks evidence keeps the build open.
