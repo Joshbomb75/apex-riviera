@@ -7,7 +7,7 @@ export const courses=[...venues,'canyon','fjord','orbit','dive'];
 const special={
   canyon:[flightCourse('canyon'),'Canyon Flight','Flight','#ffb365','Fly through two rings. Thread the ridge, pass on the bridge and climb to the grid.'],
   fjord:[flightCourse('fjord'),'Frostfjord','Flight','#96eaff','Climb past the glacier, pass through three gates and brake before the viaduct.'],
-  orbit:[orbit,'Earthrise','Zero-G','#83afff','Fire the side jets through the orbital turn and hit the deck at racing speed.'],
+  orbit:[orbit,'Earthrise','Zero-G','#83afff','Open right, sweep left and climb past Earth. Switch sides again before the dock.'],
   dive:[dive,'Borealis Sound','Dive','#41f6d8','Enter the sound and choose a channel under the ice. Line up for the exit ramp.']
 };
 export const discipline=courses.map(id=>special[id]?.[2]??'Road');

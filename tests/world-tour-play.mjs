@@ -244,12 +244,14 @@ try{
     assert.equal(saved.results.length,index+1)
     assert.equal(saved.results.at(-1).course,event.course)
     assert.equal(saved.results.at(-1).assist,road?null:true)
-    assert.equal(saved.results.at(-1).layout,index===3?'ridge':undefined)
+    assert.equal(saved.results.at(-1).layout,index===3?'ridge':index===5?'arc':undefined)
     assert.equal(await get('riviera-canyon-ridge-414'),null)
+    assert.equal(await get('riviera-earthrise-arc-415'),null)
+    assert.equal(await get('riviera-world-tour-ridge-414'),null)
     assert.equal(await get('riviera-world-tour-21'),null)
-    if(index===3){
-      assert.equal(await page.textContent('#extra .row:first-child b'),duration(saved.results[3].times[0]))
-      assert.doesNotMatch(await page.textContent('#extra'),/Ridge best/)
+    if(index===3||index===5){
+      assert.equal(await page.textContent('#extra .row:first-child b'),duration(saved.results[index].times[0]))
+      assert.doesNotMatch(await page.textContent('#extra'),/Ridge best|Arc best/)
     }
     assert.match(await page.locator('#note').textContent(),/pts/)
     if(index===6){

@@ -188,3 +188,27 @@ test('Canyon cockpit and T-cam preview turn-in and both ridge reversals without 
     assert.ok(before.angleTo(aim(view,at-.01,1))<1e-7);
   }
 });
+
+test('Earthrise looks into both banks without stepping at the edge or lagging on a seek',()=>{
+  const {player:p}=new OrbitRace({solo:true});
+  const car=new Object3D(),camera=new PerspectiveCamera(53,16/9,.065,4300);
+  const glance=new FreeLook();
+  Object.assign(p,{speed:85,gear:5,air:false,pitch:0,bank:0,steer:0,heading:0});
+  function aim(view,s,apex=1){
+    p.s=s;
+    car.rotation.set(0,orbit.sample(s).yaw,-orbit.bank(s),'YZX');
+    eventCamera('orbit',orbit,camera,car,p,view,1,{motion:0,fov:60,apex},glance);
+    return camera.quaternion.clone();
+  }
+  for(const view of [0,2])for(const {start,end,radius} of orbit.stationBends){
+    for(const edge of [start,end]){
+      const s=edge-.36*p.speed;
+      const before=aim(view,s-.01),after=aim(view,s+.01);
+      assert.ok(before.angleTo(after)<.001);
+      const mid=(start+end)/2-.36*p.speed;
+      const relative=aim(view,mid,0).invert().multiply(aim(view,mid));
+      assert.ok(-Math.sign(radius)*relative.y>.005);
+      assert.ok(before.angleTo(aim(view,s-.01))<1e-7);
+    }
+  }
+});

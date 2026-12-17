@@ -28,7 +28,9 @@ function run(course,approach,wet=false,override=false){
   const {race,route,cue,p}=setup(course,approach,wet)
   const queue=[]
   let input=full,entry,warning=false,overrideSeen=false
-  for(let i=0;i<55/step&&!p.resets;i++){
+  // Include the full 871 m approach, capture and handover on Arc.
+  const limit=course==='orbit'?70:55
+  for(let i=0;i<limit/step&&!p.resets;i++){
     if(p.gates===route.gates.length){
       if(!p.air)break
       if(!entry)entry={...p}

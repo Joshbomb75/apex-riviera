@@ -1,57 +1,95 @@
-// Earthrise is fixed to the station. Its angular velocity points down -Y.
-// The sky and inertial velocities rotate counter to the station in this frame.
-const {PI,sin,cos}=Math
+import {ribbon,project} from './geometry.js'
+
+// The station rotates about (radius, launch) in the inertial XZ plane.
+// The launch and docking straights face -Z and +Z respectively.
+const {PI,sin,cos,min}=Math
 export const spinRate=.003, radius=310, width=24
 export const launch=420
-export const turnIn=launch+620, turnOut=turnIn+PI*radius
-export const dock=turnOut+620, landing=dock, touchdown=dock+60
-export const ring=dock+launch, length=ring+PI*radius
-export const distance=s=>s-Math.floor(s/length)*length
+const route=ribbon(launch)
+route.straight(launch)
 
-// Heading is clockwise, Three.js yaw is its negative. At the start of
-// each straight the forward direction is either -Z (launch) or +Z (dock).
-export function curvature(s){
-  const p=distance(s)
-  return (p>=turnIn&&p<turnOut)||p>=ring ? 1/radius : 0
-}
+// Open right off the launch straight. Gate one is on the long left,
+// with 391 m to choose a line into the rising orbital arc.
+route.straight(439)
+route.turn(340,18)
+route.straight(82)
+route.turn(-337,-74)
+route.straight(391)
+export const turnIn=route.s
+// Split the 228° right at gate two for a unique inverse on each half.
+// This radius lands the last two bends tangent to the dock at X=620.
+const outer=338.82062967507653
+route.turn(outer,114)
+const crest=route.s
+route.turn(outer,114)
 
-export function sample(s){
-  const p=distance(s)
-  if(p<turnIn)return {x:0,y:0,z:launch-p,yaw:0,curvature:0}
-  if(p<turnOut){
-    const a=(p-turnIn)/radius
-    return {x:radius*(1-cos(a)),y:0,z:-620-radius*sin(a),yaw:-a,curvature:1/radius}
+// Reverse the turn twice on descent, then leave 871 m to line up.
+route.straight(72)
+route.turn(-335,-60)
+route.straight(88)
+route.turn(338,68)
+export const turnOut=route.s
+route.straight(-route.z)
+export const dock=route.s, landing=dock, touchdown=dock+60
+const flight=route.sections.slice(1)
+export const locate=(x,z)=>project(flight,x,z)
+
+// Adjacent arcs with the same signed radius are one continuous turn.
+function bends(sections){
+  const turns=[]
+  for(const {start,end,radius} of sections){
+    if(!radius)continue
+    const last=turns.at(-1)
+    if(last?.end===start&&last.radius===radius)last.end=end
+    else turns.push({start,end,radius})
   }
-  if(p<ring)return {x:2*radius,y:0,z:p-dock,yaw:-PI,curvature:0}
-  const a=(p-ring)/radius
-  return {x:radius*(1+cos(a)),y:0,z:launch+radius*sin(a),yaw:-PI-a,curvature:1/radius}
+  return turns
 }
+export const flightBends=bends(flight)
 
-// Reference is the guide line through the gate centres, not a constraint.
-// Lateral offset is positive to the right. Elevation is above deck level.
+// Leave room to brake after the last coil. Switch sides between the
+// left and the sweeping right, then cross the station on a diagonal.
+// Size that straight so the final right exits at x=0, facing the grid.
+route.straight(434)
+export const ring=route.s
+route.turn(-175,-27)
+route.straight(78)
+route.turn(212,146)
+const exitRadius=155
+const exitX=exitRadius*(1-cos(route.angle))
+route.straight((exitX-route.x)/sin(route.angle))
+route.turn(exitRadius,61)
+route.straight(route.z-launch)
+export const length=route.s
+export const stationBends=bends(route.sections.filter(b=>b.start>=ring))
+
+export const distance=s=>s-Math.floor(s/length)*length
+export const sample=s=>route.sample(distance(s))
+export const curvature=s=>route.curvature(distance(s))
+
+const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t)
+
+// The guide passes through the ring centres. Keep the first climb and
+// the final descent tangent to the deck, with positive X to the right.
 export function reference(s){
   const p=distance(s)
   if(p<=launch||p>=touchdown)return {x:0,y:0}
-  const u=(p-launch)/(touchdown-launch),h=sin(PI*u)
-  return {x:9*sin(2*PI*u)*h*h,y:57*h*h+20*sin(2*PI*u)**2}
+  const u=PI*(p-launch)/(touchdown-launch)
+  return {
+    x:-7*sin(3*u)*ease(min(p-launch,touchdown-p)/450),
+    y:116*sin(u)**2+24*sin(2*u)**2+4*sin(u)**2*sin(2*u)
+  }
 }
-export const gates=[launch+400,(turnIn+turnOut)/2,dock-400].map(s=>({s,...reference(s),radius:25}))
+export const gates=[launch+791,crest,dock-532].map(s=>({s,...reference(s),radius:25}))
 
-// Keep the 60 m transitions and the existing entry from the docking deck.
-// Unwind fully 12 m before the line so the last grid car, its rear tyres
-// and the deck triangles behind it all sit on the level part of the road.
+// Use a shorter ramp on the 82 m left so it still reaches its full bank.
+// The last ramp ends 93 m before the stripe. All five grid slots are flat.
 export function bank(s){
   const p=distance(s)
-  const t=Math.max(0,Math.min(1,(p-ring+30)/60,(length-p-12)/60))
-  return PI/18*t*t*(3-2*t)
-}
-
-// Inverse of the flight ribbon only. The two tangencies at z=-620 keep
-// both position and tangent continuous between the straights and the arc.
-export function locate(x,z){
-  if(z>=-620)return x<radius ? {s:launch-z,x} : {s:dock+z,x:2*radius-x}
-  return {
-    s:turnIn+radius*Math.atan2(-620-z,radius-x),
-    x:radius-Math.hypot(radius-x,z+620)
+  let amount=0
+  for(const b of stationBends){
+    const half=b.start===ring?36:48
+    amount+=Math.sign(b.radius)*ease((min(p-b.start,b.end-p)+half)/(2*half))
   }
+  return PI/18*amount
 }

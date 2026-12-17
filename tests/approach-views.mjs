@@ -18,6 +18,7 @@ import {orbitHud} from './src/orbit/hud.js'
 import {createFlightGraphics} from './src/flight/render.js'
 import {createOrbitGraphics} from './src/orbit/render.js'
 import * as station from './src/orbit/course.js'
+import {directFlight} from './scripts/playtest/4.11.3/orbit-controls.mjs'
 import {applyProfile,profiles} from './src/profile.js'
 const {course,wet,profile}=window.run
 const orbit=course==='orbit'
@@ -40,12 +41,7 @@ function controls(){
   const {s}=p
   if(!p.air)return {throttle:1}
   const t=ticks++/120
-  if(orbit){
-    const d=route.dock-s
-    return {steer:s<route.turnIn?.015:s<route.turnOut?.833:.006,
-      pitch:t<.5?1:t>=7.5&&t<8?-1:t>=16&&t<16.75?-1:d<70&&d>10?1:0,
-      throttle:1}
-  }
+  if(orbit)return directFlight(route,s,t)
   return course==='canyon'?{
     steer:s<400?1:s>540&&s<640?-1:s>776&&s<819?1:0,
     pitch:s<435?1:s>876&&s<970?-1:0,throttle:1
@@ -75,7 +71,9 @@ window.draw=({shot,view,slot})=>{
   }else if(shot!=='grid'){
     const target=shot==='ring'?last+10:shot==='late'?route.touchdown+12:
       route.landing-(shot==='inbound'?145:24)
-    while(p.s<target&&race.time<50&&!p.resets)race.tick(1/120,controls())
+    // Allow the longer Direct approach while retaining a bounded run.
+    const deadline=orbit?60:50
+    while(p.s<target&&race.time<deadline&&!p.resets)race.tick(1/120,controls())
     if(!p.air||p.aided||p.gates!==route.gates.length||p.resets||p.s<target)throw Error('Cannot reach '+shot+' '+race.message)
   }
   g.draw(1/60,race,view)

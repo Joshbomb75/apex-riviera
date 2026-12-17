@@ -33,7 +33,7 @@ export function coursePlot(route){
     const {x,y}=point(start+(end-start)*i/27)
     return [x.toFixed(1),y.toFixed(1)]
   })):[path.filter(p=>p.s>=route.launch&&p.s<=route.landing).map(plot)]
-  const gates=road?[]:route.gates.map(g=>point(g.s))
+  const gates=road?[]:route.gates.map(g=>point(g.s,route.dock?g.x:0))
   return {road,path,line,sections,gates,point,grid:point(start),landing:road?null:point(route.landing)}
 }
 

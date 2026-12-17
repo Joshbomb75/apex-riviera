@@ -1,10 +1,13 @@
+import {landmarks} from './landmarks.js';
+import {terminal} from './terminal.js';
+import {quarters} from './quarters.js';
 import {spaceport,portPosition} from './spaceport.js';
 import {salvage} from './salvage.js';
 import * as T from 'three';
 import {guidanceRails,guideSection} from './guides.js';
-import {coilLength} from './dock.js';
+import {coilLength,railSpacing} from './dock.js';
 import {photovoltaicWing,instrumentBus,trackingDish,relays,relayPose} from './hardware.js';
-import {bank,distance,launch,dock,length,ring,sample,gates,width} from './course.js';
+import {bank,distance,launch,dock,length,ring,sample,gates,width,stationBends,flightBends} from './course.js';
 
 const {PI,cos,sin,abs}=Math,half=width/2,tau=PI*2;
 const V=(...p)=>new T.Vector3(...p);
@@ -110,6 +113,8 @@ function deckFinish(){
     }
   },true);
   const mat=std(0xffffff,.46,.425);
+  const [left,arc,last]=stationBends;
+  const fromDock=s=>(s-dock).toFixed(3);
   mat.map=surface;
   mat.emissiveMap=launchLights();
   mat.emissive.setScalar(2.8);
@@ -124,7 +129,9 @@ function deckFinish(){
       vec2 metres=vMapUv*24.;
       vec2 span=max(fwidth(metres),vec2(.00001));
       vec2 lo=metres-.5*span,hi=metres+.5*span;
-      float sheen=1.;
+      // Dampen the grazing reflection across the station shoulders.
+      // Restore the original finish before the grid and chequers.
+      float sheen=mix(.30,1.,smoothstep(-120.,-80.,metres.y));
       if(lo.y<0.&&hi.y>-1.){
         float a=max(-1.,lo.y),b=min(0.,hi.y);
         float coverage=clamp((b-a)/span.y,0.,1.);
@@ -144,7 +151,35 @@ function deckFinish(){
       vec3 lamp=mix(vec3(.091,.939,1.),vec3(1.,.314,.018),step(179.,metres.y));
       float zone=step(68.,metres.y)*(1.-step(286.,metres.y));
       totalEmissiveRadiance*=lamp*zone*(1.-smoothstep(1.,8.,span.y));
+      // Recess three magnetic guides into the capture plate. Warm is
+      // port, cool is starboard, white runs down the centre. Integrate
+      // the short ticks with their gaps as they shrink towards the dock.
+      float capture=metres.y+${(length-dock).toFixed(5)};
+      float offset=metres.x-12.;
+      float centre=abs(offset);
+      float spacing=${railSpacing.toFixed(4)};
+      float rail=min(centre,abs(centre-spacing));
+      float glow=exp(-rail*3.4);
+      float ticks=mix(.5,1.-smoothstep(.16,.32,abs(fract(capture/8.)-.5)),
+        1.-smoothstep(1.,5.,span.y));
+      float band=1.-smoothstep(.062,.15,abs(rail-.26));
+      vec3 tint=centre<.5*spacing ? vec3(.78,.91,1.) :
+        (offset<0. ? vec3(1.,.38,.046) : vec3(.039,.75,1.));
+      float guide=1.-smoothstep(${(coilLength-26).toFixed(3)},${coilLength.toFixed(3)},capture);
+      diffuseColor.rgb*=1.-guide*.52*(1.-smoothstep(.32,.48,rail));
+      totalEmissiveRadiance+=guide*tint*(.24*glow+.94*band*(.21+ticks));
       float lane=min(vMapUv.x,1.-vMapUv.x);
+      // Low indirect light from the trusses over each bank. Aim the
+      // broadest pools at the shoulders under the strips. The bridge
+      // and the straight through the timing line stay open to space.
+      float induction=smoothstep(${fromDock(left.start-47)},${fromDock(left.start)},capture)*
+        (1.-smoothstep(${fromDock(left.end)},${fromDock(left.end+38)},capture));
+      float hall=smoothstep(${fromDock(last.start-45)},${fromDock(last.start)},capture)*
+        (1.-smoothstep(${fromDock(last.end-30)},${fromDock(last.end+8)},capture));
+      float gallery=smoothstep(${fromDock(arc.start-28)},${fromDock(arc.start+21)},capture)*
+        (1.-smoothstep(${fromDock(arc.end-79)},${fromDock(arc.end)},capture));
+      vec3 spill=vec3(.082,.032,.008)*(hall+induction)+vec3(.008,.039,.079)*gallery;
+      totalEmissiveRadiance+=spill*(.22+.65*exp(-abs(lane-.123)*8.));
       float pool=pow(max(.0,sin(18.849556*vMapUv.y)),4.);
       float bounce=exp(-lane*24.);
       totalEmissiveRadiance+=vec3(.019,.125,.22)*bounce*(.47+.53*pool);
@@ -159,18 +194,21 @@ function deckFinish(){
   return mat;
 }
 
-function ribbon(scene,x1,x2,y,mat,repeat=24){
+function ribbon(scene,x1,x2,y,mat,columns=1){
   const pos=[],uv=[],indices=[];
-  const n=Math.ceil((length+launch-dock)/2);
+  // A full-width diagonal cuts across a twisting plane as the bank
+  // changes. Sample at 2 m across the driving surface to follow the tyres.
+  const n=Math.ceil((length+launch-dock)/2),stride=columns+1;
   for(let i=0;i<=n;i++){
     const s=dock+i*(length+launch-dock)/n,f=frame(s);
-    for(const x of [x1,x2]){
-      pos.push(...f(x,y).toArray());
-      uv.push((x-x1)/(x2-x1),(s-length)/repeat);
-    }
-    if(i){
-      const k=i*2;
-      indices.push(k-2,k-1,k,k-1,k+1,k);
+    for(let j=0;j<=columns;j++){
+      const u=j/columns;
+      pos.push(...f(x1+(x2-x1)*u,y).toArray());
+      uv.push(u,(s-length)/24);
+      if(i&&j){
+        const k=i*stride+j;
+        indices.push(k-stride-1,k-stride,k-1,k-stride,k,k-1);
+      }
     }
   }
   const g=new T.BufferGeometry();
@@ -212,12 +250,13 @@ function framework(scene){
     `);
   };
   const dark=[],lit=[];
-  function beam(a,b,w,h,color,glow=false,roll=0){
+  function beam(a,b,w,h,color,glow=false,roll,normal){
     const obj=new T.Object3D();
     obj.position.copy(a).lerp(b,.5);
     const axis=b.clone().sub(a);
     obj.scale.set(w,h,axis.length());
-    if(roll){
+    if(normal)obj.quaternion.setFromRotationMatrix(new T.Matrix4().lookAt(b,a,normal));
+    else if(roll!==undefined){
       obj.rotation.set(-Math.asin(axis.y/axis.length()),Math.atan2(axis.x,axis.z),roll,'YXZ');
     }else if(abs(axis.y)<1e-6)obj.rotation.y=Math.atan2(axis.x,axis.z);
     else obj.quaternion.setFromUnitVectors(zAxis,axis.normalize());
@@ -246,9 +285,16 @@ function lettering(scene){
   const cache=new Map(),plane=new T.PlaneGeometry();
   return (label,position,yaw,w,h,accent='#50f6fc',roll=0)=>{
     if(!cache.has(label)){
-      const texture=map(768,128,(c,p,q)=>{
+      const countdown=typeof label==='number';
+      const texture=map(countdown?256:768,countdown?160:128,(c,p,q)=>{
         c.fillStyle='#111c2c';c.fillRect(0,0,p,q);
         c.fillStyle=accent;
+        if(countdown){
+          c.fillRect(0,0,p,19);
+          c.font='900 125px sans-serif';c.textAlign='center';
+          c.fillStyle='#fff';c.fillText(String(label),p/2,137,p-20);
+          return;
+        }
         for(let i=0;i<6;i++){
           c.fillRect(9+i*9,8,4,90);
           c.fillRect(p-9-i*9,8,4,90);
@@ -260,7 +306,7 @@ function lettering(scene){
       cache.set(label,new T.MeshBasicMaterial({map:texture}));
     }
     const m=new T.Mesh(plane,cache.get(label));
-    m.name=label;m.position.copy(position);m.scale.set(w,h,1);
+    m.name=typeof label==='number'?label+' m to turn':label;m.position.copy(position);m.scale.set(w,h,1);
     m.rotation.set(0,yaw,roll,'YXZ');
     scene.add(m);
   };
@@ -268,7 +314,7 @@ function lettering(scene){
 
 function decks(scene,structure,sign,quality){
   const {beam,finish}=structure;
-  ribbon(scene,-half,half,0,deckFinish());
+  ribbon(scene,-half,half,0,deckFinish(),12);
   for(const side of [-1,1]){
     const x=side*(half-.33);
     ribbon(scene,x-.11,x+.11,.018,new T.MeshBasicMaterial({color:ice}));
@@ -279,71 +325,48 @@ function decks(scene,structure,sign,quality){
   for(let s=dock,i=0;s<end;s+=8,i++){
     const n=Math.min(end,s+8);
     const f=frame(s),g=frame(n),m=frame(s+4);
+    const rail=(a,b,w,h,c,lit=false)=>beam(a,b,w,h,c,lit,bank((s+n)/2));
     const open=s<dock+coilLength||s>end-72;
-    const doorSlot=s<=length+portPosition&&n>length+portPosition;
-    const enclosed=s>ring-96&&s<length-165;
+    const beforeTurn=s>ring-275&&s<ring||
+      s>stationBends[2].start-310&&s<stationBends[2].start;
+    const doorSlot=s<length+portPosition+1.7&&n>length+portPosition-1.7;
     beam(f(0,-1.43),g(0,-1.43),30,2.08,i%5===0?steel:ink,false,bank(s+4));
     for(const side of [-1,1]){
       const X=(x,y)=>f(x*side,y),Y=(x,y)=>g(x*side,y);
       const nudge=d=>side*d;
-      if(!doorSlot)beam(X(13,.14),Y(13,.14),1.59,.31,ceramic);
-      beam(X(14.5,-.45),Y(14.5,-.45),1.7,1.4,blue);
-      beam(X(15,-1.96),Y(15,-1.96),1.57,.69,steel);
+      if(!doorSlot)rail(X(13,.14),Y(13,.14),1.59,.31,ceramic);
+      rail(X(14.5,-.45),Y(14.5,-.45),1.7,1.4,blue);
+      rail(X(15,-1.96),Y(15,-1.96),1.57,.69,steel);
       if(!open&&!doorSlot){
-        beam(X(12.88,.64),Y(12.88,.64),1.46,.87,i%4===0?amber:ceramic);
-        beam(X(12.48,1.17),Y(12.48,1.17),.64,.19,ink);
-        beam(X(12.29,1.29),Y(12.29,1.29),.14,.105,ice,true);
-        beam(X(14.1,1),Y(14.1,1),.71,1.6,steel);
-        beam(X(13.72,1.85),Y(13.72,1.85),.32,.13,blue);
+        rail(X(12.88,.64),Y(12.88,.64),1.46,.87,i%4===0?amber:ceramic);
+        rail(X(12.48,1.17),Y(12.48,1.17),.64,.19,ink);
+        rail(X(12.29,1.29),Y(12.29,1.29),.14,.105,ice,true);
+        rail(X(14.1,1),Y(14.1,1),.71,1.6,steel);
+        rail(X(13.72,1.85),Y(13.72,1.85),.32,.13,blue);
         if(quality>=2){
           // A pair of recessed coolant conduits run beneath the light
           // rail. Leave the centre of the deck clear even at peak bank.
-          beam(X(12.14,.68),Y(12.14,.68),.11,.41,ink);
-          beam(X(12.07,.59),Y(12.07,.59),.09,.107,steel);
-          beam(X(12.07,.74),Y(12.07,.74),.09,.063,amber);
+          rail(X(12.14,.68),Y(12.14,.68),.11,.41,ink);
+          rail(X(12.07,.59),Y(12.07,.59),.09,.107,steel);
+          rail(X(12.07,.74),Y(12.07,.74),.09,.063,amber);
           for(const fp of [f,m]){
             const v=(x,y)=>fp(nudge(x),y);
             beam(v(12.05,.41),v(12.05,.92),.14,.27,blue);
             beam(v(12.13,.88),v(12.34,1.14),.18,.27,steel);
           }
-          beam(X(13.33,1.72),Y(13.33,1.72),.083,.14,ceramic);
+          rail(X(13.33,1.72),Y(13.33,1.72),.083,.14,ceramic);
           beam(X(13.31,.94),X(13.31,1.78),.15,.25,blue);
         }
       }
-      if(enclosed){
-        // Window bays give a deliberate alternation of shadow and light
-        // approaching the start/finish gantry.
-        beam(X(15.3,2),Y(15.3,2),1.48,3.25,blue);
-        beam(X(15.3,10.2),Y(15.3,10.2),1.48,2.6,steel);
-        beam(X(14.4,3.39),Y(14.4,3.39),.25,.21,ice,true);
-        beam(X(14.44,9.14),Y(14.44,9.14),.24,.32,ink);
-        beam(X(14.4,2.4),Y(14.4,2.4),.27,.28,i%5?blue:gold,i%5===0);
-        if(i%6<3){
-          beam(X(15,6),Y(15,6),1.3,6,ink);
-          for(let j=0;j<6;j++){
-            const q=frame(s+j+1);
-            beam(q(nudge(14.25),4.5),q(nudge(14.25),7.68),.13,.36,j===2?gold:steel,j===2);
-          }
-        }else beam(X(14.7,3),Y(14.7,9),.41,.62,steel);
-        if(i%3){
-          beam(X(10,12.1),Y(10,12.1),10.2,.86,blue);
-          beam(X(5,11.8),Y(5,11.8),.28,.25,ice,true);
-          beam(X(8,11.55),Y(8,11.55),.42,.32,ink);
-        }
-        if(side===-1&&i%2===0){
-          beam(X(13.8,5.4),X(13.8,7),.43,.54,gold,true);
-          beam(X(13.8,7),X(13.8,8.6),.43,.54,gold,true);
-        }
-      }
       if(i%2===0){
-        const y=open?.52:2.4;
-        beam(X(13.17,y-.32),X(13.17,y+.22),.52,1.21,blue);
+        const y=open?.52:beforeTurn?1.96:2.4;
+        beam(X(13.17,open?.2:1),X(13.17,y+.22),.52,1.21,blue);
         beam(X(13.17,y+.21),X(13.17,y+.38),.58,.94,open?gold:ice,true);
       }
       if(open){
         const lamp=side<0?gold:ice;
         beam(f(10*side,.035),m(10*side,.035),.25,.024,lamp,true);
-        for(let j=0;j<4;j++){
+        for(let j=0;j<4&&s+j*2+1.63<=n;j++){
           const q=frame(s+j*2+.62),r=frame(s+j*2+1.63);
           beam(q(7*side,.022),r(5.2*side,.022),.34,.016,ceramic);
         }
@@ -380,10 +403,9 @@ function decks(scene,structure,sign,quality){
     }
     if(label)sign(label,f(0,11.84,-1.96),yaw,16,2.66,accent?'#ff872a':'#64eafc',-bank(s));
   }
-  for(let s=ring-96;s<length-165;s+=24)arch(s);
+  terminal(structure,frame,sign,quality);
   arch(dock+coilLength+7,'CAPTURE',true);
-  arch(dock+225,'EARTHRISE');
-  arch(dock+312,'TURN  01',true);
+  arch(ring-244,'TURN  01',true);
   arch(length,'APEX  /  01');
   arch(length+89,'SEAL');
   arch(length+189,'DEPLOY');
@@ -503,13 +525,7 @@ function solarArray(){
 function habitat(scene,structure,cells,quality){
   const {beam,block,finish}=structure;
   const panel=photovoltaicWing(36,88,.72,2,4);
-  const silver=std(0xd5e0eb),dark=std(ink),brass=std(0xe0995e);
-  function drum(x,y,z,r,h,mat){
-    const m=new T.Mesh(new T.CylinderGeometry(r,r,h,64),mat);
-    m.position.set(x,y,z);scene.add(m);
-  }
-  // Station spine anchored below the two decks, with transfer tubes and
-  // a central observation torus. All habitation is off the flight path.
+  const brass=0xe0995e;
   function spine(x,y,z,span){
     block(V(x,y,z),span,7,8,steel);
     block(V(x,y+5,z),span,3,4,blue);
@@ -530,39 +546,17 @@ function habitat(scene,structure,cells,quality){
       }
     }
   }
-  for(const z of [147,376])spine(310,-11,z,640);
-  for(const z of [147,376]){
-    drum(310,12,z,30,212,silver);
-    for(let j=-3;j<=4;j++){
-      const y=22*j;
-      drum(310,y,z,35,6,dark);
-      drum(310,y+3,z,35.2,1,brass);
-      for(let i=0;i<32;i++){
-        const p=i*tau/32;
-        block(V(310+35*cos(p),y,z+35*sin(p)),2.2,1.4,2.2,i%4?ice:gold,true);
-      }
-    }
-    drum(310,119,z,25,12,dark);
-    drum(310,126,z,15,3,silver);
-    block(V(310,154,z),1.4,56,1.4,ceramic);
-    block(V(310,182,z),2.6,2.6,2.6,gold,true);
-    for(let i=0;i<12;i++){
-      const a=i*tau/12;
-      const p=(r,y)=>V(310+r*cos(a),y,z+r*sin(a));
-      beam(p(16,17),p(99,36),5,7,steel);
-      beam(p(16,53),p(99,36),3,5,ceramic);
-      beam(p(98,27),p(98,45),16,14,blue);
-      beam(p(102,33),p(102,39),14,12,amber);
-    }
-    for(let i=0;i<5;i++){
-      const belt=new T.Mesh(new T.TorusGeometry(98,i===2?8:5,12,96),i===2?dark:silver);
-      belt.position.set(310,27+i*4.4,z);belt.rotation.x=PI/2;
-      scene.add(belt);
-    }
-    finish(false);
+  spine(510,-11,147,1040);
+  spine(350,-11,376,720);
+  beam(V(710,-11,376),V(766,-108,376),10,12,blue);
+  for(const [x,z] of [[151,575],[485,679]]){
+    beam(V(x,-23,376),V(x,-23,z),12,11,blue);
+    beam(V(x,-17,376),V(x,-17,z),2,1,steel);
   }
-  for(const [x,y,z,span] of [[310,-42,8,820],[310,14,246,400],[310,73,448,420],
-    [-246,28,204,300],[866,48,164,320],[310,-104,-273,380]]){
+  block(V(870,-108,393),294,9,188,blue);
+  finish(false);
+  for(const [x,y,z,span] of [[268,-85,22,330],[370,-25,246,326],[206,34,448,260],
+    [-246,28,204,300],[1280,-79,147,280],[310,-154,-273,270]]){
     spine(x,y,z,span);
     const panels=new T.InstancedMesh(panel,cells,2*Math.floor(span/43));
     panels.name='Photovoltaic wings';
@@ -575,7 +569,7 @@ function habitat(scene,structure,cells,quality){
         panels.setMatrixAt(count++,transform.setPosition(u,y+side*50,z+side*8));
         for(const dy of [6,50,94])block(V(u,y+dy*side,z+dy*.16*side),38,1.15,2,steel);
         for(const s of [-1,1]){
-          beam(V(u+18*s,y+side*6,z+side),V(u+18*s,y+94*side,z+15*side),1.22,1.42,s<0?brass.color:blue);
+          beam(V(u+18*s,y+side*6,z+side),V(u+18*s,y+94*side,z+15*side),1.22,1.42,s<0?brass:blue);
           for(const k of [6,50,94]){
             block(V(u+18*s,y+side*k,z+k*.16*side),2.67,3.46,3.1,blue);
             block(V(u+18*s,y+side*k,z+k*.16*side),2.82,1.3,3.3,steel);
@@ -584,7 +578,7 @@ function habitat(scene,structure,cells,quality){
         // A split hinge down the middle, spanwise joints and tension
         // braces support the individual arrays on the station spine.
         const joint=(offset,k,d=0)=>V(u+offset,y+side*k,z+side*k*.16+d);
-        beam(joint(0,6),joint(0,94),.83,1.39,brass.color);
+        beam(joint(0,6),joint(0,94),.83,1.39,brass);
         for(const k of [28,72])block(joint(0,k),36,.63,1.13,blue);
         if(quality>=2)for(const end of [-1,1]){
           beam(joint(end*18,6),joint(end*11,18,-1),.56,.68,steel);
@@ -640,7 +634,7 @@ function traffic(scene,quality,ultra,cell){
   // All travel bounds are outside the launch, flight and dock envelopes.
   const paths=[
     ...relays.map(({size,roll})=>[0,0,0,size,roll]),
-    [440,143,-1312,4.32,.64], [240,119,902,3.2,.35],
+    [735,143,-1437,4.32,.64], [240,119,902,3.2,.35],
     [57,14,33,.71,.28], [571,16,73,.61,-.15],
     [-371,-58,-788,3.3,-.41],
     [374,-127,-695,1.76,.29], [903,-92,549,2.63,-1.2]
@@ -726,6 +720,40 @@ function coils(scene,structure){
   };
 }
 
+// Project chevrons off the approach couplers, just above the moving
+// rail lights. Hand off at turn-in so a short right into an immediate
+// left never gives both directions, even in a slow-motion replay.
+function turnSignals(scene){
+  const banks=flightBends.map(({start,radius},i)=>{
+    const side=Math.sign(radius),stripe=side<0?0xff9027:0x22baff;
+    const group=new T.Group(),rig=framework(group);
+    group.name='Flight cue '+(i+1);group.visible=false;
+    for(let s=launch+44;s<dock;s+=48){
+      if(s<start-115||s>start+46||gates.some(g=>abs(g.s-s)<100))continue;
+      const {x,y,span}=guideSection(s),f=frame(s);
+      const p=(d,h,z=0)=>f(x+side*(span+d),y+h,z);
+      for(const a of [.82,4.28])for(const d of [-1,1]){
+        rig.beam(p(a,9.37+d*1.89),p(a+2.62,9.37),1.07,1.07,ink);
+        rig.beam(p(a,9.37+d*1.89,-.54),p(a+2.62,9.37,-.54),.8,.8,stripe,true);
+      }
+    }
+    rig.finish(false);
+    for(const m of group.children)m.material.transparent=true;
+    scene.add(group);
+    const from=Math.max(start-280,i?flightBends[i-1].start+14:launch);
+    const fade=Math.min(65,.2*(start-from));
+    return s=>{
+      const gain=T.MathUtils.smoothstep(s,from,from+fade)*(1-T.MathUtils.smoothstep(s,start,start+14));
+      group.visible=gain>0;
+      if(group.visible)for(const m of group.children)m.material.opacity=gain;
+    };
+  });
+  return car=>{
+    const s=distance(car.s);
+    for(const show of banks)show(s);
+  };
+}
+
 function beacons(scene,structure,sign,quality){
   const {beam,block,finish}=structure;
   const rotating=[],flares=[];
@@ -734,19 +762,28 @@ function beacons(scene,structure,sign,quality){
     const p=(a,r,d=0)=>origin(x+r*cos(a),y+r*sin(a),d);
     const group=new T.Group();
     group.position.copy(origin(x,y));group.rotation.y=yaw;scene.add(group);
-    for(const [R,tint,w,d] of [[r+1.6,ink,1.17,0],[r+.35,ice,.32,-.85],[r+2.6,steel,.49,.92],[r+1,gold,.15,1.3]]){
-      const m=new T.Mesh(new T.TorusGeometry(R,w,8,120),
-        tint===ice||tint===gold?new T.MeshBasicMaterial({color:tint}):std(tint));
-      m.position.z=d;group.add(m);
+    // The eclipse breaks over the first aperture. An unlit band between
+    // broad light pipes keeps a silhouette against sun, cloud and stars.
+    for(const [R,w,color] of [[.65,.61,0x8fffff],[2.61,1.42,0x061124],[4.32,.33,gold]]){
+      const m=new T.Mesh(new T.TorusGeometry(r+R,w,8,120),new T.MeshBasicMaterial({color}));
+      m.name='Gate '+(i+1)+' liner';
+      group.add(m);
     }
-    const rotor=new T.InstancedMesh(new T.TorusGeometry(r+3.27,.16,5,12,tau/16),
+    // On the return leg the pilot can see the back of the departure
+    // gate. Shield its luminous face so only the next hoop reads as live.
+    const back=new T.Mesh(new T.RingGeometry(r+.09,r+4.84,120),
+      new T.MeshBasicMaterial({color:0x1e2a45,side:T.BackSide}));
+    back.position.z=-1.52;
+    back.name='Gate backplate';
+    group.add(back);
+    const rotor=new T.InstancedMesh(new T.TorusGeometry(r+4.9,.24,5,12,tau/16),
       new T.MeshBasicMaterial({color:ice}),12);
     group.add(rotor);rotating.push(rotor);
     for(let j=0;j<12;j++){
       const a=j*tau/12;
-      beam(p(a,r+.08),p(a,r+3.1),3.27,3.81,j%3?ceramic:amber);
-      beam(p(a,r+3.1),p(a,r+4.2),2.1,2.74,ink);
-      beam(p(a,r+4.2),p(a,r+4.7),1.8,2.24,j%3?ice:gold,true);
+      beam(p(a,r+3.66),p(a,r+5.4),j%3?1.8:4,3.81,j%3?ceramic:amber);
+      beam(p(a,r+5.38),p(a,r+5.97),2.1,2.74,ink);
+      beam(p(a,r+5.97),p(a,r+6.38),1.8,2.24,j%3?ice:gold,true);
       rotor.setMatrixAt(j,new T.Matrix4().makeRotationZ(a));
     }
     if(quality){
@@ -754,7 +791,7 @@ function beacons(scene,structure,sign,quality){
       // steel is outside the calibrated gate radius.
       for(let j=0;j<72;j++){
         const a=j*tau/72,b=(j+1)*tau/72;
-        const k=r+3.31;
+        const k=r+4.94;
         beam(p(a,k,-1.54),p(b,k,-1.54),.15,.19,steel);
         beam(p(a,k,-1.54),p(b,k,.78),.17,.21,blue);
         beam(p(a,k,.78),p(b,k,-1.54),.12,.15,ceramic);
@@ -765,7 +802,7 @@ function beacons(scene,structure,sign,quality){
         }
       }
     }
-    sign('GATE  0'+(i+1),origin(x,y+r+3.2,-2.85),yaw,20,3.3);
+    sign('GATE  0'+(i+1),origin(x,y+r+5.19,-2.85),yaw,20,3.3);
     finish(false);
   }
   // Twin strings of couplers and moving light let drivers read the
@@ -787,7 +824,9 @@ function beacons(scene,structure,sign,quality){
         for(const z of [-1,1]){
           beam(p(0,.6,z*1.9),p(0,1.31),.16,.23,steel);
           beam(p(0,-.47,z*2.25),p(0,-.94,z*3.38),.33,.38,ceramic);
-          beam(p(-.64,0,-2.71),p(-.64,.49*z,-1.84),.16,.24,side<0?gold:ice,true);
+          // Upright seams keep the couplers neutral beside the chevrons.
+          const t=-2.25+z*.42;
+          beam(p(-.64,-.46,t),p(-.64,.46,t),.16,.22,side<0?gold:ice,true);
         }
         beam(p(0,-.94,-3.5),p(0,-.94,3.5),.38,.38,steel);
       }
@@ -823,12 +862,14 @@ export function createStation(scene,{quality=2,preset}={}){
   decks(scene,structure,sign,quality);
   const cells=solarArray();
   habitat(scene,structure,cells,quality);
+  const steer=landmarks(scene,framework);
+  const rotate=quarters(scene,structure,framework,map);
   const navigate=beacons(scene,structure,sign,quality),capture=approach(scene,structure,sign);
   const move=traffic(scene,quality,preset===8,cells),lock=coils(scene,structure);
   const drift=salvage(scene,quality,preset===8);
-  const doors=spaceport(scene,quality);
+  const doors=spaceport(scene,quality),signal=turnSignals(scene);
   return (t,cars)=>{
-    navigate(t);capture(t);move(t);drift(t);
-    if(cars?.length){lock(cars[0]);doors(cars)}
+    navigate(t);capture(t);move(t);drift(t);rotate(t);steer(t);
+    if(cars?.length){lock(cars[0]);doors(cars);signal(cars[0])}
   };
 }

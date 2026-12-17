@@ -182,7 +182,9 @@ test('late wall strikes survive launch on both sides and landing stays a single 
     const r=new Simulation({course,solo:true,wet:true}),tape=new FlightReplay()
     r.countdown=0
     let contact
-    for(let i=0;i<47*120&&(!contact||r.time<contact+.15);i++){
+    // The Assisted car reaches wheel contact after 60 s on Arc.
+    const limit=course==='orbit'?65:47
+    for(let i=0;i<limit*120&&(!contact||r.time<contact+.15);i++){
       const air=r.player.air
       r.tick(dt,{throttle:1})
       tape.record(r)

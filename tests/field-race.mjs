@@ -186,7 +186,9 @@ function retry(s){
   assert.equal(s.recover(),false)
   const cut=s.time
   tape.record(s)
-  while(s.time<60&&p.air){
+  // From a miss at Arc's crest, fly another 3.8 km from gate one.
+  const deadline=s.course==='orbit'?80:60
+  while(s.time<deadline&&p.air){
     s.tick(step,full)
     tape.record(s)
   }

@@ -37,14 +37,24 @@ export function createOrbitCar(scene,id,settings){
   if(player)model.add(helmet);
   const contacts=[];
   model.traverse(o=>{if(o.renderOrder===-1)contacts.push(o)});
+  const chassisAttitude=new T.Euler(0,0,0,'YXZ'),local=new T.Quaternion();
   const travel=[0,0,0,0],rolling={};
 
   function update(c,dt,t,cockpit){
-    const {x,z,yaw}=sample(c.s),tilt=bank(c.s);
+    const {x,z,yaw,curvature}=sample(c.s),tilt=bank(c.s);
     const lateral=c.x*cos(tilt);
     // At rest the cambered tread extends 9 mm below the model origin.
     model.position.set(x+lateral*cos(yaw),c.y+c.ride+.009-c.x*sin(tilt),z-lateral*sin(yaw));
-    model.rotation.set(c.pitch,yaw-c.heading,c.bank-tilt,'YXZ');
+    const rate=c.air?0:(bank(c.s+1)-bank(c.s-1))*.5;
+    if(!c.air&&(tilt||rate)){
+      // The inside lane travels less far. On the changing bank it also
+      // drops beneath the car. Rotate the chassis in that road plane
+      // so that steering or a spin leaves the tyres on the same surface.
+      const grade=Math.atan2(-c.x*rate,1-curvature*lateral);
+      model.rotation.set(grade,yaw,-tilt,'YZX');
+      chassisAttitude.set(c.pitch,-c.heading,c.bank);
+      model.quaternion.multiply(local.setFromEuler(chassisAttitude));
+    }else model.rotation.set(c.pitch,yaw-c.heading,c.bank,'YXZ');
     const spin=(c.gear===-1?-1:1)*c.speed/.36;
     rolling.omegaFL=rolling.omegaFR=rolling.omegaRL=rolling.omegaRR=spin;
     rolling.brake=c.air?0:(c.brakeLamp??c.brake);

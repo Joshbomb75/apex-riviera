@@ -22,7 +22,9 @@ try{
       const audio=orbit?new Reel.OrbitAudio():new Reel.FlightAudio()
       const clip=new Reel.FlightReplay(),frame={}
       let latch=0,gate=0,contact=0
-      for(let i=0;i<120*45;i++){
+      // Allow for the countdown, the longer orbit and two seconds on deck.
+      const limit=120*(orbit?70:45)
+      for(let i=0;i<limit;i++){
         race.tick(1/120,{throttle:1})
         clip.record(race)
         const p=race.player
@@ -31,6 +33,8 @@ try{
         if(!contact&&p.gates&&!p.air)contact=race.time
         if(contact&&race.time>contact+2)break
       }
+      if(!latch||!gate||!contact||race.time<=contact+2||race.player.resets)
+        throw Error(course+' replay did not reach an uninterrupted landing and rollout')
       const rates=[.25,.5,1,2],hz=48000,fps=30
       // One second per shot. Abrupt forward and backward seeks must not
       // trigger lock, touchdown, or gate events across the cut.

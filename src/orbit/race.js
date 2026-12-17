@@ -8,7 +8,11 @@ import {
   groundContacts,clearGround,assistedTurn,behindOnGround
 } from '../flight/ground.js'
 import {approachMode,approachBlend} from '../flight/approach.js'
-import {dockIssue,dockLimits,dockSpeed,borderline,captureEnd} from './dock.js'
+import {
+  dockIssue,dockLimits,dockSpeed,borderline,railSpacing,
+  captureEnd,capturePace,captureRail,captureContact
+} from './dock.js'
+import {stationPace,deckLock} from './deck.js'
 import {orient,magnet} from './systems.js'
 import {Race} from '../physics.js'
 import {eventSize} from '../field.js'
@@ -16,7 +20,7 @@ import {transmission,resetTransmission} from '../transmission.js'
 import {resetTyres,wheelbase,wrap} from '../tyres.js'
 import {prepareRide,suspension} from '../suspension.js'
 import {
-  radius,width,length,spinRate,ring,launch,turnIn,turnOut,dock,touchdown,
+  radius,width,length,spinRate,launch,turnIn,turnOut,dock,touchdown,
   reference,gates,distance,curvature,bank,sample,locate
 } from './course.js'
 
@@ -25,13 +29,13 @@ const clamp=(x,lo=0,hi=1)=>max(lo,min(hi,x))
 const smooth=(v,target,rate,dt)=>v+(target-v)*(1-exp(-rate*dt))
 const ease=t=>clamp(t)**2*(3-2*clamp(t))
 const track={length,width,curvature}
-const g=9.81,sealAt=95
-const lane=id=>id?(id%2?-4.5:4.5):0
+const g=9.81,sealAt=95,minFlightSpeed=12
+const lane=id=>id?(id%2?-railSpacing:railSpacing):0
 export const launchSpeed=160/3.6
 export {dockSpeed}
 
 function flightIssue(c){
-  if(c.speed<12)return 'Too slow'
+  if(c.speed<minFlightSpeed)return 'Too slow'
   if(c.y < -18)return 'Too low'
   if(c.y>145)return 'Too high'
   if(abs(c.x)>105)return c.x<0?'Left of course':'Right of course'
@@ -85,8 +89,8 @@ const deckPace=[1,.984,.951,1.003,.972]
 const pilots=[
   {cruise:101,bend:87,arrival:dockSpeed,decel:14,wide:0},
   {cruise:104,bend:98,arrival:84,decel:17,wide:7},
-  {cruise:98,bend:84,arrival:55,decel:12,wide:8},
-  {cruise:105,bend:104,arrival:97,decel:20,wide:6},
+  {cruise:98,bend:87,arrival:55,decel:12,wide:8},
+  {cruise:105,bend:104.5,arrival:97,decel:20,wide:6},
   {cruise:101,bend:89,arrival:68,decel:14,wide:7}
 ]
 function orbitTarget(s,id){
@@ -99,11 +103,12 @@ function orbitTarget(s,id){
 function flightLine(s,id){
   const point=reference(s)
   if(id){
-    // Fan out, then aim 1.5 m outside the assigned rail. A car correcting
+    // Fan out, then aim 1.25 m outside the assigned rail. A car correcting
     // towards the centre still has room to pass before magnetic lock.
     const spread=pilots[id].wide*ease((s-launch)/400)
     const final=ease((s-dock+280)/280)
-    point.x=lane(id)+Math.sign(lane(id))*(spread+(1.5-spread)*final)
+    point.y+=7*ease(min(s-launch,dock-s)/450)
+    point.x=lane(id)+Math.sign(lane(id))*(spread+(1.25-spread)*final)
   }
   return point
 }
@@ -221,6 +226,24 @@ function fly(c,rates,dt,input,limit,trim){
   }else integrate(c,f,dt,forward,right,up)
 }
 
+// A rival pinned nose-first to the rail cannot escape on forward lock.
+// Reverse on the tyres until the nose unwinds. Use the same gearbox,
+// steering lock, brakes and speed governor as the player's car.
+function backOut(road,d,dt,s,deploy){
+  if(d.gear>0&&(d.speed>.25||d.gear!==1||d.shiftTime||deploy||s>=sealAt&&s<touchdown+22))return false
+  const angle=wrap(d.yaw)
+  if(d.gear>0&&(abs(d.x)<7||abs(angle)<.45||d.x*sin(angle)<1))return false
+  const stop=abs(angle)<.25||d.x*Math.sign(angle)<1
+  const shift=d.gear>0?-1:stop&&d.speed<=.25?1:0
+  // With the nose almost backwards, full lock would point the
+  // reversing front wheels into the wall. Ease it on as they clear.
+  const limit=clamp(1.5*(PI-abs(angle)))
+  const input={manual:true,shift,steer:clamp(3*angle,-limit,limit),throttle:+!stop,brake:+stop}
+  if(!road.reverseControls(d,dt,input))return false
+  road.integrate(d,dt,.32)
+  return true
+}
+
 export class OrbitRace {
   constructor({approach,assist=true,cars,solo=false,laps=1}={}){
     this.course='orbit'
@@ -230,11 +253,13 @@ export class OrbitRace {
     this.totalLaps=laps===3?3:1
     this.road=new Race(track,eventSize({cars,solo})-1,false,{roadSpec:false})
     this.road.wall=width/2-1.2
-    // Grip is provided by the ring's magnetic deck. On the arc, camber
-    // supports part of the turn, while the rotating frame pushes outward.
+    // Gravity on the bank and the two rotating-frame terms. Project
+    // the radius from the spin axis onto the road's local right.
     this.road.slope=d=>{
+      const f=sample(d.s)
+      const radial=(f.x-radius)*cos(f.yaw)-(f.z-launch)*sin(f.yaw)+d.x
       d.grade=0
-      d.bank=g*sin(bank(d.s))-2*spinRate*d.speed-spinRate**2*(radius-d.x)
+      d.bank=g*sin(bank(d.s))-2*spinRate*d.speed+spinRate**2*radial
     }
     this.cars=this.road.cars.map(d=>{
       Object.assign(d,{frontWing:5,rearWing:5,bias:.61,springs:5,pressure:23})
@@ -310,7 +335,7 @@ export class OrbitRace {
   speedLimit(c){
     const p=distance(c.s)
     if(c.air)return orbitTarget(p,c.id)
-    return p>=ring-100?89*deckPace[c.id]:97
+    return stationPace(p,deckPace[c.id])
   }
 
   // Predict slowing traffic and keep room on adjacent approach lanes.
@@ -353,14 +378,15 @@ export class OrbitRace {
       const aim=k/(1-k*c.x)+(4*(goal-c.x)-3.9*v*sin(d.heading))/max(14,v)**2
       steer=driverTurn(d,input,dt,steer,assistedTurn(d,aim/lock),k,lock)
     }else if(input.digital){
-      // At racing speed a held key commands the station's turning radius.
+      // A held key reaches the tightest radius on the station.
       // Damping fades at low speed so a trapped car can turn off the wall.
-      const maxK=min(lock,1/radius+.00015)
+      const maxK=min(lock,deckLock)
       const turn=steer*maxK-(input.keyboardDamping?d.heading/max(12,v*.42):0)
       steer+=(clamp(turn/lock,-1,1)-steer)*clamp((v-18)/28)
     }
     if(input.keyboardDamping)d.stability=true
-    if(!groundReverse(this,c,d,dt,input,p,sealAt,touchdown+12)){
+    const backing=bot?backOut(this.road,d,dt,p,c.deploy):groundReverse(this,c,d,dt,input,p,sealAt,touchdown+12)
+    if(!backing){
       d.throttle=smooth(c.throttle,throttle*(1-brake),18,dt)
       d.brake=smooth(c.brake,brake,29,dt)
       d.steer=smooth(c.steer,atan(wheelbase*lock*steer),guide?20:input.digital?6:14,dt)
@@ -434,10 +460,12 @@ export class OrbitRace {
           return
         }
       }
-      c.capture=true
-      // Latch the nearest guide rail once. A large lateral velocity
+      // Latch the nearest available rail once. A large lateral velocity
       // cannot make the car oscillate between competing rails.
-      this.attitude[c.id].rail=clamp(Math.round((c.x-.14*c.vx)/4.5),-1,1)*4.5
+      const rail=captureRail(c,this)
+      this.attitude[c.id].rail=rail
+      c.targetSpeed=capturePace(c,rail)
+      c.capture=true
       this.notify(c,'Docking',.85)
     }
   }
@@ -495,7 +523,8 @@ export class OrbitRace {
       for(let j=a.id+1;j<this.cars.length;j++){
         const b=this.cars[j]
         if(b.finishTime!==null||b.ghost||abs(this.road.gap(a,b))>8)continue
-        if(a.air&&b.air&&!a.capture&&!b.capture){
+        if(a.capture||b.capture)captureContact(a,b,this.road.gap(a,b),this.road)
+        else if(a.air&&b.air){
           // In space use a three-dimensional contact normal and transfer
           // momentum. Two cars can safely pass above or below each other.
           const fa=sample(a.s),fb=sample(b.s)
@@ -539,7 +568,7 @@ export class OrbitRace {
       if(c.finishTime!==null)continue
       c.ghost=max(0,c.ghost-dt)
       c.aided=this.assist||!!c.id
-      c.targetSpeed=this.speedLimit(c)
+      if(!c.capture)c.targetSpeed=this.speedLimit(c)
       if(c.capture)this.captureDeck(c,dt)
       else if(c.air)this.freeFlight(c,dt,input)
       else this.drive(c,dt,input)
@@ -547,6 +576,12 @@ export class OrbitRace {
     this.contacts()
     for(const c of this.cars){
       if(c.finishTime!==null)continue
+      // A head-on collision can knock a latched car off the coils or
+      // reverse its forward motion. Retry from the last scored gate.
+      if(c.capture&&(c.vz<minFlightSpeed||distance(c.s)<dock)){
+        this.reset(c,'Lost magnetic lock')
+        continue
+      }
       const start=this.starts[c.id],from=distance(start)
       if(!c.air&&from<launch&&from+(c.s-start)>=launch)this.release(c)
       if(!c.air&&from>=dock&&from+(c.s-start)<dock)this.reset(c,'Return to the approach')

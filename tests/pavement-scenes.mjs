@@ -6,7 +6,7 @@ import {resetTyres} from '../src/tyres.js'
 // driver gets scripted corrections. Opponents run their own controllers.
 export function setupIncident(race,stretch,name){
   const back=stretch==='back'
-  const s=back?({canyon:1160,fjord:1650,orbit:2840,dive:1935})[race.course]:12
+  const s=back?({canyon:1160,fjord:1650,orbit:orbit.dock+206,dive:1935})[race.course]:12
   race.time=5
   race.countdown=0
   const wall=race.route?race.route.width/2-1.05:race.road.wall
@@ -50,22 +50,23 @@ const dt=1/120
 // controller. The wall rider holds the throttle and aims past the wall
 // until the 4.9 wall timer has run for 450 ms. No clock penalties.
 // On the final bend the following straight crosses the lap line. The
-// Earthrise station has a single bank, sampled at entry and 700 m in.
+// Earthrise course has three bends. Test each including the exit to the grid.
 export function sector(race,stretch,ride,tyreAids=true,entry={}){
   const {course,road,route,wet,player:p}=race
   const out=stretch==='out'
   const track=route??(course==='orbit'?orbit:dive)
   const {length,launch,curvature,width}=track
   const turn=route?.turns.at(out?-1:0)
-  const dir=turn?.dir??1
+  const bend=course==='orbit'?orbit.stationBends[stretch==='middle'?1:out?2:0]:null
+  const dir=turn?.dir??(bend?Math.sign(bend.radius):1)
   // Start 95 m before the whole hairpin. On the Canyon climb the
   // final arc starts nearly three quarters of the way around.
-  const start=out&&course==='canyon'?route.south:turn?.start??(course==='orbit'?orbit.ring+(out?700:0):out?dive.returnTurn:dive.hairpin)
-  const end=turn?.end??(course==='orbit'||out?length:dive.hairpin+75*PI)
+  const start=out&&course==='canyon'?route.south:turn?.start??bend?.start??(out?dive.returnTurn:dive.hairpin)
+  const end=turn?.end??bend?.end??(out?length:dive.hairpin+75*PI)
   const finish=out||course==='orbit'?length+launch-10:route?route.turns[1].start-10:end+290
   const wall=width/2-(route?1.05:1.2)
-  const standard=wet?(out?54:62):course==='orbit'?out?97:103:course==='dive'?out?97:59:out?70:84
-  const {speed=standard,wetTyres=.82,aimAt=62,over=.4,apex=1,pace=1}=entry
+  const standard=wet?(out?54:62):course==='orbit'?stretch==='back'?103:97:course==='dive'?out?97:59:out?70:84
+  const {speed=standard,wetTyres=.82,aimAt=bend?90:62,over=.4,apex=1,pace=1}=entry
   const gear=speed>88?8:speed>77?7:speed>65?6:speed>54?5:4
   const d=road.cars[0]
   const entrance=start-95
@@ -90,7 +91,7 @@ export function sector(race,stretch,ride,tyreAids=true,entry={}){
     const steer=clamp(clamp(command/steeringLock(v),-authority,authority)-counter,-1,1)
     // Brake later than the traffic controller, particularly on the wet
     // ramp. Leave grip for steering while a wheel is off the main line.
-    const targetAt=s=>course==='orbit'||(course==='dive'&&out)?(s<end?89:97):race.speedLimit({...p,s})*pace
+    const targetAt=s=>course==='dive'&&out?(s<end?89:97):race.speedLimit({...p,s})*pace
     const reserve=1-.12*clamp((abs(x)-4)/4)
     const point=s-(s<start?(course==='dive'?31:10):0)
     const target=targetAt(point)*reserve, next=targetAt(point+3)*reserve

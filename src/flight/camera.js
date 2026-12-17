@@ -26,9 +26,9 @@ export function cockpitAppearance(canvas,car,cockpit,settings){
 }
 
 // Average the heading change around the usual 0.36 s aim point. A
-// single curvature sample flips sign in one frame at a ridge reversal.
+// single curvature sample flips sign in one frame at a bank or ridge reversal.
 // The spatial window also gives a replay seek the same aim as a live lap.
-function ridgeLook(course,{s,speed}){
+function bendLook(course,{s,speed}){
   const delta=course.sample(s+.24*speed).yaw-course.sample(s+.48*speed).yaw;
   return Math.atan2(sin(delta),cos(delta))/.24;
 }
@@ -65,7 +65,7 @@ export function eventCamera(kind,course,camera,car,p,view,t,s,glance,behind=fals
     else camera.position.set(kick,(flight?1.54:orbit?1.78:1.85)+bob,flight ? .78 : orbit ? .89 : 1.12);
     camera.position.applyQuaternion(car.quaternion).add(car.position);
     camera.quaternion.copy(car.quaternion);
-    const bend=ridge?ridgeLook(course,p):course.curvature(p.s+p.speed*.36)*p.speed;
+    const bend=ridge||orbit?bendLook(course,p):course.curvature(p.s+p.speed*.36)*p.speed;
     const seek=p.gear<0?0:clamp(p.steer*.4+.039*bend,-.093,.093)*(s.apex??1);
     camera.rotateY(-apexOffset(seek,p.speed)*(1-air));
     const deck=dive?pitch:ridge?groundAngles(course,p).pitch:0;

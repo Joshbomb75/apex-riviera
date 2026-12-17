@@ -80,7 +80,9 @@ for(const Simulation of [DiveRace,OrbitRace]){
       race.countdown=0
       const rows=[]
       let launch,contact
-      for(let i=0;i<5400&&!contact;i++){
+      // With all four start delays, Arc reaches the deck on ticks 7203–7206.
+      const limit=(Simulation===OrbitRace?65:45)*120
+      for(let i=0;i<limit&&!contact;i++){
         const air=race.player.air
         race.tick(1/120,{throttle:+(i>=delay)})
         clip.record(race)

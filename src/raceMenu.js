@@ -1,5 +1,6 @@
 // The last standalone start is independent of the road renderer. A tour,
 // benchmark or visit to another circuit must never replace this shortcut.
+import {layouts} from './flight/layout.js';
 import {fieldLabel} from './field.js';
 import {courses,courseCard} from './courseCards.js';
 import {venues} from './paddock.js';
@@ -63,5 +64,5 @@ export function describeCircuit(index,details,preview=false){
   return '<aside id="survey"><header>'+(preview?'Preview':format)+'　 /　 '+
     (details.lighting==='changing'?'Sun → Rain → Sun':details.conditions)+'</header>'+
     '<strong>'+card.name+'</strong><div>'+label+'</div><div class="personal">'+
-    (details.best?(id==='canyon'?'Ridge best　':'Best　')+details.best:'')+'</div>'+card.outline+'</aside>';
+    (details.best?(layouts[id]?layouts[id].name+' best　':'Best　')+details.best:'')+'</div>'+card.outline+'</aside>';
 }
