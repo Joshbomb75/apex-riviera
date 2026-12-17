@@ -4,9 +4,9 @@
 
 **Slipstream through Port Azur. Unfold your wings over a canyon. Overtake in orbit.**
 
-### [Download APEX Riviera 4.13.2 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.13.2/Apex-Riviera-4.13.2-Windows-x64.zip)
+### [Download APEX Riviera 4.14.0 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.14.0/Apex-Riviera-4.14.0-Windows-x64.zip)
 
-165 MiB · Offline · Keyboard, gamepad or wheel · [Security checks](releases/checks/4.13.2.md)
+165 MiB · Offline · Keyboard, gamepad or wheel · [Security checks](releases/checks/4.14.0.md)
 
 </div>
 
@@ -28,6 +28,10 @@ To learn the first few bends, choose **Time trial** at Port Azur. Pause and set 
 
 To switch circuits, press **Esc** or **B** before starting. Try **Canyon Flight** for your first takeoff, **Earthrise** for a zero-g lap or **Series → World Tour** to race all seven circuits.
 
+**Protect your progress.** Close the game before opening another copy. An older window can overwrite a newer best or Tour finish. If your rounds disappear or storage is unavailable, close the game without changing settings or starting another round. Restore access and check the standings when you reopen it.
+
+**At Earthrise**, leave space when docking beside a rival. Two cars can briefly overlap if the magnets pull both onto the same rail.
+
 [Controls & wheel setup](PLAY.txt) · [Latest release](https://github.com/Joshbomb75/apex-riviera/releases/latest) · [Report an issue](https://github.com/Joshbomb75/apex-riviera/issues/new)
 
 <details>
@@ -38,13 +42,13 @@ The game and wheel helper are unsigned, so Windows may show a publisher warning.
 To verify the game ZIP, open PowerShell in the download folder and run
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\Apex-Riviera-4.13.2-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\Apex-Riviera-4.14.0-Windows-x64.zip
 ```
 
-The result should match the [published checksum](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.13.2/Apex-Riviera-4.13.2-Windows-x64.zip.sha256), ignoring letter case.
+The result should match the [published checksum](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.14.0/Apex-Riviera-4.14.0-Windows-x64.zip.sha256), ignoring letter case.
 
 ```text
-58a91ee3bee4df71e587fa0e8106026ee531da440374c9ef950d7916bb8a0da4
+556e7774884365f512ac6de61d59a3eb65f4d8b72aeca69d5e9322629dc0617c
 ```
 
 </details>
@@ -52,6 +56,6 @@ The result should match the [published checksum](https://github.com/Joshbomb75/a
 <details>
 <summary>Release notes and development</summary>
 
-[4.13.2 release notes](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.13.2) · [Release archive](docs/archive.md) · [Build & test](docs/development.md) · [Cloud setup](CLOUD.md) · [Roadmap](ROADMAP.md)
+[4.14.0 release notes](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.14.0) · [Release archive](docs/archive.md) · [Build & test](docs/development.md) · [Cloud setup](CLOUD.md) · [Roadmap](ROADMAP.md)
 
 </details>

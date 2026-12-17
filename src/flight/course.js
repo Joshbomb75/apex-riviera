@@ -1,17 +1,21 @@
 // The driving ribbon and flight corridor share one metre scale. Distances
 // always increase through the gap, even while a car is above the deck.
 import {lip} from './path.js'
+import {canyonReturn} from './ridge.js'
 
 const {sin, cos, atan, PI} = Math
 export const radius = 110, width = 20
 export const launch = 360, landing = 980, touchdown = 1040, cutoff = touchdown + 110
-export const north = 1400, south = north + PI * radius + 1460
-export const length = south + PI * radius + 60
+export const north = 1400
+const ridge = canyonReturn(north,radius,launch)
+export const {south, length} = ridge
 const slope = 6 / 59
 export const distance = s => s - Math.floor(s / length) * length
 
 export function rampAngle(s) {
-  const d = launch - distance(s)
+  const p = distance(s)
+  if (p>=north) return ridge.grade(p)
+  const d = launch - p
   return d >= 0 && d < 59 ? atan(slope * (1 - d / 59)) : 0
 }
 
@@ -32,9 +36,7 @@ export function reference(s) {
 export const gates = [550, 780].map(s => ({s, ...reference(s), radius:14}))
 
 export function curvature(s) {
-  const p = distance(s)
-  return (p >= north && p < north + PI*radius) ||
-    (p >= south && p < south + PI*radius) ? 1/radius : 0
+  return ridge.curvature(distance(s))
 }
 
 // Three.js convention, forward is local -Z. Positive lateral displacement
@@ -42,16 +44,7 @@ export function curvature(s) {
 export function sample(s) {
   const p = distance(s)
   if (p < north) return {x:0, y:p < landing ? reference(p).y : 0, z:launch-p, yaw:0, curvature:0}
-  if (p < north + PI*radius) {
-    const a = (p-north)/radius
-    return {x:radius*(1-cos(a)), y:0, z:-1040-radius*sin(a), yaw:-a, curvature:1/radius}
-  }
-  if (p < south) return {x:2*radius, y:0, z:420+p-south, yaw:-PI, curvature:0}
-  if (p < south + PI*radius) {
-    const a = (p-south)/radius
-    return {x:radius*(1+cos(a)), y:0, z:420+radius*sin(a), yaw:-PI-a, curvature:1/radius}
-  }
-  return {x:0, y:0, z:360+length-p, yaw:0, curvature:0}
+  return ridge.sample(p)
 }
 
 // Course definitions are immutable in use. A live run, replay and results
@@ -60,7 +53,7 @@ const hairpin=(start,radius,dir)=>({start,radius,dir,end:start+PI*radius})
 const canyon={
   id:'canyon',name:'Canyon Flight',dir:1,length,width,launch,landing,touchdown,cutoff,
   gates,reference,north,south,radius,distance,sample,curvature,rampAngle,
-  lip,ramp:59,turns:[hairpin(north,radius,1),hairpin(south,radius,1)]
+  lip,ramp:59,turns:ridge.turns, bridge:ridge.bridge
 }
 
 function makeFjord(){

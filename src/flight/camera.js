@@ -1,4 +1,5 @@
 import {MathUtils,Vector3} from 'three';
+import {groundAngles} from './ground.js';
 import {headMotion,impactSway} from '../helmet.js';
 import {speedHold} from '../replayCamera.js';
 import {apexOffset,rearCamera} from '../freeLook.js';
@@ -24,6 +25,14 @@ export function cockpitAppearance(canvas,car,cockpit,settings){
   if(post)post.opacity=cockpit?[.17,1,0][settings.halo??0]:1;
 }
 
+// Average the heading change around the usual 0.36 s aim point. A
+// single curvature sample flips sign in one frame at a ridge reversal.
+// The spatial window also gives a replay seek the same aim as a live lap.
+function ridgeLook(course,{s,speed}){
+  const delta=course.sample(s+.24*speed).yaw-course.sample(s+.48*speed).yaw;
+  return Math.atan2(sin(delta),cos(delta))/.24;
+}
+
 // Use the same seat, helmet and chase selection throughout a lap. The arm
 // extends with actual deployment and the aim follows each course's pitch.
 export function eventCamera(kind,course,camera,car,p,view,t,s,glance,behind=false){
@@ -43,6 +52,10 @@ export function eventCamera(kind,course,camera,car,p,view,t,s,glance,behind=fals
   const bob=motion*(cockpit ? .43*cabin+headMotion(p,t,s.helmet)
     :cabin+.0013*p.rpm*sin(t*102)+.006*p.shock*sin(t*51)+strike);
   const {yaw,pitch}=course.sample(p.s);
+  // The return drops below the runway. Follow the road in chase and
+  // keep the cabin's pitch relative to the slope, even in a spin.
+  const ridge=flight&&course.id==='canyon'&&course.distance(p.s)>=course.cutoff;
+  const incline=ridge?course.rampAngle(p.s):0;
   const air=!p.air ? 0 : dive ? 1 : smoothstep(p.y,.01,4);
   if(cockpit||view===2){
     const seat=(s.seat??0)/100,reach=(s.reach??0)/100;
@@ -52,10 +65,11 @@ export function eventCamera(kind,course,camera,car,p,view,t,s,glance,behind=fals
     else camera.position.set(kick,(flight?1.54:orbit?1.78:1.85)+bob,flight ? .78 : orbit ? .89 : 1.12);
     camera.position.applyQuaternion(car.quaternion).add(car.position);
     camera.quaternion.copy(car.quaternion);
-    const bend=course.curvature(p.s+p.speed*.36)*p.speed;
+    const bend=ridge?ridgeLook(course,p):course.curvature(p.s+p.speed*.36)*p.speed;
     const seek=p.gear<0?0:clamp(p.steer*.4+.039*bend,-.093,.093)*(s.apex??1);
     camera.rotateY(-apexOffset(seek,p.speed)*(1-air));
-    let correction=.37*(p.pitch-(dive?pitch:0));
+    const deck=dive?pitch:ridge?groundAngles(course,p).pitch:0;
+    let correction=.37*(p.pitch-deck);
     if(p.air)correction=flight ? .55*p.alpha : orbit ? .32*(p.pitch-p.climb) : .18*p.pitch;
     camera.rotateX((cockpit?-.065-.66*seat+.17*reach:flight?-.129:-.156)
       +.005*p.longG*motion-correction);
@@ -95,11 +109,11 @@ export function eventCamera(kind,course,camera,car,p,view,t,s,glance,behind=fals
       }
     }
     camera.position.addScaledVector(forward,-gap);
-    const slope=dive?sin(p.pitch):orbit?air*p.climb:0;
+    const slope=dive?sin(p.pitch):orbit?air*p.climb:sin(incline);
     camera.position.y+=height-gap*slope;
     const look=car.position.clone().addScaledVector(forward,lead);
     if(director)look.y+=.56;
-    else if(flight)look.y+=.89+air*(.28+1.5*p.climb);
+    else if(flight)look.y+=.89+air*(.28+1.5*p.climb)+lead*slope;
     else look.y+=.89+air*(orbit ? .23 : .11)+(high?lead:3.28)*slope;
     const distance=glance.orbit(car.position,camera.position,look,up,gap);
     // Release the wall constraint over the first 90 m in the air. Use
@@ -111,7 +125,7 @@ export function eventCamera(kind,course,camera,car,p,view,t,s,glance,behind=fals
       const cross=(camera.position.x-f.x)*cos(f.yaw)-(camera.position.z-f.z)*sin(f.yaw);
       const edge=director?8.4:9.27;
       camera.position.addScaledVector(new Vector3(cos(f.yaw),0,-sin(f.yaw)),walls*(clamp(cross,-edge,edge)-cross));
-      const floor=dive?f.y:orbit?-cross*sin(course.bank(p.s-distance)):0;
+      const floor=dive||ridge?f.y:orbit?-cross*sin(course.bank(p.s-distance)):0;
       if(walls===1)camera.position.y=max(camera.position.y,1.85+floor);
       else camera.position.y+=walls*max(0,1.85+floor-camera.position.y);
       glance.clear(car.position,camera.position,look,up,gap);

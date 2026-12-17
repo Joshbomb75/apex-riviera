@@ -39,6 +39,7 @@ Every row runs in `npm test` locally and in the **regression** job of Security C
 | Racing line scope, tyre grip, legal entry and exit, braking cues, lap seam and record integrity | [practice-line](../tests/practice-line.mjs) |
 | Time trial sector totals, stale ghosts, setup changes on the crossing step, weather comparisons or unbounded history | [lab](../tests/lab.mjs) |
 | Gearbox, braking, tyre or steering choices change at launch or touchdown, a rejected shift disappears on replay, or pavement contact breaks on a special course | [transform-driving](../tests/transform-driving.mjs), [special-reverse](../tests/special-reverse.mjs), [pavement](../tests/pavement.mjs) |
+| Ridge grades, field lines and two-wide passes, or a new Canyon time replaces an original result | [canyon-driving](../tests/canyon-driving.mjs), [canyon-records](../tests/canyon-records.mjs) |
 | A gate, landing mark, approach cue or retry on Canyon or Frostfjord is wrong, or a rival blocks recovery | [canyon](../tests/canyon.mjs), [aero15](../tests/aero15.mjs), [landing-guidance](../tests/landing-guidance.mjs), [flight-retry](../tests/flight-retry.mjs) |
 | Earthrise grid tilt, finish seam, coasting, drifting or unreachable rival pace | [grid-orbit](../tests/grid-orbit.mjs), [orbit-finish](../tests/orbit-finish.mjs), [orbit](../tests/orbit.mjs), [orbit-steering](../tests/orbit-steering.mjs), [orbit-pace](../tests/orbit-pace.mjs) |
 | Wrong docking speed, retry, guidance or recovery in traffic | [orbit-guidance](../tests/orbit-guidance.mjs), [orbit-retry](../tests/orbit-retry.mjs) |

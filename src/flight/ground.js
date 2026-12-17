@@ -6,6 +6,21 @@ const gearFields=['gear','exhaust','manual','rpm','limiter','shiftDenied','rever
 export const groundFields=['s','x','speed','steer',...gearFields,
   'throttle','brake','impact','impactSide','scrape','latG','longG','ride','shock','slip']
 
+// Express the road normal in the car's yaw frame. A spin on the ridge
+// turns an uphill pitch into a sideways tilt, then a downhill pitch.
+// The inner lane climbs the same height over a shorter horizontal arc.
+export function groundAngles(route,c){
+  const grade=route.rampAngle(c.s)
+  if(!grade||route.id!=='canyon'||route.distance(c.s)<route.north)
+    return {pitch:grade,bank:0}
+  const angle=Math.atan2(Math.sin(grade),Math.cos(grade)-route.curvature(c.s)*c.x)
+  const rise=Math.sin(angle)
+  return {
+    pitch:Math.atan2(rise*Math.cos(c.heading),Math.cos(angle)),
+    bank:-Math.asin(rise*Math.sin(c.heading))
+  }
+}
+
 // At the grid or on resume, update instruments before the first tick
 // without advancing a checkpoint, the clock or the approach controller.
 export function setDrivingMode(race,config,settings){

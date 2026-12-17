@@ -5,7 +5,7 @@ import * as dive from './dive/course.js';
 import {venues,venueName,preview} from './paddock.js';
 export const courses=[...venues,'canyon','fjord','orbit','dive'];
 const special={
-  canyon:[flightCourse('canyon'),'Canyon Flight','Flight','#ffb365','Clear two rings above the ravine and cross the suspension bridge on the way back.'],
+  canyon:[flightCourse('canyon'),'Canyon Flight','Flight','#ffb365','Fly through two rings. Thread the ridge, pass on the bridge and climb to the grid.'],
   fjord:[flightCourse('fjord'),'Frostfjord','Flight','#96eaff','Climb past the glacier, pass through three gates and brake before the viaduct.'],
   orbit:[orbit,'Earthrise','Zero-G','#83afff','Fire the side jets through the orbital turn and hit the deck at racing speed.'],
   dive:[dive,'Borealis Sound','Dive','#41f6d8','Enter the sound and choose a channel under the ice. Line up for the exit ramp.']

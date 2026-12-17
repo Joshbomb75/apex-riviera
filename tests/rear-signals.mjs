@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Group,Texture} from 'three'
 import {rearSignals} from '../src/rearSignals.js'
+import {resetTyres} from '../src/tyres.js'
 import {transmission,resetTransmission,selectDirection} from '../src/transmission.js'
 import {Session,step} from '../src/session.js'
 import {createTrack} from '../src/track.js'
@@ -188,25 +189,9 @@ test('a steady five percent pedal does not cross the lamp threshold when replaye
   }
 })
 
-test('rapid automatic downshifts in dry Canyon give four distinct exhaust blips',()=>{
-  const race=new CanyonRace(),tape=new FlightReplay()
-  race.countdown=0
-  tape.record(race)
-  const drops=[],trail=[]
-  let prev=0,lit=false
-  for(let tick=1;tick<=5308;tick++){
-    race.tick(step,{throttle:1})
-    tape.record(race)
-    const c=race.cars[2]
-    if(tick>=5248)trail.push([tick,race.time,c.gear,c.exhaust])
-    if(tick>=5251&&c.gear<prev){
-      assert.ok(!lit&&c.exhaust)
-      drops.push([c.gear,race.time,tick])
-    }
-    prev=c.gear
-    lit=c.exhaust
-  }
-  assert.deepEqual(drops.map(([gear])=>gear),[5,4,3,2])
+// Check both sides of every pulse, including reverse and fractional seeks.
+function verifyBlips(tape,trail,drops,gears){
+  assert.deepEqual(drops.map(([gear])=>gear),gears)
   for(const [tick,time,gear,hot] of trail.reverse()){
     const c=tape.at(time).cars[2]
     assert.equal(c.gear,gear)
@@ -218,4 +203,57 @@ test('rapid automatic downshifts in dry Canyon give four distinct exhaust blips'
       assert.equal(tape.at(t+step*delta).cars[2].exhaust,delta>=0&&delta<8)
     }
   }
+}
+
+test('rapid automatic downshifts in dry Canyon give four distinct exhaust blips',()=>{
+  // On the original lap a slide in traffic triggered these shifts at
+  // ticks 5251–5296. Start the rival in a slide instead of requiring a
+  // collision on a clean lap. Let the tyres and gearbox do the rest.
+  const race=new CanyonRace(),tape=new FlightReplay()
+  const c=race.cars[2],d=race.road.cars[2]
+  Object.assign(c,{s:3250,x:3,speed:80,gear:6,gates:2})
+  Object.assign(d,{s:c.s,x:c.x,speed:c.speed,gear:c.gear})
+  resetTyres(d)
+  Object.assign(d,{heading:0,beta:-.1,yaw:-.1,yawRate:-3})
+  race.countdown=0
+  tape.record(race)
+  const drops=[],trail=[]
+  for(let tick=1;tick<=61;tick++){
+    const prev=c.gear,lit=c.exhaust
+    race.tick(step,{throttle:1})
+    tape.record(race)
+    trail.push([tick,race.time,c.gear,c.exhaust])
+    if(c.gear<prev){
+      assert.ok(!lit&&c.exhaust)
+      drops.push([c.gear,race.time,tick])
+    }
+  }
+  assert.equal(drops.length,4)
+  assert.ok(drops[3][2]-drops[0][2]<=45&&drops[3][2]+8<=trail.length)
+  assert.ok(drops.some((d,i)=>i>0&&d[2]-drops[i-1][2]<=10))
+  verifyBlips(tape,trail,drops,[5,4,3,2])
+})
+
+test('the dry Ridge field reaches the final climb with distinct rival downshift blips',()=>{
+  const race=new CanyonRace(),tape=new FlightReplay()
+  race.countdown=0
+  tape.record(race)
+  const c=race.cars[2],drops=[],trail=[]
+  for(let tick=1;race.finishTime===null&&tick<=120*75;tick++){
+    const prev=c.gear,lit=c.exhaust
+    race.tick(step,{throttle:1})
+    tape.record(race)
+    if(c.s<race.route.bridge.end)continue
+    // A later upshift can also give a flash. Include the exit from
+    // the tightest arc, stopping before acceleration on the grid.
+    if(c.s>race.route.turns.at(-1).end)continue
+    trail.push([tick,race.time,c.gear,c.exhaust])
+    if(c.gear<prev){
+      assert.ok(!lit&&c.exhaust)
+      drops.push([c.gear,race.time,tick])
+    }
+  }
+  assert.ok(race.finishTime>0&&c.s>race.route.turns.at(-1).end)
+  assert.ok(trail.some(([tick])=>tick===5251))
+  verifyBlips(tape,trail,drops,[7,6,5,4,3])
 })

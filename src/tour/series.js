@@ -15,7 +15,10 @@ export const schedule = [
 ]
 export const points = racePoints.slice(0,5)
 export const laps = 3
-export const tourKey = 'riviera-world-tour-21'
+// The original game drops layout identifiers on its next save. Import
+// progress once, then keep the two calendars independent.
+export const previousTourKey = 'riviera-world-tour-21'
+export const tourKey = 'riviera-world-tour-ridge-414'
 export const standings = tour => fieldStandings(tour.results.map(r=>r.order), schedule.length, points)
 export const startTour = () => ({version:1, assist:true, followProfile:true, results:[]})
 export const next = tour => schedule[tour.results.length]
@@ -39,6 +42,11 @@ function clean(record,event) {
   }
   const result={course:event.course,assist,order:order.slice(),times:times.slice()}
   if(approach!==undefined)result.approach=approach
+  // A missing layout denotes a finish on the original course.
+  if(record.layout!==undefined){
+    if(event.course!=='canyon'||record.layout!=='ridge')return null
+    result.layout='ridge'
+  }
   // Older archives only have the adjusted finish. Retain that order
   // even when the optional road penalty detail is absent or malformed.
   const {penalty}=record
@@ -95,7 +103,8 @@ export function score(tour,round,s,classification) {
   }
   const pilot=classification??s
   const result=clean({
-    course:event.course, assist:road?null:pilot.assist,
+    course:event.course, layout:event.course==='canyon'?'ridge':undefined,
+    assist:road?null:pilot.assist,
     approach:!road&&!pilot.assist?pilot.approach:undefined, order:s.order.map(c=>c.id),
     penalty:road?s.finishPenalty(s.player):undefined,
     times:race.cars.map(c=>road?s.results.get(c)??null:c.finishTime)

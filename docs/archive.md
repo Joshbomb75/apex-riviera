@@ -4,6 +4,12 @@
 
 The controls, menu names and images below describe the builds in which they appeared. For the current controls, see [PLAY.txt](../PLAY.txt).
 
+## [4.14.0 · Canyon Flight, Ridge](../releases/4.14.0.md)
+
+Land beyond the two gates, pick a line down the switchbacks and carry speed across the bridge. Watch for the uphill right to tighten twice on the way home. Ridge has a separate lap record. Keep 4.13.2 in its own folder to race the original layout.
+
+[Windows release and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.14.0) · [Security checks](../releases/checks/4.14.0.md)
+
 ## [4.13.2 · Follow the brake lights](../releases/4.13.2.md)
 
 Start a Grand Prix in night rain at Port Azur. Watch the two brake lights on a rival’s rear wing and the separate rain light below. In Garage, compare the suspension on all three chassis. At Borealis Sound, listen for passing cars in the Ice Slot and the Current Channel.

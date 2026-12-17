@@ -50,6 +50,24 @@ const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
 const row=(name,value)=>'<div class="row"><span>'+name+'</span><b>'+value+'</b></div>';
 const presets=['wet','assist','laps','view'];
 const eventLimit=16*1024;
+const ridgeSlot='riviera-canyon-ridge-414';
+const ridgeSave=data=>data.layout==='ridge'&&object(data.records);
+function validTime(t){
+  if(!Number.isFinite(t))return false;
+  const ms=Math.round(t*1000);
+  return ms>0&&Number.isSafeInteger(ms);
+}
+
+// Keep the quickest valid time per weather, guidance, field and distance.
+// Only Direct times with active approach trim can carry the -land suffix.
+function mergeTimes(records,stored){
+  if(!object(stored))return;
+  for(const [k,t] of Object.entries(stored)){
+    if(!/^(?:fjord-)?[01](?:[01][0-4][13]|0[0-4][13]-land)$/.test(k)||!validTime(t))continue;
+    if(!records[k]||t<records[k])records[k]=t;
+  }
+}
+
 export function restoreEvent(slot,orbital,dive,storage){
   const config={...defaults,view:orbital||dive?0:1},records={};
   try{
@@ -67,21 +85,62 @@ export function restoreEvent(slot,orbital,dive,storage){
     // but introduce the full grid once, until a driver picks a field.
     const solo=dive&&saved.hasField!==true?false:saved.solo;
     Object.assign(config,field(eventSize({cars:saved.cars,solo})));
-    // Records encode weather, guidance, field and laps. Only Direct
-    // times with active approach trim can carry the -land suffix.
-    if(object(data?.records))for(const [k,t] of Object.entries(data.records)){
-      if(!/^(?:fjord-)?[01](?:[01][0-4][13]|0[0-4][13]-land)$/.test(k)||!Number.isFinite(t))continue;
-      const ms=Math.round(t*1000);
-      if(ms>0&&Number.isSafeInteger(ms))records[k]=t;
-    }
+    mergeTimes(records,data?.records);
   }catch{}
   if(orbital){config.wet=false;config.course='orbit'}
   return {config,records};
 }
 
-export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings,key,panel,home,onStart,swap,activate,keys,readInput,showCourse,openSettings,saveDriver,tearOff,groundForce,tyrePanel,toggleTelemetry,orbital=false,dive=false}){
+// The two wing courses still share settings. Keep the original Canyon
+// times in the old slot for the stable game. A prefix there would be lost
+// the next time that game saved a race. Never fall back to those times.
+export function eventSave(orbital,dive,storage){
   const slot=dive?'riviera-borealis-19':orbital?'riviera-earthrise-16':'riviera-flight-11';
-  const {config,records}=restoreEvent(slot,orbital,dive);
+  const {config,records}=restoreEvent(slot,orbital,dive,storage);
+  const flight=!orbital&&!dive,ridge={};
+  let pending=false;
+  function refreshRidge(){
+    try{
+      const data=readSlot(storage??localStorage,ridgeSlot,eventLimit);
+      if(data&&ridgeSave(data))mergeTimes(ridge,data.records);
+    }catch{} // writeProgress will preserve a damaged slot.
+  }
+  if(flight)refreshRidge();
+  const table=options=>flight&&options.course==='canyon'?ridge:records;
+  const best=options=>table(options)[eventKey(options)];
+  function improve(options,time){
+    const id=eventKey(options),times=table(options);
+    if(times===ridge)refreshRidge();
+    if(!validTime(time)||times[id]&&times[id]<=time)return false;
+    times[id]=time;
+    if(times===ridge)pending=true;
+    return true;
+  }
+  function save(){
+    // A damaged settings slot must not cost the driver a clean ridge
+    // result. Report the two outcomes separately and retry unsaved bests.
+    let settingsSaved=true;
+    try{
+      const db=storage??localStorage;
+      preserveDriver(db);
+      if(flight)mergeTimes(records,readSlot(db,slot,eventLimit)?.records);
+      writeProgress(db,slot,{config,records,sharedProfile:true},eventLimit);
+    }catch{settingsSaved=false}
+    if(pending){
+      try{
+        refreshRidge();
+        writeProgress(storage??localStorage,ridgeSlot,{layout:'ridge',records:ridge},eventLimit,ridgeSave);
+        pending=false;
+      }catch{} // Keep pending until the write succeeds.
+    }
+    return settingsSaved;
+  }
+  return {config,best,improve,save,get pending(){return pending}};
+}
+
+export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings,key,panel,home,onStart,swap,activate,keys,readInput,showCourse,openSettings,saveDriver,tearOff,groundForce,tyrePanel,toggleTelemetry,orbital=false,dive=false}){
+  const progress=eventSave(orbital,dive);
+  const {config}=progress;
   if(dive){
     config.course='dive';
     config.hasField=true;
@@ -101,7 +160,9 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
   const fjord=()=>config.course==='fjord';
   const lighting=()=>orbital?'station':config.wet?(dive?'aurora':'wet'):'day';
   function decorate(){showCourse(config.course,{lighting:lighting()})}
-  const personal=options=>duration(records[eventKey(options)]);
+  const personal=options=>duration(progress.best(options));
+  const bestLabel=(aids=false)=>config.course==='canyon'?
+    (aids?'Ridge best · road aids':'Ridge best'):(aids?'Best · road aids':'Best time');
   const projected=options=>settings.assist?{...options,assist:true}:options;
   const conditions=()=>dive?(config.wet?'Aurora':'Polar day'):orbital?'Orbital station':config.wet?'Night rain':'Sunny day';
   const finalName=dive?'slipway':orbital?'dock':'runway';
@@ -136,11 +197,7 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
   function save(){
     if(round||survey||focused)return;
     syncDriver(config,settings);
-    try{
-      preserveDriver(localStorage);
-      writeProgress(localStorage,slot,{config,records,sharedProfile:true},eventLimit);
-      saved=true;
-    }catch{saved=false}
+    saved=progress.save();
   }
   // Previewing a circuit in the picker must not replace the saved choice.
   const courseId=id=>dive?'dive':orbital?'orbit':id==='fjord'?'fjord':'canyon';
@@ -212,10 +269,13 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
     const controls=dive?'Dive controls':'Flight controls';
     items.push([controls,help,'help',undefined,'Review the controls and guidance for '+name+'.'],
       ['Back',()=>home(),'back',undefined,'Return to circuit selection.']);
-    panel('hangar',name,'Race setup   /   Grand Prix'+'   /   '+(length/1000).toFixed(2)+' km   /   '+gates.length+' gates',items,row('Gearbox',gearbox())+row('Guidance',drivingMode(config))+row(settings.assist&&!config.assist?'Best · road aids':'Best time',personal(projected(config))),'',index);
+    panel('hangar',name,'Race setup   /   Grand Prix'+'   /   '+(length/1000).toFixed(2)+' km   /   '+gates.length+' gates',items,row('Gearbox',gearbox())+row('Guidance',drivingMode(config))+row(bestLabel(settings.assist&&!config.assist),personal(projected(config))),'',index);
     decorate();
     document.getElementById('panel').classList.toggle('assisted',config.assist);
-    if(!saved)document.getElementById('note').textContent='Storage unavailable. Choices and times last only for this session.';
+    const pending=config.course==='canyon'?progress.pending:!saved;
+    if(pending||!saved)document.getElementById('note').textContent=!saved&&pending?
+      'Storage unavailable. Choices and times last only for this session.':
+      pending?'Your ridge best lasts only for this session.':'Race settings could not be saved.';
   }
   function briefing(){menu((orbital?5:6)+Number(!config.assist))}
   function help(){
@@ -398,10 +458,7 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
     const driven=race.assistHistory.classify(config);
     if(round)round.receipt=round.award(race,driven);
     else{
-      const id=eventKey(driven);
-      if(!race.player.resets&&!race.reversed&&(!records[id]||race.finishTime<records[id])){
-        records[id]=race.finishTime;record=true;
-      }
+      record=!race.player.resets&&!race.reversed&&progress.improve(driven,race.finishTime);
       save();
     }
     if(settings.films)playFilm('finish');
@@ -417,14 +474,18 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
     const headline=race.cars.length===1?'Solo complete':'P'+race.position+'  /  '+race.cars.length;
     const reason=race.player.resets?'Recovered '+race.player.resets+(race.player.resets===1?' time':' times')+'. Complete a clean race to set a record.':
       race.reversed?'Reversing rules out a personal best for this race.':'';
-    const status=!saved?'Storage unavailable. '+(reason||(record?'This time is kept in memory.':'Personal best unchanged.')):
-      reason||(record?'New personal best for this field, distance, weather and guidance level.':'All gates cleared on every lap.');
+    const pending=config.course==='canyon'?progress.pending:!saved;
+    // Preserve the storage warning on ineligible runs. A new Ridge best
+    // can still reach its own slot when only the settings write fails.
+    const status=pending||(!saved&&!record)?'Storage unavailable. '+(reason||(record?'This time is kept in memory.':'Personal best unchanged.')):
+      (!saved?'Race settings could not be saved. ':'')+
+      (reason||(record?'New personal best for this field, distance, weather and guidance level.':'All gates cleared on every lap.'));
     const replayButton=['Watch replay',()=>watch(round?1:0),'film'];
     const buttons=round?[['World Tour',exit,'trophy'],replayButton]:
       [replayButton,['Race again',restart,'retry'],['Leave race',exit,'back']];
     const driven=race.assistHistory.classify(config);
     panel('skyResults',headline,(round?'World Tour':'Grand Prix')+'   /   '+route().name+'   /   '+conditions(),buttons,
-      row('Race time',duration(race.finishTime))+row('Guidance',drivingMode(driven))+(round?'':row('Best time',personal(driven)))+
+      row('Race time',duration(race.finishTime))+row('Guidance',drivingMode(driven))+(round?'':row(bestLabel(),personal(driven)))+
       race.laps.map((t,i)=>row('Lap '+(i+1)+' · '+drivingMode(race.assistHistory.classify(config,i+1)),duration(t))).join('')+(trace?.report(row)??''),
       round?.receipt??status,index);
   }

@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 4.13.2 | Offline
+Windows x64 | 4.14.0 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -99,7 +99,7 @@ Earthrise and Borealis Sound each remember their own field.
 Port Azur         2.81 km   12 turns   Harbour, tight streets and hills
 Col du Vent       4.60 km   13 turns   Alpine switchbacks and descents
 Sirocco Park      5.96 km   15 turns   Desert straights and sweepers
-Canyon Flight     3.61 km    2 gates   Ravine and suspension bridge
+Canyon Flight     3.67 km    2 gates   Ridge, suspension bridge and climb
 Frostfjord        4.72 km    3 gates   Glacier, crosswinds and viaduct
 Earthrise         4.03 km    3 gates   Orbital turn and magnetic dock
 Borealis Sound    4.37 km    3 gates   Two channels under the ice
@@ -580,8 +580,21 @@ Aim for the mint chevrons. The second distance counts down to the red
 stripe 110 m farther on. You can still touch down after the ideal target
 until you reach that stripe. Leave room to brake for the first turn.
 
-Canyon Flight goes right then left. Brake for two right hairpins after
-landing. Frostfjord goes left, right, left. Brake for the left sweeper,
+Canyon Flight | Ridge
+Fly right then left. After landing, brake for the right hairpin. Link
+the left, right and left bends downhill. Ease onto the throttle on the
+way out to set up a pass on the bridge. Brake before the uphill right.
+It tightens twice. Save the apex for the last part of the turn, then
+accelerate onto the level grid. With Braking & steering assist off,
+watch for Brake before the turn. Slow gently means to ease off smoothly
+while the tyres are already working to turn the car. These prompts
+follow your road settings even if you choose Assisted flight.
+
+Ridge times have their own records. To race the original layout and
+its times again, play 4.13.2. Your first Ridge Tour inherits existing
+progress. After saving, the two versions keep separate Tour progress.
+
+Frostfjord goes left, right, left. Brake for the left sweeper,
 follow the viaduct through the double bend and slow for the last hairpin.
 
 EARTHRISE
