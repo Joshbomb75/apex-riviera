@@ -122,6 +122,8 @@ test('every rival has one team-coloured moving helmet with a visor and a seated 
     assert.ok(helmet.children.some(painted),'helmet stripes');
     const visor=helmet.children.find(m=>m.material.roughness<.1&&m.material.metalness>.5);
     assert.ok(visor,'missing visor');
+    assert.equal(visor.material.vertexColors,true,'reuse the bodywork shader in the mirrors');
+    assert.ok(visor.geometry.attributes.color.array.every(x=>x===1),'preserve the visor tint');
     visors.add(visor.material.color.getHex());
     // Detect a second head baked into the static monocoque.
     for(const mesh of car.children.filter(m=>m.isMesh&&!m.isInstancedMesh)){
@@ -141,6 +143,17 @@ test('every rival has one team-coloured moving helmet with a visor and a seated 
     assert.ok(head().angleTo(left)<1e-6,'seek must restore the recorded pose');
   }
   assert.equal(visors.size,colors.length);
+}));
+
+test('contact shadows use the same vertex colours as rear lamp halos in the mirrors',()=>withCanvas(()=>{
+  for(const car of [createCar(0xff5d0a,true),createCar(0x0fe2c7,false,1)]){
+    const shadow=car.children.find(m=>m.renderOrder===-1);
+    const halo=car.getObjectByName('Rear lamp halos');
+    assert.equal(shadow.material.vertexColors,halo.material.vertexColors,'share the transparent mirror shader');
+    assert.ok(shadow.geometry.attributes.color.array.every(x=>x===1),'keep contact patches untinted');
+    assert.ok(shadow.material.transparent&&halo.material.transparent);
+    assert.ok(shadow.material.map&&halo.material.map);
+  }
 }));
 
 test('rivals sharing a wheel geometry can change tyre compounds independently',()=>withCanvas(()=>{

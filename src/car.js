@@ -296,7 +296,9 @@ function materials() {
     sidewall:standard({map:label,color:0xffdd56,alphaTest:.32,roughness:.58}),
     cell,
     flare,
-    shadow:new THREE.MeshBasicMaterial({map:shadow,depthWrite:false,transparent:true,opacity:.8}),
+    // The white contact patches can share the rear lamp halo program in
+    // the mirrors. Keep their texture, opacity and normal blending.
+    shadow:new THREE.MeshBasicMaterial({map:shadow,vertexColors:true,depthWrite:false,transparent:true,opacity:.8}),
   };
   mats.treads=[dryTread,wetTread,fastTread].flatMap(tread=>Object.values(tread).filter(t=>t?.isTexture));
   mats.fastRubber=standard({...fastTread,roughness:.78});
@@ -1436,7 +1438,10 @@ export function createHelmet(liveryIndex=0,sealed=false,palette,team=0){
   band([[-.114,.144,.202,.139],[-.098,.15,.206,.153]],m.paint,primary);
   band([[-.098,.15,.206,.153],[-.094,.15,.204,.154]],m.paint,secondary);
   band([[-.042,.157,.185],[.021,.16,.179],[.074,.151,.153]],m.metal,black,1.63);
-  const glass=new THREE.MeshStandardMaterial({roughness:.09,metalness:.65,color:visors[team],envMapIntensity:1.55});
+  // The white visor vertices preserve each rival's tint and reuse the
+  // bodywork shader when a helmet first comes into the mirrors.
+  const glass=new THREE.MeshStandardMaterial({roughness:.09,metalness:.65,color:visors[team],
+    vertexColors:team!==0,envMapIntensity:1.55});
   band([[-.032,.159,.187],[-.003,.164,.188],[.018,.163,.181],[.05,.159,.168]],glass,0xffffff,1.37);
   band([[.05,.159,.169],[.065,.155,.161]],m.paint,primary,1.52);
   band([[.065,.155,.161],[.069,.154,.158]],m.paint,trim,1.52);
