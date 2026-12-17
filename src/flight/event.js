@@ -475,7 +475,9 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
     const reason=race.player.resets?'Recovered '+race.player.resets+(race.player.resets===1?' time':' times')+'. Complete a clean race to set a record.':
       race.reversed?'Reversing rules out a personal best for this race.':'';
     const pending=config.course==='canyon'?progress.pending:!saved;
-    const status=pending?'Storage unavailable. '+(reason||(record?'This time is kept in memory.':'Personal best unchanged.')):
+    // Preserve the storage warning on ineligible runs. A new Ridge best
+    // can still reach its own slot when only the settings write fails.
+    const status=pending||(!saved&&!record)?'Storage unavailable. '+(reason||(record?'This time is kept in memory.':'Personal best unchanged.')):
       (!saved?'Race settings could not be saved. ':'')+
       (reason||(record?'New personal best for this field, distance, weather and guidance level.':'All gates cleared on every lap.'));
     const replayButton=['Watch replay',()=>watch(round?1:0),'film'];
