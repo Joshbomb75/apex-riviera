@@ -1,0 +1,92 @@
+name: Studio infrastructure rehearsal
+on:
+  push:
+    branches: [studio-infra-pilot]
+permissions:
+  contents: read
+concurrency:
+  group: studio-infra-pilot
+  cancel-in-progress: false
+jobs:
+  serial:
+    if: github.repository == 'Joshbomb75/apex-riviera'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    outputs:
+      receipt: ${{ steps.test.outputs.receipt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - id: test
+        run: |
+          export CHROME="$(command -v google-chrome)"
+          python3 scripts/studio-proof.py serial "$RUNNER_TEMP/rehearsal"
+  home:
+    if: github.repository == 'Joshbomb75/apex-riviera'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    outputs:
+      receipt: ${{ steps.test.outputs.receipt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - id: test
+        run: |
+          export CHROME="$(command -v google-chrome)"
+          python3 scripts/studio-proof.py home "$RUNNER_TEMP/rehearsal"
+  cars:
+    if: github.repository == 'Joshbomb75/apex-riviera'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    outputs:
+      receipt: ${{ steps.test.outputs.receipt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - id: test
+        run: |
+          export CHROME="$(command -v google-chrome)"
+          python3 scripts/studio-proof.py cars "$RUNNER_TEMP/rehearsal"
+  compare:
+    needs: [serial, home, cars]
+    if: always() && github.repository == 'Joshbomb75/apex-riviera'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Require all three complete results from this attempt
+        env:
+          SERIAL: ${{ needs.serial.result }}
+          HOME_RESULT: ${{ needs.home.result }}
+          CARS: ${{ needs.cars.result }}
+          RESULT_SERIAL: ${{ needs.serial.outputs.receipt }}
+          RESULT_HOME: ${{ needs.home.outputs.receipt }}
+          RESULT_CARS: ${{ needs.cars.outputs.receipt }}
+        run: |
+          test "$SERIAL/$HOME_RESULT/$CARS" = success/success/success
+          python3 scripts/studio-proof-test.py
+          python3 scripts/studio-proof.py compare "$RUNNER_TEMP/rehearsal"
