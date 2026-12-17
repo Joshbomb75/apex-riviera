@@ -45,7 +45,7 @@ if __name__ == '__main__':
     require(record['sha256'] == current == record['windowsDigest'] == record['packageDigest'], 'different bytes')
     require(record['runner'] == 'Windows-X64' and record['hardware'] == 'pending', 'runner or driver record')
     require(record['ref'] == 'refs/heads/studio-infra-pilot' == os.environ['GITHUB_REF'], 'wrong ref')
-    context = [os.environ[k] for k in ('GITHUB_SHA','GITHUB_RUN_ID','GITHUB_RUN_ATTEMPT')]
+    context = ['45d72fec81025343355bc74813715f09b3fb8797', '50096367119', '1']
     require([record[k] for k in ('commit','run','attempt')] == context, 'mismatched run')
     require(record['checks'] == {k:'success' for k in ('security','package','menu','gameplay','windows')}, 'missing checks')
     roles = 'dependencies js cpp regression memory package menu gameplay windows'.split()

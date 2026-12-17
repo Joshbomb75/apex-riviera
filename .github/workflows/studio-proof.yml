@@ -1,351 +1,60 @@
-name: Studio Windows rehearsal
+name: Studio archive comparison
 on:
   push:
     branches: [studio-infra-pilot]
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: studio-infra-pilot
   cancel-in-progress: false
 
-# Read-only rehearsal on the frozen 4.13.2 source. No tag trigger or release job.
+# Recover just the final comparison of run 50096367119. No new game build.
+# Exercise the same optional skipped ancestor as the full Windows rehearsal.
 jobs:
-  security:
-    uses: ./.github/workflows/studio-security.yml
-  menu:
-    outputs:
-      identity: ${{ steps.receipt.outputs.identity }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          package-manager-cache: false
-      - name: Run menu checks
-        run: |
-          npm ci --ignore-scripts --no-audit --no-fund
-          npm run build
-          echo '32036252614815df029bbc8243e317d668fbe9160a4f86b8829e701f085ce62d  dist/index.html' | sha256sum -c -
-          npm run test:handling
-          npm run test:lan
-          CHROME=$(which google-chrome) npm run test:look
-          CHROME=$(which google-chrome) node tests/menu-layout.mjs
-          CHROME=$(which google-chrome) node tests/menu-pointer.mjs
-          CHROME=$(which google-chrome) node tests/leave-race.mjs
-          CHROME=$(which google-chrome) npm run test:reverse
-          google-chrome --version
-          CHROME=$(which google-chrome) WIDTH=960 SCALE=.7 node tests/menu-live.mjs
-          CHROME=$(which google-chrome) node tests/motion-preference.mjs
-          CHROME=$(which google-chrome) npm run test:preview
-      - id: receipt
-        shell: bash
-        run: echo "identity=$GITHUB_SHA/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
-      - name: Save menu playtest captures
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: rehearsal-menu-${{ github.run_attempt }}
-          path: |
-            dist/menu/
-            dist/menu-live/
-            dist/preview/
-          if-no-files-found: error
-          retention-days: 1
-  gameplay:
-    outputs:
-      identity: ${{ steps.receipt.outputs.identity }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          package-manager-cache: false
-      - name: Install the Windows C++ cross compiler
-        run: |
-          sudo apt-get update -qq
-          # A slow package mirror can consume the whole build budget.
-          # Retry only the download so package configuration is never interrupted.
-          pkg=g++-mingw-w64-x86-64-posix
-          if ! sudo timeout 180 apt-get install -y -d --no-install-recommends "$pkg"; then
-            sudo apt-get install -y -d --no-install-recommends "$pkg"
-          fi
-          sudo apt-get install -y --no-download --no-install-recommends "$pkg"
-      - name: Run gameplay checks
-        run: |
-          npm ci --ignore-scripts --no-audit --no-fund
-          npm run build
-          echo '32036252614815df029bbc8243e317d668fbe9160a4f86b8829e701f085ce62d  dist/index.html' | sha256sum -c -
-          CHROME=$(which google-chrome) npm run test:hud
-          CHROME=$(which google-chrome) node tests/opening-browser.mjs
-          CHROME=$(which google-chrome) node tests/countdown-play.mjs
-          CHROME=$(which google-chrome) ORBIT_LAYOUT=1 node --test tests/orbit-guidance.mjs
-          if ! command -v ffmpeg; then sudo apt-get install -y ffmpeg; fi
-          CHROME=$(which google-chrome) bash scripts/cloud-setup.sh --check
-          CHROME=$(which google-chrome) node tests/photo-play.mjs
-          CHROME=$(which google-chrome) npm run test:season
-          CHROME=$(which google-chrome) node tests/tour.mjs
-          CHROME=$(which google-chrome) node tests/transport-play.mjs
-          CHROME=$(which google-chrome) node tests/shadow-fade.mjs
-          CHROME=$(which google-chrome) node tests/strategy-play.mjs
-          CHROME=$(which google-chrome) node tests/lab-play.mjs
-          CHROME=$(which google-chrome) npm run test:flight
-          CHROME=$(which google-chrome) npm run test:field
-          CHROME=$(which google-chrome) npm run test:world
-          CHROME=$(which google-chrome) node tests/flight-audio.mjs
-          CHROME=$(which google-chrome) node tests/orbit-audio.mjs
-          CHROME=$(which google-chrome) node tests/dive-audio.mjs
-          CHROME=$(which google-chrome) node tests/replay-audio.mjs
-          CHROME=$(which google-chrome) node tests/music-audio.mjs
-          CHROME=$(which google-chrome) node tests/finish-sound.mjs
-          CHROME=$(which google-chrome) node tests/finish412-sound.mjs
-          for chassis in 0 1 2; do
-            CHROME=$(which google-chrome) CHASSIS=$chassis node tests/mechanical-clearance.mjs
-          done
-      - id: receipt
-        shell: bash
-        run: echo "identity=$GITHUB_SHA/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
-  package:
-    outputs:
-      identity: ${{ steps.receipt.outputs.identity }}
-      digest: ${{ steps.receipt.outputs.digest }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          package-manager-cache: false
-      - name: Install the Windows C++ cross compiler
-        run: |
-          sudo apt-get update -qq
-          # A slow package mirror can consume the whole build budget.
-          # Retry only the download so package configuration is never interrupted.
-          pkg=g++-mingw-w64-x86-64-posix
-          if ! sudo timeout 180 apt-get install -y -d --no-install-recommends "$pkg"; then
-            sudo apt-get install -y -d --no-install-recommends "$pkg"
-          fi
-          sudo apt-get install -y --no-download --no-install-recommends "$pkg"
-      - name: Build and inspect internal candidate
-        run: |
-          npm ci --ignore-scripts --no-audit --no-fund
-          node scripts/check-test-inventory.mjs
-          npm run build
-          echo '32036252614815df029bbc8243e317d668fbe9160a4f86b8829e701f085ce62d  dist/index.html' | sha256sum -c -
-          if ! command -v ffmpeg; then sudo apt-get install -y ffmpeg; fi
-          node --version
-          npm --version
-          dpkg-query -W g++-mingw-w64-x86-64-posix
-          ffmpeg -version | sed -n '1p'
-          zip -v | sed -n '2p'
-          electron=$(node scripts/security-check.mjs electron)
-          runtime=electron-v$electron-win32-x64.zip
-          curl -fsSL --retry 3 "https://github.com/electron/electron/releases/download/v$electron/$runtime" -o "runtime/$runtime"
-          version=$(node -p "require('./package.json').version")
-          if [ "$GITHUB_REF_TYPE" = tag ]; then test "v$version" = "$GITHUB_REF_NAME"; fi
-          FILE="Apex-Riviera-$version-Windows-x64.zip"
-          npm run package
-          node tests/package.mjs "$FILE"
-          unzip -tq "$FILE"
-          unzip -Z1 "$FILE" | grep -Fx 'Apex Riviera.exe'
-          unzip -Z1 "$FILE" | grep -Fx 'resources/app.asar'
-          unzip -Z1 "$FILE" | grep -Fx 'resources/wheel.exe'
-          sha256sum "$FILE" | tee "$FILE.sha256"
-          sha256sum -c "$FILE.sha256"
-      - id: receipt
-        shell: bash
-        run: |
-          echo "identity=$GITHUB_SHA/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
-          echo "digest=$(cut -d' ' -f1 Apex-Riviera-*-Windows-x64.zip.sha256)" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: rehearsal-candidate-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            Apex-Riviera-*-Windows-x64.zip
-            Apex-Riviera-*-Windows-x64.zip.sha256
-          compression-level: 0
-          retention-days: 1
-          if-no-files-found: error
-  windows:
-    needs: [security, package]
-    outputs:
-      identity: ${{ steps.receipt.outputs.identity }}
-      digest: ${{ steps.launch.outputs.digest }}
-      runner: ${{ steps.launch.outputs.runner }}
-      launcher: ${{ steps.launch.outputs.launcher }}
-      helper: ${{ steps.launch.outputs.helper }}
-    runs-on: windows-latest
-    timeout-minutes: 18
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          package-manager-cache: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: rehearsal-candidate-${{ github.run_id }}-${{ github.run_attempt }}
-      - name: Require current security checks and build before launch
-        env:
-          CHECK_RESULTS: ${{ toJSON(needs) }}
-        run: node scripts/release-evidence.mjs preflight
-      - name: Launch the extracted Windows executable
-        id: launch
-        env:
-          CANDIDATE_SHA256: ${{ needs.package.outputs.digest }}
-        shell: pwsh
-        run: |
-          $env:FILE = (Get-Item "Apex-Riviera-*-Windows-x64.zip").Name
-          $expected = (Get-Content "$env:FILE.sha256").Split(' ')[0]
-          if ($expected -cne $env:CANDIDATE_SHA256) { throw 'Unexpected candidate' }
-          if ((Get-FileHash $env:FILE).Hash -ne $expected) { throw 'ZIP checksum mismatch' }
-          Write-Output "Extracting verified ZIP $expected"
-          Expand-Archive -Path $env:FILE -DestinationPath windows-check
-          $launcher = (Get-AuthenticodeSignature 'windows-check/Apex Riviera.exe').Status
-          $helper = (Get-AuthenticodeSignature 'windows-check/resources/wheel.exe').Status
-          if ($launcher -ne 'NotSigned' -or $helper -ne 'NotSigned') { throw 'Unexpected signing status' }
-          npm ci --ignore-scripts --no-audit --no-fund
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          node tests/windows.mjs
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          "digest=$expected" >> $env:GITHUB_OUTPUT
-          "runner=$env:RUNNER_OS-$env:RUNNER_ARCH" >> $env:GITHUB_OUTPUT
-          "launcher=$launcher" >> $env:GITHUB_OUTPUT
-          "helper=$helper" >> $env:GITHUB_OUTPUT
-      - id: receipt
-        shell: bash
-        run: echo "identity=$GITHUB_SHA/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
-  evidence:
-    outputs:
-      # Keep an independent digest outside the downloaded artifact set.
-      digest: ${{ needs.windows.outputs.digest }}
-    needs: [security, package, menu, gameplay, windows, extras]
-    if: >-
-      !cancelled() && needs.security.result == 'success' && needs.package.result == 'success' &&
-      needs.menu.result == 'success' && needs.gameplay.result == 'success' &&
-      needs.windows.result == 'success' &&
-      (github.ref != 'refs/heads/engineering-atmosphere' || needs.extras.result == 'success')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 6
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          package-manager-cache: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: rehearsal-candidate-${{ github.run_id }}-${{ github.run_attempt }}
-      - name: Bind the test results to the ZIP launched on Windows
-        env:
-          CHECK_RESULTS: ${{ toJSON(needs) }}
-        run: node scripts/release-evidence.mjs record Apex-Riviera-*-Windows-x64.zip
-      - name: Exercise the promotion verifier without publishing
-        env:
-          WINDOWS_SHA256: ${{ needs.windows.outputs.digest }}
-        run: |
-          node scripts/release-evidence.mjs verify Apex-Riviera-*-Windows-x64.zip
-          sha256sum Apex-Riviera-*-Windows-x64.zip
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: rehearsal-checks-${{ github.run_attempt }}
-          path: Apex-Riviera-*-Windows-x64.zip.checks.json
-          retention-days: 1
-          if-no-files-found: error
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: rehearsal-only-windows-${{ github.run_attempt }}
-          path: |
-            Apex-Riviera-*-Windows-x64.zip
-            Apex-Riviera-*-Windows-x64.zip.sha256
-          compression-level: 0
-          retention-days: 1
-          if-no-files-found: error
   extras:
-    outputs:
-      photos: ${{ steps.receipt.outputs.photos }}
-      music: ${{ steps.receipt.outputs.music }}
     if: github.ref == 'refs/heads/engineering-atmosphere'
-    strategy:
-      fail-fast: false
-      matrix:
-        media: [photos, music]
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          package-manager-cache: false
-      - name: Render and verify
+      - run: exit 1
+  evidence:
+    needs: extras
+    if: "!cancelled() && needs.extras.result == 'skipped'"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    outputs:
+      digest: ${{ steps.verify.outputs.digest }}
+    steps:
+      - name: Verify original run, attempt, jobs and artifacts
+        id: verify
         env:
-          MEDIA: ${{ matrix.media }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if ! command -v ffmpeg; then sudo apt-get update -qq && sudo apt-get install -y ffmpeg; fi
-          npm ci --ignore-scripts --no-audit --no-fund
-          export CHROME=$(which google-chrome)
-          bash scripts/release-media.sh "$MEDIA"
-          if [ "$MEDIA" = photos ]; then
-            preview=$(mktemp -d)/view.jpg
-            for file in Cockpit Turn-in Canopy; do
-              ffmpeg -v error -i "dist/extras/$file.jpg" -vf scale=612:-2 -q:v 5 -frames:v 1 -y "$preview"
-              printf 'Review-%s ' "$file"; base64 -w 0 "$preview"; echo
-            done
-          fi
-          sha256sum dist/extras/*
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ${{ matrix.media }}
-          path: dist/extras/*
-          retention-days: 1
-          if-no-files-found: error
-      - id: receipt
-        shell: bash
-        run: echo "${{ matrix.media }}=$GITHUB_SHA/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
-
-  motion:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          package-manager-cache: false
-      - name: Record live animation timing and replay with settled screenshots
-        run: |
-          npm ci --ignore-scripts --no-audit --no-fund
-          npm run build
-          CHROME=$(which google-chrome) node scripts/studio-motion.mjs
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: rehearsal-motion-${{ github.run_attempt }}
-          path: dist/rehearsal/
-          retention-days: 1
-          if-no-files-found: error
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY/actions"
+          run="$repo/runs/50096367119"
+          gh api "$run" | jq -e '
+            .head_sha == "45d72fec81025343355bc74813715f09b3fb8797" and
+            .run_attempt == 1 and .head_branch == "studio-infra-pilot" and
+            .path == ".github/workflows/studio-proof.yml" and .conclusion == "success"'
+          gh api "$run/attempts/1/jobs" | jq -e '
+            .total_count == 13 and
+            ([.jobs[] | select(.conclusion == "success") | .name] | sort) ==
+            (["package", "windows", "menu", "gameplay", "motion", "evidence",
+              "security / dependencies", "security / memory", "security / regression",
+              "security / source (c-cpp, cpp, windows-latest)",
+              "security / source (javascript-typescript, js, ubuntu-24.04)"] | sort) and
+            ([.jobs[] | select(.conclusion == "skipped") | .name] | sort) == ["archive","extras"]'
+          gh api "$run/artifacts" | jq -e '
+            any(.artifacts[]; .id == 17135869940 and .name == "rehearsal-only-windows-1" and
+              .expired == false and .digest == "sha256:5109a1e2d959f67de1e1172dbacfd1e8062aeb660f2d909af682278d81957a45") and
+            any(.artifacts[]; .id == 17137252563 and .name == "rehearsal-checks-1" and
+              .expired == false and .digest == "sha256:bbbeb17059a11cd161558b54287fdf5c8a5f8d0731d83a70a9dbc064bc7b9941")'
+          echo 'digest=1a88e9a30746962f4d17979f46ea9a009c3ed144a92da3be8f74222da1321d89' >> "$GITHUB_OUTPUT"
 
   archive:
     needs: evidence
+    if: "!cancelled() && needs.evidence.result == 'success'"
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     permissions:
@@ -357,11 +66,15 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: rehearsal-only-windows-${{ github.run_attempt }}
+          github-token: ${{ github.token }}
+          run-id: '50096367119'
+          name: rehearsal-only-windows-1
           path: rehearsal
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: rehearsal-checks-${{ github.run_attempt }}
+          github-token: ${{ github.token }}
+          run-id: '50096367119'
+          name: rehearsal-checks-1
           path: checks
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
