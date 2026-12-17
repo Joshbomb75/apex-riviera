@@ -1,5 +1,7 @@
 # APEX Riviera roadmap
 
+The [studio development plan](docs/plan/README.md) explores how to build and test the next season. Its milestone dates are estimates. The release plan below sets the playtest order.
+
 ## Release plan
 
 [4.12.0](releases/4.12.0.md) is the stable Windows release. It adds opening and finish films, shared driving settings and a choice of field sizes across all seven circuits. [4.10.2](releases/4.10.2.md) brought [live circuit previews](releases/4.10.0.md) into Garage and included the [4.10.1 security and memory fixes](docs/security-and-memory.md). [4.9.1](releases/4.9.1.md) also remains available. Playtest notes cover 4.11 through [4.12](docs/playtests/4.12.0.md). Later builds are proposed.
