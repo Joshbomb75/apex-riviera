@@ -3,18 +3,21 @@
 import {step} from './session.js';
 
 const rate=30, stride=Math.round(1/(step*rate)), capacity=rate*30+2;
-// Spin interpolation reads the gear and speed from this seek.
-const fields=['s','x','speed','gear','spin','steer','yaw','rpm','latG','longG',
-  'curb','slip','throttle','brake','draft','cut','heading','lateral',
+// Read the gear and clutch cut on the same tick as the shift sound.
+// Keep pressure at full precision. A Float32 can round a steady pedal
+// just below the brake lamp threshold up across it.
+const controls=['gear','cut','shiftTime','shiftDirection','exhaust'];
+const measured=['speed','impact','impactSide','scrape','brake'];
+const fields=['s','x','speed','spin','steer','yaw','rpm','latG','longG',
+  'curb','slip','throttle','draft','heading','lateral',
   'omegaFL','omegaFR','omegaRL','omegaRR','spinFL','spinFR','spinRL','spinRR',
   'lockup','wheelspin','understeer','oversteer','beta','yawRate','downforce',
-  'absActive','tcActive','ride','roll','pitch','shock','dirtyAir','manual','shiftTime',
-  'shiftDirection','shiftDenied','limiter','engineBrake','bottoming','energy','drs','eligible',
+  'absActive','tcActive','ride','roll','pitch','shock','dirtyAir','manual','shiftDenied','limiter','engineBrake','bottoming','energy','drs','eligible',
   'deploying','pitting','pitRequested','serviceLeft','wingChange','wingLeft','wingRight','wingDamage','brakeFade','tyreWarning','slipFront','slipRear','stops','tyreCode','replacementCode','pitCode'];
 const tyreNames=['','Soft','Medium','Hard','Wet'];
 const pitPhases=['','entry','lane','service','exit','merge','queue'];
 const channels=['loads','travel','temps','wear','skid','spinSlip','brakeTemp','flat','thump','deflection','toe','bent','utilisation'];
-const discrete=new Set(['gear','absActive','tcActive','manual','shiftDirection','limiter','drs','eligible','deploying','pitting','pitRequested','wingChange','wingLeft','wingRight','wingDamage','stops','tyreCode','replacementCode','pitCode']);
+const discrete=new Set(['absActive','tcActive','manual','limiter','drs','eligible','deploying','pitting','pitRequested','wingChange','wingLeft','wingRight','wingDamage','stops','tyreCode','replacementCode','pitCode']);
 const circle=2*Math.PI;
 export class Recorder {
   constructor(race){
@@ -28,7 +31,8 @@ export class Recorder {
     // The pose cadence is too slow for a short scrape or the instant
     // speed change at impact. Keep those channels at the simulation rate.
     this.tickTimes=new Float64Array(capacity*stride);
-    this.contacts=new Float64Array(this.tickTimes.length*4*race.cars.length);
+    this.contacts=new Float64Array(this.tickTimes.length*measured.length*race.cars.length);
+    this.controls=new Float32Array(this.tickTimes.length*controls.length*race.cars.length);
     this.cuts=new Float64Array(capacity);
     this.length=this.tick=0;
     this.surfaces=[];
@@ -43,12 +47,11 @@ export class Recorder {
   contact(race){
     const index=(this.tick-1)%this.tickTimes.length;
     this.tickTimes[index]=race.time;
-    let i=index*4*race.cars.length;
+    let j=index*controls.length*race.cars.length;
+    let i=index*measured.length*race.cars.length;
     for(const c of race.cars){
-      this.contacts[i++]=c.speed;
-      this.contacts[i++]=c.impact;
-      this.contacts[i++]=c.impactSide;
-      this.contacts[i++]=c.scrape;
+      for(const k of controls)this.controls[j++]=c[k]??0;
+      for(const k of measured)this.contacts[i++]=c[k];
     }
   }
   // Pause or recovery can update the latest state between regular
@@ -108,7 +111,8 @@ export class Recorder {
     const n=this.tickTimes.length;
     let tick=this.poseTicks[a%capacity];
     while(tick+1<this.tick&&this.tickTimes[(tick+1)%n]<=t)tick++;
-    let sample=tick%n*4*this.replay.cars.length;
+    let control=tick%n*controls.length*this.replay.cars.length;
+    let sample=tick%n*measured.length*this.replay.cars.length;
     a%=capacity;
     const blend=a===b?0:Math.min(1,Math.max(0,(t-this.times[a])/(this.times[b]-this.times[a])));
     // A manual reset can teleport the player across several lanes in
@@ -117,6 +121,8 @@ export class Recorder {
     this.replay.recoveryTime=t>=cut?cut:this.cuts[a];
     let i=a*this.interval,j=b*this.interval;
     for(const c of this.replay.cars){
+      for(const k of controls)c[k]=this.controls[control++];
+      c.exhaust=!!c.exhaust;
       const jump=snap&&c.id===0;
       const mix=jump?Number(t>=cut):blend;
       for(const key of fields){
@@ -132,10 +138,7 @@ export class Recorder {
         }
         c[key]=discrete.has(key)?(mix<.5?x:y):x+diff*mix;
       }
-      c.speed=this.contacts[sample++];
-      c.impact=this.contacts[sample++];
-      c.impactSide=this.contacts[sample++];
-      c.scrape=this.contacts[sample++];
+      for(const k of measured)c[k]=this.contacts[sample++];
       c.pitPhase=pitPhases[c.pitCode]||'';
       c.compound=tyreNames[c.tyreCode]||'';
       c.replacement=tyreNames[c.replacementCode]||'';

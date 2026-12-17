@@ -40,8 +40,8 @@ function makeCar(scene,id,settings,{sample,rampAngle}){
     number:model.name.split('#').pop(),model:getChassis(settings.chassis).code,
     scale:player&&settings.quality>1?1:player?.5:.25
   });
-  const helmet=createHelmet(player?settings.livery:0);
-  model.add(helmet);
+  const helmet=player?createHelmet(settings.livery):model.userData.driver;
+  if(player)model.add(helmet);
   const contacts=[];
   model.traverse(o=>{if(o.renderOrder===-1)contacts.push(o)});
   const travel=[0,0,0,0],rolling={};
@@ -52,6 +52,8 @@ function makeCar(scene,id,settings,{sample,rampAngle}){
     model.rotation.set(c.pitch,yaw-c.heading,c.bank,'YXZ');
     const spin=(c.gear===-1?-1:1)*c.speed/.36;
     rolling.omegaFL=rolling.omegaFR=rolling.omegaRL=rolling.omegaRR=spin;
+    rolling.brake=c.air?0:(c.brakeLamp??c.brake);
+    rolling.exhaust=c.air?0:c.exhaust;
     // Keep tyre contact planted through suspension dive, roll and touchdown.
     const grade=rampAngle(c.s);
     for(let j=0;j<4;j++)travel[j]=c.air?-.03:clamp(

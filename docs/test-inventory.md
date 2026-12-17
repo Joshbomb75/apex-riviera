@@ -35,6 +35,7 @@ Every row runs in `npm test` locally and in the **regression** job of Security C
 | A held turn blocked by lane guidance, overbraking, barrier gains, bad glances, pair impulses, squeezes, pileups or unsafe recoveries | [handling](../tests/handling.mjs), [contact](../tests/contact.mjs), [sport10](../tests/sport10.mjs), [spin-recovery](../tests/spin-recovery.mjs) |
 | Draft, overtakes, DRS, hybrid energy, wing damage, traffic at pit entry, service, warnings and time penalties | [racecraft](../tests/racecraft.mjs), [damage](../tests/damage.mjs), [stewards](../tests/stewards.mjs) |
 | Practice and qualifying eligibility, wrong grid or season, interrupted Tour scoring and standings | [weekend](../tests/weekend.mjs), [championship](../tests/championship.mjs), [world-tour](../tests/world-tour.mjs) |
+| Rear brake and rain lamps, loaded shifts and recorded exhaust timing on pavement and through transformations | [rear-signals](../tests/rear-signals.mjs) |
 | Racing line scope, tyre grip, legal entry and exit, braking cues, lap seam and record integrity | [practice-line](../tests/practice-line.mjs) |
 | Time trial sector totals, stale ghosts, setup changes on the crossing step, weather comparisons or unbounded history | [lab](../tests/lab.mjs) |
 | Gearbox, braking, tyre or steering choices change at launch or touchdown, a rejected shift disappears on replay, or pavement contact breaks on a special course | [transform-driving](../tests/transform-driving.mjs), [special-reverse](../tests/special-reverse.mjs), [pavement](../tests/pavement.mjs) |
@@ -335,6 +336,14 @@ One 4.12.4 draft overwrote consecutive service frames. Another let a Race setup 
 The 4.13.0 timings above use the first candidate. That build could leave the results view turned sideways if the driver held or just released the right stick at the flag. The corrected final draw centres the view. All files in the three timed Node commands are unchanged.
 
 After building, run `node tests/hud-integration.mjs`. With Race cinematics off, repeat both stick inputs at the end of a Grand Prix and in qualifying. The HUD test checks the session, the look input before and at the flag, and that a saved Full lap guide stays hidden. Check the camera view in the [offline game](playtests/4.13.0.md#repeat-the-checks) too.
+
+## Combined 4.13.2 playtest
+
+The [driver route](playtests/4.13.2.md) covers both 4.13.1 and 4.13.2. Retain the 97 default files from 4.13.0 and both quick selections. The following checks complement each other.
+
+- Run `node --test --test-isolation=none tests/chassis.mjs tests/rear-signals.mjs`. Check for gaps with the chassis on all three cars and with the wheels at both limits. A duplicate helmet or a frozen head on a reverse seek must fail. Swap the braking car and repeat in rain. Keep full pedal precision near the lamp threshold. Include a rejected shift, reverse, jet propulsion, a landing and two downshifts close enough to merge into one flash.
+- Run `node --test --test-isolation=none tests/film.mjs tests/flight-replay.mjs tests/orbit-replay.mjs tests/dive-replay.mjs` for the recording windows, memory limits, contacts and control transitions. The new per-tick checks include a single replay interval containing both a gear change on landing and a subsequent upshift.
+- After building, run `node tests/countdown-play.mjs` to compare the grid sequence, paired lights, rain, material uniforms and bridge stations. Run `node tests/dive-audio.mjs` to check the bow and two drain sounds, silence and replay behaviour in the rendered mix. These browser checks run in the package job. Repeat the moving night views, both dive routes and stereo listening separately.
 
 ## Keeping the inventory current
 
