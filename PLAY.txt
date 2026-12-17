@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 4.13.0 | Offline
+Windows x64 | 4.13.2 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -707,6 +707,11 @@ Switch Replay music on for a quieter half-time arrangement. Pausing
 stops both music and race sounds. Vehicle, traffic and environmental
 sounds follow the replay speed. Set Music volume to 0% to silence the
 soundtrack.
+
+READING THE CAR AHEAD
+On the road, watch the two strips on the rear wing. They brighten
+under braking. The lower light in the middle pulses in rain. A brief
+flash at the exhaust can accompany a gear change under load.
 
 INSTANT REPLAY
 Choose Settings > Camera & seat > Replay start > Chase for a steady

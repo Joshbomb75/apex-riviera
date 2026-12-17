@@ -2,7 +2,7 @@ import {gridTone} from '../countdown.js'
 import {pinStrike} from '../cabin.js'
 // Airborne sound is attenuated through the pressure canopy. Pump vibration
 // and turbulent water coupled into the hull bypass the exterior low-pass.
-import {pressure,cavitation,wakeAt} from './hydrodynamics.js'
+import {wakeAt} from './hydrodynamics.js'
 import {RaceAudio} from '../audio.js'
 import {length} from './course.js'
 
@@ -125,7 +125,7 @@ export class DiveAudio{
       sea:mix.loop(seaBuffer(ctx),'lowpass',1560,.35,0,mix.limiter),
       shear:mix.loop(mix.hiss,'bandpass',572,1.2,2.38,shearPan),
       motor:mix.loop(pump,'lowpass',670,0,0,mix.limiter),
-      bubbles:mix.loop(bubbleBuffer(ctx),'lowpass',1080,.35,0,mix.limiter),
+      bubbles:bubbleBuffer(ctx),
       rush:mix.loop(mix.hiss,'lowpass',216,.48,.44,mix.limiter),
       servo:mix.loop(mix.gears.source.buffer,'lowpass',1630,.13,.12,mix.limiter),
       wake:mix.loop(mix.hiss,'bandpass',1400,.83,1.65,mix.limiter),
@@ -165,18 +165,18 @@ export class DiveAudio{
 
   wash(entering,p){
     const {hiss,hit}=this.mix
-    const bubbles=this.cabin.bubbles.source.buffer
+    const {bubbles}=this.cabin
     const force=.36+.64*clamp(hypot(p.speed/65,p.vertical/11))
-    // A broad bow slap collapses into muffled bubbles as the seal goes
-    // under. On exit the two outboard drains clear a little out of phase.
+    // Only the bow and the two staggered drains release air pockets.
+    // Let the jets, wake and current carry the submerged passage.
     if(entering){
       this.pulse(hit,.58,.41*force,0,.006,.45,850,156)
       this.pulse(hiss,.86,.64*force,0,.062,1.39,5700,223)
-      this.pulse(bubbles,.73,1.27*force,-.24,.093,1.85,2260,741,.044)
+      this.pulse(bubbles,.73,.54*force,-.24,.053,.60,2260,741,.044)
     }else{
       this.pulse(hiss,1,.56*force,0,.12,1.44,375,4980)
       for(const side of [-1,1]){
-        this.pulse(bubbles,1+.13*side,.92*force,.63*side,.082,2.6,1070,3800,.19+.083*side)
+        this.pulse(bubbles,1+.13*side,.38*force,.63*side,.046,.58,1070,3800,.14+.061*side)
       }
     }
   }
@@ -274,7 +274,7 @@ export class DiveAudio{
     }
     const t=mix.ctx.currentTime
     const set=(param,value,tau=.047)=>param.setTargetAtTime(value,t,live?tau:.009)
-    const {seal,outside,motor,bubbles,rush,servo,wake,passing,pan,sea,shear,shearPan}=this.cabin
+    const {seal,outside,motor,rush,servo,wake,passing,pan,sea,shear,shearPan}=this.cabin
     const water=clamp((p.depth-.15)/1.17)
     const closed=p.canopy*(view===0?1:.49)
     set(seal.frequency,18000*.092**closed*.18**water)
@@ -292,7 +292,7 @@ export class DiveAudio{
     const load=p.air?clamp(p.thrust+.78*p.reverse+.26*hypot(p.jetX,p.jetY)):0
     const flow=clamp((p.air?hypot(-p.vz-p.current,p.vx,p.vertical):p.speed)/62)
     const across=clamp(hypot(p.vx,p.vertical)/12)
-    const collapse=cavitation(p),current=clamp(p.current/1.1)
+    const current=clamp(p.current/1.1)
     let eddies=p.air?p.turbulence||0:0
     if(race.replay&&p.air){
       for(const c of race.cars)eddies=clamp(eddies+(wakeAt(p,c,c.s-p.s,race.time)?.amount||0))
@@ -300,9 +300,6 @@ export class DiveAudio{
     set(motor.gain.gain,p.jets*(.056+.18*water+.54*load),.082)
     set(motor.source.playbackRate,(.73+.62*load+.16*flow)*playback,.143)
     set(motor.filter.frequency,435+load*680-154*depth)
-    set(bubbles.gain.gain,water*(.09+.17*flow+.55*collapse+.28*eddies+.31*p.reverse))
-    set(bubbles.source.playbackRate,(.79+.23*load+.15*across)*playback)
-    set(bubbles.filter.frequency,(1130+collapse*1210)/pressure(p.y)**.18)
     set(rush.gain.gain,water*(.13+.5*flow+.26*load+.26*current))
     set(rush.source.playbackRate,(.69+.37*flow)*playback)
     set(rush.filter.frequency,125+220*flow+80*eddies-91*depth)

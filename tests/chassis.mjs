@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { Color, Matrix4, Quaternion, Raycaster, Vector3 } from 'three';
 import assert from 'node:assert/strict';
 import { headMotion, headNod } from '../src/helmet.js';
 import { chassis, liveries, getChassis, getLivery } from '../src/constructor.js';
@@ -64,6 +65,95 @@ test('distinct single-seater body meshes have a functional DRS flap and mirror p
     assert.ok(flap.rotation.x>0 && flap.rotation.x<open);
   }
   assert.equal(counts.size,chassis.length);
+}));
+
+test('six front links meet the nose and track each upright at full lock and full travel',()=>withCanvas(()=>{
+  for(const car of [...chassis.map((_,i)=>createCar(0,true,0,i)),createCar(0x0fe2c7,false,1)]){
+    const arms=car.getObjectByName('Carbon suspension links')??car.getObjectByName('Articulated wishbones and uprights');
+    const shell=car.children.filter(m=>m.isMesh&&!m.isInstancedMesh&&!m.material.transparent);
+    const joints=[],matrix=new Matrix4();
+    for(let i=0;i<arms.count;i++){
+      arms.getMatrixAt(i,matrix);
+      const base=new Vector3().applyMatrix4(matrix);
+      if(base.z>-.8||Math.abs(base.x)>.4)continue;
+      const hub=car.getObjectByName(base.x<0?'FL upright':'FR upright');
+      const tip=new Vector3(0,1,0).applyMatrix4(matrix);
+      // Cast inwards along the arm, stopping short of the bearing centre.
+      // The arm must pass through real bodywork before it can end.
+      const ray=new Raycaster(tip,base.clone().sub(tip).normalize(),0,base.distanceTo(tip)-.003);
+      assert.ok(ray.intersectObjects(shell,false).some(hit=>Math.abs(hit.point.x)<.30),
+        car.name+' detached at '+base.toArray().join(', '));
+      joints.push({i,base,hub,local:hub.worldToLocal(tip)});
+    }
+    for(const side of [-1,1])assert.equal(joints.filter(j=>Math.sign(j.base.x)===side).length,6);
+    for(const steer of [-.44,0,.44])for(const stroke of [-.062,.062]){
+      const travel=[stroke,-stroke,0,0];
+      car.userData.update(steer,1,2,{bent:[1,.4,0,0],toe:[-.035,.035,0,0]},travel);
+      const nuts=[];
+      for(const {i,base,hub,local} of joints){
+        arms.getMatrixAt(i,matrix);
+        assert.ok(base.equals(new Vector3().applyMatrix4(matrix)));
+        // At 88% of the span the exposed locknuts must pass one another
+        // before the arms converge into the common upright bearings.
+        const nut=new Vector3(0,.88,0).applyMatrix4(matrix);
+        for(const other of nuts)assert.ok(nut.distanceTo(other)>.030,car.name+' crossing arms');
+        nuts.push(nut);
+        const tip=hub.worldToLocal(new Vector3(0,1,0).applyMatrix4(matrix));
+        assert.ok(tip.distanceTo(local)<1e-6);
+        assert.ok(Math.abs(tip.x)>.154&&Math.abs(tip.x)<.19,'link should meet inner hub face');
+      }
+    }
+  }
+}));
+
+test('every rival has one team-coloured moving helmet with a visor and a seated harness',()=>withCanvas(()=>{
+  const colors=[0x0fe2c7,0xffb815,0x2a75f0,0xfafcfc,0xb254ff,0xfe2862];
+  const visors=new Set();
+  for(const [i,color] of colors.entries()){
+    const car=createCar(color,false,i+1,2,7);
+    const driver=car.getObjectByName('Driver'),helmet=car.getObjectByName('Helmet');
+    assert.ok(driver&&helmet,car.name);
+    const painted=mesh=>{
+      const attr=mesh.geometry.attributes.color;
+      for(let j=0;j<attr.count;j++)if(new Color().fromBufferAttribute(attr,j).getHex()===color)return true;
+      return false;
+    };
+    assert.ok(driver.children.some(m=>m.isMesh&&painted(m)),'harness');
+    assert.ok(helmet.children.some(painted),'helmet stripes');
+    const visor=helmet.children.find(m=>m.material.roughness<.1&&m.material.metalness>.5);
+    assert.ok(visor,'missing visor');
+    assert.equal(visor.material.vertexColors,true,'reuse the bodywork shader in the mirrors');
+    assert.ok(visor.geometry.attributes.color.array.every(x=>x===1),'preserve the visor tint');
+    visors.add(visor.material.color.getHex());
+    // Detect a second head baked into the static monocoque.
+    for(const mesh of car.children.filter(m=>m.isMesh&&!m.isInstancedMesh)){
+      const p=mesh.geometry.attributes.position;
+      for(let j=0;j<p.count;j++)if(p.getY(j)>.93&&p.getZ(j)>.04&&p.getZ(j)<.45)
+        assert.ok(Math.abs(p.getX(j))>.18,'duplicate driver');
+    }
+    const pose={steer:.44,latG:4.5};
+    car.userData.update(.44,0,2,pose);
+    const head=()=>helmet.getWorldQuaternion(new Quaternion());
+    const left=head();
+    pose.steer=-.44;
+    car.userData.update(-.44,0,3,pose);
+    assert.ok(head().angleTo(left)>.5);
+    pose.steer=.44;
+    car.userData.update(.44,0,2,pose);
+    assert.ok(head().angleTo(left)<1e-6,'seek must restore the recorded pose');
+  }
+  assert.equal(visors.size,colors.length);
+}));
+
+test('contact shadows use the same vertex colours as rear lamp halos in the mirrors',()=>withCanvas(()=>{
+  for(const car of [createCar(0xff5d0a,true),createCar(0x0fe2c7,false,1)]){
+    const shadow=car.children.find(m=>m.renderOrder===-1);
+    const halo=car.getObjectByName('Rear lamp halos');
+    assert.equal(shadow.material.vertexColors,halo.material.vertexColors,'share the transparent mirror shader');
+    assert.ok(shadow.geometry.attributes.color.array.every(x=>x===1),'keep contact patches untinted');
+    assert.ok(shadow.material.transparent&&halo.material.transparent);
+    assert.ok(shadow.material.map&&halo.material.map);
+  }
 }));
 
 test('rivals sharing a wheel geometry can change tyre compounds independently',()=>withCanvas(()=>{

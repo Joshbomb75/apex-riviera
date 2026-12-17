@@ -29,7 +29,24 @@ try{
     const race=new Sound.DiveRace({solo:false}),audio=new Sound.DiveAudio()
     const phases=[],clip=window.clip=new Sound.FlightReplay()
     let error='',outside=0,peak=0
+    // Observe actual Web Audio sources, including a loop created on start.
+    const sources=[],bursts=[]
+    const make=ctx.createBufferSource.bind(ctx)
+    ctx.createBufferSource=()=>{
+      const source=make()
+      sources.push(source)
+      return source
+    }
     audio.start()
+    const bubbles=audio.cabin.bubbles.source?.buffer??audio.cabin.bubbles
+    const pulse=audio.pulse.bind(audio)
+    audio.pulse=(buf,...args)=>{
+      if(buf===bubbles){
+        const [,level,pan,,duration,,,delay]=args
+        bursts.push({enter:race.player.depth>1,level,pan,duration,delay})
+      }
+      pulse(buf,...args)
+    }
     function drive(frame){
       const p=race.player
       const coast=p.air&&p.s>850&&p.s<945
@@ -71,12 +88,17 @@ try{
       const arr=new Uint8Array(samples.buffer)
       for(let i=0;i<arr.length;i+=4096)bytes+=String.fromCharCode(...arr.subarray(i,i+4096))
     }
+    const loops=sources.filter(s=>s.buffer===bubbles).map(s=>s.loop)
     audio.dispose()
-    return {outside,peak,rms,pcm:btoa(bytes)}
+    return {outside,peak,rms,loops,bursts,pcm:btoa(bytes)}
   },!!process.env.PCM)
   console.log(result)
   if(process.env.PCM)writeFileSync(process.env.PCM,Buffer.from(pcm,'base64'))
   const {outside,peak,rms}=result
+  assert.deepEqual(result.loops,[false,false,false],'one bow burst and two drains, no continuous loop')
+  assert.deepEqual(result.bursts.map(b=>b.enter),[true,false,false])
+  assert.ok(result.bursts.every(b=>b.level>0&&b.level<.65&&b.duration>0&&b.delay+b.duration<.9))
+  assert.ok(result.bursts[1].pan<0&&result.bursts[2].pan>0&&result.bursts[1].delay<result.bursts[2].delay)
   assert.ok(peak>.12&&peak<.9)
   assert.ok(outside<.00001&&rms.muted<.00001)
   assert.ok(rms.approach>.02&&rms.return>.02&&rms.waterline>.01)
@@ -90,12 +112,13 @@ try{
     const resume=ctx.resume.bind(ctx)
     ctx.resume=()=>{}
     window.AudioContext=function(){return ctx}
-    const audio=new Sound.DiveAudio(),crossings=[]
+    const audio=new Sound.DiveAudio(),crossings=[],bursts=[]
     audio.start()
     let error='',flex=0,current=0,seal=Infinity,half=0,quarter=0
     const pulse=audio.pulse.bind(audio),wash=audio.wash.bind(audio)
     audio.pulse=(buffer,...args)=>{
       if(buffer===audio.cabin.flex)flex++
+      if(buffer===audio.cabin.bubbles)bursts.push(ctx.currentTime)
       pulse(buffer,...args)
     }
     audio.wash=(entering,p)=>{crossings.push(entering);wash(entering,p)}
@@ -124,11 +147,13 @@ try{
       return Math.sqrt(power/(2*hz*(b-a)))
     }
     audio.dispose()
-    return {crossings,flex,current,seal,half,quarter,road:rms(0,1),water:rms(5,11),
+    return {crossings,bursts,flex,current,seal,half,quarter,road:rms(0,1),water:rms(5,11),
       paused:rms(18.5,19),slow:rms(19,20),return:rms(20,21)}
   })
   console.log({replay})
   assert.deepEqual(replay.crossings,[true,false])
+  assert.equal(replay.bursts.length,3)
+  assert.ok(replay.bursts.every(t=>t<17),'no bubbles on a replay cut or resume')
   assert.ok(replay.flex>=3&&replay.flex<=6&&replay.current>.1&&replay.seal<320)
   assert.ok(replay.road>.01&&replay.water>.01&&replay.slow>.01&&replay.return>.01)
   assert.ok(replay.half>1.8*replay.quarter&&replay.quarter>.1)

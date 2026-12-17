@@ -4,6 +4,12 @@
 
 The controls, menu names and images below describe the builds in which they appeared. For the current controls, see [PLAY.txt](../PLAY.txt).
 
+## [4.13.2 · Follow the brake lights](../releases/4.13.2.md)
+
+Start a Grand Prix in night rain at Port Azur. Watch the two brake lights on a rival’s rear wing and the separate rain light below. In Garage, compare the suspension on all three chassis. At Borealis Sound, listen for passing cars in the Ice Slot and the Current Channel.
+
+[Windows release and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.13.2) · [Security checks](../releases/checks/4.13.2.md)
+
 ## [4.13.0 · Find your racing line](../releases/4.13.0.md)
 
 Start a **Time trial** at Port Azur and choose **Settings → Driving aids → Racing line → Full lap**. Brake at the red double bars, coast at the amber diamonds and feed in power at the mint chevrons. Switch to **Corners** for the next lap, then try the same turns from memory. The guide also works in Practice on all three road circuits.

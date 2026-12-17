@@ -1,0 +1,221 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {Group,Texture} from 'three'
+import {rearSignals} from '../src/rearSignals.js'
+import {transmission,resetTransmission,selectDirection} from '../src/transmission.js'
+import {Session,step} from '../src/session.js'
+import {createTrack} from '../src/track.js'
+import {Recorder} from '../src/film.js'
+import {FlightReplay} from '../src/flight/replay.js'
+import {CanyonRace} from '../src/flight/race.js'
+import {OrbitRace} from '../src/orbit/race.js'
+import {DiveRace} from '../src/dive/race.js'
+
+function signals(id,cell=new Texture(),flare=new Texture()){
+  const car=new Group(),draw=rearSignals(car,cell,flare,id)
+  const leds=car.getObjectByName('Rear lamp lenses').geometry.attributes.color
+  const glow=car.getObjectByName('Rear lamp halos').geometry.attributes.color
+  const flame=car.getObjectByName('Exhaust flame')
+  const levels=()=>[0,4,8].map(i=>[leds.getX(i),glow.getX(i)])
+  return {draw,levels,flame}
+}
+
+test('a braking car lights both endplates independently of the centre rain signal and its neighbours',()=>{
+  const cell=new Texture(),flare=new Texture()
+  const cars=[0,1,2].map(i=>signals(i,cell,flare))
+  for(const wet of [false,true]){
+    for(const c of cars)c.draw(null,3,wet)
+    const off=cars.map(c=>c.levels())
+    for(const driver of [1,0,2]){
+      const car=cars[driver]
+      car.draw({brake:.2},3,wet)
+      const [left,right,rain]=car.levels()
+      assert.deepEqual(left,right)
+      assert.ok(left[0]>off[driver][0][0]*3 && left[1]>off[driver][0][1]*3)
+      assert.deepEqual(rain,off[driver][2])
+      for(const other of cars)if(other!==car)assert.deepEqual(other.levels(),off[cars.indexOf(other)])
+      car.draw({brake:.002},3,wet)
+      assert.deepEqual(car.levels(),off[driver])
+      car.draw({brake:0},3.3,wet)
+      assert.equal(car.levels()[2][1]!==rain[1],wet)
+      car.draw(null,3,wet)
+    }
+  }
+})
+
+test('the gearbox latches one short pulse on a loaded change or high-rev downshift blip',()=>{
+  const p={speed:24,beta:0,omegaRL:0,omegaRR:0,throttle:1,power:1}
+  resetTransmission(p)
+  const {draw,flame}=signals(0)
+  assert.equal(flame.visible,false)
+  const change=shift=>{
+    const pulses=[]
+    for(let i=0;i<24;i++){
+      transmission(p,step,true,i?0:shift)
+      draw(p,i*step,false)
+      if(flame.visible)pulses.push(i)
+    }
+    return pulses
+  }
+  const pulse=Array.from({length:12},(_,i)=>i)
+  assert.deepEqual(change(1),pulse)
+  p.speed=33
+  assert.deepEqual(change(-1),[])
+  assert.ok(p.shiftDenied>0&&p.gear===2)
+  p.throttle=0
+  p.speed=26
+  assert.deepEqual(change(-1),pulse.slice(0,8))
+  assert.deepEqual(change(1),[])
+  p.speed=7
+  assert.deepEqual(change(-1),[])
+  p.speed=0
+  assert.ok(selectDirection(p,{manual:true,throttle:0,shift:-1}))
+  p.throttle=1
+  p.speed=7
+  assert.deepEqual(change(1),[])
+  assert.equal(p.gear,-1)
+})
+
+test('wet and dry road replays keep gear engagement, lamps and flame on the live tick through reverse seeks',()=>{
+  for(const wet of [false,true]){
+    const race=new Session(createTrack(),false,wet)
+    race.countdown=0
+    const tape=new Recorder(race.race),states=[],cars=race.race.cars
+    const rigs=cars.map(c=>signals(c.id))
+    const input={throttle:1,steer:0,brake:0,assist:true,tc:true,abs:true}
+    for(let i=1;i<=940;i++){
+      input.brake=+(i===333||i>880)
+      race.tick(input,{beep(){}})
+      tape.record(race.race)
+      states.push({t:race.race.time,cars:cars.map(c=>[c.gear,c.exhaust,c.brake>.05,c.shiftTime])})
+    }
+    assert.ok(states.some(s=>s.cars[0][1])&&states.some(s=>s.cars[1][1]))
+    assert.ok(states.some(s=>s.cars[0][2]&&!s.cars[1][2]))
+    for(const {t,cars:expected} of states.reverse()){
+      const frame=tape.at(t)
+      for(const [i,[gear,flash,braking,shiftTime]] of expected.entries()){
+        const c=frame.cars[i],rig=rigs[i]
+        rig.draw(c,t,wet)
+        assert.equal(c.gear,gear)
+        assert.ok(Math.abs(c.shiftTime-shiftTime)<1e-7)
+        assert.equal(rig.flame.visible,flash)
+        assert.equal(rig.levels()[0][0]>1,braking)
+      }
+    }
+  }
+})
+
+test('takeoff and jet propulsion clear the road signals on all four special routes, including between poses',()=>{
+  for(const [course,Simulation] of [['canyon',CanyonRace],['fjord',CanyonRace],['orbit',OrbitRace],['dive',DiveRace]]){
+    const race=new Simulation({course}),tape=new FlightReplay(),rows=[]
+    race.countdown=0
+    tape.record(race)
+    for(let i=1;i<=2000;i++){
+      race.tick(step,{throttle:1,brake:+(i>=394&&i<=399),shift:race.player.air?1:0})
+      tape.record(race)
+      rows.push({time:race.time,cars:race.cars.map(c=>[c.air,c.exhaust,c.brake>.05])})
+      if(race.player.air&&rows.at(-40)?.cars[0][0])break
+    }
+    assert.ok(race.player.air,course)
+    for(const id of [0,1])assert.ok(rows.some(row=>row.cars[id][1]),course)
+    for(const {time,cars} of rows.reverse()){
+      for(const t of [time,time+step*.5]){
+        const frame=tape.at(t)
+        for(const [i,[air,flash,braking]] of cars.entries()){
+          const c=frame.cars[i]
+          assert.equal(c.air,air)
+          assert.equal(c.exhaust,flash)
+          if(air)assert.equal(flash,false)
+          else assert.equal((c.brakeLamp??c.brake)>.05,braking)
+        }
+      }
+    }
+  }
+})
+
+test('a wet Borealis landing selects second before a rival shifts back to third in the same replay interval',()=>{
+  const race=new DiveRace({wet:true}),tape=new FlightReplay(),nearRamp=[]
+  race.countdown=0
+  tape.record(race)
+  for(let i=1;i<=4100;i++){
+    race.tick(step,{throttle:1,pitch:race.player.gates?0:-1})
+    tape.record(race)
+    if(i>=3968){
+      const {air,gear,exhaust}=race.cars[1]
+      nearRamp.push({time:race.time,air,gear,exhaust})
+    }
+  }
+  const contact=nearRamp.findIndex(c=>!c.air)
+  assert.ok(contact>0)
+  assert.deepEqual(nearRamp.slice(contact-1,contact+3).map(c=>[c.gear,c.exhaust]),
+    [[3,false],[2,false],[2,false],[3,true]])
+  for(const {time,air,gear,exhaust} of nearRamp.reverse()){
+    const c=tape.at(time).cars[1]
+    assert.equal(c.air,air)
+    assert.equal(c.gear,gear)
+    assert.equal(c.exhaust,exhaust)
+  }
+})
+
+test('the last partial pose can cut a pulse short without erasing it or carrying it into a restart',()=>{
+  const race=new CanyonRace({solo:true}),tape=new FlightReplay()
+  tape.record(race)
+  race.time=step
+  Object.assign(race.player,{gear:2,exhaust:true})
+  tape.record(race)
+  assert.equal(tape.at(Infinity).player.exhaust,true)
+  assert.equal(tape.at(step-1e-10).player.exhaust,false)
+  tape.record(new CanyonRace({solo:true}))
+  assert.equal(tape.at(Infinity).player.exhaust,false)
+})
+
+test('a steady five percent pedal does not cross the lamp threshold when replayed',()=>{
+  const session=new Session(createTrack(),true),tape=new Recorder(session.race)
+  const lamp=signals(0),samples=[]
+  session.countdown=0
+  for(let i=0;i<480;i++){
+    const brake=i<180?0:i<360?.05:i<420?.051:.049
+    session.tick({throttle:+(i<180),steer:0,brake,assist:false},{beep(){}})
+    tape.record(session.race)
+    samples.push({time:session.race.time,lit:session.player.brake>.05})
+  }
+  assert.equal(samples[359].lit,false)
+  assert.equal(samples[419].lit,true)
+  assert.equal(samples[479].lit,false)
+  for(const {time,lit} of samples){
+    lamp.draw(tape.at(time).cars[0],time,false)
+    assert.equal(lamp.levels()[0][0]>1,lit)
+  }
+})
+
+test('rapid automatic downshifts in dry Canyon give four distinct exhaust blips',()=>{
+  const race=new CanyonRace(),tape=new FlightReplay()
+  race.countdown=0
+  tape.record(race)
+  const drops=[],trail=[]
+  let prev=0,lit=false
+  for(let tick=1;tick<=5308;tick++){
+    race.tick(step,{throttle:1})
+    tape.record(race)
+    const c=race.cars[2]
+    if(tick>=5248)trail.push([tick,race.time,c.gear,c.exhaust])
+    if(tick>=5251&&c.gear<prev){
+      assert.ok(!lit&&c.exhaust)
+      drops.push([c.gear,race.time,tick])
+    }
+    prev=c.gear
+    lit=c.exhaust
+  }
+  assert.deepEqual(drops.map(([gear])=>gear),[5,4,3,2])
+  for(const [tick,time,gear,hot] of trail.reverse()){
+    const c=tape.at(time).cars[2]
+    assert.equal(c.gear,gear)
+    assert.equal(c.exhaust,hot)
+    assert.equal(hot,drops.some(([,,start])=>tick>=start&&tick<start+8))
+  }
+  for(const [,t] of drops.reverse()){
+    for(const delta of [-.5,0,7.5,8.5]){
+      assert.equal(tape.at(t+step*delta).cars[2].exhaust,delta>=0&&delta<8)
+    }
+  }
+})

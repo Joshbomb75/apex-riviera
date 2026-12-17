@@ -33,8 +33,8 @@ export function createOrbitCar(scene,id,settings){
   const model=createCar(primary,player,id,settings.chassis,settings.livery,'orbit');
 
   const pose=createOrbitalKit(model,primary);
-  const helmet=createHelmet(player?settings.livery:0,true);
-  model.add(helmet);
+  const helmet=player?createHelmet(settings.livery,true):model.userData.driver;
+  if(player)model.add(helmet);
   const contacts=[];
   model.traverse(o=>{if(o.renderOrder===-1)contacts.push(o)});
   const travel=[0,0,0,0],rolling={};
@@ -47,6 +47,8 @@ export function createOrbitCar(scene,id,settings){
     model.rotation.set(c.pitch,yaw-c.heading,c.bank-tilt,'YXZ');
     const spin=(c.gear===-1?-1:1)*c.speed/.36;
     rolling.omegaFL=rolling.omegaFR=rolling.omegaRL=rolling.omegaRR=spin;
+    rolling.brake=c.air?0:(c.brakeLamp??c.brake);
+    rolling.exhaust=c.air?0:c.exhaust;
     // Keep tyre contact planted through suspension dive, roll and touchdown.
     for(let j=0;j<4;j++)travel[j]=c.air?-.03:clamp(
       -c.ride+(j<2?-1.63:1.855)*c.pitch+(j%2?-.815:.815)*c.bank,-.062,.062);

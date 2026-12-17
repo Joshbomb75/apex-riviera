@@ -7,7 +7,7 @@ import {bindings} from '../src/keyboard.js'
 import {hudGame} from './hud-browser.mjs'
 
 const html=await hudGame(`
-import {Scene} from 'three';
+import {Scene,Vector3} from 'three';
 import {createTrack} from './track.js';
 import {releaseScene} from './sceneResources.js';
 import {OrbitAudio} from './orbit/audio.js';
@@ -51,6 +51,53 @@ window.gantry=id=>{
     track.setLights(beat);
     return lamps.map(o=>o.material.color.getHex());
   });
+  // Inspect the real wet mesh as well as the grid. A change of light
+  // density must neither move a bridge nor leave a pool under a missing LED.
+  track.setWet(true);
+  const {length,lampOffset,lampSpacing,sample}=track;
+  const banks={azur:77,summit:121,dune:157}[id];
+  const original={azur:153,summit:242,dune:314}[id];
+  const check=(ok,label)=>{if(!ok)throw Error(id+' '+label)};
+  const mesh=name=>scene.getObjectByName(name);
+  const near=(a,b)=>Math.abs(a-b)<1e-6;
+  check(near(lampOffset,length/original*.19)&&near(lampSpacing*banks,length),'lamp origin or lap seam');
+  for(const name of ['Asphalt','Edge lines & kerbs']){
+    const shader={vertexShader:'',fragmentShader:'',uniforms:{}};
+    mesh(name).material.onBeforeCompile(shader);
+    const {spacing,originS}=shader.uniforms;
+    check(spacing.value===lampSpacing&&originS.value===lampOffset,'reflection spacing');
+  }
+  const halo=mesh('Floodlight halos').geometry.attributes.centre;
+  const rain=mesh('Rain in floodlights').geometry.attributes.source;
+  const led=mesh('Floodlight panels').geometry.attributes.position;
+  check(halo.count===2*banks&&rain.count===halo.count&&led.count===12*halo.count,'lamp count');
+  const vertex=(a,i)=>new Vector3().fromBufferAttribute(a,i);
+  for(let i=0;i<halo.count;i++){
+    const {pos,right,up}=sample(lampOffset+Math.floor(i/2)*lampSpacing);
+    pos.addScaledVector(right,i%2?5.35:-5.35).addScaledVector(up,8.6);
+    const middle=vertex(led,i*12+4).lerp(vertex(led,i*12+6),.5);
+    for(const v of [middle,vertex(halo,i),vertex(rain,i)])
+      check(pos.distanceTo(v)<.001,'bank '+i+' out of alignment');
+  }
+  // Fixed stations measured on 4.13.0, in metres. Check the front
+  // and back sign faces together so a sign-width change is harmless.
+  const stations={
+    azur:[85,632,1335,2064],
+    summit:[85,1097.35858,2257.67881,3322.89082,4140.82146],
+    dune:[85,1437.27224,2918.40891,4285.61199,5367.98109]
+  }[id];
+  const signs=mesh('Circuit signage').geometry.attributes.position;
+  check(signs.count===stations.length*8,'missing bridge');
+  for(const [i,s] of stations.entries()){
+    const {pos,up}=sample(s);
+    const center=new Vector3();
+    for(let j=0;j<8;j++)center.add(vertex(signs,8*i+j));
+    check(center.multiplyScalar(1/8).distanceTo(pos.addScaledVector(up,7.83))<.001,'moved bridge '+i);
+    const gap=s-lampOffset;
+    check(Math.abs(gap-Math.round(gap/lampSpacing)*lampSpacing)>5,'bridge clearance '+i);
+  }
+  track.setWet(false);
+  check(!mesh('Floodlights').visible,'daylight floodlights');
   releaseScene(scene);
   return frames;
 };

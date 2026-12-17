@@ -87,10 +87,14 @@ export function createTrack(scene,id='azur') {
     const right = a.right.clone().lerp(b.right,t).normalize()
     return {pos,forward,right,up:right.clone().cross(forward)}
   }
-  // Space the paired banks clear of the four timing bridges.
-  const lampSpacing = length / (id==='azur'?153:Math.round(length/19))
-  const track = {id,name,circuit,elevation:height,bounds,length,width:14,paintEdge:7.14,curvature,sample,turns,lampSpacing,lampOffset:lampSpacing*.19}
-  if (scene) buildCircuit(scene,track)
+  // Keep the original bridge stations and first pole. Port Azur had
+  // 153 banks, so spread 77 evenly to avoid a short gap at the lap seam.
+  const originalBanks = id==='azur'?153:Math.round(length/19)
+  const surveySpacing = length/originalBanks
+  const lampOffset = surveySpacing*.19
+  const lampSpacing = length/Math.round(originalBanks/2)
+  const track = {id,name,circuit,elevation:height,bounds,length,width:14,paintEdge:7.14,curvature,sample,turns,lampSpacing,lampOffset}
+  if (scene) buildCircuit(scene,track,surveySpacing)
   return track
 }
 function texture(w,h,paint,aniso=8) {
@@ -642,7 +646,7 @@ export function pitDividers(scene,track,material){
   }
 }
 
-function buildCircuit(scene,track) {
+function buildCircuit(scene,track,surveySpacing) {
   let seed=371983
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
   const opts={side:THREE.DoubleSide,vertexColors:true}
@@ -961,8 +965,8 @@ function buildCircuit(scene,track) {
       target.quad(start.clone().add(x),end.clone().add(x),end.clone().add(y),start.clone().add(y),col)
     }
   }
-  // Keep each secondary bridge between the nearest pair of flood banks.
-  const bridge=t=>track.lampOffset+(Math.floor((length*t-track.lampOffset)/track.lampSpacing)+.5)*track.lampSpacing
+  // Secondary bridges sit halfway between the original poles.
+  const bridge=t=>track.lampOffset+(Math.floor((length*t-track.lampOffset)/surveySpacing)+.5)*surveySpacing
   const gates=track.id==='azur'?[[85,7],[632,0],[1335,1],[2064,3]]:
     [[85,7],[bridge(.24),0],[bridge(.49),3],[bridge(.72),1],[bridge(.90),3]]
   for(const [s,brand] of gates) {

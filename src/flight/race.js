@@ -39,7 +39,7 @@ function car(id) {
   return {
     id, s:12*id, x:id ? (id%2 ? -3 : 3) : 0, y:0, speed:0,
     heading:0, pitch:0, bank:0, steer:0, spin:0, brake:0, throttle:0,
-    gear:1,manual:false,shiftDenied:0,reverseReady:false,limiter:false,stopReverse:false, rpm:.26, ride:0, shock:0, slip:0, latG:0, longG:0, impact:0,impactSide:0,scrape:0,
+    gear:1,exhaust:false,manual:false,shiftDenied:0,reverseReady:false,limiter:false,stopReverse:false, rpm:.26, ride:0, shock:0, slip:0, latG:0, longG:0, impact:0,impactSide:0,scrape:0,
     air:false, deploy:0, gates:0, stall:false, vertical:0, alpha:0,
     load:0,flex:0,flexRate:0,aileron:0,contactTime:-10,sink:0,
     climb:0, ghost:0, wake:0, wind:0, resets:0, finishTime:null, lap:1, aided:false

@@ -4,9 +4,9 @@
 
 **Slipstream through Port Azur. Unfold your wings over a canyon. Overtake in orbit.**
 
-### [Download APEX Riviera 4.13.0 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.13.0/Apex-Riviera-4.13.0-Windows-x64.zip)
+### [Download APEX Riviera 4.13.2 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.13.2/Apex-Riviera-4.13.2-Windows-x64.zip)
 
-165 MiB · Offline · Keyboard, gamepad or wheel · [Security checks](releases/checks/4.13.0.md)
+165 MiB · Offline · Keyboard, gamepad or wheel · [Security checks](releases/checks/4.13.2.md)
 
 </div>
 
@@ -38,13 +38,13 @@ The game and wheel helper are unsigned, so Windows may show a publisher warning.
 To verify the game ZIP, open PowerShell in the download folder and run
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\Apex-Riviera-4.13.0-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\Apex-Riviera-4.13.2-Windows-x64.zip
 ```
 
-The result should match the [published checksum](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.13.0/Apex-Riviera-4.13.0-Windows-x64.zip.sha256), ignoring letter case.
+The result should match the [published checksum](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.13.2/Apex-Riviera-4.13.2-Windows-x64.zip.sha256), ignoring letter case.
 
 ```text
-fcdff59880bca8d4652cf89ebdb9e0d7f6e4adf38268ce546b2f7c76c33df3f2
+58a91ee3bee4df71e587fa0e8106026ee531da440374c9ef950d7916bb8a0da4
 ```
 
 </details>
@@ -52,6 +52,6 @@ fcdff59880bca8d4652cf89ebdb9e0d7f6e4adf38268ce546b2f7c76c33df3f2
 <details>
 <summary>Release notes and development</summary>
 
-[4.13.0 release notes](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.13.0) · [Release archive](docs/archive.md) · [Build & test](docs/development.md) · [Cloud setup](CLOUD.md) · [Roadmap](ROADMAP.md)
+[4.13.2 release notes](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.13.2) · [Release archive](docs/archive.md) · [Build & test](docs/development.md) · [Cloud setup](CLOUD.md) · [Roadmap](ROADMAP.md)
 
 </details>

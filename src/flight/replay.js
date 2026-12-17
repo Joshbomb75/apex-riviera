@@ -28,8 +28,6 @@ function format(orbit,dive=false) {
     motion.push('jets','depth','wetTyres','covers','fins','current','targetDepth','wheelOmega','impeller')
     transitions.push('route','selection','waterReverse')
   }
-  // Keep the gear channel last for signed wheel interpolation.
-  transitions.push('gear')
   const jets = ['thrust','reverse','jetX','jetY','vx','vz']
   if (dive) jets.push('wetTyres','vertical')
   else jets.push('alpha')
@@ -40,6 +38,14 @@ function format(orbit,dive=false) {
     height:motion.indexOf('y'),deploy:motion.indexOf('deploy'),omega:motion.indexOf('wheelOmega')}
 }
 const wing = format(false), orbit = format(true), dive = format(true,true)
+
+// A 3 → 2 touchdown and a loaded 2 → 3 upshift can both occur between
+// poses. Keep four ticks instead of one transition timestamp. Ratios
+// -1 and 1…8 fit in the low nibble after adding one.
+const brakeBit = 16, exhaustBit = 32
+function driveByte(car) {
+  return (car.gear+1) | (car.brake>.05 ? brakeBit : 0) | (car.exhaust ? exhaustBit : 0)
+}
 
 export class FlightReplay {
   constructor() {
@@ -145,6 +151,10 @@ export class FlightReplay {
     if (tick<1 || tick>3) return
     const frame = previous*3+tick-1
     this.tickTimes[frame] = race.time
+    for (let n=0;n<this.count;n++) {
+      const i = (previous*this.count+n)*4
+      this.controls.fill(driveByte(race.cars[n]),i+tick,i+4)
+    }
     if (!this.burn) return
     for (let n=0;n<this.count;n++) {
       const c = race.cars[n]
@@ -221,8 +231,9 @@ export class FlightReplay {
       // Under 24 MB for the entire five-car field. No references to the
       // road solver, contact patches, live cars or prior races survive.
       // Keep precise transition times in the pose and small signed
-      // values (including reverse gear) separately to fit jet commands.
+      // values separately to fit jet commands.
       this.states = new Int8Array(capacity*this.count*this.format.transitions.length)
+      this.controls = new Uint8Array(capacity*this.count*4)
       this.resets = new Uint32Array(capacity*this.count)
       const samples = 3*capacity
       this.burn = this.format===wing ? null : new Float32Array(samples*this.format.commands)
@@ -275,6 +286,8 @@ export class FlightReplay {
       const jump = last>=0 && (this.resets[previous]!==c.resets ||
         Math.hypot(c.s-data[prev],c.x-data[prev+1],c.y-data[prev+2])>3+130*elapsed)
       this.resets[flag] = c.resets
+      // Seed missing ticks and clear stale values after a wrap or restart.
+      this.controls.fill(driveByte(c),flag*4,flag*4+4)
       previous++
       data[base+cut] = jump ? t : last>=0 ? data[prev+cut] : -1
       let offset = changed
@@ -318,7 +331,7 @@ export class FlightReplay {
     // Never anticipate a command, even one representable value before
     // a sample. Missing ticks retain interpolation between known poses.
     let ticks = 0
-    for (let i=1;i<=3;i++) {
+    for (let i=1;a!==b&&i<=3;i++) {
       const t = this.tickTimes[a*3+i-1]
       if (time>=(Number.isFinite(t)?t:this.times[a]+i/120)) ticks=i
     }
@@ -328,7 +341,9 @@ export class FlightReplay {
       const jump = data[to+cut]
       const f = jump>this.times[a] ? Number(time>=jump) : mix
       const nearest = (f<.5?a:b)*this.count+n
-      const c = {id:this.ids[n],shiftDenied:0}
+      const control = (a*this.count+n)*4
+      const state = this.controls[control+ticks]
+      const c = {id:this.ids[n],shiftDenied:0,gear:(state&15)-1,exhaust:!!(state&exhaustBit)}
       const left = (a*this.count+n)*transitions.length, right = (b*this.count+n)*transitions.length
       const airborne = this.states[left], flying = this.states[right]
       const transition = airborne!==flying
@@ -353,7 +368,7 @@ export class FlightReplay {
           // A fast wheel makes more than a complete turn in one frame.
           // A fast submersible can also have stationary wheels. Recover
           // wraps using axle velocity instead of jet-driven hull speed.
-          const reverse = this.states[left+transitions.length-1]<0
+          const reverse = (this.controls[control]&15)===0
           const expected = omega<0 ? (data[from+speed]+data[to+speed])*.5*span/.36*(reverse?-1:1) :
             (data[from+omega]+data[to+omega])*.5*span
           delta += circle*Math.round((expected-delta)/circle)
@@ -374,6 +389,9 @@ export class FlightReplay {
         c[key] = key==='air'||key==='capture'||key==='waterReverse' ? !!value : value
       }
       if (mix>0 && mix<1) {
+        // Don't anticipate braking between poses, even before tick 1.
+        // Keep interpolated pressure available for flight and instruments.
+        c.brakeLamp = Number(!!(state&brakeBit))
         if (!c.air) this.impacts.readTick(c,n,tickIndex(this.times[a],this.offset)+ticks)
         if (this.burn) this.readJets(c,a,n,ticks,from)
       }

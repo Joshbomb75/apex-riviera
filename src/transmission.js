@@ -15,7 +15,7 @@ export function resetTransmission(c, rolling = false) {
     c.rpm = min(1, max(.26, c.speed / atRedline[c.gear]))
   }
   c.cut = c.shiftTime = c.shiftDirection = c.shiftDenied = c.engineBrake = 0
-  c.manual = c.limiter = false
+  c.manual = c.limiter = c.exhaust = false
   c.reverseReady = c.reverseHeld = c.stopReverse = c.reverseDrive = c.reversing = false
 }
 
@@ -56,6 +56,7 @@ export function selectDirection(c, input) {
 
   // The clutch takes up at rest. Keep the chassis orientation continuous
   // while the *velocity* changes direction, even after a spin into a wall.
+  c.exhaust = false
   c.gear = reverse ? 1 : -1
   c.reverseReady = c.reverseHeld = false
   c.speed = c.yawRate = c.brake = c.throttle = c.shiftDenied = 0
@@ -71,6 +72,10 @@ export function transmission(c, dt, manual, shift) {
   c.manual = manual
   c.cut = max(0, c.cut - dt)
   c.shiftTime = max(0, c.shiftTime - dt)
+  // The automatic can drop a ratio every ten ticks under braking.
+  // Leave a dark gap between blips. Only an accepted shift can relight.
+  const pulse = c.shiftDirection < 0 ? 8/120 : .1
+  if (c.shiftTime <= .14 - pulse + 1e-9 || c.gear < 0) c.exhaust = false
   c.shiftDenied = max(0, c.shiftDenied - dt)
   const v = abs(c.speed * cos(c.beta))
   const driven = abs(.18 * (c.omegaRL + c.omegaRR))
@@ -99,6 +104,9 @@ export function transmission(c, dt, manual, shift) {
     if (manual && change < 0 && max(v, driven) > .995 * atRedline[next]) {
       c.shiftDenied = .6
     } else {
+      // Match the audible dog engagement, under load or during a
+      // high-rev exhaust blip on overrun. Never infer this from input.
+      c.exhaust = v > 5 && (c.throttle > .45 || (change < 0 && v > .6 * atRedline[next]))
       c.gear = next
       c.cut = change > 0 ? .04 : .024
       c.shiftTime = .14
