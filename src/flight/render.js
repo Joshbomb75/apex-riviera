@@ -18,6 +18,7 @@ import {createOptics} from '../optics.js';
 import {createRain} from '../rain.js';
 import {createReflection} from '../reflection.js';
 import {flightCourse} from './course.js';
+import {groundAngles} from './ground.js';
 import {createFjord} from './fjord.js';
 import {createWings} from './wings.js';
 import {createCanyon} from './canyon.js';
@@ -31,7 +32,8 @@ const V=(...p)=>new T.Vector3(...p);
 const up=V(0,1,0);
 const colors=[0xff5d0a,0x0fe2c7,0xffb815,0x2a75f0,0xfafcfc];
 
-function makeCar(scene,id,settings,{sample,rampAngle}){
+function makeCar(scene,id,settings,route){
+  const {sample}=route;
   const player=id===0,primary=player?getLivery(settings.livery).primary:colors[id];
   const model=createCar(primary,player,id,settings.chassis,settings.livery,'flight');
   model.userData.setWet(settings.wet);
@@ -55,9 +57,9 @@ function makeCar(scene,id,settings,{sample,rampAngle}){
     rolling.brake=c.air?0:(c.brakeLamp??c.brake);
     rolling.exhaust=c.air?0:c.exhaust;
     // Keep tyre contact planted through suspension dive, roll and touchdown.
-    const grade=rampAngle(c.s);
+    const grade=groundAngles(route,c);
     for(let j=0;j<4;j++)travel[j]=c.air?-.03:clamp(
-      -c.ride+(j<2?-1.63:1.855)*(c.pitch-grade)+(j%2?-.815:.815)*c.bank,-.062,.062);
+      -c.ride+(j<2?-1.63:1.855)*(c.pitch-grade.pitch)+(j%2?-.815:.815)*(c.bank-grade.bank),-.062,.062);
     model.userData.update(c.steer,c.spin,t,rolling,travel,settings.quality&&!photo.active?settings.blur:0);
     for(const o of contacts)o.visible=!c.air;
     if(c.deploy||open)pose(c.deploy,c.bank,t,c);

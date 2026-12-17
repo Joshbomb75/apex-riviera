@@ -8,7 +8,7 @@ export function coursePlot(route){
   const start=road?85:0
   const path=Array.from({length:n+1},(_,i)=>{
     const s=i*route.length/n,p=route.sample(s)
-    return road?{x:p.pos.x,y:p.pos.z,z:p.pos.y,s}:{x:-p.z,y:p.x,z:route.reference(s).y,s}
+    return road?{x:p.pos.x,y:p.pos.z,z:p.pos.y,s}:{x:-p.z,y:p.x,z:route.id==='canyon'&&s>=route.landing?p.y:route.reference(s).y,s}
   })
   const {minX,maxX,minZ,maxZ}=route.bounds??{
     minX:Math.min(...path.map(p=>p.x)),maxX:Math.max(...path.map(p=>p.x)),

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   length, launch, landing, touchdown, sample, reference, distance, rampAngle,
-  curvature, radius, north, south, gates
+  curvature, radius, north, south, gates, flightCourse
 } from '../src/flight/course.js'
 import {OrbitRace} from '../src/orbit/race.js'
 import {DiveRace} from '../src/dive/race.js'
@@ -18,10 +18,10 @@ function until(race, done, control=()=>flat, seconds=30) {
 }
 
 test('canyon ribbon closes tangentially with a shared lip, gates and landing deck',()=>{
-  near(length,2920+220*Math.PI)
+  near(length,3669.5522287334043)
   for (const [s,x,y,z] of [
     [0,0,0,360],[launch,0,3,0],[landing,0,0,-620],[north,0,0,-1040],
-    [north+Math.PI*radius,220,0,-1040],[south,220,0,420],[-60,0,0,420]
+    [north+Math.PI*radius,220,0,-1040],[south,220,-17.21352982772,420],[-60,0,0,420]
   ]) {
     for (const lap of [-1,0,1,2]) {
       const f = sample(s+lap*length)
@@ -30,8 +30,11 @@ test('canyon ribbon closes tangentially with a shared lip, gates and landing dec
   }
   for (let s=-30;s<length;s+=3) {
     const a = sample(s-.001), b = sample(s+.001), f=sample(s)
-    near((b.x-a.x)/.002,-Math.sin(f.yaw))
-    near((b.z-a.z)/.002,-Math.cos(f.yaw))
+    // The unchanged launch and flight corridor use horizontal station.
+    const scale=s>=north?Math.cos(rampAngle(s)):1
+    near((b.x-a.x)/.002,-Math.sin(f.yaw)*scale)
+    near((b.z-a.z)/.002,-Math.cos(f.yaw)*scale)
+    if(s>=north)near((b.y-a.y)/.002,Math.sin(rampAngle(s)))
     near(f.curvature,curvature(s))
   }
   near((reference(launch+.001).y-reference(launch-.001).y)/.002,Math.tan(rampAngle(launch)))
@@ -42,6 +45,109 @@ test('canyon ribbon closes tangentially with a shared lip, gates and landing dec
     assert.ok(gate.y>gate.radius)
   }
   assert.deepEqual(reference(touchdown),{x:0,y:0})
+})
+
+test('Canyon keeps the full runway, links opposite bends and climbs through a late apex',()=>{
+  const {turns,bridge,cutoff}=flightCourse('canyon')
+  assert.deepEqual([launch,landing,touchdown,cutoff,north],[360,980,1040,1150,1400])
+  assert.deepEqual(gates.map(g=>[g.s,g.radius]),[[550,14],[780,14]])
+  near(gates[0].x,12.31476267); near(gates[0].y,18.26729246)
+  near(gates[1].x,-12.19066667); near(gates[1].y,16.95783428)
+  for(let s=landing;s<north;s++){
+    const p=sample(s)
+    assert.deepEqual([p.x,p.y,p.z,p.yaw,curvature(s),rampAngle(s)],[0,0,launch-s,0,0,0])
+  }
+  const ridge=turns.filter(t=>t.start>north&&t.end<bridge.start)
+  assert.deepEqual(ridge.map(t=>t.dir),[-1,1,-1])
+  for(const [i,t] of ridge.entries()){
+    if(i)near(t.start,ridge[i-1].end)
+    const yaw=Math.abs(sample(t.start).yaw-sample(t.end).yaw)
+    assert.ok(yaw>.5 && t.end-t.start>70)
+    assert.ok(rampAngle((t.start+t.end)/2)<0)
+  }
+  assert.ok(sample((ridge[1].start+ridge[1].end)/2).x>bridge.x+30)
+  near(bridge.x,220); near(bridge.y,-18)
+  near(bridge.end-bridge.start,720)
+  for(let i=0;i<=720;i++){
+    const s=bridge.start+i,p=sample(s)
+    near(p.x,220); near(p.y,-18); near(p.z,-670+i)
+    near(p.yaw,-Math.PI); near(rampAngle(s),0); near(curvature(s),0)
+  }
+  const hairpin=turns.filter(t=>t.start>=south)
+  assert.deepEqual(hairpin.map(t=>[t.radius,t.dir]),[[136,1],[110,1],[84,1]])
+  const end=hairpin.at(-1).end
+  assert.ok(hairpin.at(-1).start-south>.74*(end-south))
+  assert.ok(sample(end).y-sample(south).y>17)
+  for(let s=south;s<end;s++)assert.ok(rampAngle(s)>0 && curvature(s)>0)
+  for(let s=-105;s<=120;s++){
+    near(rampAngle(s),0); near(curvature(s),0); near(sample(s).y,0)
+  }
+})
+
+test('Canyon clocks real return metres with continuous tangents and grades across every join',()=>{
+  const {turns,bridge}=flightCourse('canyon')
+  const foot=bridge.end+310
+  const halfDescent=(turns[0].end+bridge.start)/2
+  const halfClimb=(foot+turns.at(-1).end)/2
+  for(const s of [...turns.flatMap(t=>[t.start,t.end]),halfDescent,bridge.start,
+    bridge.end,foot,halfClimb,length]){
+    const a=sample(s-.0001), b=sample(s+.0001)
+    near(Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z),.0002,1e-8)
+    near(Math.sin(a.yaw-b.yaw),0)
+    near(Math.cos(a.yaw-b.yaw),1)
+    near(rampAngle(s+.0001),rampAngle(s-.0001),2e-7)
+  }
+  // Arc lengths from fine independent chords include every grade change.
+  const n=Math.ceil(20*(length-north))
+  let last=sample(north),metres=0
+  for(let i=1;i<=n;i++){
+    const p=sample(north+i*(length-north)/n)
+    metres+=Math.hypot(p.x-last.x,p.y-last.y,p.z-last.z)
+    last=p
+  }
+  near(metres,length-north,.00003)
+  for(const t of turns)for(let s=t.start+.1;s<t.end-.01;s+=.57){
+    const angle=sample(s-.001).yaw-sample(s+.001).yaw
+    near(angle/.002,curvature(s),1e-9)
+    near(curvature(s),t.dir*Math.cos(rampAngle(s))/t.radius,1e-9)
+  }
+})
+
+test('Canyon world positions project back to the right metre and lane on both sides',()=>{
+  // Recover s independently, without a previous position or a segment hint.
+  const guide=[]
+  for(let s=0;s<length;s+=10)guide.push({...sample(s),s})
+  for(let s=-150;s<=length;s+=7.65)for(const lane of [-10,0,10]){
+    const p=sample(s),x=p.x+lane*Math.cos(p.yaw),z=p.z-lane*Math.sin(p.yaw)
+    const error=q=>(q.x-x)**2+(q.z-z)**2
+    const best=guide.reduce((a,b)=>error(a)<error(b)?a:b)
+    let lo=best.s-10, hi=best.s+10
+    for(let j=0;j<40;j++){
+      const third=(hi-lo)/3
+      if(error(sample(lo+third))<error(sample(hi-third)))hi-=third
+      else lo+=third
+    }
+    const station=(lo+hi)/2, q=sample(station)
+    near(station-s,Math.round((station-s)/length)*length)
+    near((x-q.x)*Math.cos(q.yaw)-(z-q.z)*Math.sin(q.yaw),lane)
+    near(q.y,p.y)
+  }
+})
+
+test('Frostfjord keeps its original flight line, reverse curves and level return',()=>{
+  const f=flightCourse('fjord')
+  near(f.length,4720.777002689194)
+  assert.deepEqual([f.launch,f.landing,f.touchdown,f.cutoff],[480,1440,1515,1625])
+  assert.deepEqual(f.turns.map(t=>[t.dir,t.radius]),[[-1,140],[-1,367.39130434782606],[1,367.39130434782606],[-1,94]])
+  assert.deepEqual(f.gates.map(g=>g.s),[674,960,1218])
+  for(const [i,[x,y]] of [[-10.387411,25.481947],[14,34.471974],[-9.760873,20.312621]].entries()){
+    near(f.gates[i].x,x); near(f.gates[i].y,y); near(f.gates[i].radius,14)
+  }
+  for(const [s,x,z] of [[1900,0,-1420],[2339.8229715,-280,-1420],[3107.8229715,-280,-652],
+    [3293.6451324,-234,-474],[3479.4672933,-188,-296],[4340.4672933,-188,565],[-85,0,565]]){
+    const p=f.sample(s)
+    near(p.x,x); near(p.y,0); near(p.z,z); near(f.rampAngle(s),0)
+  }
 })
 
 test('start lights hold the grid, deployment precedes takeoff, suspension catches the landing',()=>{
@@ -104,11 +210,12 @@ test('traffic clears three wet laps, timing sums to finish, no phantom lap or st
 })
 
 // Follow a point half a second ahead, operating only the public controls.
-// On the road brake before each hairpin and derive side speed from position.
+// Keep the same straight and corner speed targets as on the original lap.
 function manualLap(wet) {
   const r=new CanyonRace({assist:false,solo:true,wet})
   let lastX=0
   until(r,()=>r.finishTime!==null,p=>{
+    assert.equal(r.road.cars[0].wallTimer,0,'Direct lap hit the wall at '+p.s)
     const {speed:v,s,x,y}=p
     const across=(x-lastX)/dt
     lastX=x

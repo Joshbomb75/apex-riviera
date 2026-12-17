@@ -6,7 +6,7 @@ import {drivers,duration} from '../session.js'
 import {readSlot,writeProgress} from '../storage.js'
 import {syncDriver} from '../driverProfile.js'
 import {drivingMode} from '../flight/guidance.js'
-import {startTour,restoreTour,tourKey,points,schedule,laps,next,standings,roadRound,score} from './series.js'
+import {startTour,restoreTour,tourKey,previousTourKey,points,schedule,laps,next,standings,roadRound,score} from './series.js'
 
 const symbols={road:'race',air:'wing',orbit:'orbit',dive:'dive'}
 const tint={road:'#40f0ce',air:'#92caff',orbit:'#d8b4ff',dive:'#ffbb65'}
@@ -42,14 +42,19 @@ export function worldTour({settings,panel,row,icon,home,launchRoad,launchSpecial
   let state=startTour(),notice=''
   const unavailable='Storage unavailable. Tour progress lasts until you close the game.'
   const tourLimit=16*1024
+  const importError='Original tour could not be loaded. New progress uses a separate save.'
+  let importing=false
   try{
-    const data=readSlot(storage??localStorage,tourKey,tourLimit)
+    const db=storage??localStorage
+    const current=readSlot(db,tourKey,tourLimit)
+    importing=!current
+    const data=current??readSlot(db,previousTourKey,tourLimit)
     if(data){
       const saved=restoreTour(data)
       if(saved)state=saved
-      else notice='Previous tour could not be loaded. New progress lasts until you close the game.'
+      else notice=importing?importError:'Previous tour could not be loaded. New progress lasts until you close the game.'
     }
-  }catch{notice=unavailable}
+  }catch{notice=importing?importError:unavailable}
   function pilot(){
     const profile=syncDriver({},settings)
     const followProfile=state.followProfile!==false
@@ -59,7 +64,7 @@ export function worldTour({settings,panel,row,icon,home,launchRoad,launchSpecial
     return {followProfile,assist,approach,unresolved}
   }
   function save(){
-    // Keep the legacy boolean for older versions that share this slot.
+    // The Tour format still stores a concrete pilot choice beside the profile flag.
     if(state.followProfile)state.assist=pilot().assist
     try{writeProgress(storage??localStorage,tourKey,state,tourLimit,restoreTour);notice=''}
     catch{notice=unavailable}
@@ -121,7 +126,8 @@ export function worldTour({settings,panel,row,icon,home,launchRoad,launchSpecial
       r.order.map((id,index)=>'<div class="resultLine'+(id?'':' player')+'">'+
         '<strong>'+pad(index+1)+'</strong><b>'+drivers[id]+'</b><span>'+(r.times[id]?duration(r.times[id]):'On track')+
         '</span><strong>'+points[index]+'</strong></div>').join('')
-    panel('worldArchive',event.name,'Riviera World Tour   /   Results',review.rounds(i,n,back),
+    const label=event.course!=='canyon'?'Results':r.layout==='ridge'?'Ridge layout':'Original layout'
+    panel('worldArchive',event.name,'Riviera World Tour   /   '+label,review.rounds(i,n,back),
       board(body,r.penalty?'Raw '+duration(r.times[0]-r.penalty)+' · +'+r.penalty+' s':r.assist==null?'Road':drivingMode({approach:'manual',...r}),'3 laps')+
       stats([['Finish','P'+(place+1)],[r.penalty?'Adjusted':'Time',duration(r.times[0])],['Points','+'+points[place]]]),
       (n>1?'Use left and right to review races. ':'')+'Times include penalties. Drivers listed as “On track” are ranked by progress.',focus)

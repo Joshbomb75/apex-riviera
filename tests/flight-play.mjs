@@ -35,7 +35,7 @@ const events=`
       const ground=race.road?.cars[0];
       const aids=ground&&[ground.stability,ground.absEnabled,ground.tcEnabled];
       window.flightFrame={aids,p:{...race.player},count:race.cars.length,laps:race.totalLaps,approach:race.approach,
-        view,wet:settings.wet,time:race.time,replay:!!race.replay};
+        view,wet:settings.wet,time:race.time,finish:race.finishTime,splits:race.laps,replay:!!race.replay};
     },dispose(){window.flightFrame=null}};
   }`;
 const script=await gameScript({main,probe:clock,events});
@@ -60,11 +60,16 @@ try{
         brake:{axis:2,rest:1,full:-1},upshift:0,downshift:1}},
     records:{'summit-wet':92.1,'azur-dry':81.123}
   };
-  await page.addInitScript(data=>{
-    if(!localStorage.getItem('riviera-08'))localStorage.setItem('riviera-08',JSON.stringify(data));
+  // A quicker original time must not block a ridge best, and a slower
+  // original time must never be overwritten by the new layout.
+  const originalTimes={'0101':47.312,'1113':210.005};
+  await page.addInitScript(({road,originalTimes})=>{
+    if(!localStorage.getItem('riviera-08'))localStorage.setItem('riviera-08',JSON.stringify(road));
+    if(!localStorage.getItem('riviera-flight-11'))localStorage.setItem('riviera-flight-11',
+      JSON.stringify({config:{},records:originalTimes,sharedProfile:true}));
     window.devices=[];
     Object.defineProperty(navigator,'getGamepads',{value:()=>window.devices});
-  },road);
+  },{road,originalTimes});
   const mode=name=>page.waitForFunction(n=>window.currentMode?.()===n,name);
   const advance=(t=0)=>page.evaluate(t=>window.advance(t),t);
   const click=name=>page.locator('#choices button').filter({hasText:new RegExp('^'+name)}).first().click();
@@ -82,6 +87,19 @@ try{
     assert.equal(await option('Guidance'),value);
   };
   const save=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('riviera-flight-11')));
+  const ridgeSave=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('riviera-canyon-ridge-414')));
+  const ridgeBest=async value=>{
+    const label=page.locator('#extra .row').filter({hasText:'Ridge best'});
+    assert.equal(await label.locator('b').textContent(),duration(value));
+  };
+  const checkTime=async(state,best)=>{
+    assert.equal(state.finish,best);
+    assert.equal(state.splits.length,state.laps);
+    assert.ok(Math.abs(state.splits.reduce((a,b)=>a+b,0)-best)<1e-8);
+    assert.equal(await text('#extra .row:first-child b'),duration(best));
+    const splits=page.locator('#extra .row').filter({hasText:/^Lap /});
+    assert.deepEqual(await splits.locator('b').allTextContents(),state.splits.map(duration));
+  };
   const expected={...road.settings};
   const changeAids=async(gearboxOnly=false)=>{
     await click('Settings');await click('Driving aids');
@@ -189,6 +207,8 @@ try{
   }
   // An explicit Assisted override is shared across all transforming circuits.
   await guidance('Assisted');await key('Home');
+  await ridgeBest(undefined);
+  assert.equal(await ridgeSave(),null);
   assert.match(await text('#note'),/Automatic gears.*Assisted.*pitch/);
   await click('Flight controls');await mode('flightHelp');
   assert.match(await text('#extra'),/J .* S/);
@@ -243,11 +263,15 @@ try{
   await key('Escape');await mode('skyPause');await click('Resume');
   state=await advance();
   assert.ok(!state.replay && Math.abs(state.time-12)<1e-6);
-  await page.keyboard.down('j');await advance(45);await page.keyboard.up('j');
+  await page.keyboard.down('j');state=await advance(45);await page.keyboard.up('j');
   await mode('skyResults');
   assert.match(await text('#note'),/personal best/);
-  const dry=await save();
+  const dry=await ridgeSave();
+  assert.equal(dry.layout,'ridge');
   assert.ok(dry.records['0101']>45 && dry.records['0101']<65);
+  await ridgeBest(dry.records['0101']);
+  await checkTime(state,dry.records['0101']);
+  assert.deepEqual((await save()).records,originalTimes);
   await click('Watch replay');await advance(75);
   assert.match(await text('#flightFilm'),/Space +Replay/);
   await key('Space');assert.equal((await advance(1)).time,1);
@@ -292,7 +316,8 @@ try{
   assert.equal((await advance()).p.resets,1);
   await advance(75);await page.keyboard.up('j');await mode('skyResults');
   assert.match(await text('#note'),/Recovered/);
-  assert.deepEqual((await save()).records,dry.records);
+  assert.deepEqual(await ridgeSave(),dry);
+  assert.deepEqual((await save()).records,originalTimes);
   await click('Leave race');await mode('hangar');await checkRoad();
 
   await click('Field');await click('Distance');await click('Conditions');
@@ -357,16 +382,33 @@ try{
   assert.match(await text('#note'),/Wheel disconnected/);
   await click('Restart');
   state=await wheel([0,-1,1],[],180);
+  // The countdown leaves 177 s of racing. On the ridge return the
+  // car can still be on the finishing straight, just short of the line.
+  if(state.mode==='sky'){
+    const remaining=3*flightCourse('canyon').length-state.p.s;
+    assert.ok(Math.abs(state.time-177)<1e-6);
+    assert.equal(state.splits.length,2);
+    assert.equal(state.p.gates,2);
+    assert.equal(state.p.resets,0);
+    assert.ok(remaining>0&&remaining<=60);
+    assert.equal((await ridgeSave()).records['1113'],undefined);
+    state=await wheel([0,-1,1],[],1);
+  }
   assert.equal(state.mode,'skyResults');
   assert.match(await text('#extra'),/Lap 3/);
-  const wet=await save();
+  const wet=await ridgeSave(),choices=await save();
+  assert.deepEqual(choices.records,originalTimes);
   assert.deepEqual(Object.keys(wet.records).sort(),['0101','1113']);
   assert.equal(wet.records['0101'],dry.records['0101']);
-  assert.ok(wet.records['1113']>150);
+  assert.ok(wet.records['1113']>150&&wet.records['1113']<178);
+  await ridgeBest(wet.records['1113']);
+  await checkTime(state,wet.records['1113']);
   await key('Escape');await mode('hangar');await checkRoad();
   await page.reload();await mode('home');await checkRoad();
   await setupEvent('Canyon Flight');
-  assert.deepEqual(await save(),wet);
+  assert.deepEqual(await save(),choices);
+  assert.deepEqual(await ridgeSave(),wet);
+  await ridgeBest(wet.records['1113']);
   assert.match(await text('#choices'),/Solo.*3 laps.*Night rain.*Assisted/);
   await reselect();
   await click('Frostfjord');await click('Race setup');await mode('hangar');
@@ -388,7 +430,8 @@ try{
   await key('Escape');await click('Leave race');await mode('hangar');
   await reselect();
   await click('Canyon Flight');
-  assert.equal((await save()).records['0101'],dry.records['0101']);
+  assert.equal((await save()).records['0101'],originalTimes['0101']);
+  assert.deepEqual(await ridgeSave(),wet);
   await key('Escape');await key('Escape');await mode('home');
   await click('Race');await mode('venues');
   assert.equal(await text('#survey strong'),'Frostfjord','A preview must not replace the last race');
@@ -455,7 +498,8 @@ try{
   const orbitSave=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('riviera-earthrise-16')));
   const pb=await orbitSave();
   assert.ok(pb.records['0101']>40);
-  assert.equal((await save()).records['0101'],dry.records['0101']);
+  assert.equal((await save()).records['0101'],originalTimes['0101']);
+  assert.deepEqual(await ridgeSave(),wet);
   await click('Start Grand Prix');await mode('sky');
   const close=await pad([7],34);
   assert.ok(close.p.air&&!close.p.capture&&close.p.gates===3);
@@ -694,6 +738,7 @@ try{
   assert.match(await text('#note'),/Unable to load/);
   assert.deepEqual(await shortcut(),lastRace);
   assert.deepEqual(await save(),lastFlight);
+  assert.deepEqual(await ridgeSave(),wet);
   await backHome();
   assert.match(await text('#choices'),/Col du Vent.*Conditions.*Changing/);
   await page.reload();await mode('home');

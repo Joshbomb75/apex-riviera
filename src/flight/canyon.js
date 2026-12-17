@@ -1,8 +1,9 @@
 import {motes} from '../roadLife.js'
 import * as T from 'three'
 import {ridgeMist} from './clouds.js'
+import {flightCourse} from './course.js'
 
-const {PI,abs,cos,sin,min,max,hypot,pow,sqrt,floor}=Math
+const {PI,abs,cos,sin,min,max,pow,sqrt,floor}=Math
 const TAU=2*PI
 const v=(x,y,z)=>new T.Vector3(x,y,z)
 const clamp=n=>min(1,max(0,n))
@@ -212,40 +213,84 @@ class Surface {
   }
 }
 
-// Radial distance to the return roads and both 110 m bends.
-// Leave the original scripted film's terrain intact when no course is set.
-const margin=(x,z)=>abs(hypot(x-110,max(0,z-420,-1040-z))-110)
-const rimHeight=(x,z,course)=>{
-  const d=course?margin(x,z)-82:abs(x)-24
-  return -.09+smooth(d/130)*(7+5*sin(.017*x+.03*z)+2.4*cos(.083*x-.067*z)+.86*sin(.23*x+.29*z))
+// Cut both grades into the rim. The rising and falling arcs use course
+// metres, so project onto their plan view and interpolate deck height.
+// Keep the launch plateau flat under the separate takeoff ramp.
+function roadSurvey({sample,north,length,bridge}){
+  const road=[sample(0)]
+  for(let s=north;s<bridge.start;s+=5)road.push(sample(s))
+  road.push(sample(bridge.start))
+  for(let s=bridge.end;s<length;s+=5)road.push(sample(s))
+  road.push(sample(length))
+  const chords=road.slice(1).map((b,i)=>{
+    const {x,y,z}=road[i],dx=b.x-x,dz=b.z-z
+    return {x,y,z,dx,dz,dy:b.y-y,inv:1/(dx*dx+dz*dz)}
+  })
+  return (x,z)=>{
+    let nearest=Infinity,height=0
+    for(const a of chords){
+      const u=x-a.x,w=z-a.z,t=clamp((u*a.dx+w*a.dz)*a.inv)
+      const d=(u-a.dx*t)**2+(w-a.dz*t)**2
+      if(d<nearest){
+        nearest=d
+        height=a.y+t*a.dy
+      }
+    }
+    return {distance:sqrt(nearest),height}
+  }
+}
+
+// The original scripted film has a level runway and no return.
+function rimHeight(x,z,survey){
+  const {distance,height}=survey?survey(x,z):{distance:abs(x),height:0}
+  const d=distance-(survey?82:24)
+  const bank=39+5*cos(z*.058)+3*sin(x*.11-z*.037)
+  return -.09+height*(1-smooth((distance-26)/bank))+
+    smooth(d/130)*(7+5*sin(.017*x+.03*z)+2.4*cos(.083*x-.067*z)+.86*sin(.23*x+.29*z))
 }
 
 // Two hard lips. The profile only starts to vary outside the roadway, and
 // the lower slopes fan out into talus before meeting the alluvial floor.
-function shelves(stone,course){
-  const plateau=(x,z)=>rimHeight(x,z,course)
+function shelves(stone,survey){
   const ledge=[[-111,90],[-92,61],[-77,26],[-71,21],[-68,11],[-51,10],
     [-47,11],[-44,5],[-40,3],[-22,3],[-16,7],[-14,1],[-8,-1],[-3,0],[0,0]]
-  const levels=[0,7,15,25,42,64,92,126,160,202,264,366,515,665,920,1350,2000]
-  if(course)levels.splice(levels.indexOf(515),1,410,450,490,530,570,610)
   const teeth=x=>.45*sin(x*.063)+.24*sin(x*.121)+.16*cos(x*.33)+.15*sin(x*.59)
-  const xs=Array.from({length:107},(_,i)=>{
+  // Subdivide only where the deck changes height. Coarse triangles can
+  // cut through the outside lane at the first reversal or on the climb.
+  function refine(axis,from,to){
+    if(!survey)return axis
+    const result=[axis[0]]
+    for(let i=1;i<axis.length;i++){
+      const a=axis[i-1],b=axis[i]
+      const n=b>from&&a<to?Math.ceil((b-a)/15):1
+      for(let k=1;k<n;k++)result.push(a+(b-a)*k/n)
+      result.push(b)
+    }
+    return result
+  }
+  const xs=refine(Array.from({length:107},(_,i)=>{
     const t=(i-53)/53
     return t*238+pow(t,7)*1580
-  })
+  }),0,300)
   const decks={}
   for(const sign of [-1,1]){
     const lip=sign>0?0:-620
     const edge=x=>lip+sign*smooth((abs(x)-17)/83)*(11+10*teeth(x))
-    decks[sign]=edge
+    const axis=[0,7,15,25,42,64,92,126,160,202,264,366,515,665,920,1350,2000]
+    if(survey)axis.splice(axis.indexOf(515),1,410,450,490,530,570,610)
+    const levels=sign<0?refine(axis,30,425):refine(axis,318,580)
+    const heights=[]
+    decks[sign]={edge,levels,heights}
     stone.grid(xs.length-1,levels.length-1,(i,j)=>{
       const x=xs[i],z=edge(x)+levels[j]*sign
-      return [v(x,plateau(x,z),z),color(0xfad4a8,.93+.056*sin(x*.039+.081*z))]
+      const y=rimHeight(x,z,survey)
+      heights.push(y)
+      return [v(x,y,z),color(0xfad4a8,.93+.056*sin(x*.039+.081*z))]
     })
     stone.grid(xs.length-1,ledge.length-1,(i,j)=>{
       const x=xs[i], [h,w]=ledge[j]
       const rough=teeth(x),f=smooth(-h/6)
-      const y=plateau(x,edge(x))+h+f*(2*rough+1.43*sin(x*.041+j))
+      const y=heights[i]+h+f*(2*rough+1.43*sin(x*.041+j))
       const depth=smooth((abs(x)-15)/22)*(w+f*(7*rough+sin(.13*x-.7*j)*1.9))
       const shade=(.75+.17*rough+.085*cos(x*.79)+.12*sin(j*1.6))*(1-.38*smooth(-h/85))
       return [v(x,y,edge(x)-sign*depth),color(0xffeee1,shade)]
@@ -253,16 +298,16 @@ function shelves(stone,course){
   }
   // Match the actual triangulation under foreground rocks and vegetation.
   return (x,z)=>{
-    const sign=z>0?1:-1,edge=decks[sign]
+    const sign=z>0?1:-1,{edge,levels,heights}=decks[sign]
     const i=xs.findIndex(n=>n>x)
     const a=xs[i-1],b=xs[i],u=(x-a)/(b-a)
     const depth=sign*(z-edge(a)*(1-u)-edge(b)*u)
     if(depth<0)return -20
     const j=levels.findIndex(n=>n>depth)
     const l=levels[j-1],r=levels[j],t=(depth-l)/(r-l)
-    const height=(x,d)=>plateau(x,edge(x)+sign*d)
-    return height(a,l)*(1-max(u,t))+height(b,r)*min(u,t)
-      +abs(u-t)*(u>t?height(b,l):height(a,r))
+    const k=xs.length*j+i
+    return heights[k-xs.length-1]*(1-max(u,t))+heights[k]*min(u,t)
+      +abs(u-t)*heights[u>t?k-xs.length:k-1]
   }
 }
 
@@ -301,6 +346,9 @@ function buttes(stone,rand,course,quality){
       d=min(d,max(80,(inland-21)/1.7))
       z+=side*max(0,21+1.7*d-inland)
     }
+    carve(x,base,z,w,d,h,lod,rand)
+  }
+  function carve(x,base,z,w,d,h,lod,rand){
     const rings=lod===0?profile:(lod===1?middle:far).map(i=>profile[i])
     const n=[19,13,8][lod],start=rand()*TAU
     const lean=(rand()-.5)*(lod===2?.39:.17)
@@ -384,6 +432,34 @@ function buttes(stone,rand,course,quality){
       rock(side*147,-114,z+end*28,20,24,71,1)
       rock(side*162,-113,z-end*12,31,37,84,1)
     }
+  }
+  if(!course)return
+
+  // A broken sandstone fin forces the ridge road out to the left. The
+  // notch between the two shoulders frames the first suspension tower.
+  const spur=random(6346)
+  for(const [x,z,w,d,h] of [
+    [181,-871,19,32,48],[199,-825,16,30,85],[185,-801,23,25,56],
+    [194,-786,14,17,39],[312,-764,27,31,67],[297,-736,16,22,37]
+  ])carve(x,-22,z,w,d,h,1,spur)
+
+  // A high window on the outside of the climb. Its exposed ribs taper
+  // towards the crown and widen into two flared roots below the rim.
+  const {x,z,yaw}=course.sample(course.south+98)
+  const point=(along,h,out)=>v(x-along*sin(yaw)-out*cos(yaw),h,z-along*cos(yaw)+out*sin(yaw))
+  const n=16,shoulder=112
+  stone.grid(n,36,(i,j)=>{
+    const a=i%n*TAU/n,b=j*PI/36
+    const rise=sin(b)**.72,side=cos(b)
+    const radius=(22-13*rise+3*side)*(1+.08*sin(5*a)+.074*sin(j*1.3+a))
+    const along=(45+radius*cos(a))*side+9*rise
+    const y=-22+rise*(73+1.37*radius*cos(a)+6*side+1.1*sin(j*2.7+a))
+    const out=shoulder+radius*sin(a)+2*cos(b*5)
+    return [point(along,y,out),color(0xffe9d1,.7+.18*cos(a)+.12*rise)]
+  })
+  for(const sign of [-1,1]){
+    const foot=point(sign*45,0,shoulder)
+    carve(foot.x,-22,foot.z,22,25,sign<0?36:52,1,spur)
   }
 }
 
@@ -506,7 +582,7 @@ function gorge(stone,water){
   return channel
 }
 
-function details(stone,plants,rand,channel,surface,course){
+function details(stone,plants,rand,channel,surface,survey){
   const soil=[
     color(0x555a28),color(0x8b8a3e),color(0xcab260),
     color(0x707b4c),color(0x868c5d),color(0xaeb77a)
@@ -556,12 +632,12 @@ function details(stone,plants,rand,channel,surface,course){
     for(let i=0;i<195;i++){
       const x=(rand()<.5?-1:1)*(11.8+pow(rand(),1.75)*96)
       const z=lip+sign*(12+rand()*534)
-      if(course&&margin(x,z)<16)continue
+      if(survey&&survey(x,z).distance<16)continue
       const y=surface(x,z)
       const r=.34+rand()*(abs(x)>25?3.28:.69)
       lump(stone,x,y,z,r,color(0xd8bc9e,.62+.42*rand()))
-      if(i%2===0)agave(x+r,y,z-.63*r,.62+rand()*1.4)
-      if(i%14===0&&abs(x)<64)cactus(x-.84*r,y,z+r,2.26+rand()*2.93)
+      if(i%2===0)agave(x+r,survey?surface(x+r,z-.63*r):y,z-.63*r,.62+rand()*1.4)
+      if(i%14===0&&abs(x)<64)cactus(x-.84*r,survey?surface(x-.84*r,z+r):y,z+r,2.26+rand()*2.93)
     }
     // Rocks and scrub at the very edge of the take-off and landing views.
     for(let i=0;i<50;i++){
@@ -572,16 +648,18 @@ function details(stone,plants,rand,channel,surface,course){
       if(i%2)lump(stone,x,y,z,.25+.47*rand(),color(0xe3bc8f))
     }
   }
-  if(course)for(let i=0;i<2650;i++){
+  if(survey)for(let i=0;i<2650;i++){
     // Scrub and broken sandstone along both causeways and both hairpins.
     const x=rand()*376-80,z=rand()*1880-1240
-    if((z> -642&&z<24)||margin(x,z)<14||margin(x,z)>70)continue
-    const y=surface(x,z),r=.4+rand()*min(3.3,.19*(margin(x,z)-9))
+    if(z> -642&&z<24)continue
+    const {distance}=survey(x,z)
+    if(distance<14||distance>70)continue
+    const y=surface(x,z),r=.4+rand()*min(3.3,.19*(distance-9))
     lump(stone,x,y,z,r,color(0xe1c2a5,.54+.48*rand()))
-    if(rand()<.76)agave(x+r,y,z-.63*r,.6+rand()*1.45)
-    if(rand()<.123)cactus(x-.72*r,y,z+r,1.9+rand()*3.5)
+    if(rand()<.76)agave(x+r,surface(x+r,z-.63*r),z-.63*r,.6+rand()*1.45)
+    if(rand()<.123)cactus(x-.72*r,surface(x-.72*r,z+r),z+r,1.9+rand()*3.5)
   }
-  for(let i=0;i<(course?4510:2560);i++){
+  for(let i=0;i<(survey?4510:2560);i++){
     const x=rand()*470-235,z=-562+rand()*504
     const {relative,y}=channel(x,z)
     if(relative<.85||relative>1.69)continue
@@ -756,17 +834,22 @@ export function createCanyon(scene,{course=false,wet=false,quality=course?2:0}={
   const seed=random(572843)
   const stone=new Surface(),water=new Surface(),plants=new Surface()
   const noise=noiseTexture(),clock={value:0}
-  const mist=course?ridgeMist(scene,noise,clock,wet,false):null
-  const surface=shelves(stone,course)
-  buttes(stone,seed,course,quality)
+  const route=course&&flightCourse('canyon')
+  const survey=course&&roadSurvey(route)
+  const mist=course?ridgeMist(scene,noise,clock,wet,false,route.bridge):null
+  const surface=shelves(stone,survey)
+  buttes(stone,seed,route,quality)
   bridges(stone,course)
   const channel=gorge(stone,water)
-  details(stone,plants,seed,channel,surface,course)
+  details(stone,plants,seed,channel,surface,survey)
   if(course)cascades(scene,stone,noise,clock,wet,quality)
   if(course&&!wet&&quality>0)motes(scene,clock,true)
   const soar=course?eagles(scene):null
   const projection=bakeSun(stone)
   const cliffs=sandstone(noise,projection,clock)
+  // Expose the baked map to releaseScene. Both shaders sample it through
+  // onBeforeCompile, outside Three's built-in texture slots.
+  cliffs.mesas=projection
   if(wet)cliffs.color.set(0x738ebb)
   stone.mesh(scene,'Wind-carved sandstone',cliffs)
   plants.mesh(scene,'High desert and riverbank',new T.MeshLambertMaterial({

@@ -157,7 +157,7 @@ export function cloudBank(scene,route,{wet,quality,preset},direction){
 
 // Distant lenticular banks drape over the ridges. World-fixed layers
 // preserve parallax through the return leg and in the rear mirrors.
-export function ridgeMist(scene,noise,clock,wet,fjord){
+export function ridgeMist(scene,noise,clock,wet,fjord,bridge){
   const mat=new T.ShaderMaterial({
     transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
     uniforms:{map:{value:noise},clock,shade:{value:new T.Color(wet?0x356287:fjord?0xd4f1ff:0xffcc91)}},
@@ -200,6 +200,9 @@ export function ridgeMist(scene,noise,clock,wet,fjord){
   for(let i=0;i<mesh.count;i++){
     const a=i*2.4,r=i%3===1?420:635
     instance.position.set(Math.sin(a)*r,(fjord?145:90)+92*Math.cos(i*41),Math.cos(a)*r-(fjord?475:315))
+    // Only the low banks at the Canyon bridge descend with the deck.
+    if(bridge&&instance.position.y<40&&Math.abs(instance.position.x-bridge.x)<100)
+      instance.position.y+=bridge.y
     instance.rotation.y=a
     instance.scale.set(493+113*Math.sin(i),fjord?94:72,1)
     instance.updateMatrix()

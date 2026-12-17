@@ -20,7 +20,7 @@ export function instruments(settings){
   const set=(el,text)=>{if(el.textContent!==text)el.textContent=text}
   function drive(r,view,hidden,pad,key,camera,wheel){
     if(!start(r,view,hidden,pad,key,wheel))return
-    const {launch,gates,distance,touchdown,north,south,turns,name}=r.route
+    const {launch,gates,distance,touchdown,north,south,turns,name,bridge}=r.route
     const message=launchMessage(r.message,launchSpeed,settings)
     const p=r.player,s=distance(p.s);
     const air=p.air,recovery=p.ghost>0&&r.message;
@@ -33,7 +33,8 @@ export function instruments(settings){
     const ready=p.deploy>0;
     set(level.firstElementChild,air?'Above runway':ready?'Wing extension':'Next sector');
     set(level.children[1],air?p.y.toFixed(1)+' m':ready?Math.round(100*p.deploy)+'%':
-      s<launch?'Launch':s<north?'North bend':s<south?'Bridge':'Finish');
+      s<launch?'Launch':s<north?'North bend':
+      bridge&&s<bridge.start?'Ridge':bridge&&s>=bridge.end&&s<south?'Climb':s<south?'Bridge':'Finish');
     set(level.lastElementChild,air?(climb>0?'+':'')+climb+' m/s  ·  '+Math.round(Math.abs(p.bank)*180/Math.PI)+'° bank':views[view]);
     let label='',guide='',warn=false;
     const reverse=reverseCue(r)
@@ -70,14 +71,33 @@ export function instruments(settings){
       warn=s>launch-140&&p.speed<launchSpeed;
       guide=warn?'Accelerate   ·   '+speedText(launchSpeed,settings,Math.ceil):ready?'Wings deploying':s>55?'Wings ready':'Full throttle';
     }else{
-      for(const {start,end,dir,radius} of turns){
-        if(s<start-(radius>300?155:310)||s>end)continue;
-        const turn=(dir>0?'Right':'Left')+(radius>300?' sweep':' hairpin');
-        label=turn+'   /   '+m(start-s);
-        if(s>=start){label=turn;guide=dir>0?'Hold right':'Hold left'}
-        else if(p.speed>r.speedLimit({...p,s:p.s+p.speed*.26})){guide='Brake';warn=true}
-        else guide='Approach';
-        if(r.assist){guide=s>=start?'Cornering':'Approach';warn=false}
+      // On the Canyon return, the road assist controls braking. A pilot
+      // using guided flight can still be driving the car by hand.
+      const assisted=bridge?(r.road.cars[0].stability??r.assist):r.assist;
+      for(const [i,{start,end,dir,radius}] of turns.entries()){
+        const ridge=bridge&&start>north&&start<south;
+        const uphill=bridge&&start>=south;
+        const sweep=ridge||radius>300;
+        if(s<start-(sweep?155:310)||s>end)continue;
+        const turn=uphill?'Right uphill':(dir>0?'Right':'Left')+(sweep?' sweep':' hairpin');
+        if(s<start){
+          label=turn+'   /   '+m(start-s);
+          warn=!assisted&&p.speed>r.speedLimit({...p,s:p.s+p.speed*.26});
+          guide=warn?'Brake':'Approach';
+          break;
+        }
+        label=turn;
+        guide=assisted?'Cornering':dir>0?'Hold right':'Hold left';
+        // Give the next direction while the current bend is still visible.
+        // Three decreasing radii uphill share one entry and one late apex.
+        const next=turns[i+1];
+        if(ridge&&end-s<42&&next?.start===end)guide=next.dir>0?'Then right':'Then left';
+        if(uphill)guide=next?'Tightens':'Late apex';
+        // Keep the direction on screen at excess speed. Allow a small
+        // margin at steady corner speed before showing a warning.
+        if(!assisted&&(ridge||uphill)&&p.speed>r.speedLimit({...p,s:p.s+p.speed*.26})+1.5){
+          guide='Slow gently';warn=true;
+        }
         break;
       }
     }

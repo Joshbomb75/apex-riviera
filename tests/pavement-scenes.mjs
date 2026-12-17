@@ -58,7 +58,9 @@ export function sector(race,stretch,ride,tyreAids=true,entry={}){
   const {length,launch,curvature,width}=track
   const turn=route?.turns.at(out?-1:0)
   const dir=turn?.dir??1
-  const start=turn?.start??(course==='orbit'?orbit.ring+(out?700:0):out?dive.returnTurn:dive.hairpin)
+  // Start 95 m before the whole hairpin. On the Canyon climb the
+  // final arc starts nearly three quarters of the way around.
+  const start=out&&course==='canyon'?route.south:turn?.start??(course==='orbit'?orbit.ring+(out?700:0):out?dive.returnTurn:dive.hairpin)
   const end=turn?.end??(course==='orbit'||out?length:dive.hairpin+75*PI)
   const finish=out||course==='orbit'?length+launch-10:route?route.turns[1].start-10:end+290
   const wall=width/2-(route?1.05:1.2)

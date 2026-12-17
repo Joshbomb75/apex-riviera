@@ -63,5 +63,5 @@ export function describeCircuit(index,details,preview=false){
   return '<aside id="survey"><header>'+(preview?'Preview':format)+'　 /　 '+
     (details.lighting==='changing'?'Sun → Rain → Sun':details.conditions)+'</header>'+
     '<strong>'+card.name+'</strong><div>'+label+'</div><div class="personal">'+
-    (details.best?'Best　'+details.best:'')+'</div>'+card.outline+'</aside>';
+    (details.best?(id==='canyon'?'Ridge best　':'Best　')+details.best:'')+'</div>'+card.outline+'</aside>';
 }

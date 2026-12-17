@@ -11,7 +11,7 @@ const V=(...p)=>new T.Vector3(...p);
 const half=width/2;
 const steel=0x2b3743,papaya=0xff5316,white=0xfff4de;
 const cyan=0x66ffef,amber=0xff7822;
-const unitZ=V(0,0,1);
+const unitZ=V(0,0,1),vertical=V(0,1,0);
 
 function asphalt(fjord){
   const canvas=document.createElement('canvas');
@@ -70,9 +70,9 @@ function asphalt(fjord){
   return map;
 }
 
-function localFrame({sample,rampAngle,distance,launch,lip},s){
-  const {x,z,yaw}=sample(s),grade=rampAngle(s),r=V(cos(yaw),0,-sin(yaw));
-  const pos=V(x,distance(s)<=launch?lip(z):0,z);
+function localFrame({sample,rampAngle,distance,launch,landing,lip},s){
+  const {x,y,z,yaw}=sample(s),grade=rampAngle(s),r=V(cos(yaw),0,-sin(yaw));
+  const d=distance(s),pos=V(x,d<=launch?lip(z):d>=landing?y:0,z);
   const f=V(-sin(yaw)*cos(grade),sin(grade),-cos(yaw)*cos(grade));
   return {pos,right:r,forward:f,up:r.clone().cross(f)};
 }
@@ -118,10 +118,13 @@ function steelwork(scene,wet){
   const solid=new T.MeshLambertMaterial();
   const lamp=new T.MeshBasicMaterial();
   const position=V(),direction=V(),size=V(),rotation=new T.Quaternion();
-  function beam(a,b,w,h,tint,lit=false){
+  function beam(a,b,w,h,tint,lit=false,upright=false){
     const d=direction.subVectors(b,a).length();
     position.lerpVectors(a,b,.5);
-    rotation.setFromUnitVectors(unitZ,direction.normalize());
+    // The shortest rotation to a rising tangent can roll a barrier
+    // through the road as it turns back towards -Z. Keep its posts upright.
+    if(upright)rotation.setFromRotationMatrix(new T.Matrix4().lookAt(b,a,vertical));
+    else rotation.setFromUnitVectors(unitZ,direction.normalize());
     const key=[Math.floor((position.x+54)/200),Math.floor(position.z/265),!!lit].join('/');
     if(!groups.has(key))groups.set(key,{lit,parts:[]});
     const color=new T.Color(tint);
@@ -148,10 +151,16 @@ function steelwork(scene,wet){
 
 // A three-span suspension bridge. The road carries between two continuous
 // cables, with pinned vertical stays and diagonal stiffening below the deck.
-function bridge({box,beam}){
+function bridge(structure,{x:centre,y:deck}){
+  // Joints, piers, lighting and suspension all move with the deck.
+  const box=(x,y,z,...rest)=>structure.box(x,y+deck,z,...rest);
+  function beam(a,b,...rest){
+    a.y+=deck;b.y+=deck;
+    structure.beam(a,b,...rest);
+  }
   const oxide=0xb43c21,stone=0x8d5435;
   const towers=[-505,-115];
-  const z0=-670,z1=50,centre=220;
+  const z0=-670,z1=50;
   box(centre,-1.5,-310,24,2.96,720,steel);
   for(const side of [-1,1]){
     const x=centre+side*12.5;
@@ -280,7 +289,7 @@ function viaduct({beam},track){
 // High contrast, double-stroked numerals read against both sunlit canyon
 // walls and the dark gorge. Each graphics panel reuses one canvas texture.
 function crossSpan(route){
-  return route.id==='fjord'?route.turns[0].end+269:route.south-1104;
+  return route.id==='fjord'?route.turns[0].end+269:route.bridge.start+36;
 }
 
 function signs(scene,structure,track){
@@ -337,12 +346,24 @@ function signs(scene,structure,track){
   }
   gantry(id==='fjord'?'A P E X    /    FROSTFJORD':'A P E X    /    CANYON  FLIGHT',0,cyan);
   gantry('W I N G S     /     D E P L O Y',launch-252,amber);
-  gantry(id==='fjord'?'I C E F A L L    /    9 6 0  M':'S K Y B R I D G E     /     6 2 0  M',crossSpan(track.route),cyan);
+  gantry(id==='fjord'?'I C E F A L L    /    9 6 0  M':'S K Y B R I D G E     /     7 2 0  M',crossSpan(track.route),cyan);
+  if(id==='canyon'){
+    panel('❮  RIDGE',turns[1].start-60,11,2.45,6.5,1.8,'#60fff1');
+  }
   for(const {start:s,dir,end,radius} of turns){
-    if(radius<300)
-    for(const n of [250,200,150,100,50])
-      panel(String(n),s-n,-dir*10.98,2.24,2.82,1.57,n<=100?'#fff5df':'#122338',n<=100?'#e83f08':'#fff5df');
-    for(let p=s+14;p<end-5;p+=44)panel(dir>0?'❯ ❯ ❯':'❮ ❮ ❮',p,-dir*10.87,2.1,4.6,1.7,'#ff7628');
+    // A braking board measures to one corner entry. The three radii
+    // uphill share one entry. Use direction boards through the links.
+    const braking=id==='fjord'?radius<300:s===track.route.north||s===track.route.south;
+    if(braking){
+      for(const n of [250,200,150,100,50])
+        panel(String(n),s-n,-dir*10.98,2.24,2.82,1.57,n<=100?'#fff5df':'#122338',n<=100?'#e83f08':'#fff5df');
+    }
+    for(let p=s+14;p<end-5;p+=44){
+      // The warning takes the place of the second chevron on the climb.
+      if(id==='canyon'&&s===track.route.south&&p===s+58)
+        panel('TIGHTENS',p,-11,2.35,6.5,1.65,'#fff5df','#c13b12');
+      else panel(dir>0?'❯ ❯ ❯':'❮ ❮ ❮',p,-dir*10.87,2.1,4.6,1.7,'#ff7628');
+    }
   }
   for(const side of [-1,1])panel('LAUNCH',launch-64,side*12.9,2.07,4.5,1.4,'#62fff1');
 }
@@ -398,7 +419,7 @@ function roadFurniture(scene,track,structure,wet){
           const centre=p.clone().lerp(q,.5);
           p.lerp(centre,1-d/step);q.lerp(centre,1-d/step);
         }
-        beam(p,q,w,height,col,lit);
+        beam(p,q,w,height,col,lit,id==='canyon'&&s<length&&a.pos.y!==b.pos.y);
       };
       wall(.25,.52,step,steel,false,0,.86);
       wall(.74,.53,step,(i>>1)%2?stripe:white);
@@ -483,7 +504,7 @@ export function buildCircuit(scene,settings,shade){
   scene.add(track.road);
   const structure=steelwork(scene,settings.wet);
   if(route.id==='fjord')viaduct(structure,track);
-  else bridge(structure);
+  else bridge(structure,route.bridge);
   roadFurniture(scene,track,structure,settings.wet);
   signs(scene,structure,track);
   structure.finish();

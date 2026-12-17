@@ -4,14 +4,14 @@ import {launchRetry} from '../speed.js'
 // steering and dampers as the road circuits. Only the power and control
 // surfaces change at the ramp. No renderer or wall clock in this module.
 import {
-  groundReverse,groundFields,drivingInput,prepareGround,engageGround,
+  groundAngles,groundReverse,groundFields,drivingInput,prepareGround,engageGround,
   groundContacts,clearGround,assistedTurn,behindOnGround
 } from './ground.js'
 import {approachMode,approachBlend} from './approach.js'
 import {Race} from '../physics.js'
 import {eventSize} from '../field.js'
 import {transmission, resetTransmission} from '../transmission.js'
-import {resetTyres, wheelbase} from '../tyres.js'
+import {mass, resetTyres, wheelbase} from '../tyres.js'
 import {prepareRide, suspension} from '../suspension.js'
 import {flightCourse} from './course.js'
 import {airflow,airContact,groundEffect} from './flow.js'
@@ -173,6 +173,9 @@ export class CanyonRace {
     this.road = new Race(track, eventSize({cars,solo})-1, wet, {roadSpec:false})
     this.road.slope = d => { d.grade = -g*sin(rampAngle(d.s)); d.bank = 0 }
     this.cars = this.road.cars.map(d => {
+      // Race shortens tyre life on shorter circuits. Keep Canyon's original
+      // wear per metre so changing the return cannot change launch grip.
+      if(route.id==='canyon')d.wearScale=sqrt(2805/(2920+220*PI))
       const c=car(d.id)
       Object.assign(d,{s:c.s,x:c.x,frontWing:5,rearWing:5,bias:.61,springs:5,pressure:23})
       return c
@@ -228,6 +231,7 @@ export class CanyonRace {
       reason??=c.gates===gates.length?'Retrying landing':'Retrying gate '+(1+c.gates)
     }else engageGround(c,d)
     prepareRide(d)
+    if(!saved)this.alignReturn(c)
     this.notify(c,reason??'Back on track',2.5)
   }
 
@@ -240,15 +244,30 @@ export class CanyonRace {
   // Corner speed comes from the same static and aero grip curves as the
   // tyre solver. Reserve enough friction for line changes and wet braking.
   speedLimit(c) {
-    const t = this.road.tyres
-    const reserve = c.id ? .70 + .018*c.id : .79
-    const p=this.route.distance(c.s)
-    let limit=97
-    for (const {start,end,radius} of this.route.turns) {
-      if(p>=end || start-p>400)continue
+    const {route,road}=this, t=road.tyres
+    const p=route.distance(c.s)
+    // Without the steering aid this is a brake cue only. Allow room for
+    // steering corrections through linked bends, including in the wet.
+    const direct=!c.id && this.course==='canyon' && p>=route.turns[0].end &&
+      !(road.cars[0].stability??this.assist)
+    const reserve=c.id ? .70+.018*c.id : direct ? .72 : .79
+    let limit=97, entry=0, previous=0
+    for (const {start,end,radius} of route.turns) {
+      if(start>previous)entry=start
+      previous=end
+      if(p>=end || (direct?entry:start)-p>400)continue
       const turn = sqrt(t.staticGrip*reserve / max(.001,1/radius-t.aeroGrip*reserve))
       const approach = max(0,start-p-10)
-      limit=min(limit,sqrt(turn*turn+2*t.peakBraking(turn)*.68*approach))
+      const peak=t.peakBraking(turn)
+      if(direct && approach){
+        // Plan the entire sequence from its entry. The car can brake hard
+        // on the straight, then trail off as the front wheels turn. Include
+        // the work of gravity over the actual climb or descent.
+        const arc=max(0,start-max(p,entry)-10)
+        const rise=route.sample(start-10).y-route.sample(p).y
+        const work=peak*(.68*(approach-arc)+.20*arc)+g*rise
+        limit=min(limit,sqrt(turn*turn+2*work))
+      }else limit=min(limit,sqrt(turn*turn+2*peak*.68*approach))
     }
     return limit
   }
@@ -265,7 +284,13 @@ export class CanyonRace {
       const span = 2.55 + 7*max(c.deploy,other.deploy)
       if (abs(c.x-other.x) > span) continue
       if (c.id && other.speed+5<c.speed && gap<60 && span<3) {
-        lane = other.x > 0 ? -4 : 4
+        // A rival braking for the next ridge bend is not an obstacle.
+        // Hold the approach lane rather than cutting across a third car.
+        // A stranded car still needs room for traffic to get past.
+        const p=this.route.distance(c.s)
+        const turning=this.course==='canyon' && other.speed>25 &&
+          this.route.turns.some(t=>p>=t.start-2.5*c.speed && p<t.end)
+        if(!turning)lane = other.x > 0 ? -4 : 4
       }
       limit = min(limit,max(0, other.speed+.85*(gap-9)))
     }
@@ -310,7 +335,29 @@ export class CanyonRace {
       const rate = guide ? 21 : input.digital ? 6 : 14
       d.steer = smooth(c.steer, atan(wheelbase*lock*steer), rate, dt)
       transmission(d,dt,!c.id&&input.manual,input.shift)
-      this.road.integrate(d,dt,drag,max(97,v))
+      // Against the uphill outside rail a braced front tyre scrubs even
+      // under opposite lock. A single brush never raises wallLoad.
+      let scrub=0
+      if(d.wallLoad && this.course==='canyon' && p>=this.route.south){
+        const outside=-d.wallSide*curvature(c.s)
+        if(outside>0){
+          // Compare each tyre angle with the lock needed to turn.
+          // Against the wall a tyre can scrub across its tread in
+          // either direction, including under opposite lock.
+          const side=d.wallSide<0?0:1
+          const bend=wheelbase*outside
+          const front=clamp(abs(sin(d.yaw+d.steer))/bend)
+          const rear=clamp(abs(sin(d.yaw))/bend)
+          // The rail carries the turn at the car's wider radius,
+          // even if the driver unwinds the steering. Limit the total
+          // drag by speed so the contact releases at rest.
+          const radius=1/outside+abs(d.x)
+          const cornering=(v*cos(d.heading))**2/radius
+          const rubbing=(front*d.loads[side]+rear*d.loads[side+2])/mass
+          scrub=d.wallLoad*min(.8*v,cornering+rubbing)
+        }
+      }
+      this.road.integrate(d,dt,drag+scrub,max(97,v))
     }
     suspension(d,this.track,dt)
     for (const field of roadFields) c[field] = d[field]
@@ -426,10 +473,22 @@ export class CanyonRace {
     if (p>=cutoff) this.reset(c,'Missed runway  /  Descend sooner')
   }
 
+  // Resolve the deck pose after contact separation can shift both the
+  // station and the lane. Recovery needs the same pose before its first draw.
+  alignReturn(c) {
+    const {route}=this
+    if(c.air||route.id!=='canyon'||route.distance(c.s)<route.north)return
+    const d=this.road.cars[c.id], grade=groundAngles(route,c)
+    c.y=route.sample(c.s).y
+    c.pitch=grade.pitch+d.pitch
+    c.bank=grade.bank+d.roll
+  }
+
   contacts() {
     groundContacts(this)
     const {length}=this.route
     for (const a of this.cars) {
+      this.alignReturn(a)
       if (a.finishTime!==null || a.ghost) continue
       for (let j=a.id+1; j<this.cars.length; j++) {
         const b = this.cars[j]

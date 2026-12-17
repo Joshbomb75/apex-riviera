@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Scene,ShaderLib,PerspectiveCamera,Vector3,Matrix4} from 'three'
+import {Ray,Scene,ShaderLib,PerspectiveCamera,Vector3,Matrix4} from 'three'
+import {releaseScene} from '../src/sceneResources.js'
 import {towerScreens} from '../src/sirocco.js'
 import {flightCourse} from '../src/flight/course.js'
 import {createCanyon} from '../src/flight/canyon.js'
@@ -24,6 +25,79 @@ test('Canyon side views keep the mesa feet behind both cliff edges',()=>{
     }
     assert.equal(sides.size,2)
   }
+})
+
+// Probe the actual triangles, including faces that span the whole road
+// without placing a vertex in it. Bucket by z to keep the sweep cheap.
+function probeRim(scene,{landing,length,launch,ramp,sample,bridge,width}){
+  const rows=new Map(),bucket=z=>Math.floor(z/8)
+  const down=new Vector3(0,-1,0)
+  for(let s=landing;s<length+launch-ramp;s+=2){
+    const {x,y,z,yaw}=sample(s)
+    for(const dx of [-width/2,-5,0,5,width/2]){
+      const origin=new Vector3(x+dx*Math.cos(yaw),400,z-dx*Math.sin(yaw))
+      const key=bucket(origin.z)
+      if(!rows.has(key))rows.set(key,[])
+      rows.get(key).push({ray:new Ray(origin,down),s,dx,y,top:-Infinity})
+    }
+  }
+  const a=new Vector3(),b=new Vector3(),c=new Vector3(),hit=new Vector3()
+  for(const name of ['Wind-carved sandstone','High desert and riverbank']){
+    const {index,attributes:{position}}=scene.getObjectByName(name).geometry
+    for(let i=0;i<index.count;i+=3){
+      a.fromBufferAttribute(position,index.getX(i))
+      b.fromBufferAttribute(position,index.getX(i+1))
+      c.fromBufferAttribute(position,index.getX(i+2))
+      const left=Math.min(a.x,b.x,c.x),right=Math.max(a.x,b.x,c.x)
+      const last=bucket(Math.max(a.z,b.z,c.z))
+      for(let j=bucket(Math.min(a.z,b.z,c.z));j<=last;j++){
+        const probes=rows.get(j)
+        if(!probes)continue
+        for(const p of probes){
+          if(p.ray.origin.x<left||p.ray.origin.x>right)continue
+          if(p.ray.intersectTriangle(a,b,c,false,hit))p.top=Math.max(p.top,hit.y)
+        }
+      }
+    }
+  }
+  for(const row of rows.values())for(const {s,dx,y,top} of row){
+    assert.ok(Number.isFinite(top)&&top<y-.02,`Road blocked or terrain missing at ${s} m, offset ${dx}`)
+    // At the sides of a cutting the wall skirt extends 18 cm below the
+    // tarmac. Only the suspension bridge should have air underneath.
+    if(s<bridge.start||s>bridge.end)
+      assert.ok(y-top<.18,`Gap below the wall at ${s} m, offset ${dx}`)
+  }
+}
+
+test('Canyon rock and scrub clear both grades and meet the wall skirts at every bend',()=>{
+  const course=flightCourse('canyon')
+  for(const quality of [0,3]){
+    const scene=new Scene()
+    const terrain=createCanyon(scene,{course:true,quality})
+    probeRim(scene,course)
+    const {start,end}=course.bridge
+    const cover=s=>{
+      const eye=course.sample(s)
+      return terrain.mist({...eye,y:eye.y+1.1})
+    }
+    assert.ok(cover(start+10)>.5&&cover(end-10)>.5)
+    assert.equal(cover((start+end)/2),0)
+  }
+})
+
+test('Canyon releases the shared river and cliff shadow map exactly once',()=>{
+  const scene=new Scene()
+  createCanyon(scene,{course:true,quality:0})
+  const maps=['Wind-carved sandstone','Green river'].map(name=>{
+    const shader={uniforms:{},vertexShader:'',fragmentShader:''}
+    scene.getObjectByName(name).material.onBeforeCompile(shader)
+    return shader.uniforms.mesas.value
+  })
+  assert.equal(maps[0],maps[1])
+  let released=0
+  maps[0].addEventListener('dispose',()=>released++)
+  releaseScene(scene,new Scene())
+  assert.equal(released,1)
 })
 
 test('Canyon tributaries split at the lip, clear the gates and reach the river on both banks',()=>{
