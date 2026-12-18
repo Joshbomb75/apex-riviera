@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import {courses,loadSource,incident,landing,turningDive} from '../scripts/playtest/4.11.3/pavement.mjs'
 import {sector,setupIncident} from './pavement-scenes.mjs'
 import {scenarios} from './contact-scenes.mjs'
-import {dock} from '../src/orbit/course.js'
-import {reference} from '../src/dive/course.js'
+import {dock,stationBends} from '../src/orbit/course.js'
+import {reference,landing as slipway} from '../src/dive/course.js'
 import {strikeBarrier} from '../src/barrier.js'
 import {resetTyres,tyreForces} from '../src/tyres.js'
 
@@ -17,7 +17,7 @@ for(const course of courses){
   // station has one dry surface. Do not count either as a rain trial.
   const conditions=flight?[false,true]:[false]
   test(course+' · clean braking beats a loaded wall through the following straight',t=>{
-    for(const wet of conditions)for(const stretch of ['out','back'])for(const aids of [false,true]){
+    for(const wet of conditions)for(const stretch of course==='orbit'?['out','middle','back']:['out','back'])for(const aids of [false,true]){
       const run=ride=>sector(start({solo:true,laps:3,wet,assist:false}),stretch,ride,aids)
       const clean=run(false),ride=run(true)
       const label=[stretch,wet?'rain':'dry',aids?'ABS + TC':'aids off'].join(' / ')
@@ -116,7 +116,7 @@ for(const course of courses){
     for(const wet of conditions)for(const back of [false,true])for(const side of [-1,1]){
       const race=start({assist:true,wet})
       const road=race.road,wall=flight?race.route.width/2-1.05:road.wall
-      const s=back?({canyon:1150,fjord:1650,orbit:2800,dive:1530})[course]:24
+      const s=back?({canyon:1150,fjord:1650,orbit:dock+166,dive:slipway+20})[course]:24
       const rival=side>0?2:1
       race.countdown=0
       race.time=5
@@ -182,14 +182,28 @@ test('Borealis · braking beats pressure at the measured ramp exits and faster s
   }
 })
 
+test('Borealis · braking beats early rail pressure from both live water exits',()=>{
+  for(const channel of [1,2])for(const [pace,apex] of [[1,1],[1.07,3.8]]){
+    const run=(ride,aimAt)=>sector(source.create('dive',{solo:true,assist:true}),'back',ride,false,
+      {channel,aimAt,over:2.5,pace,apex})
+    const clean=run(false,0)
+    assert.ok(clean.reached&&!clean.hits&&!clean.resets&&clean.brake>0)
+    for(const aimAt of [74,77]){
+      const rail=run(true,aimAt)
+      assert.ok(rail.reached&&rail.first<0&&rail.pressureTicks>0&&!rail.resets&&rail.clear)
+      assert.ok(rail.time>clean.time,JSON.stringify({channel,pace,aimAt,clean,rail}))
+    }
+  }
+})
+
 test('Borealis · a submerged rear hit still changes a turn, without the road contact solver',()=>{
   const run=name=>turningDive(source,name).history
   const hit=run('rear'),miss=run('clear')
   const turn=hit[2].cars[0],free=miss[2].cars[0]
   assert.ok(hit[0].cars.every(c=>c[9]>0))
   assert.ok(miss[0].cars.every(c=>!c[9]))
-  assert.ok(Math.abs(turn[0]-806.58691550631)<1e-6)
-  assert.ok(Math.abs(turn[3]-.0705238279)<1e-6)
+  assert.ok(Math.abs(turn[0]-806.3654288181144)<1e-6)
+  assert.ok(Math.abs(turn[3]-.1585564521752829)<1e-6)
   assert.ok(turn[0]-free[0]>5&&Math.abs(turn[3]-free[3])>.01)
 })
 
@@ -213,3 +227,31 @@ test('Earthrise · a light touch preserves excess speed carried through capture'
     assert.ok(d.speed<speed&&speed-d.speed<.1)
   }
 })
+
+for(const [x,angle,progress] of [[8.8,1.15,.35],[9.5,178*Math.PI/180,.65]]){
+  test('a rival pinned nose-first at '+x+' m can reverse off either rail and rejoin without a reset',()=>{
+    for(const bend of stationBends)for(const side of [-1,1]){
+      const r=source.create('orbit',{cars:2,laps:3})
+      const c=r.cars[1],d=r.road.cars[1]
+      r.time=5
+      r.countdown=0
+      const s=bend.start+progress*(bend.end-bend.start)
+      Object.assign(c,{s,x:x*side,gates:3,gear:1,heading:side*angle})
+      r.attach(c)
+      d.yaw=d.heading=c.heading
+      let backed=false
+      for(let i=0;i<8/dt;i++){
+        const speed=c.speed
+        r.tick(dt)
+        if(c.gear<0){
+          if(!backed)assert.ok(speed<=.25)
+          assert.ok(c.speed<=8)
+          backed=true
+        }
+        assert.ok(!c.resets&&!c.ghost)
+      }
+      assert.ok(backed&&c.gear>0&&c.s>s+40&&!d.wallTimer)
+      assert.ok(Math.abs(c.x)<5.5&&Math.abs(c.heading)<.2)
+    }
+  })
+}

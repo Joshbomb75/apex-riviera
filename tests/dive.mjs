@@ -32,11 +32,13 @@ test('Borealis Sound closes with a continuous road, two slipways and matching ti
   near(sample(waterIn).y,0)
   near(sample(waterOut).y,0)
   for(const gate of gates){
+    near(reference(gate.s+length,1).x,gate.x)
+    near(reference(gate.s,2).x,gate.x2??gate.x)
     near(reference(gate.s+length,1).y,gate.y)
     near(reference(gate.s,2).y,gate.y2??gate.y)
   }
-  assert.equal(reference(970,1).y,-18)
-  assert.equal(reference(970,2).y,-50)
+  assert.equal(reference(gates[1].s,1).y,-18)
+  assert.equal(reference(gates[1].s,2).y,-50)
 })
 
 test('The canopy seals, covers fold, jets emerge and the tyres shed water through the hairpin',()=>{
@@ -92,7 +94,7 @@ test('Low-speed entry and an off-centre ascent keep the steering, speed and susp
   assert.ok(p.speed<25&&p.x>5)
   // Briefly select the lower route. The input need not be held in Assisted.
   r.tick(dt,{throttle:1,pitch:-1})
-  until(r,c=>c.s>=970)
+  until(r,c=>c.s>=gates[1].s)
   assert.equal(p.route,2)
   assert.ok(p.depth>49&&p.current>1&&p.thrust>0)
   until(r,c=>c.s>landing-1,()=>({throttle:1,steer:-.6}))
@@ -159,7 +161,7 @@ test('Retries keep elapsed time, restore the correct sector and cannot award spe
   until(r,c=>c.lap===2&&c.air)
   for(const [s,change,reason,count] of [
     [split-1,{x:12},/gate 1/,0],
-    [945,{y:-27},/Ice/,0],
+    [gates[1].s-25,{y:-27},/Ice/,0],
     [merge-1,{x:12},/gate 3/,2],
     [landing-55,{x:10},/slipway/,3]
   ]){
@@ -180,4 +182,45 @@ test('Retries keep elapsed time, restore the correct sector and cannot award spe
   near(r.time,time)
   until(r,c=>c.lap===3)
   assert.ok(r.laps[1]>r.laps[0])
+})
+
+test('Missed gates on lap two restore the correct lane tangent without awarding speed',()=>{
+  for(const route of [1,2])for(const i of [1,2]){
+    const r=new DiveRace({solo:true,laps:3}),p=r.player,g=gates[i]
+    const at=g.s-.1
+    const line=reference(at,route),edge=(route===2&&i===1?g.radius2:g.radius)-1
+    r.countdown=0
+    r.time=95
+    r.laps=[72]
+    Object.assign(p,{air:true,route,gates:i,lap:2,s:at+length,speed:22,vz:-22,
+      x:line.x+edge,y:line.y,wetTyres:1})
+    r.tick(dt,full)
+    assert.match(r.message,new RegExp('Missed gate '+(i+1)))
+    assert.equal(p.aided,true)
+    assert.ok(p.air&&p.ghost>2&&r.time>95&&p.speed<22.2)
+    assert.deepEqual(r.laps,[72])
+    near(p.s-length,i===1?split-92:gates[1].s+30)
+    assert.equal(p.gates,i===1?0:2)
+    assert.equal(p.route,i===1?0:route)
+    const ref=reference(p.s,p.route)
+    near(p.x,ref.x)
+    near(p.y,ref.y)
+    near(p.speed,Math.hypot(p.vx,p.vertical,p.vz))
+    near(p.heading,Math.atan2(ref.dx,1-curvature(p.s)*p.x))
+    near(p.pitch,Math.atan2(p.vertical,Math.hypot(p.vx,p.vz)))
+    until(r,c=>!c.air,c=>({throttle:1,pitch:c.gates===0&&route===2?-1:0}))
+    assert.ok(p.resets===1&&p.lap===2&&p.route===route&&p.gates===3)
+  }
+})
+
+test('Recovery preserves guidance on the retry tick for the driver and rivals',()=>{
+  for(const assist of [false,true]){
+    const r=new DiveRace({cars:2,assist}),[p,b]=r.cars
+    r.countdown=0
+    for(const c of r.cars)Object.assign(c,{air:true,s:merge-10,gates:2,route:1})
+    assert.ok(r.recover())
+    r.reset(b)
+    assert.equal(p.aided,assist)
+    assert.equal(b.aided,true)
+  }
 })

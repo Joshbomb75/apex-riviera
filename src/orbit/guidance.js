@@ -1,6 +1,6 @@
 // On the inbound straight the station travels along +Z. Positive local
 // offset is to the driver's right, opposite world X.
-import {distance,dock,gates,launch,radius,spinRate} from './course.js'
+import {curvature,distance,dock,gates,launch,radius,reference,sample,spinRate} from './course.js'
 import {dockIssue,dockLimits} from './dock.js'
 
 export function onFinal(c){
@@ -24,11 +24,7 @@ function coastOffset(c,remaining,target){
   return radius-(x+u*t)*Math.cos(spinRate*t)-(z+v*t)*Math.sin(spinRate*t)
 }
 
-// Turn 1 is on the road. Allow 450 ms to react and brake at 22 m/s²
-// towards the banked bend's 89 m/s entry pace. Ignore small variations.
-export function brakeDistance(v){
-  return v>90 ? .45*v+(v*v-89*89)/44 : 0
-}
+export {brakeDistance} from './deck.js'
 
 // Show the corrective input above the track and on the wheel, leaving
 // the instruments free to report the measured drift and attitude.
@@ -59,4 +55,22 @@ export function dockForecast(c){
     remaining,inside,available,projected,issue,wide,hold,
     warning:remaining<90||c.vz<dockLimits.minSpeed?issue:''
   }
+}
+
+// A short pulse around the velocity vector steers the flight path.
+// Anticipate the heading through the next bend, then correct drift on
+// either side. Stick commands only. Never cut throttle on a fast final.
+export function burnCue(p){
+  const s=distance(p.s),f=sample(s)
+  const right=p.vx*Math.cos(f.yaw)-p.vz*Math.sin(f.yaw)
+  const final=onFinal(p)
+  const lateral=-p.x-(final?.8:.95)*right
+  const vertical=reference(s+.95*p.speed).y-p.y-.95*p.vertical
+  const bend=Math.sign(curvature(s+.18*p.speed))
+  // Keep 3.4 m in hand for a last correction inside the 8 m capture
+  // gate. Smaller pulses at coasting speed need a narrower dead band.
+  const margin=final?dockLimits.maxOffset-3.4:Math.min(2.5,p.speed*p.speed/4400)
+  const steer=bend?bend*Number(bend*lateral>=-1.1):Math.abs(lateral)>margin?Math.sign(lateral):0
+  const pitch=Math.abs(vertical)>.55?Math.sign(vertical):0
+  return {steer,pitch,brake:false,coast:false}
 }

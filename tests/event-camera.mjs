@@ -188,3 +188,96 @@ test('Canyon cockpit and T-cam preview turn-in and both ridge reversals without 
     assert.ok(before.angleTo(aim(view,at-.01,1))<1e-7);
   }
 });
+
+test('Earthrise looks into both banks without stepping at the edge or lagging on a seek',()=>{
+  const {player:p}=new OrbitRace({solo:true});
+  const car=new Object3D(),camera=new PerspectiveCamera(53,16/9,.065,4300);
+  const glance=new FreeLook();
+  Object.assign(p,{speed:85,gear:5,air:false,pitch:0,bank:0,steer:0,heading:0});
+  function aim(view,s,apex=1){
+    p.s=s;
+    car.rotation.set(0,orbit.sample(s).yaw,-orbit.bank(s),'YZX');
+    eventCamera('orbit',orbit,camera,car,p,view,1,{motion:0,fov:60,apex},glance);
+    return camera.quaternion.clone();
+  }
+  for(const view of [0,2])for(const {start,end,radius} of orbit.stationBends){
+    for(const edge of [start,end]){
+      const s=edge-.36*p.speed;
+      const before=aim(view,s-.01),after=aim(view,s+.01);
+      assert.ok(before.angleTo(after)<.001);
+      const mid=(start+end)/2-.36*p.speed;
+      const relative=aim(view,mid,0).invert().multiply(aim(view,mid));
+      assert.ok(-Math.sign(radius)*relative.y>.005);
+      assert.ok(before.angleTo(aim(view,s-.01))<1e-7);
+    }
+  }
+});
+
+test('Ice Slot · both chase orbits clear the rim through a held glance',()=>{
+  const race=new DiveRace({solo:true,assist:true}),p=race.player;
+  const car=new Object3D(),camera=new PerspectiveCamera(53,16/9,.065,4300);
+  const gate=dive.gates[1],plane=dive.sample(gate.s);
+  const driver={motion:1,apex:1,fov:63,seat:0,reach:0};
+  const c=Math.cos(plane.yaw),a=Math.sin(plane.yaw);
+  const glances=[];
+  for(const view of [1,5]){
+    for(const u of [-1,-.75,-.6,-.35,0,.35,.6,.75,1]){
+      for(const v of [-1,0,1]){
+        const look=new FreeLook();
+        glances.push({view,look,pad:{axes:[0,0,u,v]}});
+      }
+    }
+  }
+  let count=0;
+  for(let i=0;i<4200&&p.s<gate.s+50;i++){
+    race.tick(1/120,{throttle:1});
+    if(i%2||p.s<gate.s-80)continue;
+    const f=dive.sample(p.s);
+    car.position.set(f.x+p.x*Math.cos(f.yaw),p.y+p.ride+.017,f.z-p.x*Math.sin(f.yaw));
+    car.rotation.set(p.pitch,f.yaw-p.heading,p.bank,'YXZ');
+    for(const g of glances){
+      g.look.update(g.pad,1/60,.08,race);
+      eventCamera('dive',dive,camera,car,p,g.view,race.time,driver,g.look);
+      const dx=camera.position.x-plane.x,dz=camera.position.z-plane.z;
+      const lateral=dx*c-dz*a-gate.x,vertical=camera.position.y-gate.y-.6;
+      if(Math.abs(dx*a+dz*c)<1.5){
+        assert.ok(Math.hypot(lateral,vertical)<gate.radius-.5,'lens outside clear aperture');
+        count++;
+      }
+      assert.ok(camera.position.distanceTo(car.position)>4);
+      // Even a steady stick must not cause a one-frame cut at the hoop.
+      if(g.previous&&p.s>gate.s-48)assert.ok(g.previous.angleTo(camera.quaternion)<.04);
+      g.previous=camera.quaternion.clone();
+    }
+  }
+  assert.ok(count>120&&p.s>=gate.s+50&&p.route===1&&!p.resets);
+});
+
+test('Ice Slot · a delayed lap keeps the Flyby lens inside the ring at replay speed',()=>{
+  const gate=dive.gates[1],ring=dive.sample(gate.s),c=Math.cos(ring.yaw),a=Math.sin(ring.yaw);
+  const car=new Object3D(),camera=new PerspectiveCamera(53,16/9,.065,4300);
+  const look=new FreeLook(),settings={motion:1,apex:1,fov:63,seat:0,reach:0};
+  for(const [hold,cars,power] of [[0,5,.3],[0,1,.4],[4,1,.4],[12,1,.4],[18,1,.4],[32,1,.4]]){
+    const race=new DiveRace({cars,laps:3}),p=race.player,tape=new FlightReplay();
+    let seen=0,previous;
+    for(let k=0;k<10000&&p.s<gate.s+2;k++){
+      race.tick(1/120,{throttle:race.time<hold?0:p.air?power:1});
+      tape.record(race);
+      if(p.s<gate.s-40||k%2)continue;
+      const t=race.time-.05,frame=tape.at(t).player,f=dive.sample(frame.s);
+      car.position.set(f.x+frame.x*Math.cos(f.yaw),frame.y+frame.ride+.017,f.z-frame.x*Math.sin(f.yaw));
+      car.rotation.set(frame.pitch,f.yaw-frame.heading,frame.bank,'YXZ');
+      eventCamera('dive',dive,camera,car,frame,3,t,settings,look);
+      const dx=camera.position.x-ring.x,dz=camera.position.z-ring.z;
+      if(Math.abs(dx*a+dz*c)<1.5){
+        const r=Math.hypot(dx*c-dz*a-gate.x,camera.position.y-gate.y-.6);
+        assert.ok(r<gate.radius-.5,'Flyby at '+t+' s, '+r+' m from ring centre');
+        seen++;
+      }
+      assert.ok(camera.position.distanceTo(car.position)>7);
+      if(previous)assert.ok(previous.angleTo(camera.quaternion)<.04);
+      previous=camera.quaternion.clone();
+    }
+    assert.ok(seen>2&&!p.resets);
+  }
+});

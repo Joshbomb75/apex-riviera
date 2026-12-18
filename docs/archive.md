@@ -4,6 +4,12 @@
 
 The controls, menu names and images below describe the builds in which they appeared. For the current controls, see [PLAY.txt](../PLAY.txt).
 
+## [4.16.0 · The Narrows and Earthrise Arc](../releases/4.16.0.md)
+
+Turn early for the shallow passage at Borealis Sound or dive into the current to challenge a rival at the merge. At Earthrise, feather the jets through five bends and line up with the docking rail. Both layouts have separate records. Keep 4.14.0 in its own folder to revisit the original routes.
+
+[Windows release and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.16.0) · [Security checks](../releases/checks/4.16.0.md)
+
 ## [4.14.0 · Canyon Flight, Ridge](../releases/4.14.0.md)
 
 Land beyond the two gates, pick a line down the switchbacks and carry speed across the bridge. Watch for the uphill right to tighten twice on the way home. Ridge has a separate lap record. Keep 4.13.2 in its own folder to race the original layout.

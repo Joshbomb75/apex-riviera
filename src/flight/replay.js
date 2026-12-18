@@ -411,6 +411,12 @@ export class FlightReplay {
           c.vz = c.air ? data[from+motion.indexOf('vz')] : 0
         }
       }
+      if (this.format===orbit && c.capture && jump<=this.times[a]) {
+        // The target sets the coil length. Latch it with capture even
+        // when the first or last locked tick falls between poses.
+        const locked = this.states[left+transitions.indexOf('capture')] ? from : to
+        c.targetSpeed = data[locked+motion.indexOf('targetSpeed')]
+      }
       if (this.format===orbit && !airborne && flying && jump<=this.times[a]) {
         // The deck drives the car right up to release. Do not fade the
         // exhaust on early or lift the wheels through the deck.

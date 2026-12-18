@@ -244,17 +244,24 @@ try{
     assert.equal(saved.results.length,index+1)
     assert.equal(saved.results.at(-1).course,event.course)
     assert.equal(saved.results.at(-1).assist,road?null:true)
-    assert.equal(saved.results.at(-1).layout,index===3?'ridge':undefined)
+    assert.equal(saved.results.at(-1).layout,index===3?'ridge':index===5?'arc':index===6?'narrows':undefined)
     assert.equal(await get('riviera-canyon-ridge-414'),null)
+    assert.equal(await get('riviera-earthrise-arc-415'),null)
+    assert.equal(await get('riviera-borealis-narrows-416'),null)
+    assert.equal(await get('riviera-world-tour-arc-415'),null)
+    assert.equal(await get('riviera-world-tour-ridge-414'),null)
     assert.equal(await get('riviera-world-tour-21'),null)
-    if(index===3){
-      assert.equal(await page.textContent('#extra .row:first-child b'),duration(saved.results[3].times[0]))
-      assert.doesNotMatch(await page.textContent('#extra'),/Ridge best/)
+    if(index===3||index===5||index===6){
+      assert.equal(await page.textContent('#extra .row:first-child b'),duration(saved.results[index].times[0]))
+      assert.doesNotMatch(await page.textContent('#extra'),/Ridge best|Arc best|Narrows best/)
     }
     assert.match(await page.locator('#note').textContent(),/pts/)
     if(index===6){
       await layout()
       assert.match(await page.locator('#extra').textContent(),/Sector vs/)
+      assert.equal((await get('riviera-dive-ghost-narrows-416-11153')).layout,'narrows')
+      assert.equal(await get('riviera-dive-ghost-narrows-416-01153'),null)
+      assert.equal(await get('riviera-dive-ghost-21-11153'),null)
     }
     await go(road?'Instant replay':'Watch replay',road?'film':'skyReplay')
     if(index===0){
@@ -293,9 +300,9 @@ try{
     assert.deepEqual(table,standings(saved).map(d=>[d.id,d.points]))
     await go('Round results','worldArchive')
     assert.equal(await page.locator('#heading').textContent(),event.name)
-    if(index===3){
-      assert.match(await page.textContent('#subtitle'),/Ridge layout/)
-      assert.ok((await page.textContent('.resultLine.player')).includes(duration(saved.results[3].times[0])))
+    if(index===3||index===5||index===6){
+      assert.match(await page.textContent('#subtitle'),index===3?/Ridge layout/:index===5?/Arc layout/:/Narrows layout/)
+      assert.ok((await page.textContent('.resultLine.player')).includes(duration(saved.results[index].times[0])))
       await layout()
     }
     const buttons=await page.locator('#choices button').allTextContents()

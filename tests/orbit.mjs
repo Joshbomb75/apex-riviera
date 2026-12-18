@@ -2,26 +2,27 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   bank,curvature,distance,dock,gates,launch,length,locate,radius,
-  reference,ring,sample,spinRate,touchdown,turnIn,turnOut
+  reference,ring,sample,spinRate,stationBends,touchdown,turnIn,turnOut
 } from '../src/orbit/course.js'
 import {OrbitRace,dockSpeed,launchSpeed} from '../src/orbit/race.js'
-import {burnCue} from '../src/orbit/hud.js'
+import {burnCue,stationCue} from '../src/orbit/hud.js'
 import {brakeDistance} from '../src/orbit/guidance.js'
+import {deckLock} from '../src/orbit/deck.js'
 import {flightInput} from '../src/flight/event.js'
 
 const dt=1/120,full={throttle:1}
 const near=(a,b,e=1e-5)=>assert.ok(Math.abs(a-b)<e,`${a} vs ${b}`)
-function until(r,done,input=()=>full,seconds=60){
+function until(r,done,input=()=>full,seconds=63){
   for(let i=0;i<seconds/dt&&!done(r.player);i++)r.tick(dt,input(r.player,i))
   assert.ok(done(r.player),`Timed out at ${r.player.s} m, ${r.time} s, ${r.message}`)
 }
 
 test('Earthrise station closes with matching deck tangents and an invertible flight corridor',()=>{
-  near(length,2*(launch+620+Math.PI*radius))
+  near(length,6792.146482)
   near(bank(0),bank(length-1e-6))
-  near(bank(ring+100),Math.PI/18)
+  for(const {start,end,radius} of stationBends)near(bank((start+end)/2),Math.sign(radius)*Math.PI/18)
   near(bank(dock),0)
-  for(const s of [0,launch,turnIn,turnOut,dock,ring,length]){
+  for(const s of [0,launch,turnIn,turnOut,dock,...stationBends.flatMap(b=>[b.start,b.end]),length]){
     const a=sample(s-.001),b=sample(s+.001),f=sample(s)
     near((b.x-a.x)/.002,-Math.sin(f.yaw))
     near((b.z-a.z)/.002,-Math.cos(f.yaw))
@@ -103,14 +104,14 @@ test('four independent rivals clear three laps with side-by-side traffic and no 
       }else if(distance(c.s)>ring)assert.ok(!c.jets&&!c.canopy)
     }
     return full
-  },180)
+  },255)
   assert.ok(parallel)
   assert.deepEqual(launches,[3,3,3,3,3])
   assert.deepEqual(dockings,[3,3,3,3,3])
   assert.ok(r.cars.every(c=>!c.resets))
   assert.equal(r.laps.length,3)
   near(r.laps.reduce((a,b)=>a+b),r.finishTime)
-  assert.ok(r.laps.every(t=>t>40&&t<60))
+  assert.ok(r.laps.every(t=>t>67&&t<82))
   assert.equal(r.order[r.position-1],r.player)
   const finish=r.finishTime
   r.tick(dt,full)
@@ -144,25 +145,33 @@ test('Direct preserves inertial velocity while coasting with neutral controls',(
 })
 
 // Read the HUD at 6.67 Hz and allow 150 ms for reaction. The keyboard
-// uses full lock on the ring. Analogue devices aim ahead through the turn.
+// taps left and right on the bank. Analogue devices steer continuously.
 // These exercise input mapping, without assuming attached devices.
 for(const device of ['keyboard','wheel','gamepad']){
   test('direct flight from instrument cues and simulated '+device+' controls',()=>{
     const r=new OrbitRace({solo:true,assist:false}),queue=[]
-    let input=full,brakedForBend=false,landedFast=false
+    let input=full,landedFast=false
+    const braked=new Set()
     until(r,()=>r.finishTime!==null,(p,i)=>{
       if(p.capture&&p.speed>100)landedFast=true
+      assert.ok(!r.road.cars[0].wallTimer)
       if(i%18===0){
-        const {steer,pitch,brake,coast}=p.air?burnCue(p):
-          {steer:+(p.s>=ring),pitch:0,
-            brake:p.s<ring&&ring-p.s<=brakeDistance(p.speed),coast:false}
+        const v=p.speed,d=r.road.cars[0]
+        const k=curvature(p.s+.48*v)
+        const target=k/(1-k*p.x)-2*(p.x+.8*v*Math.sin(d.heading))/Math.max(15,.8*v)**2
+        const bend=stationBends.findIndex(b=>p.s<b.start)
+        const {steer,pitch,brake,coast}=p.air?burnCue(p):{
+          steer:Math.abs(target)>deckLock*.5?Math.sign(target):0,pitch:0,
+          brake:bend>=0&&stationBends[bend].start-p.s<=brakeDistance(v,bend),
+          coast:p.s>stationBends[2].start-.4*v&&p.s<stationBends[2].end-.4*v
+        }
         const keys=new Set(),digital=device==='keyboard'
         if(digital&&pitch)keys.add(pitch>0?'KeyE':'KeyQ')
         const pad=device==='gamepad'?{axes:[steer,pitch]}:null
         const wheel=device==='wheel'?{upshift:pitch>0,downshift:pitch<0}:null
         if(brake){
-          assert.ok(!p.air&&p.s>touchdown&&p.s<ring)
-          brakedForBend=true
+          assert.ok(!p.air&&p.s>touchdown&&p.s<stationBends[bend].start)
+          braked.add(bend)
         }
         input=flightInput({steer,throttle:+(!coast&&!brake),brake:+brake,digital},pad,wheel,keys,.1)
       }
@@ -175,13 +184,52 @@ for(const device of ['keyboard','wheel','gamepad']){
         applied.steer=k/r.road.tyres.steeringLock(v)
       }
       return applied
-    })
-    assert.ok(landedFast&&brakedForBend)
+    },82)
+    assert.ok(landedFast&&braked.has(0)&&braked.has(2))
     assert.equal(r.player.resets,0)
     assert.equal(r.player.gates,3)
-    assert.ok(r.finishTime<51)
+    // 2,764 m longer. Require a higher mean speed than 4,028 m in 51 s.
+    assert.ok(r.finishTime<76)
   })
 }
+
+// A driver still has to manage the speed carried through touchdown.
+// Use explicit in-game aids-off settings (legacy callers that omit the
+// assist field have extra keyboard damping). Sample and react at 10 Hz.
+test('manual wheel and key inputs follow both brake points after a 378 km/h lock',()=>{
+  for(const digital of [false,true]){
+    const r=new OrbitRace({solo:true,assist:false}),p=r.player,d=r.road.cars[0]
+    r.countdown=0
+    Object.assign(p,{s:dock+9.9,speed:105,vz:105,gear:8,y:1,air:true,gates:3,capture:true,targetSpeed:105})
+    const controls={digital,assist:false,abs:false,tc:false,throttle:1}
+    let input=controls,next=controls,pulse=0
+    const braking=new Set()
+    until(r,()=>r.finishTime!==null,(p,i)=>{
+      assert.ok(!d.wallTimer&&Math.abs(p.x)<5&&Math.abs(d.yaw)<.16)
+      if(i%12===0){
+        input=next
+        const {speed:v,s,x}=p
+        // Look through the turn, allowing for the 100 ms input delay
+        // and the extra time to wind on steering with the keys.
+        const look=s+v*(digital?.33:.27)
+        const k=(curvature(look-.16*v)+curvature(look)+curvature(look+.16*v))/3
+        const target=k/(1-k*x)-(3*x+3*v*Math.sin(d.heading)+.65*v*d.beta)/v**2
+        const lock=digital?deckLock:r.road.tyres.steeringLock(v)
+        const demand=pulse+Math.max(-1,Math.min(1,target/lock))
+        const steer=digital?Math.round(demand):demand
+        pulse=demand-steer
+        const cue=stationCue(r,s)
+        const brake=cue.guide==='Brake point'||cue.guide.startsWith('Brake for ')
+        if(brake)braking.add(cue.target.turn)
+        const throttle=brake?0:curvature(s)?digital?(i/12)%2:.5:1
+        next={...controls,steer,throttle,brake:+brake}
+      }
+      return input
+    },25)
+    assert.ok(braking.has(1)&&braking.has(3))
+    assert.ok(!p.resets&&!d.stability&&!d.absEnabled&&!d.tcEnabled)
+  }
+})
 
 test('a missed gate, excess drift and off-centre arrival all return to a safe retry',()=>{
   for(const [where,change,reason] of [
@@ -225,7 +273,7 @@ test('flight contacts transfer equal momentum and allow vertical passes',()=>{
 
 test('steering and pitch can offset a guided line, then a manual retry restarts the seal',()=>{
   const r=new OrbitRace({solo:true,laps:3}),p=r.player
-  until(r,c=>c.lap===2&&c.air)
+  until(r,c=>c.lap===2&&c.air,()=>full,90)
   const start=p.s
   until(r,c=>c.s>start+100,()=>({throttle:1,steer:.5,pitch:.6}))
   const ref=reference(p.s)

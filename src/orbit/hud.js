@@ -6,10 +6,12 @@ import {reverseCue} from '../flight/ground.js'
 import {eventHud} from '../eventHud.js'
 import {replayOnly} from '../flight/camera.js'
 import {Vector3} from 'three'
-import {length,launch,turnIn,turnOut,dock,ring,gates,distance,reference,sample} from './course.js'
+import {length,launch,turnIn,turnOut,dock,flightBends,stationBends,gates,distance,sample} from './course.js'
 import {launchSpeed} from './race.js'
+import {targets} from './deck.js'
 import {captureEnd,dockLimits} from './dock.js'
-import {onFinal,dockForecast,brakeDistance} from './guidance.js'
+import {onFinal,dockForecast,brakeDistance,burnCue} from './guidance.js'
+export {burnCue}
 
 const m=v=>Math.max(0,Math.ceil(v))+' m'
 const signed=v=>(Math.round(v)>0?'+':'')+Math.round(v)
@@ -30,21 +32,34 @@ function bearing(el,camera,yaw,pitch){
   }
 }
 
-// Indicate a correction for the projected position one second from now,
-// so the pilot sees when to arrest drift before overshooting the next gate.
-export function burnCue(p){
-  const s=distance(p.s),f=sample(s)
-  const right=p.vx*Math.cos(f.yaw)-p.vz*Math.sin(f.yaw)
-  const lateral=-p.x-.95*right
-  const vertical=reference(s+.95*p.speed).y-p.y-.95*p.vertical
-  const lead=s+.18*p.speed,bend=lead>=turnIn&&lead<turnOut
-  // At racing speed a short jet pulse can change drift by 8 m/s.
-  // Allow half the dock margin to avoid alternating left and right cues.
-  const margin=onFinal(p)?dockLimits.maxOffset*.5:1.6
-  const steer=bend?Number(lateral>=-1.1):Math.abs(lateral)>margin?Math.sign(lateral):0
-  const pitch=Math.abs(vertical)>.55?Math.sign(vertical):0
-  // The side jets can correct the line at any throttle position.
-  return {steer,pitch,brake:false,coast:false}
+const direction=bend=>bend.radius>0?'right':'left'
+
+// Landing hands control back to the road settings. A guided pilot can
+// still be braking manually. Allow a moment to set up the next turn.
+export function stationCue(r,s){
+  const {speed}=r.player
+  const assisted=r.road?.cars[0].stability??r.assist
+  for(const [i,bend] of stationBends.entries()){
+    if(s>=bend.end)continue
+    const side=direction(bend),label='Turn '+(i+1)+' '+side
+    const target=assisted?null:{turn:i+1,speed:targets[i]}
+    if(s<bend.start){
+      const brake=assisted?0:brakeDistance(speed,i)
+      const remaining=bend.start-s
+      const guide=!brake?'Approach':remaining<=brake?'Brake point':'Brake point · '+m(remaining-brake)
+      return {label:label+'   /   '+m(remaining),guide,target}
+    }
+    const next=stationBends[i+1]
+    if(next){
+      // A short chute can require braking before leaving this corner.
+      const remaining=next.start-s
+      const brake=assisted?0:brakeDistance(speed,i+1)
+      if(brake&&remaining<=brake)return {label,guide:'Brake for '+direction(next),target:{turn:i+2,speed:targets[i+1]}}
+      if(remaining<speed*1.32)return {label,guide:'Then '+direction(next),target}
+    }
+    return {label,target,guide:assisted?'Cornering':'Hold '+side}
+  }
+  return {label:(r.lap===r.totalLaps?'Finish':'Next lap')+'   /   '+m(length-s),guide:'Home straight'}
 }
 
 const side=(value,unit)=>Math.abs(value)<.1?'Centre':Math.abs(value).toFixed(1)+' '+unit+(value<0?' left':' right')
@@ -110,7 +125,7 @@ export function orbitHud(settings){
       bearing(aim.firstElementChild,camera,yaw,p.pitch)
       bearing(aim.lastElementChild,camera,yaw+p.drift,p.climb)
     }
-    let label='',guide='',warn=false
+    let label='',guide='',warn=false,target=null
     // The second checkpoint is mid-turn. Show the new burn immediately
     // and keep the reason for the retry below it while contact is disabled.
     if(!air||r.assist||p.resets!==resets)lastCue=null
@@ -130,7 +145,8 @@ export function orbitHud(settings){
     }else if(air){
       label=gate?'Gate 0'+(p.gates+1)+'   /   '+m(gate.s-s):(recovery?'Dock retry':'Dock')+'   /   '+m(dock-s)
       if(r.assist){
-        guide=approach?'Docking approach':s<turnIn?'Outbound':s<turnOut?'Orbital turn':'Inbound'
+        guide=approach?'Docking approach':s<turnIn?'Dogleg':s<flightBends[2].end?'Outer arc':
+          s<flightBends[3].end?'Left return':s<turnOut?'Right return':'Inbound'
       }else{
         // Hold pilot instructions long enough to read when an axis
         // hovers at the dead zone. The reticles themselves stay live.
@@ -147,14 +163,11 @@ export function orbitHud(settings){
       warn=s>220&&p.speed<launchSpeed
       guide=warn?'Accelerate   /   '+speedText(launchSpeed,settings,Math.ceil):p.jets===1?'Ready for release':
         p.jets>0?'Jets extending':p.canopy>0?seal:'Full throttle'
-    }else if(s<ring){
-      const brake=r.assist?0:brakeDistance(p.speed)
-      const remaining=ring-s
-      label='Turn 1 right   /   '+m(remaining)
-      guide=!brake?'Station ring':remaining<=brake?'Brake point':'Brake point · '+m(remaining-brake)
     }else{
-      label=(r.lap===r.totalLaps?'Finish':'Next lap')+'   /   '+m(length-s)
-      guide=r.assist?'Station ring':'Hold right'
+      const turn=stationCue(r,s)
+      label=turn.label
+      guide=turn.guide
+      target=turn.target
     }
     const prompt=approachCue(r,s,gates,dock,guide)
     cue.classList.toggle('final',!!prompt)
@@ -178,15 +191,23 @@ export function orbitHud(settings){
     else set(speed.lastElementChild,p.capture?'Magnetic lock':
       air?(p.reverse>.04?'Retro thrust':p.thrust>.04?'Thrust':vectoring?'Vectoring':'Coasting'):views[view])
     const elevated=air||p.canopy>0
-    set(vector.firstElementChild,air?'Height above deck':elevated?'Canopy':'Sector')
-    set(vector.children[1],air?p.y.toFixed(1)+' m':elevated?Math.round(100*p.canopy)+'%':s<launch?'Launch':'Ring')
+    // Leave the brake marker and distance in the centre. In the cockpit
+    // the wheel shows road speed, so keep the advisory here in both views.
+    if(target){
+      set(vector.firstElementChild,'Turn '+target.turn+' target')
+      set(vector.children[1],speedText(target.speed,settings))
+    }else{
+      set(vector.firstElementChild,air?'Height above deck':elevated?'Canopy':'Sector')
+      set(vector.children[1],air?p.y.toFixed(1)+' m':elevated?Math.round(100*p.canopy)+'%':s<launch?'Launch':'Station')
+    }
     const offset=Math.abs(p.x)<1?'Centred':Math.abs(p.x).toFixed(1)+(p.x<0?' m left':' m right')
     const axis=final?'Nose '+signed(p.heading*180/Math.PI)+'°':approach?offset:signed(p.drift*180/Math.PI)+'° drift'
     vector.classList.toggle('risk',!!final&&final.remaining<90&&(
       Math.abs(p.vertical)>dockLimits.maxVertical||p.y<dockLimits.minHeight||
       p.y>dockLimits.maxHeight||Math.abs(p.heading)>dockLimits.maxHeading))
+    const status=target&&elevated?seal+' '+Math.round(100*p.canopy)+'%':seal
     set(vector.lastElementChild,air?signed(p.vertical)+' m/s   ·   '+axis:
-      elevated?seal+'   /   Jets '+Math.round(100*p.jets)+'%':m(length-s)+'   to line')
+      elevated?status+'   /   Jets '+Math.round(100*p.jets)+'%':m(length-s)+'   to line')
   }
   return {drive,showReplay,hide}
 }

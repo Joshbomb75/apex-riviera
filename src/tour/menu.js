@@ -6,7 +6,8 @@ import {drivers,duration} from '../session.js'
 import {readSlot,writeProgress} from '../storage.js'
 import {syncDriver} from '../driverProfile.js'
 import {drivingMode} from '../flight/guidance.js'
-import {startTour,restoreTour,tourKey,previousTourKey,points,schedule,laps,next,standings,roadRound,score} from './series.js'
+import {layouts} from '../flight/layout.js'
+import {startTour,restoreTour,tourKey,arcTourKey,ridgeTourKey,previousTourKey,points,schedule,laps,next,standings,roadRound,score} from './series.js'
 
 const symbols={road:'race',air:'wing',orbit:'orbit',dive:'dive'}
 const tint={road:'#40f0ce',air:'#92caff',orbit:'#d8b4ff',dive:'#ffbb65'}
@@ -43,18 +44,23 @@ export function worldTour({settings,panel,row,icon,home,launchRoad,launchSpecial
   const unavailable='Storage unavailable. Tour progress lasts until you close the game.'
   const tourLimit=16*1024
   const importError='Original tour could not be loaded. New progress uses a separate save.'
-  let importing=false
+  // Distinguish a damaged older Tour (safe to start a separate one)
+  // from a read denied at launch (a good Tour could reappear later).
+  function read(db,key){
+    const raw=db.getItem(key)
+    try{return readSlot({getItem:()=>raw},key,tourLimit)}
+    catch{return {}}
+  }
+  let snapshot
   try{
     const db=storage??localStorage
-    const current=readSlot(db,tourKey,tourLimit)
-    importing=!current
-    const data=current??readSlot(db,previousTourKey,tourLimit)
-    if(data){
-      const saved=restoreTour(data)
-      if(saved)state=saved
-      else notice=importing?importError:'Previous tour could not be loaded. New progress lasts until you close the game.'
-    }
-  }catch{notice=importing?importError:unavailable}
+    const current=read(db,tourKey)
+    const data=current??read(db,arcTourKey)??read(db,ridgeTourKey)??read(db,previousTourKey)
+    const saved=restoreTour(data)
+    if(saved)state=saved
+    else if(data)notice=current?'Previous tour could not be loaded. New progress lasts until you close the game.':importError
+    if(!current||saved)snapshot=JSON.stringify(current)
+  }catch{notice=unavailable}
   function pilot(){
     const profile=syncDriver({},settings)
     const followProfile=state.followProfile!==false
@@ -66,8 +72,20 @@ export function worldTour({settings,panel,row,icon,home,launchRoad,launchSpecial
   function save(){
     // The Tour format still stores a concrete pilot choice beside the profile flag.
     if(state.followProfile)state.assist=pilot().assist
-    try{writeProgress(storage??localStorage,tourKey,state,tourLimit,restoreTour);notice=''}
-    catch{notice=unavailable}
+    if(snapshot===undefined)return
+    let changed=false
+    try{
+      // The active save may have advanced since launch, even if we
+      // originally loaded an older game's Tour into an empty slot.
+      writeProgress(storage??localStorage,tourKey,state,tourLimit,old=>{
+        changed=JSON.stringify(old)!==snapshot
+        return !changed
+      })
+      snapshot=JSON.stringify(state)
+      notice=''
+    }catch{
+      notice=changed?'Tour save changed. New progress here lasts until you close the game.':unavailable
+    }
   }
   const leave=()=>home()
   const review=seriesReview(hub,tableMenu,archive)
@@ -82,7 +100,7 @@ export function worldTour({settings,panel,row,icon,home,launchRoad,launchSpecial
       const tip=road?'Start from P5 with '+gears+' gears. Finish the Grand Prix to bank points.':
         gears+' gears on road · '+drivingMode(mode)+'. '+(event.type==='dive'?
           'Paddles control depth until land.':
-          event.type==='orbit'?'Line up and dock at racing speed.':
+          event.type==='orbit'?'Climb into the bend, then descend and line up to dock.':
           'Reach '+speedText(launchSpeed,settings,Math.ceil)+' for takeoff. Clear every gate.')+
           ' '+pilotSummary(settings,event.type)
       const conflict='Your old tour saved Assisted. Choose Profile for Direct or keep Assisted for this tour.'
@@ -95,9 +113,9 @@ export function worldTour({settings,panel,row,icon,home,launchRoad,launchSpecial
           state.assist=selected===2
           save()
           hub(1)
-        },null,choices[choice]??'Choose',mode.unresolved?conflict:mode.followProfile?
+        },null,choices[choice]??'Choose',notice||(mode.unresolved?conflict:mode.followProfile?
           'Using your driver profile. '+drivingMode(mode)+'. Choose Direct or Assisted for this tour only.':
-          'Tour only. '+drivingMode(mode)+'. Select Profile to follow your usual guidance and approach.'])
+          'Tour only. '+drivingMode(mode)+'. Select Profile to follow your usual guidance and approach.')])
       }
     }
     if(n){
@@ -126,7 +144,8 @@ export function worldTour({settings,panel,row,icon,home,launchRoad,launchSpecial
       r.order.map((id,index)=>'<div class="resultLine'+(id?'':' player')+'">'+
         '<strong>'+pad(index+1)+'</strong><b>'+drivers[id]+'</b><span>'+(r.times[id]?duration(r.times[id]):'On track')+
         '</span><strong>'+points[index]+'</strong></div>').join('')
-    const label=event.course!=='canyon'?'Results':r.layout==='ridge'?'Ridge layout':'Original layout'
+    const layout=layouts[event.course]
+    const label=!layout?'Results':r.layout?layout.name+' layout':'Original layout'
     panel('worldArchive',event.name,'Riviera World Tour   /   '+label,review.rounds(i,n,back),
       board(body,r.penalty?'Raw '+duration(r.times[0]-r.penalty)+' · +'+r.penalty+' s':r.assist==null?'Road':drivingMode({approach:'manual',...r}),'3 laps')+
       stats([['Finish','P'+(place+1)],[r.penalty?'Adjusted':'Time',duration(r.times[0])],['Points','+'+points[place]]]),

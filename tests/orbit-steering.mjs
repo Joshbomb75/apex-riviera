@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {Group} from 'three'
 import {flightInput} from '../src/flight/event.js'
 import {FlightReplay} from '../src/flight/replay.js'
-import {dock,gates,turnIn,turnOut} from '../src/orbit/course.js'
+import {dock,flightBends,gates,turnIn,turnOut} from '../src/orbit/course.js'
 import {burnCue} from '../src/orbit/hud.js'
 import {orbitalPanel} from '../src/orbit/instruments.js'
 import {createOrbitalKit} from '../src/orbit/kit.js'
@@ -131,7 +131,9 @@ test('side plumes, cockpit and audio port levels match the steering correction o
 function delayedFlight(device,throttle,cadence){
   const r=launch(),p=r.player,queue=[]
   let input={},offset=0
-  for(let i=0;i<32/step&&!p.resets&&p.air;i++){
+  const turns=flightBends.map(()=>0)
+  // The extra 2,371 m of free flight add 28.7 s while coasting.
+  for(let i=0;i<58/step&&!p.resets&&p.air;i++){
     if(i%cadence===0){
       const {steer,pitch}=burnCue(p)
       const pad=device==='gamepad'?{axes:[steer,pitch]}:null
@@ -141,11 +143,19 @@ function delayedFlight(device,throttle,cadence){
       input=flightInput({steer,throttle,brake:0,digital,wheel:!!wheel},pad,wheel,keys,.1)
     }
     queue.push(input)
+    const {s,vx,vz}=p
     r.tick(step,queue.length>18?queue.shift():{throttle})
+    // Measure the turn in the actual velocity vector, including the
+    // wrap through 180° at the end of the outer arc.
+    const iTurn=flightBends.findIndex(b=>s>=b.start&&s<b.end)
+    if(iTurn>=0)turns[iTurn]+=Math.atan2(vx*p.vz-vz*p.vx,vx*p.vx+vz*p.vz)
     if(!throttle)assert.ok(!p.thrust&&!p.reverse)
     if(p.s>=turnIn&&p.s<=turnOut)offset=Math.max(offset,Math.abs(p.x))
   }
   assert.ok(!p.resets&&!p.air&&p.gates===gates.length,r.message)
+  const degrees=turns.map(angle=>angle*180/Math.PI)
+  const [right,left,arc,down,exit]=degrees
+  assert.ok(right>8&&left< -50&&arc>200&&down< -40&&exit>45,degrees.join(', '))
   return {offset,speed:p.speed}
 }
 

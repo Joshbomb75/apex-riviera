@@ -9,7 +9,7 @@ import {wrap} from '../src/tyres.js'
 
 const dt=1/120,full={throttle:1}
 const near=(a,b,e=1e-6)=>assert.ok(Math.abs(a-b)<e,a+' vs '+b)
-function until(r,done,input=full,seconds=65){
+function until(r,done,input=full,seconds=86){
   for(let i=0;i<seconds/dt&&!done(r.player);i++)r.tick(dt,input)
   assert.ok(done(r.player),'Timed out at '+r.player.s+' m, '+r.message)
 }
@@ -98,7 +98,7 @@ test('a slow crossing remains flyable from every hoop with delayed Direct + Manu
     // input delay, as in the uninterrupted Direct lap.
     let input=full
     const queue=[]
-    for(let tick=0;tick<40/dt&&p.air;tick++){
+    for(let tick=0;tick<56/dt&&p.air;tick++){
       if(tick%18===0){
         const {steer,pitch,brake,coast}=burnCue(p)
         input={steer,pitch,brake:+brake,throttle:+(!coast&&!brake)}
@@ -276,4 +276,188 @@ test('parallel pilots lock onto separate rails with the same forward speed',()=>
   near(a.speed,105,.01)
   near(b.speed,105,.3)
   assert.ok(!a.resets&&!b.resets)
+})
+
+function pairAtDock(position,speed,layout){
+  const r=new OrbitRace({assist:false,cars:layout.length})
+  r.countdown=0
+  for(const c of r.cars){
+    const [x,y,vx=0,vz=speed,offset=0]=layout[c.id]
+    Object.assign(c,{s:dock+position+offset,x,y,vx,vz,speed:vz,air:true,gates:3,canopy:1,jets:1,deploy:1})
+  }
+  return r
+}
+
+test('pilots sharing a preferred rail separate at both window edges without losing speed',()=>{
+  for(const kmh of [187,237,238,300,378])for(const position of [-.02,dockLimits.window-.02]){
+    for(const layout of [
+      [[2.15,2],[-2.15,2]], [[-3,2],[-7.2,2]], [[7.2,2],[3,2]],
+      [[0,5.5],[0,.2]], [[0,1],[0,6],[4.5,2]], [[-6,6.9,7],[-7.8,1]]
+    ]){
+      const r=pairAtDock(position,kmh/3.6,layout)
+      r.tick(dt)
+      const rails=r.attitude.map(a=>a.rail)
+      assert.equal(new Set(rails).size,layout.length)
+      assert.ok(r.cars.every(c=>c.capture))
+      const locked=r.cars.map(c=>c.vz)
+      for(let i=0;i<240&&r.cars.some(c=>c.air);i++){
+        for(const a of r.cars)for(const b of r.cars){
+          if(a.id<b.id)assert.ok(Math.hypot(a.x-b.x,a.y-b.y,a.s-b.s)>2.2)
+        }
+        const air=r.cars.map(c=>c.air)
+        r.tick(dt)
+        for(const c of r.cars)if(air[c.id]){
+          near(c.air?c.vz:c.speed,locked[c.id])
+          near(r.attitude[c.id].rail,rails[c.id])
+          if(!c.air)near(c.x,rails[c.id],.03)
+        }
+      }
+      assert.ok(r.cars.every(c=>!c.air&&!c.resets))
+    }
+  }
+})
+
+test('converging pilots trade a sideways impact while the coils retain forward speed',()=>{
+  const r=pairAtDock(-.005,52,[[-2.1,1,-7],[2.1,1,7]])
+  const [a,b]=r.cars
+  r.tick(dt)
+  const speeds=[a.vz,b.vz]
+  let hits=0
+  for(let i=0;i<240&&a.capture&&b.capture;i++){
+    const prev=a.impact
+    r.tick(dt)
+    if(!a.capture||!b.capture)break
+    assert.ok(b.x-a.x>=2.03)
+    if(a.impact>prev){
+      hits++
+      assert.ok(a.impact>.1&&b.impact>.1)
+    }
+    near(a.vz,speeds[0])
+    near(b.vz,speeds[1])
+  }
+  assert.equal(hits,1)
+  assert.ok(!a.resets&&!b.resets)
+})
+
+test('closing contact on the coils preserves the full descent through replay',()=>{
+  const r=pairAtDock(-.001,105,[[-5,3],[-5,3,0,52,8]])
+  const tape=new FlightReplay(),[a,b]=r.cars
+  r.tick(dt)
+  tape.record(r)
+  assert.ok(a.capture&&b.capture)
+  const target=captureEnd(a)
+  let hit=false
+  for(let i=0;i<320&&a.air;i++){
+    const before=a.vz
+    r.tick(dt)
+    tape.record(r)
+    if(a.capture){
+      assert.ok(b.s-a.s>5.4||Math.abs(b.x-a.x)>2)
+      if(before-a.vz>10){
+        hit=true
+        assert.ok(b.vz>65&&a.impact>.5&&b.impact>.5)
+      }
+    }
+  }
+  assert.ok(hit&&!a.air&&!a.resets&&!b.resets)
+  near(a.s,target,1)
+  const contact=r.time
+  for(let i=0;i<5;i++){
+    r.tick(dt)
+    tape.record(r)
+  }
+  for(const offset of [.25,3,8,1]){
+    const p=tape.at(contact-offset*dt).player
+    assert.ok(p.air&&p.capture&&p.vz<90)
+    near(captureEnd(p),target)
+    if(offset<1)assert.ok(p.y<.02)
+  }
+})
+
+test('a long sideways pull stays on the same coils from first lock to wheel contact in replay',()=>{
+  const r=pairAtDock(dockLimits.window-.005,52,[[-6,6.9,7],[-7.8,1]])
+  const tape=new FlightReplay(),p=r.player
+  tape.record(r)
+  r.tick(dt)
+  tape.record(r)
+  assert.ok(p.capture&&r.attitude[0].rail===0)
+  const lock=r.time,end=captureEnd(p),speed=p.vz
+  assert.ok(end>touchdown+10)
+  for(let i=0;i<240&&p.capture;i++){
+    r.tick(dt)
+    tape.record(r)
+  }
+  assert.ok(!p.air&&!p.resets)
+  near(p.x,0,.03)
+  near(p.speed,speed)
+  const wheels=r.time
+  for(let i=0;i<5;i++){
+    r.tick(dt)
+    tape.record(r)
+  }
+  assert.ok(!tape.at(lock-.25*dt).player.capture)
+  assert.ok(!tape.at(wheels).player.capture)
+  for(const time of [wheels-.25*dt,lock,(lock+wheels)/2]){
+    const [a,b]=tape.at(time).cars
+    assert.ok(a.capture&&Math.hypot(a.x-b.x,a.s-b.s,a.y-b.y)>2)
+    near(captureEnd(a),end)
+    near(a.vz,speed,.01)
+  }
+})
+
+test('a wrong-way strike ends the lock and retries the last scored hoop',()=>{
+  const r=new OrbitRace({cars:2}),[p,b]=r.cars
+  until(r,c=>c.capture)
+  Object.assign(b,{s:dock+16,x:0,y:0,speed:80,gates:3,heading:Math.PI,air:false,capture:false})
+  r.attach(b)
+  Object.assign(r.road.cars[1],{heading:Math.PI,yaw:Math.PI})
+  until(r,c=>c.resets===1,full,.3)
+  assert.equal(r.message,'Lost magnetic lock')
+  checkRetry(p,3)
+  until(r,c=>!c.air,full,12)
+  assert.ok(!p.capture&&p.s>=touchdown&&p.resets===1)
+})
+
+test('a final retro pulse is judged at the cutoff even if the next sample is below 20 m/s',()=>{
+  for(const allowed of [true,false]){
+    const r=inbound({s:dock+dockLimits.window-(allowed?.005:.14),speed:20.1,vz:20.1})
+    r.tick(dt,{brake:1})
+    assert.equal(r.player.capture,allowed)
+    if(allowed){
+      assert.ok(r.player.vz<dockLimits.minSpeed)
+      until(r,c=>!c.air,{},3)
+      assert.equal(r.player.resets,0)
+    }else assert.equal(r.message,'Too slow')
+  }
+})
+
+test('a packed five-car arrival keeps the outer rails and leaves room between them',()=>{
+  const r=pairAtDock(dockLimits.window-.005,52,[
+    [7.2,6.9],[7.2,1],[0,1],[-7.2,6.9],[-7.2,1]
+  ])
+  r.tick(dt)
+  const rails=r.attitude.map(a=>a.rail)
+  assert.deepEqual(rails.toSorted((a,b)=>a-b),[-4.5,-2.25,0,2.25,4.5])
+  for(let i=0;i<240&&r.cars.some(c=>c.air);i++){
+    for(const a of r.cars)for(const b of r.cars){
+      if(a.id<b.id&&Math.abs(a.y-b.y)<1.5&&Math.abs(a.s-b.s)<5.42){
+        assert.ok(Math.abs(a.x-b.x)>=2.03)
+      }
+    }
+    r.tick(dt,full)
+  }
+  assert.ok(r.cars.every(c=>!c.air&&!c.resets))
+})
+
+test('a hit on the coils cannot turn a stop into a fresh burst of reverse',()=>{
+  const r=new OrbitRace({cars:2,assist:false}),[p,b]=r.cars
+  r.countdown=0
+  Object.assign(p,{s:dock+105,x:0,gates:3,speed:7,gear:-1,manual:true})
+  Object.assign(r.road.cars[0],{s:p.s,x:0,speed:7,gear:-1,manual:true,heading:Math.PI,beta:-Math.PI})
+  Object.assign(b,{s:dock+99,x:0,y:.2,gates:3,speed:105,vz:105,air:true,capture:true,targetSpeed:105})
+  r.tick(dt,{manual:true})
+  assert.ok(p.impact>.5&&b.impact>.5&&b.vz<60)
+  assert.ok(p.gear===-1&&p.speed===0)
+  r.tick(dt,{manual:true})
+  assert.ok(p.speed<.1)
 })

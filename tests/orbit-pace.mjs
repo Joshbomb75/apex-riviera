@@ -23,8 +23,8 @@ test('a full grid can pass in both directions, lock separate rails and slow for 
     clean(direct)
     clean(assisted)
     const [p,...rivals]=direct.reports
-    near(p.elapsed,21.267,.02)
-    near(assisted.reports[0].elapsed,24.992,.02)
+    near(p.elapsed,43.608,.02)
+    near(assisted.reports[0].elapsed,50.325,.02)
     near(p.touchdown.v*3.6,378,.1)
     near(Math.min(...rivals.map(r=>r.elapsed)),p.elapsed,1)
     assert.equal(new Set(rivals.map(r=>Math.round(r.capture.vz))).size,4)
@@ -51,7 +51,7 @@ test('a Direct pilot can reproduce each rival trajectory on legal stick and peda
     }
     // Recover the commands from jet outputs. Apply them to the other car
     // from launch without copying positions, velocities or attitude.
-    for(let i=0;i<3600&&!bot.capture;i++){
+    for(let i=0;i<6500&&!bot.capture;i++){
       const v=Math.hypot(bot.vx,bot.vz)
       const power=Math.max(0,Math.min(3*(105-v),18))
       const lock=Math.min(44,1.2*Math.max(12,v*v/radius+2*spinRate*v))
@@ -72,7 +72,7 @@ test('a delayed Direct correction can pass the fastest rival on final and take a
   for(const cadence of [16,17,18,19,20]){
     const r=new OrbitRace({assist:false}),p=r.player,b=r.cars[3],queue=[]
     let input={throttle:1},gap=Infinity
-    for(let i=0;i<5000&&(!p.capture||!b.capture);i++){
+    for(let i=0;i<6800&&(!p.capture||!b.capture);i++){
       if(i%cadence===0&&p.air){
         const {steer,pitch}=burnCue(p)
         input={throttle:1,steer,pitch}

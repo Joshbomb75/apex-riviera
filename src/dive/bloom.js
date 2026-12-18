@@ -2,7 +2,9 @@
 // instanced batches. Vertex motion, fine radial ribs and light pulses all
 // use simulation time so a paused or scrubbed replay has no hidden state.
 import * as T from 'three'
-import {random,V} from './base.js'
+import {random} from './base.js'
+import {along} from './channel.js'
+import {gates} from './course.js'
 
 const {cos,sin,PI}=Math
 const tau=2*PI
@@ -146,22 +148,23 @@ export function bloom(scene,clock,detail){
   const lights=[],placements=[]
   // Keep a clear corridor through each gate. Vary height, scale and family
   // density for parallax between isolated animals and the larger outcrops.
-  for(const [x,y,z] of [
-    [-23,-26,610],[22,-28,724],[-19,-44,812],[24,-48,868],[-21,-51,914],
-    [20,-46,969],[-19,-50,1006],[20,-54,1041],[-22,-46,1088],
-    [19,-54,1146],[-21,-39,1198],[22,-27,1278],[-22,-25,1370]
+  for(const [x,y,ds] of [
+    [-21,-4,-346],[22,3,-287],[-19,1,-223],[24,-1,-157],[-21,-3,-107],
+    [21,5,-63],[-22,-2,-7],[21,-3,39],[-22,3,78],
+    [21,-2,132],[21,1,211],[22,-4,283],[-22,-3,363]
   ]){
+    const s=gates[1].s+ds
     const n=[3,4,5,6,8][detail]
     for(let i=0;i<n;i++){
-      const p=V(x+Math.sign(x)*(rand()*6-1),y+rand()*8-4,-z+rand()*23-11)
+      const p=along(s+rand()*23-11,2,x+Math.sign(x)*rand()*6,y+rand()*8-4)
       const scale=i===0?1.94:.68+1.06*rand()
       placements.push({p,scale})
       lights.push(p.x,p.y,p.z,scale*7.4)
     }
     for(let i=0;i<16+detail*9;i++){
-      const along=rand()*33-14
-      const point=V(x+Math.sign(x)*rand()*5,
-        y+sin(along*.28)*2.6-5+rand()**2*8,-z+along)
+      const lag=rand()*33-14
+      const point=along(s-lag,2,x+Math.sign(x)*rand()*5,
+        y+sin(lag*.28)*2.6-5+rand()**2*8)
       lights.push(point.x,point.y,point.z,.16+rand()**4*.53)
     }
   }

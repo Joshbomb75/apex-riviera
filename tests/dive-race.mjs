@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {sector} from './pavement-scenes.mjs'
 import {DiveRace,diveCue} from '../src/dive/race.js'
-import {distance,split,merge,length,launch,landing} from '../src/dive/course.js'
+import {distance,reference,sample,gates,split,merge,length,launch,landing,hairpin,waterOut} from '../src/dive/course.js'
 
 const dt=1/120,full={throttle:1},lower={throttle:1,pitch:-1}
 function lapInput(c,route){
@@ -94,13 +95,14 @@ for(const route of [1,2]){
 
 test('Upper and lower routes can pass vertically and exchange momentum at shared depth',()=>{
   const r=new DiveRace(),[a,b]=r.cars
-  Object.assign(a,{air:true,s:962,vz:-49,x:0,y:-50,route:2})
-  Object.assign(b,{air:true,s:967,vz:-35,x:0,y:-18,route:1})
+  const mid=gates[1]
+  Object.assign(a,{air:true,s:mid.s-8,vz:-49,x:mid.x,y:-50,route:2})
+  Object.assign(b,{air:true,s:mid.s-3,vz:-35,x:mid.x,y:-18,route:1})
   r.contacts()
   assert.equal(a.vz,-49)
   assert.equal(b.vz,-35)
-  Object.assign(a,{s:merge,y:-18})
-  b.s=a.s+5
+  Object.assign(a,{s:merge,x:0,y:-18})
+  Object.assign(b,{s:a.s+5,x:0})
   r.contacts()
   assert.ok(a.vz>b.vz&&a.impact>0&&b.impact>0)
   assert.ok(Math.abs(a.vz+b.vz+84)<1e-6)
@@ -125,4 +127,109 @@ test('Recovery before and after surfacing preserves traffic, lap timing and grip
   assert.equal(p.resets,2)
   assert.ok(r.cars.slice(1).every(c=>!c.resets))
   assert.equal(r.laps.length,1)
+})
+
+test('Both lines need left and right steering in Direct, even with correct depth cues',()=>{
+  for(const route of [1,2])for(const side of [0,-1,1,2]){
+    const r=new DiveRace({solo:true,assist:false}),p=r.player
+    r.countdown=0
+    for(let i=0;i<42/dt&&p.s<landing&&!p.resets;i++){
+      const {steer,pitch}=diveCue(p)
+      const down=route===2&&p.s>split-15&&p.s<split
+      r.tick(dt,{throttle:1,steer:side===2||steer===side?steer:0,pitch:down?-1:pitch})
+    }
+    if(side===2){
+      assert.ok(!p.air&&p.s>=landing&&p.route===route&&!p.resets)
+    }else{
+      assert.equal(p.resets,1)
+      assert.match(r.message,/Ice boundary|Missed gate/)
+    }
+  }
+})
+
+test('Neutral fins conserve travel direction at turn-in, even in the opposite lane',()=>{
+  for(const [s,x] of [[split,-5],[gates[1].s,11]]){
+    const f=sample(s)
+    const coast=steer=>{
+      const r=new DiveRace({solo:true,assist:false}),p=r.player
+      r.countdown=0
+      Object.assign(p,{s,x,y:-18,air:true,speed:45,vz:-45,gates:1,route:1})
+      r.tick(dt,{steer})
+      const yaw=Math.atan2(p.vx,-p.vz)-sample(p.s).yaw
+      if(!steer){
+        assert.ok(Math.abs(f.curvature)>.003)
+        assert.ok(Math.abs(yaw+f.yaw)<.0001)
+        const travel=(p.s-s)*(1-f.curvature*x)
+        assert.ok(Math.abs(travel-dt*(45-p.vz)/2)<.0001)
+      }
+      for(let i=0;i<45;i++)r.tick(dt,{steer})
+      assert.ok(!p.resets&&!p.aided&&p.speed<45)
+      return p.x
+    }
+    const trail=[-1,-.5,0,.5,1].map(coast)
+    for(let i=1;i<trail.length;i++)assert.ok(trail[i]>trail[i-1]+.4)
+  }
+})
+
+test('A lapping rear hit transfers momentum once and cannot push a hull through a gate',()=>{
+  for(const lap of [0,1,-1]){
+    const r=new DiveRace({cars:2,laps:3}),[a,b]=r.cars
+    const at=split-.01
+    Object.assign(a,{air:true,s:at+Math.max(0,lap)*length,y:-18,x:0,vz:0})
+    Object.assign(b,{air:true,s:at-5.49+Math.max(0,-lap)*length,y:-18,x:0,vz:-40})
+    const start=a.s
+    r.contacts()
+    assert.ok(a.vz<-20&&a.impact&&b.impact)
+    assert.ok(Math.abs(a.vz+b.vz+40)<1e-7)
+    assert.equal(a.s,start)
+    assert.ok(r.road.gap(b,a)>=5.52)
+    const v=b.vz
+    r.contacts()
+    assert.equal(b.vz,v)
+  }
+})
+
+test('Wet braking beats an early wall ride on approach to the hairpin',()=>{
+  const wetTyres=1-(hairpin-95-waterOut)/455
+  for(const [speed,aimAt] of [[58.55,74],[69,80]])for(const aids of [false,true]){
+    const run=ride=>sector(new DiveRace({solo:true,laps:3,assist:false}),
+      'back',ride,aids,{speed,wetTyres,aimAt,over:2.5})
+    const clean=run(false),ride=run(true)
+    assert.ok(clean.reached&&clean.clear&&!clean.hits&&clean.brake>.1)
+    assert.ok(ride.first<0&&ride.firstAngle<8&&ride.pressureTicks>20)
+    assert.ok(ride.reached&&ride.clear&&!ride.resets&&ride.slowest>15)
+    assert.ok(clean.time<ride.time)
+  }
+})
+
+test('Opposite routes can pass before the merge and hold the place on the ascent',()=>{
+  // The first rival naturally defends Ice on lap one, Current on lap two.
+  for(const lap of [1,2]){
+    const r=new DiveRace({cars:2,laps:3,assist:false}),[p,b]=r.cars,queue=[]
+    const route=3-lap
+    r.countdown=0
+    for(const c of r.cars){
+      const s=(lap-1)*length+split-80+7*c.id
+      Object.assign(c,{lap,s,x:c.id?-4:0,y:reference(s).y,air:true,speed:46,vz:-46,gear:5,
+        fins:1,canopy:1,covers:1,jets:1,wetTyres:1})
+    }
+    let command=full,at
+    for(let i=0;i<30/dt&&p.air&&!p.resets;i++){
+      const s=distance(p.s)
+      if(i%18===0){
+        const {steer,pitch}=diveCue(p)
+        const down=route===2&&s>split-26&&s<split
+        command={throttle:1,steer,pitch:down?-1:pitch}
+      }
+      queue.push(command)
+      r.tick(dt,queue.length>18?queue.shift():full)
+      if(p.s>b.s)at??=distance(p.s)
+      if(at)assert.ok(p.s>b.s)
+      if(p.air)assert.ok(!p.impact&&!b.impact)
+    }
+    assert.ok(at>split&&at<merge-40)
+    assert.ok(!p.air&&!p.resets&&!b.resets&&p.gates===3&&p.s>b.s+6)
+    assert.equal(p.route,route)
+    assert.equal(b.route,lap)
+  }
 })

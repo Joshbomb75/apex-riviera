@@ -59,4 +59,5 @@ export function panel(scene,point,yaw,w,h,title,ink='#66faff',paper='#061a31'){
   const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=8;
   const plane=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map,toneMapped:false}));
   plane.position.copy(point);plane.rotation.y=yaw;scene.add(plane);
+  return plane;
 }

@@ -166,15 +166,21 @@ function encounter(s,tap){
 
 // Force one bad approach to gate two. Borealis reopens the fork on
 // recovery. The other pilots return to their last cleared ring.
-function retry(s){
+function retry(s,deep=false){
   const {player:p}=s
   const route=s.route??(s.course==='orbit'?station:strait)
   const [first,second]=route.gates
   const dive=s.course==='dive'
   const tape=new FlightReplay()
-  while(s.time<35&&p.s<second.s-1)s.tick(step,full)
+  const approach=deep?{...full,pitch:-1}:full
+  while(s.time<35&&p.s<second.s-1)s.tick(step,p.gates?full:approach)
   assert.equal(p.gates,1)
-  p.x=dive?6.7:second.x+second.radius+2
+  // Stay inside the ice boundaries but outside the hull clearance.
+  // Both Narrows openings are offset from the course centreline.
+  if(dive){
+    assert.equal(p.route,deep?2:1)
+    p.x=deep?second.x2-second.radius2+.3:second.x+second.radius-.3
+  }else p.x=second.x+second.radius+2
   for(let i=0;i<10&&!p.resets;i++){
     tape.record(s)
     s.tick(step,full)
@@ -186,7 +192,9 @@ function retry(s){
   assert.equal(s.recover(),false)
   const cut=s.time
   tape.record(s)
-  while(s.time<60&&p.air){
+  // From a miss at Arc's crest, fly another 3.8 km from gate one.
+  const deadline=s.course==='orbit'?80:60
+  while(s.time<deadline&&p.air){
     s.tick(step,full)
     tape.record(s)
   }
@@ -212,6 +220,9 @@ for(const course of ['azur','summit','dune',...Object.keys(events)]){
       const run=complete(make(),cars)
       const recovery=GrandPrix?retry(make()):null
       if(process.env.FIELD_REPORT)t.diagnostic(JSON.stringify({course,cars,...run,recovery}))
+    })
+    if(course==='dive')test('dive '+cars+' deep miss reopens the fork in the replay',()=>{
+      retry(make(),true)
     })
     if(cars>1)test(course+' '+cars+' clean pass and rear tap',()=>{
       encounter(make(),false)

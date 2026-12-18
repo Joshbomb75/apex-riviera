@@ -115,7 +115,7 @@ if(process.env.ORBIT_LAYOUT)test('cockpit, chase and T-cam keep approach and ret
     stdin:{resolveDir:process.cwd(),contents:`
       export {OrbitRace} from './src/orbit/race.js'
       export {orbitHud} from './src/orbit/hud.js'
-      export {dock,gates,ring} from './src/orbit/course.js'
+      export {dock,gates,ring,sample,stationBends} from './src/orbit/course.js'
       export {captureEnd} from './src/orbit/dock.js'
       export {step} from './src/session.js'
       export {PerspectiveCamera} from 'three'`}})
@@ -129,7 +129,7 @@ if(process.env.ORBIT_LAYOUT)test('cockpit, chase and T-cam keep approach and ret
     const page=await browser.newPage()
     await page.setContent('<style>'+css.join('\n')+'</style><div id="film" hidden></div>')
     await page.addScriptTag({content:outputFiles[0].text})
-    await page.evaluate(()=>{window.hud=Orbit.orbitHud()})
+    await page.evaluate(()=>{window.units={key:k=>k};window.hud=Orbit.orbitHud(units)})
     for(const [width,height] of [[800,540],[1280,720],[1920,1080],[3440,1440]]){
       await page.setViewportSize({width,height})
       await page.evaluate(async car=>{
@@ -209,7 +209,8 @@ if(process.env.ORBIT_LAYOUT)test('cockpit, chase and T-cam keep approach and ret
           if(approach!=='guided'){
             // Change checkpoint within the same refresh interval. A stale
             // instruction here would send the car off the outside of turn 2.
-            Object.assign(p,{s:Orbit.gates[1].s,gates:2,resets:2,x:0,vx:87,vz:0,vertical:0,y:35})
+            const s=Orbit.gates[1].s,{yaw}=Orbit.sample(s)
+            Object.assign(p,{s,gates:2,resets:2,x:0,vx:-87*Math.sin(yaw),vz:-87*Math.cos(yaw),vertical:0,y:35})
             r.message='Retrying gate 3'
             hud.drive(r,view,false,false,k=>k,camera)
             check(/Right.*Climb/.test(guide.textContent),'missing first recovery burn')
@@ -233,7 +234,7 @@ if(process.env.ORBIT_LAYOUT)test('cockpit, chase and T-cam keep approach and ret
           Object.assign(p,{capture:false,air:false,s:Orbit.ring-240,speed:105})
           r.message=''
           draw()
-          check(cue.textContent.includes('Turn 1 right'),'missing turn reference')
+          check(cue.textContent.includes('Turn 1 left'),'missing turn reference')
           check(cue.textContent.includes('Brake point · 123 m')===!r.assist,'braking preview on deck')
           layout()
           p.s=Orbit.ring-112
@@ -243,6 +244,30 @@ if(process.env.ORBIT_LAYOUT)test('cockpit, chase and T-cam keep approach and ret
           p.speed=89
           draw()
           check(!cue.textContent.includes('Brake'),'brake after reaching turn speed')
+          // Flight guidance and road assist can be selected independently.
+          // Show the target beside the wheel and remove it at the exit.
+          const vector=node('orbitVector')
+          p.canopy=0
+          for(const assisted of [true,false])for(const mph of [true,false]){
+            r.road.cars[0].stability=assisted
+            units.speedUnits=mph?'mph':'km/h'
+            for(const [i,bend] of Orbit.stationBends.entries()){
+              const target=mph?['199 mph','199 mph','152 mph']:['320 km/h','320 km/h','245 km/h']
+              for(const s of [bend.start-35,(bend.start+bend.end)/2]){
+                Object.assign(p,{s,speed:105})
+                draw()
+                const turn='Turn '+(i+1)
+                check(cue.textContent.includes(turn),'wrong turn')
+                check(vector.firstElementChild.textContent===(assisted?'Sector':turn+' target'),'stale turn target')
+                check(vector.children[1].textContent===(assisted?'Station':target[i]),'turn speed or unit')
+                check(vector.getClientRects().length&&vector.scrollWidth<=vector.clientWidth+1,'hidden or clipped target')
+                layout()
+              }
+            }
+            p.s=Orbit.stationBends.at(-1).end+10
+            draw()
+            check(vector.firstElementChild.textContent==='Sector','stale target on home straight')
+          }
         }
       },car)
     }
@@ -255,7 +280,7 @@ if(process.env.ORBIT_LAYOUT)test('cockpit, chase and T-cam keep approach and ret
         const guide=document.querySelector('#orbitCue b')
         const queue=[]
         let input={throttle:1},next=0
-        for(let i=0;i<75/step&&p.resets<=1;i++){
+        for(let i=0;i<90/step&&p.resets<=1;i++){
           if(p.air&&!p.capture&&i>=next){
             hud.drive(r,1,false,false,k=>k)
             const text=guide.textContent

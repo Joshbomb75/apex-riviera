@@ -10,6 +10,10 @@ const {max,min,abs,hypot,sin,PI,exp}=Math
 const clamp=x=>min(1,max(0,x))
 const tau=2*PI
 
+// Replays may put two neighbours on different laps. Measure the short
+// gap just as on the road, even when the replay has no road controller.
+const gap=s=>s-length*Math.round(s/length)
+
 // Near the surface, broad slow breakers and a thin stereo layer of foam.
 // The deeper channel receives just a rolling low-frequency pressure bed.
 // Two different swell periods keep the centre from pulling to one side.
@@ -295,7 +299,7 @@ export class DiveAudio{
     const current=clamp(p.current/1.1)
     let eddies=p.air?p.turbulence||0:0
     if(race.replay&&p.air){
-      for(const c of race.cars)eddies=clamp(eddies+(wakeAt(p,c,c.s-p.s,race.time)?.amount||0))
+      for(const c of race.cars)eddies=clamp(eddies+(wakeAt(p,c,gap(c.s-p.s),race.time)?.amount||0))
     }
     set(motor.gain.gain,p.jets*(.056+.18*water+.54*load),.082)
     set(motor.source.playbackRate,(.73+.62*load+.16*flow)*playback,.143)
@@ -320,7 +324,7 @@ export class DiveAudio{
     if(p.air)for(const other of race.cars){
       if(other.id===p.id||!other.air||other.ghost||other.finishTime!=null)continue
       const dx=other.x-p.x
-      const d=hypot(dx,other.s-p.s,other.y-p.y,2)
+      const d=hypot(dx,gap(other.s-p.s),other.y-p.y,2)
       if(d>=35)continue
       const weight=(1-d/35)**4
       energy+=weight

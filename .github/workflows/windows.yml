@@ -1,8 +1,8 @@
 name: Windows game
 on:
   push:
-    branches: [engineering-atmosphere, riviera-4.3-4.5, riviera-4.6, riviera-4.7, riviera-4.8, riviera-4.8.1, riviera-4.9, riviera-4.10, riviera-4.10.1, riviera-4.10.2, riviera-4.11, riviera-4.11.1, riviera-4.11.2, riviera-4.11.3, riviera-4.11.4, riviera-4.12, riviera-4.12.1, riviera-4.12.2, riviera-4.12.3, riviera-4.12.4, riviera-4.13, stable-4.12.0, stable-4.13.0, riviera-4.13.2, stable-4.13.2, riviera-4.14, stable-4.14.0]
-    tags: ['v1.2.*', 'v1.3.*', 'v1.4.*', 'v1.5.*', 'v1.6.*', 'v1.7.*', 'v1.8.*', 'v1.9.*', 'v2.0.*', 'v2.1.*', 'v2.2.*', 'v2.3.*', 'v2.4.*', 'v2.5.*', 'v2.6.*', 'v2.7.*', 'v2.8.*', 'v2.9.*', 'v3.0.*', 'v3.1.*', 'v3.2.*', 'v3.3.*', 'v3.4.*', 'v3.5.*', 'v3.6.*', 'v3.7.*', 'v3.8.*', 'v3.9.*', 'v4.0.*', 'v4.1.*', 'v4.2.*', 'v4.3.*', 'v4.4.*', 'v4.5.*', 'v4.6.*', 'v4.7.*', 'v4.8.*', 'v4.9.*', 'v4.10.*', 'v4.11.*', 'v4.12.0', 'v4.13.0', 'v4.13.2', 'v4.14.0']
+    branches: [engineering-atmosphere, riviera-4.3-4.5, riviera-4.6, riviera-4.7, riviera-4.8, riviera-4.8.1, riviera-4.9, riviera-4.10, riviera-4.10.1, riviera-4.10.2, riviera-4.11, riviera-4.11.1, riviera-4.11.2, riviera-4.11.3, riviera-4.11.4, riviera-4.12, riviera-4.12.1, riviera-4.12.2, riviera-4.12.3, riviera-4.12.4, riviera-4.13, stable-4.12.0, stable-4.13.0, riviera-4.13.2, stable-4.13.2, riviera-4.14, stable-4.14.0, riviera-4.15, riviera-4.16, stable-4.16.0]
+    tags: ['v1.2.*', 'v1.3.*', 'v1.4.*', 'v1.5.*', 'v1.6.*', 'v1.7.*', 'v1.8.*', 'v1.9.*', 'v2.0.*', 'v2.1.*', 'v2.2.*', 'v2.3.*', 'v2.4.*', 'v2.5.*', 'v2.6.*', 'v2.7.*', 'v2.8.*', 'v2.9.*', 'v3.0.*', 'v3.1.*', 'v3.2.*', 'v3.3.*', 'v3.4.*', 'v3.5.*', 'v3.6.*', 'v3.7.*', 'v3.8.*', 'v3.9.*', 'v4.0.*', 'v4.1.*', 'v4.2.*', 'v4.3.*', 'v4.4.*', 'v4.5.*', 'v4.6.*', 'v4.7.*', 'v4.8.*', 'v4.9.*', 'v4.10.*', 'v4.11.*', 'v4.12.0', 'v4.13.0', 'v4.13.2', 'v4.14.0', 'v4.16.0']
 permissions:
   contents: read
 
@@ -92,42 +92,42 @@ jobs:
           unzip -Z1 "$FILE" | grep -Fx 'resources/app.asar'
           unzip -Z1 "$FILE" | grep -Fx 'resources/wheel.exe'
           sha256sum "$FILE" > "$FILE.sha256"
-      # Promote the original Windows bytes from 24fd263. A fresh ZIP has new
+      # Promote the original Windows bytes from 4698adc. A fresh ZIP has new
       # timestamps, so compare every extracted file before replacing it.
       - name: Check the approved run, attempt and artifact
-        if: github.repository == 'Joshbomb75/apex-riviera' && (github.ref == 'refs/heads/stable-4.14.0' || github.ref == 'refs/tags/v4.14.0')
+        if: github.repository == 'Joshbomb75/apex-riviera' && (github.ref == 'refs/heads/stable-4.16.0' || github.ref == 'refs/tags/v4.16.0')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          source=24fd263e6b9e87dc1f2c0d1704f73688e48bbe5a
-          wrapper=sha256:d624fd0583f0468b67e3e5b04de80ff68937f5639a52834b4e1449c9e6736fa8
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50144947623" |
+          source=4698adcb684d74e87a3977ac08594a0df617e15d
+          wrapper=sha256:dd69bd136ef902a6116773db2c84d510da647c049960d9fe3a32658ebc9dc244
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50209819617" |
             jq -e --arg source "$source" '
-              .id == 50144947623 and .run_attempt == 1 and .head_sha == $source and
-              .head_branch == "riviera-4.14" and .event == "push" and
+              .id == 50209819617 and .run_attempt == 1 and .head_sha == $source and
+              .head_branch == "riviera-4.16" and .event == "push" and
               .path == ".github/workflows/windows.yml" and .conclusion == "success"'
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17160465447" |
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17188564830" |
             jq -e --arg source "$source" --arg wrapper "$wrapper" '
-              .id == 17160465447 and .name == "windows-game" and .expired == false and
-              .workflow_run.id == 50144947623 and .workflow_run.head_sha == $source and
-              .size_in_bytes == 173236308 and .digest == $wrapper'
-      - name: Retrieve the accepted 4.14.0 playtest
-        if: github.repository == 'Joshbomb75/apex-riviera' && (github.ref == 'refs/heads/stable-4.14.0' || github.ref == 'refs/tags/v4.14.0')
+              .id == 17188564830 and .name == "windows-game" and .expired == false and
+              .workflow_run.id == 50209819617 and .workflow_run.head_sha == $source and
+              .size_in_bytes == 173328256 and .digest == $wrapper'
+      - name: Retrieve the accepted 4.16.0 playtest
+        if: github.repository == 'Joshbomb75/apex-riviera' && (github.ref == 'refs/heads/stable-4.16.0' || github.ref == 'refs/tags/v4.16.0')
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           github-token: ${{ github.token }}
-          run-id: '50144947623'
+          run-id: '50209819617'
           name: windows-game
           path: ${{ runner.temp }}/accepted
       - name: Verify the exact approved ZIP against this build
-        if: github.repository == 'Joshbomb75/apex-riviera' && (github.ref == 'refs/heads/stable-4.14.0' || github.ref == 'refs/tags/v4.14.0')
+        if: github.repository == 'Joshbomb75/apex-riviera' && (github.ref == 'refs/heads/stable-4.16.0' || github.ref == 'refs/tags/v4.16.0')
         run: |
           set -euo pipefail
-          test "$(node -p "require('./package.json').version")" = 4.14.0
-          file=Apex-Riviera-4.14.0-Windows-x64.zip
+          test "$(node -p "require('./package.json').version")" = 4.16.0
+          file=Apex-Riviera-4.16.0-Windows-x64.zip
           accepted="$RUNNER_TEMP/accepted/$file"
-          echo "556e7774884365f512ac6de61d59a3eb65f4d8b72aeca69d5e9322629dc0617c  $accepted" | sha256sum -c -
+          echo "a7a663d41bc2436fd612c124786669a8b329d71dff28b9bf31b29f78e4e51cfb  $accepted" | sha256sum -c -
           unzip -tq "$accepted"
           node tests/package.mjs "$accepted"
           fresh=$(mktemp -d)

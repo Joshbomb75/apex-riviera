@@ -134,28 +134,47 @@ test('takeoff and jet propulsion clear the road signals on all four special rout
   }
 })
 
-test('a wet Borealis landing selects second before a rival shifts back to third in the same replay interval',()=>{
-  const race=new DiveRace({wet:true}),tape=new FlightReplay(),nearRamp=[]
+function wetLanding(cars,throttle){
+  const race=new DiveRace({wet:true,cars}),tape=new FlightReplay(),nearRamp=[]
   race.countdown=0
   tape.record(race)
-  for(let i=1;i<=4100;i++){
-    race.tick(step,{throttle:1,pitch:race.player.gates?0:-1})
+  // Narrows moves the ramp about 100 m further down the course.
+  for(let tick=1;tick<=4500;tick++){
+    race.tick(step,{throttle:race.player.air?throttle:1,pitch:race.player.gates?0:-1})
     tape.record(race)
-    if(i>=3968){
-      const {air,gear,exhaust}=race.cars[1]
-      nearRamp.push({time:race.time,air,gear,exhaust})
+    if(tick>=3968){
+      const {air,gear,exhaust,speed}=race.cars[1]
+      nearRamp.push({tick,time:race.time,air,gear,exhaust,speed})
     }
   }
   const contact=nearRamp.findIndex(c=>!c.air)
   assert.ok(contact>0)
-  assert.deepEqual(nearRamp.slice(contact-1,contact+3).map(c=>[c.gear,c.exhaust]),
-    [[3,false],[2,false],[2,false],[3,true]])
-  for(const {time,air,gear,exhaust} of nearRamp.reverse()){
-    const c=tape.at(time).cars[1]
-    assert.equal(c.air,air)
-    assert.equal(c.gear,gear)
-    assert.equal(c.exhaust,exhaust)
+  for(const {time,air,gear,exhaust} of nearRamp.slice().reverse()){
+    for(const t of [time,time+step*.5]){
+      const c=tape.at(t).cars[1]
+      assert.equal(c.air,air)
+      assert.equal(c.gear,gear)
+      assert.equal(c.exhaust,exhaust)
+    }
   }
+  return nearRamp.slice(contact-1,contact+4)
+}
+
+test('a wet Borealis landing selects second before a rival shifts back to third in the same replay interval',()=>{
+  // With three cars and a small lift underwater the first rival arrives
+  // just below second gear's 44 m/s limit. Both changes fall between
+  // the same two 30 Hz poses, so neither may be inferred from those poses.
+  const ramp=wetLanding(3,.979)
+  assert.ok(ramp[1].speed<44)
+  assert.equal(ramp[1].tick%4,1)
+  assert.deepEqual(ramp.slice(0,4).map(c=>[c.gear,c.exhaust]),
+    [[3,false],[2,false],[2,false],[3,true]])
+})
+
+test('the full wet field keeps third and does not flash on contact above 44 m/s',()=>{
+  const ramp=wetLanding(5,1)
+  assert.ok(ramp[1].speed>44)
+  assert.ok(ramp.every(c=>c.gear===3&&!c.exhaust))
 })
 
 test('the last partial pose can cut a pulse short without erasing it or carrying it into a restart',()=>{

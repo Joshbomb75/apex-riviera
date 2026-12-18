@@ -21,7 +21,8 @@ try{
   const page=await browser.newPage()
   await page.addScriptTag({content:bundle.outputFiles[0].text})
   const {pcm,...result}=await page.evaluate(async save=>{
-    const seconds=43,hz=48000,fps=30
+    // Include the countdown, Arc touchdown at 63 s, deck and final mute.
+    const seconds=70,hz=48000,fps=30
     const ctx=new OfflineAudioContext(2,hz*seconds,hz)
     const resume=ctx.resume.bind(ctx)
     ctx.resume=()=>{}

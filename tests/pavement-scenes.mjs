@@ -6,7 +6,7 @@ import {resetTyres} from '../src/tyres.js'
 // driver gets scripted corrections. Opponents run their own controllers.
 export function setupIncident(race,stretch,name){
   const back=stretch==='back'
-  const s=back?({canyon:1160,fjord:1650,orbit:2840,dive:1935})[race.course]:12
+  const s=back?({canyon:1160,fjord:1650,orbit:orbit.dock+206,dive:dive.hairpin+250})[race.course]:12
   race.time=5
   race.countdown=0
   const wall=race.route?race.route.width/2-1.05:race.road.wall
@@ -50,36 +50,52 @@ const dt=1/120
 // controller. The wall rider holds the throttle and aims past the wall
 // until the 4.9 wall timer has run for 450 ms. No clock penalties.
 // On the final bend the following straight crosses the lap line. The
-// Earthrise station has a single bank, sampled at entry and 700 m in.
+// Earthrise course has three bends. Test each including the exit to the grid.
 export function sector(race,stretch,ride,tyreAids=true,entry={}){
   const {course,road,route,wet,player:p}=race
   const out=stretch==='out'
   const track=route??(course==='orbit'?orbit:dive)
   const {length,launch,curvature,width}=track
   const turn=route?.turns.at(out?-1:0)
-  const dir=turn?.dir??1
+  const bend=course==='orbit'?orbit.stationBends[stretch==='middle'?1:out?2:0]:null
+  const dir=turn?.dir??(bend?Math.sign(bend.radius):1)
   // Start 95 m before the whole hairpin. On the Canyon climb the
   // final arc starts nearly three quarters of the way around.
-  const start=out&&course==='canyon'?route.south:turn?.start??(course==='orbit'?orbit.ring+(out?700:0):out?dive.returnTurn:dive.hairpin)
-  const end=turn?.end??(course==='orbit'||out?length:dive.hairpin+75*PI)
+  const start=out&&course==='canyon'?route.south:turn?.start??bend?.start??(out?dive.returnTurn:dive.hairpin)
+  const end=turn?.end??bend?.end??(out?length:dive.hairpin+75*PI)
   const finish=out||course==='orbit'?length+launch-10:route?route.turns[1].start-10:end+290
   const wall=width/2-(route?1.05:1.2)
-  const standard=wet?(out?54:62):course==='orbit'?out?97:103:course==='dive'?out?97:59:out?70:84
-  const {speed=standard,wetTyres=.82,aimAt=62,over=.4,apex=1,pace=1}=entry
+  const standard=wet?(out?54:62):course==='orbit'?stretch==='back'?103:97:course==='dive'?out?97:59:out?70:84
+  const {speed=standard,wetTyres=.82,aimAt=bend?90:62,over=.4,apex=1,pace=1}=entry
   const gear=speed>88?8:speed>77?7:speed>65?6:speed>54?5:4
   const d=road.cars[0]
   const entrance=start-95
-  Object.assign(p,{s:entrance,x:-dir*4,speed,gear,gates:track.gates.length})
-  if(course==='dive'&&!out)Object.assign(p,{wetTyres,y:track.reference(p.s).y})
-  Object.assign(d,{s:p.s,x:p.x,speed,gear})
-  resetTyres(d)
-  race.countdown=0
+  // Some wet entries reward leaning on the rail *before* the corner.
+  // Carry the actual dive, tyre water and suspension state into the test.
+  const fromGrid=course==='dive'&&entry.channel
+  if(fromGrid){
+    while((p.air||p.s<dive.landing)&&race.time<50&&!p.resets){
+      race.tick(dt,{throttle:1,assist:false,tc:tyreAids,abs:tyreAids,
+        pitch:entry.channel===2&&!p.gates?-1:0,
+        steer:p.s>dive.merge+18?-4/(entry.channel===2?6.8:5.1):0})
+    }
+    if(p.air||p.route!==entry.channel||p.gates!==3||p.resets||!p.wetTyres)
+      throw Error('Expected a clean resurfacing on wet tyres in channel '+entry.channel)
+  }else{
+    Object.assign(p,{s:entrance,x:-dir*4,speed,gear,gates:track.gates.length})
+    if(course==='dive'&&!out)Object.assign(p,{wetTyres,y:track.reference(p.s).y})
+    Object.assign(d,{s:p.s,x:p.x,speed,gear})
+    resetTyres(d)
+    race.countdown=0
+  }
+  const deadline=race.time+38
   let hits=0,loadedTicks=0,pressureTicks=0,contact=0,firstAngle,first,brake=0,before,slowest=speed,peakLoad=0,maxYaw=0
   const {steeringLock,peakBraking}=road.tyres
-  while(p.s<finish&&race.time<38&&!p.air&&!p.resets){
+  while(p.s<finish&&race.time<deadline&&!p.air&&!p.resets){
     const {s,speed:v,x,heading}=d
-    const attack=ride&&contact<.45
-    const aim=attack?-dir*(s<start-aimAt?4:wall+over):dir*apex*clamp((s-start+25)/70)*clamp((end-s)/60)
+    const approach=fromGrid&&s<entrance
+    const attack=ride&&!approach&&contact<.45
+    const aim=approach?-4:attack?-dir*(s<start-aimAt?4:wall+over):dir*apex*clamp((s-start+25)/70)*clamp((end-s)/60)
     const look=max(20,.56*v)
     const k=curvature(s+.11*v)
     const command=k/(1-x*k)+2*(aim-x)/look**2-2.25*heading/look
@@ -90,7 +106,7 @@ export function sector(race,stretch,ride,tyreAids=true,entry={}){
     const steer=clamp(clamp(command/steeringLock(v),-authority,authority)-counter,-1,1)
     // Brake later than the traffic controller, particularly on the wet
     // ramp. Leave grip for steering while a wheel is off the main line.
-    const targetAt=s=>course==='orbit'||(course==='dive'&&out)?(s<end?89:97):race.speedLimit({...p,s})*pace
+    const targetAt=s=>course==='dive'&&out?(s<end?89:97):race.speedLimit({...p,s})*pace
     const reserve=1-.12*clamp((abs(x)-4)/4)
     const point=s-(s<start?(course==='dive'?31:10):0)
     const target=targetAt(point)*reserve, next=targetAt(point+3)*reserve
@@ -101,8 +117,8 @@ export function sector(race,stretch,ride,tyreAids=true,entry={}){
     // throttle pinned during the wall attack in both settings.
     const grip=tyreAids?1:1-clamp(abs(rear)*12-.14)
     race.tick(dt,{assist:false,wheel:true,steer,tc:tyreAids,abs:tyreAids,
-      throttle:attack?1:grip*clamp(accel/10)*(1-.75*clamp((abs(x)-5)/2)),
-      brake:attack?0:clamp(-accel/peakBraking(v),0,.59)})
+      throttle:attack||approach?1:grip*clamp(accel/10)*(1-.75*clamp((abs(x)-5)/2)),
+      brake:attack||approach?0:clamp(-accel/peakBraking(v),0,.59)})
     if(d.wallTimer>prev){
       if(!hits){firstAngle=abs(heading)*180/PI;first=p.s-start}
       hits++

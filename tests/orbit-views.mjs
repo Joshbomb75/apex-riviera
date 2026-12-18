@@ -3,6 +3,7 @@
 // WIDTH, PROFILE, CHROME and SHOTS work as in canyon-views.mjs.
 import {chromium} from 'playwright-core';
 import {build} from 'esbuild';
+import {launch,gates,turnIn,turnOut,dock,flightBends,stationBends,length} from '../src/orbit/course.js';
 import {mkdirSync,writeFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {Group,Raycaster,Vector3} from 'three';
@@ -53,6 +54,7 @@ const {outputFiles}=await build({bundle:true,write:false,stdin:{resolveDir:proce
   window.clearance=()=>{
     const ray=new Raycaster(undefined,new Vector3(0,-1,0),0,2.94);
     const obstacles=g.scene.children.filter(o=>o.name==='Station steelwork');
+    if(!obstacles.length)throw Error('No station steelwork to check');
     for(let s=dock+1;s<length+launch;s+=12){
       const {x,z,yaw}=sample(s),a=bank(s);
       for(const offset of [-10,0,10]){
@@ -77,11 +79,12 @@ const {outputFiles}=await build({bundle:true,write:false,stdin:{resolveDir:proce
   };
   window.take=({s,view})=>{
     let steps=0;
-    while((race.countdown>0||race.player.s<s)&&steps++<9000){
+    const limit=120*95 // One full 6.79 km lap including the start
+    while((race.countdown>0||race.player.s<s)&&steps++<limit){
       race.tick(1/120,input);
       tape.record(race);
     }
-    if(steps>=9000)throw Error('Unable to reach station '+s);
+    if(steps>=limit)throw Error('Unable to reach station '+s);
     const state=view===3?tape.at(race.time-.025):race;
     if(view===0)g.draw(1/60,state,view);
     g.draw(1/60,state,view);
@@ -89,7 +92,7 @@ const {outputFiles}=await build({bundle:true,write:false,stdin:{resolveDir:proce
     const p=state.cars[0];
     const aligned=kits.every((kit,i)=>kit.visible===(state.cars[i].jets>0||state.cars[i].canopy>0));
     const {calls,triangles}=g.renderer.info.render;
-    return {air:p.air,canopy:p.canopy,jets:p.jets,calls,triangles,kitCount:kits.length,aligned,
+    return {s:p.s,cleared:p.gates,resets:p.resets,capture:p.capture,air:p.air,canopy:p.canopy,jets:p.jets,calls,triangles,kitCount:kits.length,aligned,
       finite:g.camera.matrixWorld.elements.every(Number.isFinite),
       error:gl.getError(),image:canvas.toDataURL('image/jpeg',.96).split(',')[1]};
   };
@@ -111,9 +114,12 @@ try{
   assert.equal(await page.evaluate(()=>window.clearance()),null);
   for(const [name,s,view] of [
     ['grid',0,0],['seal',183,3],['extend',287,1],['launch',399,1],['burn',461,1],['air',551,2],
-    ['flyby',642,3],['gate',739,1],['cockpit',763,0],['bend',1300,1],
-    ['limb',1433,3],['earth',1800,0],['return',2147,1],['retros',2435,3],['dock',2520,1],
-    ['capture',2667,0],['retract',2750,1],['straight',2880,1],['bank',3470,0],['finish',3910,1]
+    ['flyby',642,3],['first',flightBends[0].start+52,0],['gate',gates[0].s-130,1],['cockpit',gates[0].s-70,0],['bend',turnIn+95,1],
+    ['limb',gates[1].s-160,3],['earth',gates[1].s+80,0],
+    ['left',flightBends[3].start+60,0],['right',flightBends[4].start+90,1],['return',turnOut+60,1],
+    ['retros',gates[2].s+185,3],['dock',dock-110,1],['capture',dock+32,0],
+    ['retract',dock+116,1],['straight',dock+245,1],['bank',stationBends[0].start+42,0],
+    ['switch',stationBends[1].start+14,1],['exit',stationBends[2].start+46,0],['finish',length-118,1]
   ]){
     if(process.env.MATCH&&!new RegExp(process.env.MATCH).test(name))continue;
     const {image,...stats}=await page.evaluate(o=>window.take(o),{s,view});
@@ -124,7 +130,12 @@ try{
     assert.ok(stats.aligned);
     if(name==='seal')assert.ok(stats.canopy>0&&stats.canopy<1&&!stats.air);
     if(name==='extend'||name==='retract')assert.ok(stats.jets>0&&stats.jets<1&&!stats.air);
-    if(s>420&&s<2634)assert.ok(stats.air&&stats.jets===1&&stats.canopy===1);
+    assert.equal(stats.resets,0);
+    assert.ok(Math.abs(stats.s-s)<4);
+    if(s>launch&&s<dock)assert.ok(stats.air&&stats.jets===1&&stats.canopy===1);
+    if(s>dock)assert.equal(stats.cleared,gates.length);
+    if(name==='capture')assert.ok(stats.air&&stats.capture);
+    if(s>dock+115)assert.ok(!stats.air&&!stats.capture);
     writeFileSync(out+'/'+name+'.jpg',Buffer.from(image,'base64'));
     console.log(name,stats.calls,'calls',stats.triangles,'triangles');
   }

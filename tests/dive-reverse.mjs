@@ -1,11 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {DiveRace,waterReverseLimit,waterReverseCue} from '../src/dive/race.js'
-import {gates,launch,split,merge,landing,waterOut,length,reference} from '../src/dive/course.js'
+import {gates,curvature,launch,split,merge,landing,waterOut,length,reference} from '../src/dive/course.js'
 import {disarmReverse} from '../src/flight/ground.js'
 import {FlightReplay} from '../src/flight/replay.js'
 import {DiveGhost} from '../src/tour/trace.js'
 
+const mid=gates[1].s
 const dt=1/120,brake={brake:1},forward={throttle:1}
 function run(r,input,ticks=1,observe){
   for(let n=0;n<ticks;n++){
@@ -16,7 +17,7 @@ function run(r,input,ticks=1,observe){
 function underwater(s,{route=1,assist=false,lap=1}={}){
   const r=new DiveRace({solo:true,assist,laps:3})
   r.countdown=0
-  Object.assign(r.player,{s:s+(lap-1)*length,lap,air:true,y:reference(s,route).y,
+  Object.assign(r.player,{s:s+(lap-1)*length,lap,air:true,x:reference(s,route).x,y:reference(s,route).y,
     gates:gates.filter(g=>g.s<s).length,route:s<split?0:route,canopy:1,jets:1,fins:1,covers:1,
     gear:5,deploy:1,wetTyres:1})
   return r
@@ -39,7 +40,7 @@ for(const route of [1,2]){
     run(r,brake,5*120,()=>assert.ok(!p.waterReverse&&p.vz<=0))
     assert.equal(waterReverseCue(p).label,'Release brake')
     if(route===2)assert.ok(p.current>1)
-    const stop=p.s,x=p.x
+    const stop=p.s,x=p.x-reference(p.s,route).x
     run(r,{},60)
     assert.equal(p.s,stop,'the deep current cannot carry a stopped car away from the second press')
     assert.equal(waterReverseCue(p).label,'Reverse ready')
@@ -48,7 +49,7 @@ for(const route of [1,2]){
       assert.ok(r.cars.slice(1).every(c=>!c.waterReverse&&!c.reverseReady))
     })
     assert.equal(waterReverseCue(p).label,'Waterjet reverse')
-    assert.ok(p.x>x+.5&&p.s<stop-13)
+    assert.ok(p.x-reference(p.s,route).x>x+.5&&p.s<stop-13)
     assert.equal(p.gear,gear)
     const back=p.s
     run(r,forward)
@@ -98,7 +99,7 @@ for(const route of [1,2]){
 
 test('Direct steering, depth and pedal hysteresis work in either gearbox and on lap two',()=>{
   for(const manual of [false,true]){
-    const r=underwater(960,{route:2,lap:2}),p=r.player
+    const r=underwater(mid-10,{route:2,lap:2}),p=r.player
     const pedal={manual,brake:1}
     run(r,pedal,120)
     run(r,{manual,brake:.13},30)
@@ -108,19 +109,19 @@ test('Direct steering, depth and pedal hysteresis work in either gearbox and on 
     run(r,{manual,brake:.17},30)
     assert.ok(p.reverseReady&&!p.waterReverse)
     run(r,{manual,brake:.5,steer:-.8,pitch:.5},120)
-    assert.ok(p.waterReverse&&p.vz===2&&p.x<-1&&p.y>-49)
+    assert.ok(p.waterReverse&&p.vz===2&&p.x<reference(p.s,2).x-1&&p.y>-49)
     assert.ok(p.manual===manual&&p.gear===5&&p.wheelOmega===0)
     run(r,{manual,brake:.04},60)
     assert.ok(!p.vz&&p.waterReverse)
     run(r,pedal,120)
-    assert.ok(p.s>length&&p.s<length+960&&p.lap===2&&p.gates===1)
+    assert.ok(p.s>length&&p.s<length+mid-10&&p.lap===2&&p.gates===1)
     run(r,{manual,brake:1,throttle:1},120)
     assert.ok(!p.waterReverse&&!p.reverseReady&&!p.reverseHeld&&!p.vz)
   }
 })
 
 test('sideways drift, continuous braking, assisted braking and pausing cannot select reverse',()=>{
-  const r=underwater(905),p=r.player
+  const r=underwater(mid-65),p=r.player
   p.vx=3
   run(r,brake,75)
   assert.ok(p.speed>.35&&!p.reverseHeld)
@@ -137,14 +138,14 @@ test('sideways drift, continuous braking, assisted braking and pausing cannot se
   assert.ok(!p.vz&&!p.waterReverse)
   const field=new DiveRace()
   field.countdown=0
-  for(const [i,c] of field.cars.entries())Object.assign(c,{air:true,s:900+i*9,y:-18,route:1,gates:1})
+  for(const [i,c] of field.cars.entries())Object.assign(c,{air:true,s:mid-70+i*9,x:reference(mid-70+i*9).x,y:-18,route:1,gates:1})
   run(field,{},120)
   assert.ok(field.cars.every(c=>!c.reverseHeld&&!c.reverseReady&&!c.waterReverse))
 })
 
 test('steering or setting depth after a stop keeps reverse ready in both channels',()=>{
   for(const route of [1,2])for(const assist of [false,true]){
-    const r=underwater(955,{route,assist}),p=r.player
+    const r=underwater(mid-15,{route,assist}),p=r.player
     const aim={steer:.8,pitch:-.4,manual:!assist}
     p.vz=-12
     run(r,{...brake,manual:!assist},360)
@@ -154,9 +155,9 @@ test('steering or setting depth after a stop keeps reverse ready in both channel
     assert.ok(p.reverseReady&&!p.waterReverse&&p.vx>.35&&p.vertical<0)
     assert.equal(p.s,stop)
     run(r,{...aim,brake:.5},90)
-    assert.ok(p.waterReverse&&p.vz===2&&p.s<stop&&p.x>0&&!p.resets)
+    assert.ok(p.waterReverse&&p.vz===2&&p.s<stop&&p.x>reference(p.s,route).x&&!p.resets)
   }
-  const r=underwater(955)
+  const r=underwater(mid-15)
   ready(r)
   r.player.vz=-1
   run(r,brake,1)
@@ -183,14 +184,14 @@ test('the launch lip stops reverse, ramp capture locks it out and resurfacing re
 })
 
 test('reversing into a wall or retrying cannot turn backwards speed into forward progress',()=>{
-  const wall=underwater(940),p=wall.player
-  p.x=6.7
+  const wall=underwater(mid-30),p=wall.player
+  p.x+=6.7
   ready(wall)
   run(wall,{brake:1,steer:-1},120)
-  assert.ok(p.x<5&&!p.resets)
+  assert.ok(p.x<reference(p.s).x+5&&!p.resets)
   run(wall,{brake:1,steer:1},240)
   assert.ok(p.resets===1&&p.ghost>0&&!p.waterReverse)
-  for(const at of [split-100,1030,merge+45]){
+  for(const at of [split-100,mid+60,merge+45]){
     const r=underwater(at),q=r.player
     if(at<split)Object.assign(q,{gates:1,route:1})
     ready(r)
@@ -207,7 +208,7 @@ test('reversing into a wall or retrying cannot turn backwards speed into forward
 
 test('repeated recovery after backing up keeps the last eligible checkpoint, including the fork retry',()=>{
   for(const route of [1,2])for(const [at,checkpoint,count] of [
-    [1260,merge+10,3],[1237,1000,2],[790,split-92,0]
+    [merge-15,merge+10,3],[merge-38,mid+30,2],[790,split-92,0]
   ]){
     const r=new DiveRace({solo:true}),p=r.player
     for(let n=0;n<5000&&p.s<at;n++)run(r,{throttle:1,pitch:route===2&&!p.gates?-1:0})
@@ -215,7 +216,7 @@ test('repeated recovery after backing up keeps the last eligible checkpoint, inc
     run(r,{},15)
     run(r,brake,480)
     assert.ok(p.waterReverse&&p.s>checkpoint)
-    if(at===1237)assert.ok(p.gates===3&&p.s<merge,'backed through the merge')
+    if(at===merge-38)assert.ok(p.gates===3&&p.s<merge,'backed through the merge')
     for(let retry=0;retry<4;retry++){
       const {s,speed}=p,time=r.time
       assert.ok(r.recover())
@@ -247,12 +248,12 @@ test('the fork retry requires earning the first gate and never advances a car th
 
 test('reversing hulls exchange signed momentum without casting a forward wake behind them',()=>{
   const r=new DiveRace(),[a,b]=r.cars
-  Object.assign(a,{air:true,s:1000,x:0,y:-18,route:1,vz:4,speed:4,waterReverse:true})
-  Object.assign(b,{air:true,s:985,x:0,y:-18,route:1,vz:-20,speed:20})
+  Object.assign(a,{air:true,s:mid+30,x:gates[1].x,y:-18,route:1,vz:4,speed:4,waterReverse:true})
+  Object.assign(b,{air:true,s:mid+15,x:gates[1].x,y:-18,route:1,vz:-20,speed:20})
   const {limit,turbulence}=r.traffic(b,{})
   assert.ok(limit<1&&limit>=0)
   assert.equal(turbulence,0)
-  b.s=995
+  b.s=mid+25
   b.y=-50
   r.contacts()
   assert.equal(a.vz,4)
@@ -263,7 +264,7 @@ test('reversing hulls exchange signed momentum without casting a forward wake be
 })
 
 test('replay preserves reverse selection on its exact tick, stationary wheels and the recovery cut',()=>{
-  const r=underwater(1030),clip=new FlightReplay(),record=()=>clip.record(r)
+  const r=underwater(mid+60),clip=new FlightReplay(),record=()=>clip.record(r)
   record()
   run(r,brake,60,record)
   run(r,{},10,record)
@@ -285,7 +286,7 @@ test('replay preserves reverse selection on its exact tick, stationary wheels an
 
 test('brief waterjet reversals and rearming cues survive inside one replay pose',()=>{
   for(const offset of [0,1,2,3])for(const ticks of [1,2,3,4]){
-    const r=underwater(1030),clip=new FlightReplay(),live=[]
+    const r=underwater(mid+60),clip=new FlightReplay(),live=[]
     const record=()=>{
       clip.record(r)
       const {waterReverse,reverseHeld,reverseReady}=r.player
@@ -315,4 +316,23 @@ test('waterjet braking and readiness preserve record eligibility until reverse t
   run(r,forward,120)
   assert.ok(r.player.vz<0)
   assert.equal(r.reversed,true)
+})
+
+test('Reversing across a lapped rival uses actual hull separation on both walls of a bend',()=>{
+  for(const route of [1,2]){
+    const r=new DiveRace({cars:2,laps:3}),[a,b]=r.cars
+    const {x,y}=reference(mid,route)
+    const spacing=1-curvature(mid)*x
+    const put=gap=>{
+      Object.assign(a,{air:true,s:mid+gap/2,x,y,route,vz:4,speed:4,waterReverse:true})
+      Object.assign(b,{air:true,s:mid-gap/2+length,x,y,route,vz:0,speed:0})
+      r.contacts()
+    }
+    put(5.54/spacing)
+    assert.equal(a.vz,4)
+    assert.equal(b.vz,0)
+    put(5.5/spacing)
+    assert.ok(a.vz<2&&b.vz>2&&a.impact&&b.impact)
+    assert.ok(r.road.gap(b,a)*spacing>=5.52)
+  }
 })

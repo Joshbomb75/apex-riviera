@@ -2,9 +2,12 @@ import {auroraLobe} from './polar-light.js';
 import {columns,seabed} from './basalt.js';
 import {waterline} from './waterline.js';
 import * as T from 'three';
+import {section} from './channel.js';
+import {gates,launch,landing,split,merge,reference} from './course.js';
 import {V,random} from './base.js';
 
-const {sin,cos,PI,min,max}=Math;
+const {sin,cos,PI,min,max,abs}=Math;
+const bend=gates[1].s;
 const {smoothstep}=T.MathUtils;
 
 // Approximate transmission through porous ice with short and long path
@@ -81,8 +84,10 @@ function shelfMaterial(grain,clock,night,focus,surface='blue ice'){
           rock*=.27+.42*k.b+.31*lamina+.39*fine.a+.25*fine.r-.27*cuts.g;
           float silt=smoothstep(.58,1.13,n.y+.26*k.g);
           rock=mix(rock,vec3(.17,.32,.42)*(.58+.53*fine.r),silt*.69);
-          diffuseColor.rgb=rock*((night?.11:.23)+sunbeam)+dapple*.98;
-          diffuseColor.rgb+=vec3(.013,.21,.39)*mineral*cuts.b*(.62+.33*band);
+          vec3 gleam=night?vec3(.24,.67,.54):vec3(.42,.75,.88);
+          diffuseColor.rgb=rock*(gleam+sunbeam)+dapple*1.22;
+          diffuseColor.rgb+=vec3(.024,.46,.71)*mineral*cuts.b*(.62+.33*band);
+          diffuseColor.rgb+=vec3(.014,.061,.095)*edge*light;
         `:`
           // Trapped air rests in parallel lenses. Project a second layer
           // slightly behind the face for parallax during a close pass.
@@ -123,7 +128,10 @@ function shelfMaterial(grain,clock,night,focus,surface='blue ice'){
             land+=polarSky(r,grain,clock)*(.07+.59*edge+.13*base);
             land+=vec3(.008,.061,.054)*saltLine;
           }
-          vec3 color=mix(under*(night?.54:1.),land,smoothstep(-.89,.56,point.y));
+          // The high blue ceiling catches bands of green and violet
+          // from the northern lights. Daylight instead pools in the keels.
+          vec3 skyTint=mix(vec3(.16,.89,.56),vec3(1.,.23,1.21),smoothstep(.25,.86,surf.r));
+          vec3 color=mix(under*(night?skyTint:vec3(.93,1.,1.03)),land,smoothstep(-.89,.56,point.y));
           diffuseColor.rgb=color*(.52+.39*v.b+.23*fine.g+.18*fine.a+.12*k.g);
         `}
       `)
@@ -131,9 +139,14 @@ function shelfMaterial(grain,clock,night,focus,surface='blue ice'){
   return mat
 }
 
-// Dense fractured pinnacles frame the current channel. Keep their innermost
-// facets beyond the 16 m lateral limit. Narrow keel teeth hanging over the
-// two lanes stop short of the actual collision planes at -11 and -36 m.
+// Give the ice and the deep columns a common edge. Leave a clear
+// window beyond the split boards and bays for the whale family.
+function ledge(s,side){
+  const shallow=reference(s,1).x*side,deep=reference(s,2).x*side;
+  const open=abs(s-570)<85||side<0&&abs(s-bend-139)<73;
+  return max(shallow,deep)+(open?53:25);
+}
+
 function ravine(scene,grain,clock,night,focus,detail){
   const rng=random(495919),rock=shelfMaterial(grain,clock,night,focus,'submarine basalt')
   const shape=new T.DodecahedronGeometry(1,1)
@@ -149,7 +162,9 @@ function ravine(scene,grain,clock,night,focus,detail){
     for(let i=0;i<n;i++){
       const w=2+7*rng(),h=5+rng()**2*23
       const side=i%2?1:-1
-      tr.position.set(side*(w+23+rng()*19),-68+rng()*14,-404-170*k-170*rng())
+      const s=404+173*(k+rng())
+      const x=side*(ledge(s,side)+w+18*rng())
+      tr.position.copy(section(s)(x,-70+rng()*13))
       tr.rotation.set(.16*(rng()-.5),rng()*2*PI,.22*side*rng())
       tr.scale.set(w,h,w*.91)
       tr.updateMatrix()
@@ -188,64 +203,65 @@ export function shelf(scene,grain,clock,night,focus,detail,underwater=scene){
         // keels and the roof of each submarine channel untouched.
         const cap=crest?high*rel*rel*(.12*cos(u+phase)+.067*sin(3*u)+.051*sin(7*u)):0;
         const cut=crest?rel*rel*.15*cos(2*u+phase):0;
-        points.push(x+w*(d+cut)*sin(u)+drift*(1-rel),y+cap,z+h*(d*cos(u)+lean*rel));
+        const at=section(-z-h*(d*cos(u)+lean*rel));
+        const point=at(x+w*(d+cut)*sin(u)+drift*(1-rel),y+cap);
+        points.push(point.x,point.y,point.z);
         const a=start+k*n+i,b=start+k*n+(i+1)%n;
         if(k)indices.push(a,b,a-n,a-n,b,b-n);
       }
     }
     for(let i=1;i<n-1;i++)for(const k of [0,5*n])indices.push(start+k,start+k+i,start+k+i+1);
   }
-  for(let side of [-1,1])for(let i=0;i<58;i++){
-    const s=388+i*20+rand()*12,major=.24+.77*rand();
-    const bay=side<0?s>496&&s<620:s>1056&&s<1192;
-    const w=15+30*rand(),margin=25+7*sin(s*.021)+18*rand()+(bay?28:0);
+  // Overlapping long blocks sit back from the kerb while the teeth below
+  // the water are concentrated on the inside of the linked bends.
+  for(const side of [-1,1])for(let i=0;i<62;i++){
+    const s=launch-42+i*20+rand()*12,major=.24+.77*rand();
+    const w=13+21*rand(),margin=ledge(s,side)+6+6*sin(s*.021)+12*rand();
     const y=major*(17+32*rand());
-    block(side*(max(21,margin)+w),-s,w,14+26*rand(),y,-18-44*rand(),side*6*rand());
+    block(side*(margin+w),-s,w,14+22*rand(),y,-24-39*rand(),side*6*rand());
   }
   for(let i=0;i<180;i++){
-    const s=337+rand()*1256,w=1+rand()**4*9;
+    const s=337+rand()*(landing-255),w=1+rand()**4*9;
     const x=(rand()<.5?1:-1)*(w+22+68*rand());
     block(x,-s,w,w*(.66+.69*rand()),w*.6,-w*1.38);
   }
-  // Crevasses above the shallower fork. Leave the two gates free, and
-  // never lower a keel into the physics model's navigable envelope.
-  for(let s=694;s<1246;s+=21){
-    const low=-3.45-4.39*smoothstep(min(s-717,1223-s),60,125);
+  // Overhead crevasses. The driver can reach -6 m in the approach
+  // before diving into the slot, where the hull limit is -11 m.
+  for(let s=split+32;s<merge-27;s+=21){
+    const low=-1.8-3.72*smoothstep(min(s-bend+139,bend+99-s),0,47);
     for(const d of [-1,1]){
-      block(d*(8+18*rand()),-s,17+17*rand(),13+15*rand(),2+8*rand(),low+1.92*rand());
+      block(d*(9+12*rand()),-s,15+15*rand(),13+12*rand(),2+8*rand(),low+1.1*rand());
     }
   }
-  // The horizontal septum is continuous. Both ends coincide with the
-  // solid collision volume, with a battered crust over a dense blue core.
+  // A continuous divider follows every timing plane through the
+  // pressure gates. Both noses end exactly on the collision boundaries.
+  const start=bend-118,end=bend+118;
   for(const d of [-1,1]){
-    for(let s=882;s<1069;s+=16)block(12*d,-s,24,Math.min(26,1085-s),-26.14,-33.95);
+    for(let s=start+9;s<end;s+=15){
+      const span=min(26,s-start,end-s);
+      block(16*d,-s,25,span,-26.7,-31.85);
+    }
   }
   for(const side of [-1,1]){
     for(let i=0;i<42+detail*16;i++){
-      const s=786+380*rand(),w=1+rand()*4
-      const center=side*(10+w+rand()*12)
-      block(center,-s,w,1.5+rand()*6,-1,-7-rand()*3.2,side*rand()*1.1);
-      if(s>861&&s<1079)block(center,-s,w,2+rand()*6,-29,-33-rand()*2.4,side*rand());
+      const s=bend-138+238*rand(),w=1+rand()*4;
+      const x=reference(s,1).x+side*(15+w+rand()*11);
+      block(x,-s,w,1.5+rand()*6,-1,-7-rand()*3.2,side*rand()*1.1);
     }
-    // Fine wind-carved top edges beyond the slipways.
     for(let i=0;i<70+detail*15;i++){
-      const s=389+(i%2?0:976)+rand()*210;
+      const s=(i%2?launch-41:landing-145)+rand()*210;
       const w=1+4*rand(),h=rand()*9;
-      block(side*(22+w+rand()*10),-s,w,w*1.7,1+h,-5-h,side*rand()*4);
+      block(side*(ledge(s,side)+w+rand()*10),-s,w,w*1.7,1+h,-5-h,side*rand()*4);
     }
   }
-  // Serrated faces left by calving. Sloping blades beyond the ramp
-  // shoulders break up the silhouettes without entering the race channel.
   for(const side of [-1,1])for(let i=0;i<22+detail*8;i++){
-    const s=403+(i%2?0:946)+rand()*185
-    const w=1.3+rand()*3.7,h=4+16*rand()
-    block(side*(24+w+rand()*14),-s,w,w*(.68+.73*rand()),h,-h*.66,side*rand()*6)
+    const s=(i%2?launch-27:landing-161)+rand()*185;
+    const w=1.3+rand()*3.7,h=4+16*rand();
+    block(side*(ledge(s,side)+w+rand()*14),-s,w,w*(.68+.73*rand()),h,-h*.66,side*rand()*6);
   }
-  // Fragments shed from the edges produce a scalloped profile beneath
-  // the shallower channel without touching either limit of the deep route.
   for(let i=0;i<detail*51;i++){
-    const s=864+206*rand(),w=1+rand()*4
-    block((i%2?1:-1)*(9+w+8*rand()),-s,w,2*w,-26.1,-29.1-rand()*4)
+    const s=start+11+214*rand(),w=1+rand()*4;
+    block((i%2?1:-1)*(9+w+8*rand()),-s,w,2*w,-26.6,-29.1-rand()*2.5);
   }
   const positions=new T.Float32BufferAttribute(points,3);
   const point=V();
@@ -259,8 +275,16 @@ export function shelf(scene,grain,clock,night,focus,detail,underwater=scene){
     scene.add(ice);
   }
 
-  const rock=new T.BoxGeometry(52,5,230).translate(0,-30,-970);
-  scene.add(new T.Mesh(rock,mat));
+  const rock=new T.BoxGeometry(76,3,end-start,1,1,36);
+  const pos=rock.attributes.position;
+  for(let i=0;i<pos.count;i++){
+    const at=section(bend-pos.getZ(i));
+    const p=at(pos.getX(i)-3,pos.getY(i)-29);
+    pos.setXYZ(i,p.x,p.y,p.z);
+  }
+  const wall=new T.Mesh(rock,mat);
+  wall.name='Channel divider';
+  scene.add(wall);
   columns(underwater,basalt,detail);
   seabed(underwater,shelfMaterial(grain,clock,night,focus,'glacial silt'),detail);
   return waterline(points,tiles);
@@ -273,12 +297,13 @@ export function shafts(scene,grain,clock,quality,night){
   const rng=random(11451),p=[],tex=[],indices=[];
   const n=31+quality*5;
   for(let i=0;i<n;i++){
-    const z=-447-i*1040/n+9*rng();
+    const s=launch+17+i*(landing-launch-36)/n-9*rng();
     const sign=i%3===0?1:-1;
     const x=sign*(7+22*rng());
     const w=3+9*rng();
     for(const j of [0,1])for(const side of [-1,1]){
-      p.push(x+w*(1+j*.57)*side+32*j,-.12-80*j,z+j*21+side*w*.23);
+      const source=section(s)(x+w*(1+j*.57)*side+27*j,-.12-80*j,j*21+side*w*.23);
+      p.push(source.x,source.y,source.z);
       tex.push((1+side)*.5,j);
     }
     const j=i*4;
@@ -314,7 +339,7 @@ export function shafts(scene,grain,clock,quality,night){
         amt*=smoothstep(-1.36,.37,-cameraPosition.y);
         amt*=smoothstep(1.,29.,dist)*(1.-smoothstep(49.,155.,dist));
         vec3 beam=mix(vec3(.62,1.36,1.),vec3(.11,.43,1.),smoothstep(0.,.79,v.y));
-        if(night)beam*=mix(vec3(.21,1.4,.88),vec3(.71,.41,1.2),ray.r*ray.r);
+        if(night)beam*=mix(vec3(.12,1.75,.72),vec3(1.6,.56,2.1),smoothstep(.28,.83,ray.r));
         beam*=mix(vec3(1.),vec3(.38,.75,1.),smoothstep(.21,.72,v.y));
         gl_FragColor=vec4(beam,amt*(night?.37:.59));
         #include <tonemapping_fragment>

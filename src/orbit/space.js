@@ -311,7 +311,9 @@ void main(){
     c+=vec3(.009,.115,.088)*(1.-scatter)*exp(-abs(h+.017)*380.);
   }
   if(!planet){
-    float glare=.00168/(.00056+r*r)+1.61*exp(-r*18.);
+    // A tighter solar aureole leaves the rim and the next pilot visible
+    // during the head-on part of the first dogleg.
+    float glare=.00118/(.00048+r*r)+1.34*exp(-r*24.);
     c+=vec3(1.,.824,.604)*(glare*visibility+50.*(1.-smoothstep(.012,.015,r)));
   }
   if(probe){

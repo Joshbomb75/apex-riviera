@@ -4,9 +4,9 @@
 
 **Slipstream through Port Azur. Unfold your wings over a canyon. Overtake in orbit.**
 
-### [Download APEX Riviera 4.14.0 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.14.0/Apex-Riviera-4.14.0-Windows-x64.zip)
+### [Download APEX Riviera 4.16.0 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.16.0/Apex-Riviera-4.16.0-Windows-x64.zip)
 
-165 MiB · Offline · Keyboard, gamepad or wheel · [Security checks](releases/checks/4.14.0.md)
+165 MiB · Offline · Keyboard, gamepad or wheel · [Security checks](releases/checks/4.16.0.md)
 
 </div>
 
@@ -26,9 +26,9 @@
 
 To learn the first few bends, choose **Time trial** at Port Azur. Pause and set **Settings → Driving aids → Racing line** to **Corners** or **Full lap**. The line defaults to **Off** and appears only in Practice and Time trial on the three road circuits.
 
-To switch circuits, press **Esc** or **B** before starting. Try **Canyon Flight** for your first takeoff, **Earthrise** for a zero-g lap or **Series → World Tour** to race all seven circuits.
+To switch circuits, press **Esc** or **B** before starting. Try **Canyon Flight** for your first takeoff, fly the five bends of **Earthrise** or dive into the deep current at **Borealis Sound**. Choose **Series → World Tour** to race all seven circuits.
 
-**Protect your progress.** Close the game before opening another copy. An older window can overwrite a newer best or Tour finish. If your rounds disappear or storage is unavailable, close the game without changing settings or starting another round. Restore access and check the standings when you reopen it.
+**Protect your progress.** Close the game before signing out of Windows or opening another copy. An older window can overwrite a newer best or Tour finish. If your rounds disappear or storage is unavailable, close the game without changing settings or starting another round. Restore access and check the standings when you reopen it.
 
 **At Earthrise**, leave space when docking beside a rival. Two cars can briefly overlap if the magnets pull both onto the same rail.
 
@@ -42,13 +42,13 @@ The game and wheel helper are unsigned, so Windows may show a publisher warning.
 To verify the game ZIP, open PowerShell in the download folder and run
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\Apex-Riviera-4.14.0-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\Apex-Riviera-4.16.0-Windows-x64.zip
 ```
 
-The result should match the [published checksum](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.14.0/Apex-Riviera-4.14.0-Windows-x64.zip.sha256), ignoring letter case.
+The result should match the [published checksum](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.16.0/Apex-Riviera-4.16.0-Windows-x64.zip.sha256), ignoring letter case.
 
 ```text
-556e7774884365f512ac6de61d59a3eb65f4d8b72aeca69d5e9322629dc0617c
+a7a663d41bc2436fd612c124786669a8b329d71dff28b9bf31b29f78e4e51cfb
 ```
 
 </details>
@@ -56,6 +56,6 @@ The result should match the [published checksum](https://github.com/Joshbomb75/a
 <details>
 <summary>Release notes and development</summary>
 
-[4.14.0 release notes](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.14.0) · [Release archive](docs/archive.md) · [Build & test](docs/development.md) · [Cloud setup](CLOUD.md) · [Roadmap](ROADMAP.md)
+[4.16.0 release notes](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.16.0) · [Release archive](docs/archive.md) · [Build & test](docs/development.md) · [Cloud setup](CLOUD.md) · [Roadmap](ROADMAP.md)
 
 </details>

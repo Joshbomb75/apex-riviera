@@ -109,7 +109,7 @@ function extent(yaw, s, x) {
          halfWidth*abs(x*cos(yaw)-s*sin(yaw))
 }
 
-function collisionImpulse(c, ds, dx, turn) {
+export function collisionImpulse(c, ds, dx, turn) {
   const along = c.speed*cos(c.heading)+ds
   const across = c.speed*sin(c.heading)+dx
   if (c.gear < 0) {

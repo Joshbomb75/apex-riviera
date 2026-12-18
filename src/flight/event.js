@@ -11,6 +11,7 @@ import {pilotKeys,pilotSummary} from '../keyboard.js';
 export {flightInput} from './pilotInput.js';
 import {disarmReverse,setDrivingMode} from './ground.js';
 import {approaches,eventKey} from './approach.js';
+import {layouts} from './layout.js';
 import {followsRoad,guidanceOptions,guidanceIndex,approachLabels,drivingMode} from './guidance.js';
 import {DiveRace} from '../dive/race.js';
 import * as strait from '../dive/course.js';
@@ -50,8 +51,6 @@ const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
 const row=(name,value)=>'<div class="row"><span>'+name+'</span><b>'+value+'</b></div>';
 const presets=['wet','assist','laps','view'];
 const eventLimit=16*1024;
-const ridgeSlot='riviera-canyon-ridge-414';
-const ridgeSave=data=>data.layout==='ridge'&&object(data.records);
 function validTime(t){
   if(!Number.isFinite(t))return false;
   const ms=Math.round(t*1000);
@@ -91,45 +90,51 @@ export function restoreEvent(slot,orbital,dive,storage){
   return {config,records};
 }
 
-// The two wing courses still share settings. Keep the original Canyon
-// times in the old slot for the stable game. A prefix there would be lost
-// the next time that game saved a race. Never fall back to those times.
+// Keep shared settings and the original times where earlier games expect
+// them. A new table in that same slot would be lost on downgrade.
 export function eventSave(orbital,dive,storage){
   const slot=dive?'riviera-borealis-19':orbital?'riviera-earthrise-16':'riviera-flight-11';
   const {config,records}=restoreEvent(slot,orbital,dive,storage);
-  const flight=!orbital&&!dive,ridge={};
+  const layout=dive?layouts.dive:orbital?layouts.orbit:layouts.canyon;
+  const revised={};
   let pending=false;
-  function refreshRidge(){
-    try{
-      const data=readSlot(storage??localStorage,ridgeSlot,eventLimit);
-      if(data&&ridgeSave(data))mergeTimes(ridge,data.records);
-    }catch{} // writeProgress will preserve a damaged slot.
+  function mergeLayout(data){
+    if(data?.layout!==layout.id||!object(data.records))return false;
+    mergeTimes(revised,data.records);
+    return true;
   }
-  if(flight)refreshRidge();
-  const table=options=>flight&&options.course==='canyon'?ridge:records;
+  function refresh(){
+    try{mergeLayout(readSlot(storage??localStorage,layout.slot,eventLimit))}
+    catch{} // A failed read must never fall back to the original times.
+  }
+  refresh();
+  // Frostfjord shares Canyon's settings and still uses its original table.
+  const table=options=>dive||orbital||options.course==='canyon'?revised:records;
   const best=options=>table(options)[eventKey(options)];
   function improve(options,time){
     const id=eventKey(options),times=table(options);
-    if(times===ridge)refreshRidge();
+    if(times===revised)refresh();
     if(!validTime(time)||times[id]&&times[id]<=time)return false;
     times[id]=time;
-    if(times===ridge)pending=true;
+    if(times===revised)pending=true;
     return true;
   }
   function save(){
-    // A damaged settings slot must not cost the driver a clean ridge
-    // result. Report the two outcomes separately and retry unsaved bests.
+    // Merge the latest times at the write, including faster results from
+    // another window or the original game while this one was running.
     let settingsSaved=true;
     try{
       const db=storage??localStorage;
       preserveDriver(db);
-      if(flight)mergeTimes(records,readSlot(db,slot,eventLimit)?.records);
-      writeProgress(db,slot,{config,records,sharedProfile:true},eventLimit);
+      writeProgress(db,slot,{config,records,sharedProfile:true},eventLimit,data=>{
+        mergeTimes(records,data.records);
+        return true;
+      });
     }catch{settingsSaved=false}
+    // A damaged settings slot must not cost the driver a clean result.
     if(pending){
       try{
-        refreshRidge();
-        writeProgress(storage??localStorage,ridgeSlot,{layout:'ridge',records:ridge},eventLimit,ridgeSave);
+        writeProgress(storage??localStorage,layout.slot,{layout:layout.id,records:revised},eventLimit,mergeLayout);
         pending=false;
       }catch{} // Keep pending until the write succeeds.
     }
@@ -161,8 +166,11 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
   const lighting=()=>orbital?'station':config.wet?(dive?'aurora':'wet'):'day';
   function decorate(){showCourse(config.course,{lighting:lighting()})}
   const personal=options=>duration(progress.best(options));
-  const bestLabel=(aids=false)=>config.course==='canyon'?
-    (aids?'Ridge best · road aids':'Ridge best'):(aids?'Best · road aids':'Best time');
+  const bestLabel=(aids=false)=>{
+    const layout=layouts[config.course];
+    const label=layout?layout.name+' best':aids?'Best':'Best time';
+    return label+(aids?' · road aids':'');
+  };
   const projected=options=>settings.assist?{...options,assist:true}:options;
   const conditions=()=>dive?(config.wet?'Aurora':'Polar day'):orbital?'Orbital station':config.wet?'Night rain':'Sunny day';
   const finalName=dive?'slipway':orbital?'dock':'runway';
@@ -272,10 +280,10 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
     panel('hangar',name,'Race setup   /   Grand Prix'+'   /   '+(length/1000).toFixed(2)+' km   /   '+gates.length+' gates',items,row('Gearbox',gearbox())+row('Guidance',drivingMode(config))+row(bestLabel(settings.assist&&!config.assist),personal(projected(config))),'',index);
     decorate();
     document.getElementById('panel').classList.toggle('assisted',config.assist);
-    const pending=config.course==='canyon'?progress.pending:!saved;
+    const pending=layouts[config.course]?progress.pending:!saved;
     if(pending||!saved)document.getElementById('note').textContent=!saved&&pending?
       'Storage unavailable. Choices and times last only for this session.':
-      pending?'Your ridge best lasts only for this session.':'Race settings could not be saved.';
+      pending?'Your '+layouts[config.course].name+' best lasts only for this session.':'Race settings could not be saved.';
   }
   function briefing(){menu((orbital?5:6)+Number(!config.assist))}
   function help(){
@@ -300,10 +308,10 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
     panel('flightHelp',dive?'Dive controls':'Flight controls',route().name+(dive?'   /   Briefing':'   /   Pilot briefing'),[
       ['Back',briefing,'back']
     ],lines.map(([l,r])=>row(l,r)).join('')+
-      (dive?'<p>Take the first gate at 18 m. Stay shallow for Ice Slot. For Current Channel, tap Dive before gate one in Assisted. In Direct, dive at gate one to 50 m, then rise to 18 m for the merge.</p>'+
+      (dive?'<p>Enter Gate 1 at 18 m. Turn early for Ice Slot. For Current Channel, tap Dive before the gate in Assisted or dive at the gate in Direct. Sweep right at 50 m. Rise to 18 m for the merge.</p>'+
       '<p>To reverse underwater, stop, release the brake and brake again. Use throttle to go forward. '+finalInstructions+' Brake before the wet hairpin.</p>':
       orbital?'<p>Launch at '+launch+' or more. The jets extend automatically. The white chevron marks your nose. The mint circle shows where you’re going.</p>'+
-      '<p>In Direct, steer to fire the side jets, even while coasting. Clear all three gates. '+finalInstructions+' Watch for the Turn 1 brake marker on the road.</p>':
+      '<p>In Direct, steer to fire the side jets, even while coasting. Climb into the bend. Descend through the last ring. '+finalInstructions+' Brake for the left, then turn right through the station.</p>':
       fjord()?'<p>Reach '+launch+'. Follow the gates left, right, then left. Keep both wing tips inside each ring. Watch the crosswind and allow room behind another car.</p>'+
       '<p>'+finalInstructions+' Brake for the left sweeper, follow the viaduct through the double bend and slow down for the last hairpin.</p>':
       '<p>Stay straight and reach '+launch+' before the ramp. The wings extend automatically. Clear both rings with both wing tips.</p>'+
@@ -338,7 +346,7 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
   function runTest(test){
     stopTest();
     const renderer=graphics.renderer;
-    const labels=dive?['Water entry','Under ice','Resurfacing','Coast road']:orbital?['Launch deck','Zero-g','Docking','Station bend']:['Takeoff','Flight','Landing','Road']
+    const labels=dive?['Water entry','Under ice','Resurfacing','Coast road']:orbital?['Launch deck','Zero-g','Docking','Station bends']:['Takeoff','Flight','Landing','Road']
     sample=test==='lap'?new LapTest(renderer.getContext(),settings.goal,route(),labels):new Benchmark(renderer.getContext(),settings.goal);
     sample.kind=test;
     sample.width=renderer.domElement.width;
@@ -460,6 +468,8 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
     else{
       record=!race.player.resets&&!race.reversed&&progress.improve(driven,race.finishTime);
       save();
+      // Another game may have supplied a quicker time during the save.
+      if(record&&progress.best(driven)!==race.finishTime)record=false;
     }
     if(settings.films)playFilm('finish');
     else results();
@@ -474,8 +484,8 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
     const headline=race.cars.length===1?'Solo complete':'P'+race.position+'  /  '+race.cars.length;
     const reason=race.player.resets?'Recovered '+race.player.resets+(race.player.resets===1?' time':' times')+'. Complete a clean race to set a record.':
       race.reversed?'Reversing rules out a personal best for this race.':'';
-    const pending=config.course==='canyon'?progress.pending:!saved;
-    // Preserve the storage warning on ineligible runs. A new Ridge best
+    const pending=layouts[config.course]?progress.pending:!saved;
+    // Preserve the storage warning on ineligible runs. A new layout best
     // can still reach its own slot when only the settings write fails.
     const status=pending||(!saved&&!record)?'Storage unavailable. '+(reason||(record?'This time is kept in memory.':'Personal best unchanged.')):
       (!saved?'Race settings could not be saved. ':'')+

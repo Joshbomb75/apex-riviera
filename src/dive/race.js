@@ -1,7 +1,7 @@
 import {driverTurn,brakeHelp} from '../drivingAssist.js'
 // Borealis Sound. Contact with a slipway uses the normal four-tyre model.
 // Between the slipways the car can move on three independent axes. World
-// +Y is up and -Z points down the channel. Distances and speeds are SI.
+// +Y is up. -vz points along the horizontal tangent and vx across it.
 import {
   groundReverse,groundFields,drivingInput,prepareGround,engageGround,
   groundContacts,clearGround,assistedTurn,behindOnGround
@@ -15,7 +15,7 @@ import {transmission} from '../transmission.js'
 import {prepareRide,suspension} from '../suspension.js'
 import {
   width,length,curvature,distance,slope,reference,launch,landing,split,merge,
-  gates,quay,lip,waterIn,waterOut
+  gates,sample,hairpin,quay,lip,waterIn,waterOut
 } from './course.js'
 
 const {min,max,abs,sin,cos,atan,atan2,hypot,sqrt,exp,PI,sign}=Math
@@ -29,7 +29,7 @@ const g=9.81,seal=104,lane=id=>id?(id%2?-4:4):0
 const roadSlope=slope(landing)
 const deep=s=>ease(min(s-split,merge-s)/200)
 export const waterReverseLimit=4 // m/s along the channel
-const reverseEnd=launch+2
+const reverseEnd=launch+2,midRetry=gates[1].s+30
 
 function car(id){
   return {
@@ -40,7 +40,7 @@ function car(id){
     lap:1,aided:false,canopy:0,jets:0,capture:false,thrust:0,reverse:0,
     waterReverse:false,reverseHeld:false,retryFork:false,
     jetX:0,jetY:0,drift:0,targetSpeed:97,vx:0,vz:0,
-    route:0,selection:0,turbulence:0,depth:0,targetDepth:0,covers:0,fins:0,current:0,wetTyres:0
+    route:0,selection:0,turbulence:0,depth:0,targetDepth:0,covers:0,fins:0,current:0,wetTyres:0,wetScrub:0
   }
 }
 
@@ -60,14 +60,20 @@ export function diveCue(c){
   if(!c.air)return {steer:sign(curvature(c.s+.12*c.speed)),pitch:0,brake:c.speed>c.targetSpeed+1}
   if(c.capture)return {steer:0,pitch:0,brake:false}
   const s=distance(c.s)
-  const target=reference(min(landing,s-.72*c.vz),c.route)
+  // Project the next part of the chosen channel on the current right
+  // axis. An offset alone would tell the driver nothing about bends.
+  const ahead=min(landing,s-.72*c.vz/(1-curvature(s)*c.x))
+  const target=reference(ahead,c.route)
   const aim=target.y-c.y-c.vertical*.57
-  const lateral=c.x+.45*c.vx
+  const here=sample(s),there=sample(ahead)
+  const aimX=(there.x-here.x)*cos(here.yaw)-(there.z-here.z)*sin(here.yaw)+
+    target.x*cos(there.yaw-here.yaw)
+  const lateral=c.x+.7*c.vx-aimX
   // Keep the choice at gate one intentional. A late depth correction
   // inside the clear aperture could otherwise cue an unwanted branch.
   const choosing=!c.gates&&s>split-44&&s<split&&abs(c.y-gates[0].y)<5
   return {pitch:!choosing&&abs(aim)>1.9?sign(aim):0,
-    steer:abs(lateral)>2?-sign(lateral):0,brake:false}
+    steer:abs(lateral)>1.6?-sign(lateral):0,brake:false}
 }
 
 function equip(c,p){
@@ -86,11 +92,17 @@ function fins(c,p,input,dt,offset,wakeX,wakeY,guide){
   const v=-c.vz,bot=!!c.id,steer=bot?0:input.steer,pitch=bot?0:input.pitch
   let ax,ay
   if(c.aided||c.capture||guide){
-    const a=reference(p-2,c.route).y,b=reference(p,c.route).y,d=reference(p+2,c.route).y
+    // Feed forward the turn of the common frame and the change in
+    // slope of this lane. Correct errors independently on each axis.
+    const back=reference(p-2,c.route),ref=reference(p,c.route),ahead=reference(p+2,c.route)
+    const a=back.y,b=ref.y,d=ahead.y
+    const k=curvature(p),rate=v/(1-k*c.x)
+    const feed=(ahead.x+back.x-2*ref.x)*.25*rate**2+ref.dx*c.longG*g
+    const side=ref.dx*rate
     const slope=(d-a)/4,curve=(d+a-2*b)/4
     const trim=c.capture?0:pitch*min(2.6,max(0,-b-2.5))
-    ax=5.6*(offset-c.x)-4.7*c.vx
-    ay=curve*v*v+slope*c.longG*g+4.7*(v*slope-c.vertical)+5.6*(b+trim-c.y)
+    ax=rate*k*v+feed+5.6*(offset-c.x)+4.7*(side-c.vx)
+    ay=curve*rate*rate+slope*c.longG*g+4.7*(rate*slope-c.vertical)+5.6*(b+trim-c.y)
     if(c.capture&&v>8){
       // Intercept the lip with matching height and vertical velocity.
       // Use the initial acceleration of a cubic Hermite segment over the
@@ -100,7 +112,10 @@ function fins(c,p,input,dt,offset,wakeX,wakeY,guide){
     }
   }
   if(!c.aided&&!c.capture){
-    const side=22*steer-(2.24+.055*abs(c.vx))*c.vx
+    // Preserve strong lateral damping for stops and reverse. At speed
+    // the fins need enough authority for the tighter inside turn.
+    const damping=2.24-1.04*ease(abs(v)/24)
+    const side=24*steer-(damping+.032*abs(c.vx))*c.vx
     const up=27*pitch+buoyancy(c.y)-(1.49+.028*abs(c.vertical))*c.vertical
     ax=guide?side+guide.x*(ax-side):side
     ay=guide?up+guide.y*(ay-up):up
@@ -120,7 +135,8 @@ function fins(c,p,input,dt,offset,wakeX,wakeY,guide){
   ay=clamp(ay,-28,28)
   c.vx+=dt*ax
   c.vertical+=dt*ay
-  c.jetX=clamp(ax/22,-1,1)
+  const authority=c.aided||c.capture?1:guide?.x??0
+  c.jetX=steer+authority*(ax/24-steer)
   c.jetY=clamp(ay/27,-1,1)
   c.latG=ax/g
 }
@@ -168,7 +184,7 @@ export function waterReverseCue(c){
 function swim(c,p,input,dt,{offset,limit,wakeX,wakeY,turbulence},guide){
   const v=-c.vz
   if(!c.id)selectJets(c,input)
-  const flow=1.1*deep(p)*ease((-c.y-21)/18)
+  const flow=3*deep(p)*ease((-c.y-21)/18)
   const relative=v-flow
   c.turbulence=turbulence
   const drag=(v<0?-resistance(c,-relative):resistance(c,relative))*(1+.047*turbulence)
@@ -198,11 +214,19 @@ function swim(c,p,input,dt,{offset,limit,wakeX,wakeY,turbulence},guide){
     c.reverse=clamp(-drag/18)
   }
   c.longG=(next-v)/(dt*g)
+  const before=c.vx
   fins(c,p,input,dt,offset,wakeX,wakeY,guide)
-  const travel=dt*(v+next)*.5
+  // Pivot the moving frame. A centred car with neutral controls carries
+  // straight on into the outside of a bend. Only the fins turn it in.
+  const k=curvature(p),travel=dt*(v+next)*.5/(1-k*c.x)
+  const turn=k*travel
+  c.vx-=next*turn
+  // At speed a rudder redirects momentum. Near rest the thrusters
+  // can move the hull sideways without stealing reverse authority.
+  if(next>8)next-=ease((next-8)/12)*(c.vx**2-before**2)/(2*next)
   c.s+=max(travel,min(0,reverseEnd-p))
   c.vz=-next
-  c.x+=dt*c.vx
+  c.x+=dt*(before+c.vx)*.5
   c.y+=dt*c.vertical
   c.speed=hypot(next,c.vx,c.vertical)
   if(!c.id&&!c.capture&&!c.waterReverse&&!next&&c.speed<.35&&input.brake>.25&&input.throttle<=.08){
@@ -210,7 +234,7 @@ function swim(c,p,input,dt,{offset,limit,wakeX,wakeY,turbulence},guide){
   }
   c.climb=atan2(c.vertical,max(9,hypot(next,c.vx)))
   const yaw=atan2(c.vx,max(10,next))
-  c.heading=approach(c.heading,yaw+.055*c.jetX,6,dt)
+  c.heading=approach(c.heading-turn,yaw+.055*c.jetX,6,dt)
   c.drift=wrap(yaw-c.heading)
   c.bank=approach(c.bank,-.14*c.jetX-.012*c.vx,5,dt)
   c.pitch=approach(c.pitch,clamp(c.climb+.04*c.jetY,-.5,.5),7,dt)
@@ -292,17 +316,26 @@ export class DiveRace {
       // the fork clears its gate for a fresh choice, but keeps eligibility
       // for that marker unless the driver backs past it.
       if(passed>=3&&p>=merge+10)checkpoint=merge+10
-      else if(passed>=2&&p>=1000){checkpoint=1000; gates=2}
+      else if(passed>=2&&p>=midRetry){checkpoint=midRetry; gates=2}
       else if((passed>=1||c.retryFork)&&p>=split-92){checkpoint=split-92; gates=route=0}
       else{checkpoint=seal; gates=route=0}
     }
     const air=checkpoint>=launch&&checkpoint<landing,s=c.s-p+checkpoint
     const backwards=c.gear===-1||c.air&&(c.waterReverse||c.vz>=0)
-    const y=reference(s,route).y,depth=max(0,-y),speed=backwards?0:min(c.speed,air?25:19)
+    const {x,y,dx,dy}=reference(s,route),depth=max(0,-y),speed=backwards?0:min(c.speed,air?25:19)
     Object.assign(c,car(c.id),{s,y,speed,lap:c.lap,gates,air,route,depth,targetDepth:depth,
-      retryFork:checkpoint===split-92,wetTyres:c.wetTyres,ghost:2.5,resets:c.resets+1,manual:c.manual})
+      aided:this.assist||!!c.id,retryFork:checkpoint===split-92,wetTyres:c.wetTyres,
+      ghost:2.5,resets:c.resets+1,manual:c.manual})
     if(air){
-      c.vz=-speed
+      // Rejoin on the tangent of the selected lane, including pitch.
+      // Resolve the saved speed instead of awarding extra velocity.
+      c.x+=x
+      const forward=1-curvature(s)*c.x,rate=speed/hypot(forward,dx,dy)
+      c.vz=-forward*rate
+      c.vx=dx*rate
+      c.vertical=dy*rate
+      c.heading=atan2(dx,forward)
+      c.climb=c.pitch=atan2(dy,hypot(forward,dx))
       c.jets=c.deploy=c.canopy=c.covers=c.fins=c.wetTyres=1
     }else{
       c.wheelOmega=speed/.36
@@ -333,8 +366,8 @@ export class DiveRace {
   traffic(c,input){
     const p=distance(c.s)
     const narrow=c.air&&c.route===1?ease(min(p-split,merge-p)/130):0
-    const offset=c.id?lane(c.id)*(1-.77*narrow):
-      input.steer*(c.air?(c.route===2?6.8:5.1)-3.6*narrow:5.8)
+    const offset=(c.air?reference(p,c.route).x:0)+(c.id?lane(c.id)*(1-.77*narrow):
+      input.steer*(c.air?(c.route===2?6.8:5.1)-3.6*narrow:5.8))
     let limit=110,wakeX=0,wakeY=0,turbulence=0
     for(const b of this.cars){
       if(b===c||c.ghost||b.ghost||b.finishTime!==null)continue
@@ -399,7 +432,15 @@ export class DiveRace {
       d.brake=approach(c.brake,brake,29,dt)
       d.steer=approach(c.steer,atan(wheelbase*lock*steer),guide?20:input.digital?9:14,dt)
       transmission(d,dt,!c.id&&input.manual,input.shift)
-      this.road.integrate(d,dt,drag)
+      // Repeated contact braces the outside wheel in the wet hairpin.
+      // Let the tread settle on release instead of restoring
+      // free rolling between successive hits. A brush has no wall load.
+      const bend=distance(c.s)-hairpin
+      if(d.wallSide<0&&c.wetTyres&&bend>=0&&bend<75*PI)
+        c.wetScrub=max(c.wetScrub,d.wallLoad)
+      const scrub=c.wetScrub*min(v,2.4*max(0,v-16))
+      this.road.integrate(d,dt,drag+scrub)
+      c.wetScrub=c.wetScrub>.001?c.wetScrub*exp(-dt/.9):0
     }
     suspension(d,track,dt)
     for(const k of groundFields)c[k]=d[k]
@@ -470,7 +511,7 @@ export class DiveRace {
       const cx=x+t*(c.x-x),cy=y+t*(c.y-y)
       const deep=c.route===2&&gate.y2!==undefined
       const radius=deep?gate.radius2:gate.radius
-      if(hypot(cx-gate.x,cy-(deep?gate.y2:gate.y))>radius-1.65){
+      if(hypot(cx-(deep?gate.x2:gate.x),cy-(deep?gate.y2:gate.y))>radius-1.65){
         this.reset(c,'Missed gate '+(c.gates+1)+'   /   Retry')
         return
       }
@@ -483,10 +524,10 @@ export class DiveRace {
       }else this.notify(c,c.gates===2?'Gate 2   /   Merge ahead':'Climb to the slipway')
     }
 
-    const shelf=p>=852&&p<=1088
-    const tooHigh=p>=800&&p<=1100?-11:p>=split&&p<=merge?-6:-1.65
+    const rel=p-gates[1].s,shelf=abs(rel)<=118
+    const tooHigh=rel>=-170&&rel<=130?-11:p>=split&&p<=merge?-6:-1.65
     const lateral=shelf?(c.route===2?16:7):13
-    if(abs(c.x)>lateral||c.y>tooHigh||c.y<-68||
+    if(abs(c.x-reference(p,c.route).x)>lateral||c.y>tooHigh||c.y<-68||
         shelf&&(c.route===2?c.y>-36:c.y<-25)){
       this.reset(c,'Ice boundary   /   Retry')
       return
@@ -516,14 +557,21 @@ export class DiveRace {
           // Hull clearance along each axis. Keep upper and lower traffic
           // independent until they share a depth at the confluence.
           const dx=b.x-a.x,dy=b.y-a.y
-          const gapX=3.25-abs(dx),gapY=2.15-abs(dy),gapZ=5.52-abs(dz)
+          // Inner lanes have less room between adjacent timing planes.
+          const spacing=1-curvature(a.s+dz/2)*(a.x+b.x)/2
+          const gapX=3.25-abs(dx),gapY=2.15-abs(dy),gapZ=5.52-abs(dz)*spacing
           if(min(gapX,gapY,gapZ)<=0)continue
           const dim=gapX<gapY&&gapX<gapZ?'x':gapY<gapZ?'y':'s'
           const axis=dim==='x'?'vx':dim==='y'?'vertical':'vz'
-          const n=sign(b[dim]-a[dim])||1
+          const n=sign(dim==='s'?dz:b[dim]-a[dim])||1
           const outward=n*(dim==='s'?-1:1)
           const push=.5*(min(gapX,gapY,gapZ)+.005)*n
-          if(dim!=='s'){a[dim]-=push;b[dim]+=push}
+          if(dim==='s'){
+            // The trailing hull yields distance. Advancing its rival could
+            // move it through an unchecked gate or the landing plane.
+            const rear=n>0?a:b
+            rear.s=max(rear.s-distance(rear.s)+launch,rear.s-(gapZ+.005)/spacing)
+          }else{a[dim]-=push;b[dim]+=push}
           const closing=outward*(a[axis]-b[axis])
           if(closing<=0)continue
           const impulse=.54*closing*outward

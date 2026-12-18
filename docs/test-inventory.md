@@ -41,8 +41,10 @@ Every row runs in `npm test` locally and in the **regression** job of Security C
 | Gearbox, braking, tyre or steering choices change at launch or touchdown, a rejected shift disappears on replay, or pavement contact breaks on a special course | [transform-driving](../tests/transform-driving.mjs), [special-reverse](../tests/special-reverse.mjs), [pavement](../tests/pavement.mjs) |
 | Ridge grades, field lines and two-wide passes, or a new Canyon time replaces an original result | [canyon-driving](../tests/canyon-driving.mjs), [canyon-records](../tests/canyon-records.mjs) |
 | A gate, landing mark, approach cue or retry on Canyon or Frostfjord is wrong, or a rival blocks recovery | [canyon](../tests/canyon.mjs), [aero15](../tests/aero15.mjs), [landing-guidance](../tests/landing-guidance.mjs), [flight-retry](../tests/flight-retry.mjs) |
+| A ring or bank is out of place, a sign is hidden, or a new Earthrise finish overwrites an earlier time or Tour result | [orbit-geometry](../tests/orbit-geometry.mjs), [orbit-art](../tests/orbit-art.mjs), [orbit-records](../tests/orbit-records.mjs) |
 | Earthrise grid tilt, finish seam, coasting, drifting or unreachable rival pace | [grid-orbit](../tests/grid-orbit.mjs), [orbit-finish](../tests/orbit-finish.mjs), [orbit](../tests/orbit.mjs), [orbit-steering](../tests/orbit-steering.mjs), [orbit-pace](../tests/orbit-pace.mjs) |
 | Wrong docking speed, retry, guidance or recovery in traffic | [orbit-guidance](../tests/orbit-guidance.mjs), [orbit-retry](../tests/orbit-retry.mjs) |
+| Narrows bends, channel gates, course maps, wheel cues, records and ghost timing | [dive-geometry](../tests/dive-geometry.mjs), [narrows-map](../tests/narrows-map.mjs), [sound](../tests/sound.mjs), [dive-records](../tests/dive-records.mjs) |
 | Borealis slipways, fork choice, jet thrust, hydrodynamics, recovery or reverse | [dive](../tests/dive.mjs), [dive-race](../tests/dive-race.mjs), [abyss](../tests/abyss.mjs), [dive-reverse](../tests/dive-reverse.mjs) |
 | Replay wrap, seek, teleport, gear, jet timing, moving parts or recorded result changes | [film](../tests/film.mjs), [flight-replay](../tests/flight-replay.mjs), [orbit-replay](../tests/orbit-replay.mjs), [dive-replay](../tests/dive-replay.mjs) |
 | Driving and replay cameras confused, look changes control, a cut obscures the car or photo focus drifts | [event-camera](../tests/event-camera.mjs), [free-look](../tests/free-look.mjs), [replay-camera](../tests/replay-camera.mjs), [photo](../tests/photo.mjs) |
@@ -67,7 +69,7 @@ These switches add cases that do **not** run in plain `npm test`. Set them only 
 | Losing the nine-lap storm strategy comparison, radio, tyre sequence or rival stops | `WEATHER_FULL=1 node --test tests/weather.mjs` | Local |
 | Early versus late wing damage, skipping service, stopping now or waiting in a nine-lap storm | `DAMAGE_FULL=1 node --test tests/damage.mjs` | Local |
 | Qualifying references diverge or a rival strikes a wall in clear air | `RETIME=1 node --test tests/weekend.mjs` | Local |
-| Docking and retry advice overlaps in cockpit, Chase or T-cam | `ORBIT_LAYOUT=1 node --test tests/orbit-guidance.mjs` with Chromium | Local and package CI |
+| Docking, retries or turn speed advice overlaps in cockpit, Chase or T-cam | `ORBIT_LAYOUT=1 node --test tests/orbit-guidance.mjs` with Chromium | Local and package CI |
 
 ## Other test commands
 

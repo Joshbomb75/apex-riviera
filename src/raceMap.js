@@ -33,16 +33,27 @@ export function coursePlot(route){
     const {x,y}=point(start+(end-start)*i/27)
     return [x.toFixed(1),y.toFixed(1)]
   })):[path.filter(p=>p.s>=route.launch&&p.s<=route.landing).map(plot)]
-  const gates=road?[]:route.gates.map(g=>point(g.s))
-  return {road,path,line,sections,gates,point,grid:point(start),landing:road?null:point(route.landing)}
+  // Plot both actual guides between the dive gates. They share a timing
+  // plane, but the ice and gold paths can turn at different points.
+  const channels=[]
+  if(route.split){
+    for(const branch of [1,2])channels.push(Array.from({length:97},(_,i)=>{
+      const s=route.split+(route.merge-route.split)*i/96
+      const {x,y}=point(s,route.reference(s,branch).x)
+      return [x.toFixed(1),y.toFixed(1)]
+    }))
+  }
+  const gates=road?[]:route.gates.map(g=>point(g.s,route.dock||route.split?g.x:0))
+  const lower=route.split?point(route.gates[1].s,route.gates[1].x2):null
+  return {road,path,line,sections,channels,gates,lower,point,grid:point(start),landing:road?null:point(route.landing)}
 }
 
 const width=760,height=432
 const dark='#041325',white='#f6faff',mint='#40ffdb',orange='#ff9a45'
-function dot(ctx,p,r,fill,stroke=dark){
+function dot(ctx,p,r,fill,stroke=dark,border=3){
   ctx.beginPath()
   ctx.arc(p.x,p.y,r,0,2*Math.PI)
-  ctx.lineWidth=3
+  ctx.lineWidth=border
   ctx.fillStyle=fill
   ctx.fill()
   ctx.strokeStyle=stroke
@@ -65,7 +76,13 @@ function paintRoute(ctx,plot){
   stroke(plot.line,dark,13)
   stroke(plot.line,white,6)
   for(const section of plot.sections)stroke(section,'#84c9ff',7)
+  if(plot.lower){
+    for(const line of plot.channels)stroke(line,dark,7)
+    stroke(plot.channels[0],'#8edbd6',3.5)
+    stroke(plot.channels[1],'#ffd078',3.5)
+  }
   for(const gate of plot.gates)dot(ctx,gate,6,dark,white)
+  if(plot.lower)dot(ctx,plot.lower,3,'#ffd078',dark,1.25)
   if(plot.landing){
     ctx.save()
     ctx.translate(plot.landing.x,plot.landing.y)
@@ -105,7 +122,7 @@ export function raceMap(parent,canvas=document.createElement('canvas')){
   let route,plot,lastRace,lastTime=-1,cut
   return (course,race)=>{
     const p=race.cars[0],jump=p.resets??race.recoveryTime
-    // Borealis routes overlap in plan. Use the recorded choice and depth,
+    // At map scale the guides are close. Keep the recorded depth visible,
     // including between the first gate and the actual vertical divergence.
     if(course.split){
       const s=course.distance(p.s)

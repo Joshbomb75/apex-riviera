@@ -1,110 +1,14 @@
+import {schools} from './shoals.js';
+import {section} from './channel.js';
+import {reference,sample,gates} from './course.js';
 import {seals} from './seals.js';
-// Arctic cod turn below the ice. Three migrating humpbacks pass in the
+// Atlantic cod turn below the ice. Three migrating humpbacks pass in the
 // deeper water alongside the competition channel. Every animation is a
 // function of event time, so seeking a replay also rewinds the current.
 import * as T from 'three';
-import {V,random} from './base.js';
+import {random} from './base.js';
 
 const {sin,cos,PI}=Math;
-function schools(scene,clock,detail){
-  const rand=random(4491),points=[],colors=[],triangles=[]
-  const dorsal=[.024,.083,.119],silver=[.45,.64,.71],belly=[.77,.89,.94]
-  const ring=[[-.49,.008,.019],[-.39,.071,.092],[-.21,.107,.138],
-    [.06,.091,.108],[.25,.041,.052],[.35,.025,.029]]
-  const push=(p,c)=>{points.push(...p);colors.push(...c)}
-  for(const [i,[x,w,h]] of ring.entries()){
-    for(let j=0;j<10;j++){
-      const a=j*PI/5
-      push([x,h*cos(a),w*sin(a)],cos(a)<-.34?belly:cos(a)>.25?dorsal:silver)
-      if(!i)continue
-      const k=i*10+j,l=i*10+(j+1)%10
-      triangles.push(k,l,k-10,l,l-10,k-10)
-    }
-  }
-  function fin(a,b,c,color=dorsal){
-    const k=points.length/3
-    push(a,color);push(b,color);push(c,color)
-    triangles.push(k,k+1,k+2)
-  }
-  for(const d of [-1,1]){
-    fin([.29,.011*d,0],[.52,.15*d,0],[.47,0,0])
-    fin([-.28,.01,.11*d],[.034,-.05,d*.16],[-.19,-.041,.1*d],silver)
-    fin([-.426,.042,d*.071],[-.376,.065,d*.083],[-.379,-.001,d*.088],[.001,.004,.007])
-  }
-  fin([-.21,.13,0],[-.124,.233,0],[.054,.104,0])
-  fin([.02,-.097,0],[.164,-.14,0],[.23,-.052,0],silver)
-  const fish=new T.BufferGeometry()
-  fish.setAttribute('position',new T.Float32BufferAttribute(points,3))
-  fish.setAttribute('color',new T.Float32BufferAttribute(colors,3))
-  fish.setIndex(triangles)
-  fish.computeVertexNormals()
-  const cars=Array.from({length:5},()=>V(0,1000,0))
-  const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
-  material.onBeforeCompile=shader=>{
-    shader.uniforms.clock=clock
-    shader.uniforms.hulls={value:cars}
-    shader.vertexShader='uniform float clock;uniform vec3 hulls[5];\n'+shader.vertexShader
-      .replace('#include <beginnormal_vertex>',`
-      #include <beginnormal_vertex>
-      vec3 home=instanceMatrix[3].xyz;
-      // Widen the downstream buffer after a pass. Compute the lean and
-      // turn once, then transform both skin and normal with that pose.
-      float alarm=0.;
-      for(int i=0;i<5;i++){
-        vec3 delta=home-hulls[i];
-        delta.x*=1.37;
-        delta.z*=delta.z<0.?.68:.33;
-        alarm=max(alarm,1.-smoothstep(6.,31.,length(delta)));
-      }
-      float seed=home.z+home.y*.65;
-      float shoal=clock*.87+home.z*.21;
-      float flex=clock*(9.7+.6*sin(seed))-seed-position.x*5.;
-      float pitch=alarm*(.45+.22*sin(seed))+.13*sin(shoal);
-      float turn=-alarm*(2.2+.19*cos(seed))+.2*cos(shoal);
-      mat2 dip=mat2(cos(pitch),sin(pitch),-sin(pitch),cos(pitch));
-      mat2 steer=mat2(cos(turn),-sin(turn),sin(turn),cos(turn));
-      objectNormal.xy=dip*objectNormal.xy;
-      objectNormal.xz=steer*objectNormal.xz;
-    `).replace('#include <begin_vertex>',`
-      vec3 transformed=position;
-      // Propagate a wave from the trunk to the tail. Do not rotate the
-      // displacement from the schooling motion when steering away.
-      transformed.z+=smoothstep(-.34,.51,position.x)*(.096+.14*alarm)*sin(flex);
-      transformed.xy=dip*transformed.xy;
-      transformed.xz=steer*transformed.xz;
-      transformed.x+=sin(clock*.46+seed*.01)*1.47;
-      transformed.y+=sin(shoal+seed*.18)*.32;
-      vec3 escape=vec3(6.2*sign(home.x),-2.9+2.7*sin(seed),3.8*cos(seed))*alarm;
-      mat3 basis=mat3(instanceMatrix);
-      transformed+=transpose(basis)*escape/dot(basis[0],basis[0]);
-    `)
-    shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`
-      totalEmissiveRadiance+=vColor*vec3(.15,.21,.28)*pow(1.-abs(dot(normalize(vViewPosition),normal)),2.);
-    `)
-  }
-  const tr=new T.Object3D()
-  for(const [x,y,s] of [[13,-11,503],[-12,-21,594],[12,-16,702],[13,-48,850],
-    [-14,-53,944],[14,-48,1051],[-12,-15,966],[12,-19,1098],
-    [12,-39,1178],[-13,-16,1343],[12,-13,1423]]){
-    const count=[24,43,65,87,117][detail]
-    const shoal=new T.InstancedMesh(fish,material,count)
-    for(let j=0;j<count;j++){
-      const z=(rand()-.5)*18,offset=rand()-.5
-      tr.position.set(x+offset*8+sin(z*.22),y+offset*5+rand()*3,-s+z)
-      tr.rotation.set(.16*rand(),(x>0?-.49:2.29)+.53*rand(),rand()*.3)
-      tr.scale.setScalar(.41+rand()*.63)
-      tr.updateMatrix()
-      shoal.setMatrixAt(j,tr.matrix)
-    }
-    shoal.computeBoundingSphere()
-    shoal.boundingSphere.radius+=10
-    shoal.name='Arctic cod';scene.add(shoal)
-  }
-  return models=>cars.forEach((p,i)=>{
-    if(models[i]?.visible)p.copy(models[i].position)
-    else p.set(0,1000,0)
-  })
-}
 // The broad rostrum, paired flukes and scalloped pectorals share one
 // deforming skin. Wave propagation delays the tail relative to the back.
 function humpbacks(scene,clock,grain){
@@ -167,6 +71,10 @@ function humpbacks(scene,clock,grain){
       diffuseColor.rgb*=.76+.24*salt.g+.27*salt.b-.79*jaw*lip;
       diffuseColor.rgb*=1.+.25*pleat*(1.-smoothstep(-1.1,-.1,skin.y));
       diffuseColor.rgb+=vec3(.18,.34,.41)*smoothstep(.83,.97,salt.g)*salt.b;
+      float glancing=pow(1.-min(1.,abs(dot(normalize(vViewPosition),normalize(vNormal)))),3.);
+      totalEmissiveRadiance+=vec3(.17,.59,.84)*glancing+vec3(.012,.023,.041);
+      float silver=smoothstep(.16,1.54,skin.y+.52*salt.r);
+      totalEmissiveRadiance+=vec3(.023,.085,.124)*silver;;
     `);
     shader.vertexShader='uniform float clock;varying vec3 skin;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       skin=position;
@@ -180,19 +88,25 @@ function humpbacks(scene,clock,grain){
     `);
   };
   const family=[];
-  for(const [x,y,z,scale,offset] of [[-29,-14,-550,1.31,.3],[-36,-19,-554,.72,.56],[29,-45,-1141,1.29,-1.8]]){
+  // Use a fixed tangent frame for each bay. The bodies turn with
+  // their velocity rather than bending with the adjacent racing line.
+  for(const [s,x,y,scale,offset] of [
+    [565,-30,-12.5,1.21,-1.44],[572,-41,-17,.72,-1.01],
+    [gates[1].s+139,-35,-44,1.17,.42]
+  ]){
     const whale=new T.Mesh(geo,mat);whale.name='Humpback';
     whale.scale.setScalar(scale);
-    family.push({x,y,z,offset,whale});scene.add(whale);
+    const center=reference(s,2).x+x;
+    family.push({at:section(s),yaw:sample(s).yaw,center,y,offset,whale});scene.add(whale);
   }
   return t=>{
     // Face the direction of travel around a slow ellipse within the
     // two open bays. The calf follows slightly behind the adult.
-    for(const {x,y,z,offset,whale} of family){
-      const a=t*.136-offset,side=Math.sign(x)
-      const dx=side*5*cos(a),dz=-18*sin(a),dy=3.6*cos(a*2)
-      whale.position.set(x+side*5*sin(a),y+1.8*sin(a*2),z+18*cos(a));
-      whale.rotation.set(.135*sin(a*2.3),Math.atan2(dz,-dx),-Math.atan2(dy,Math.hypot(dx,dz)),'YZX');
+    for(const {at,yaw,center,y,offset,whale} of family){
+      const a=t*.136-offset
+      const dx=-5*cos(a),dz=-18*sin(a),dy=3.6*cos(a*2)
+      whale.position.copy(at(center-5*sin(a),y+1.8*sin(a*2),18*cos(a)));
+      whale.rotation.set(.135*sin(a*2.3),yaw+Math.atan2(dz,-dx),-Math.atan2(dy,Math.hypot(dx,dz)),'YZX');
     }
   };
 }
@@ -247,6 +161,5 @@ export function current(scene,clock,quality,grain){
   scene.add(bubbles);
   const fish=schools(scene,clock,quality),whales=humpbacks(scene,clock,grain);
   const pod=quality>0?seals(scene,clock,grain):null;
-  return (t,models)=>{fish(models);whales(t);pod?.(t)};
-
+  return (t,models,eye)=>{fish(models,eye);whales(t);pod?.(t)};
 }

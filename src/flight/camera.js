@@ -26,11 +26,45 @@ export function cockpitAppearance(canvas,car,cockpit,settings){
 }
 
 // Average the heading change around the usual 0.36 s aim point. A
-// single curvature sample flips sign in one frame at a ridge reversal.
+// single curvature sample flips sign in one frame at a bank or ridge reversal.
 // The spatial window also gives a replay seek the same aim as a live lap.
-function ridgeLook(course,{s,speed}){
+function bendLook(course,{s,speed}){
   const delta=course.sample(s+.24*speed).yaw-course.sample(s+.48*speed).yaw;
   return Math.atan2(sin(delta),cos(delta))/.24;
+}
+
+// The orbit of a sideways glance can be wider than an underwater
+// gate. Ease the lens inside the clear opening, along the guide.
+// Keep the aim and the stick state intact for the return to centre.
+function clearRing(course,p,eye,origin,gap){
+  // The Flyby lens leads the car. Sample its station and preserve its
+  // forward offset so the sweep cannot cross through the driver.
+  const director=gap<0;
+  const s=course.distance(director?p.s-gap:p.s);
+  for(const gate of course.gates){
+    const travel=abs(gate.s-s);
+    if(travel>=80)continue;
+    const deep=p.route===2&&gate.radius2!==undefined;
+    const f=course.sample(s),c=cos(f.yaw),a=sin(f.yaw);
+    const line=course.reference(s,p.route);
+    const x=(eye.x-f.x)*c-(eye.z-f.z)*a-line.x;
+    const y=eye.y-line.y-.6;
+    const r=Math.hypot(x,y),edge=(deep?gate.radius2:gate.radius)-1.1;
+    if(r<=edge-2.5)continue;
+    // Soften the first metre of travel into the stop.
+    const over=r-edge;
+    const cut=over>=.5?over:.5*max(0,over+.5)**2;
+    const fade=1-smoothstep(travel,14,80);
+    const shift=cut/r;
+    const dx=eye.x-origin.x,dz=eye.z-origin.z;
+    // At the edge of the aperture, a side view could otherwise pass
+    // through the driver. Carry the shortened arm back behind the car.
+    const side=dx*c-dz*a-shift*x,back=dx*a+dz*c;
+    const retreat=director?0:smoothstep(over,-2.5,0)*(1-smoothstep(abs(side),2.6,6.6))*max(0,5-back);
+    eye.x+=fade*(retreat*a-shift*x*c);
+    eye.z+=fade*(retreat*c+shift*x*a);
+    eye.y-=fade*shift*y;
+  }
 }
 
 // Use the same seat, helmet and chase selection throughout a lap. The arm
@@ -65,7 +99,7 @@ export function eventCamera(kind,course,camera,car,p,view,t,s,glance,behind=fals
     else camera.position.set(kick,(flight?1.54:orbit?1.78:1.85)+bob,flight ? .78 : orbit ? .89 : 1.12);
     camera.position.applyQuaternion(car.quaternion).add(car.position);
     camera.quaternion.copy(car.quaternion);
-    const bend=ridge?ridgeLook(course,p):course.curvature(p.s+p.speed*.36)*p.speed;
+    const bend=ridge||orbit?bendLook(course,p):course.curvature(p.s+p.speed*.36)*p.speed;
     const seek=p.gear<0?0:clamp(p.steer*.4+.039*bend,-.093,.093)*(s.apex??1);
     camera.rotateY(-apexOffset(seek,p.speed)*(1-air));
     const deck=dive?pitch:ridge?groundAngles(course,p).pitch:0;
@@ -116,6 +150,7 @@ export function eventCamera(kind,course,camera,car,p,view,t,s,glance,behind=fals
     else if(flight)look.y+=.89+air*(.28+1.5*p.climb)+lead*slope;
     else look.y+=.89+air*(orbit ? .23 : .11)+(high?lead:3.28)*slope;
     const distance=glance.orbit(car.position,camera.position,look,up,gap);
+    if(dive&&air)clearRing(course,p,camera.position,car.position,gap);
     // Release the wall constraint over the first 90 m in the air. Use
     // the same ramp on approach so contact cannot snap a wide shot.
     const station=director?course.distance(p.s):0;

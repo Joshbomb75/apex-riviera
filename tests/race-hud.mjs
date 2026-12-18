@@ -164,6 +164,57 @@ function prepare(){
       insist(visible(by('diveDelta')),'missing ghost split')
     }
     window.check=()=>{
+      if(trace){
+        // Inspect cues without advancing or changing the recorded race.
+        const cue=by('diveCue'),speed=by('diveSpeed').lastElementChild
+        const copy={...p},[driver]=race.road.cars
+        const assisted=driver.stability,seat=race.assist,msg=race.message
+        const show=()=>{
+          event.drive(race,1,false,false,settings.key)
+          layout(root)
+          return cue.textContent
+        }
+        for(const road of [true,false]){
+          driver.stability=road
+          race.assist=!road
+          Object.assign(p,{air:false,canopy:0,s:route.hairpin+300,speed:55,targetSpeed:30})
+          show()
+          insist(speed.textContent===(road?'Road aids':'Driver'),'road assist comes from pavement')
+          insist((cue.lastElementChild.textContent==='Brake')===!road,'independent brake advice')
+          insist(cue.classList.contains('warn')===!road,'independent brake warning')
+        }
+        Object.assign(p,copy,{s:route.gates[1].s,route:1,y:-11,vz:-42,vx:0,vertical:0,gates:1,aided:false})
+        race.assist=false
+        for(const [x,arrow] of [[-5,'→'],[20,'←']]){
+          Object.assign(p,{x,ghost:0})
+          insist(show().includes(arrow)&&cue.textContent.includes('Dive'),'Direct guidance')
+          p.ghost=1
+          race.message='Missed gate 02'
+          insist(show().includes('Recovery')&&cue.textContent.includes(arrow)&&cue.textContent.includes(race.message),'recovery direction')
+        }
+        // On a fork retry the driver has only 92 m for a fresh choice.
+        Object.assign(p,{s:route.split-92,x:0,y:-17,route:0,gates:0,retryFork:true,selection:0})
+        race.message='Missed gate 2   /   Retry'
+        for(const assist of [true,false]){
+          race.assist=assist
+          insist(show().includes('for deep')&&cue.textContent.includes(race.message),'fork retry lost choice or reason')
+        }
+        if(!solo){
+          Object.assign(p,copy,{s:route.merge-90,route:2,gates:2,ghost:0})
+          race.assist=true
+          const other=race.cars[1],saved={...other}
+          Object.assign(other,{s:p.s+route.length+9,air:true,route:1})
+          insist(show().includes('Merge traffic'),'lapped driver on the other route')
+          other.s=p.s+route.length-9
+          insist(!show().includes('Merge traffic'),'lapped driver behind')
+          Object.assign(other,saved)
+        }
+        driver.stability=assisted
+        race.assist=seat
+        race.message=msg
+        Object.assign(p,copy)
+        live()
+      }
       live(1)
       layout(root)
       if(event){

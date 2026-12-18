@@ -153,7 +153,7 @@ export function trackingDish(){
 export const relays=[
   {s:766,side:1,size:4.3,roll:-.36},
   {s:2126,side:-1,size:4.5,roll:.42},
-  {s:1468,side:1,size:3.8,roll:.33}
+  {s:4620,side:-1,size:3.8,roll:.33}
 ];
 export function relayPose(vehicle,index,t){
   const {s,side,size,roll}=relays[index],phase=t*.116+index*2.13;

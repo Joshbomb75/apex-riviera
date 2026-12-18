@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {pressure,buoyancy,cavitation,resistance,wakeAt} from '../src/dive/hydrodynamics.js'
-import {length,waterIn,waterOut,landing} from '../src/dive/course.js'
+import {length,waterIn,waterOut,landing,locate,reference,sample} from '../src/dive/course.js'
 import {DiveRace} from '../src/dive/race.js'
 import {filmAt,bowSpray,canopyFilm,prepareCrossing} from '../src/dive/immersion.js'
 import {causticTexture} from '../src/dive/refraction.js'
@@ -88,17 +88,28 @@ import {waterline} from '../src/dive/waterline.js'
 test('foaming waterline follows sea-level intersections and excludes submerged ice',()=>{
   const points=[-8,-1,-500, 8,-1,-500, 0,1,-500, 0,-2,-504]
   const field=waterline(points,[[0,1,2,0,1,3]])
-  const sample=(x,z)=>field.image.data[(z+1664)*256+x+128]
+  const sample=(x,z)=>field.image.data[(z+1664)*field.image.width+x+320]
   assert.ok(sample(0,-500)>210)
   assert.ok(sample(0,-503)<sample(0,-500))
   assert.equal(sample(0,-507),0)
   assert.equal(sample(-13,-500),0)
+  const western=waterline(points.map((n,i)=>i%3?n:n-192),[[0,1,2,0,1,3]])
+  assert.equal(western.image.data[(1664-500)*western.image.width+128],sample(0,-500))
+  western.dispose()
   field.dispose()
 })
 
 import {Scene,Vector3,Matrix4} from 'three'
 import {columns,floorHeight,seabed} from '../src/dive/basalt.js'
 import {current} from '../src/dive/current.js'
+
+function clearance(x,z){
+  const point=locate(x,z)
+  // The far eastern seabed projects under the paved return. Both wet
+  // guides stay west of X=0, so world X bounds the clearance there.
+  if(point.s>landing)return x
+  return Math.abs(point.x-reference(point.s,2).x)
+}
 
 test('The basalt escarpment and glacial till leave the deep route and gate clear on every preset',()=>{
   for(let level=0;level<=4;level++){
@@ -113,7 +124,7 @@ test('The basalt escarpment and glacial till leave the deep route and gate clear
       for(let j=0;j<pos.count;j++){
         p.fromBufferAttribute(pos,j)
         assert.ok(Math.abs(p.y-floorHeight(p.x,p.z))<.0001)
-        if(Math.abs(p.x)<19)assert.ok(p.y< -72)
+        assert.ok(p.y< -72||clearance(p.x,p.z)>=19)
       }
       if(i){
         const cols=strip.geometry.parameters.widthSegments+1
@@ -130,7 +141,7 @@ test('The basalt escarpment and glacial till leave the deep route and gate clear
     assert.equal(blocks.length,level===0?0:4)
     for(const {geometry:g} of blocks){
       const pos=g.attributes.position
-      for(let j=0;j<pos.count;j++)assert.ok(Math.abs(pos.getX(j))>18)
+      for(let j=0;j<pos.count;j++)assert.ok(clearance(pos.getX(j),pos.getZ(j))>18)
     }
     for(const stones of stage.getObjectsByProperty('name','Glacial till')){
       const pos=stones.geometry.attributes.position
@@ -138,7 +149,7 @@ test('The basalt escarpment and glacial till leave the deep route and gate clear
         stones.getMatrixAt(i,m)
         for(let j=0;j<pos.count;j++){
           p.fromBufferAttribute(pos,j).applyMatrix4(m)
-          assert.ok(Math.abs(p.x)>18||p.y< -70)
+          assert.ok(p.y< -70||clearance(p.x,p.z)>18)
         }
       }
     }
@@ -166,7 +177,7 @@ test('Humpbacks follow their heading, clear the racing corridor and rewind on a 
       const pos=w.geometry.attributes.position
       for(let j=0;j<pos.count;j+=7){
         p.fromBufferAttribute(pos,j).applyMatrix4(w.matrixWorld)
-        assert.ok(Math.abs(p.x)>16)
+        assert.ok(clearance(p.x,p.z)>16)
       }
     }
   }
@@ -192,10 +203,10 @@ test('Surface wakes follow visible hulls at both slipways and clear on a replay 
   assert.ok(hullWakes(trails,models,cars))
   assert.ok(trails.slice(0,4).every(v=>v.z===0))
   assert.ok(trails[4].z>0&&trails[4].z<1)
-  models[4].position.z=-waterOut
+  models[4].position.z=sample(waterOut).z
   models[4].position.y=-2
   assert.ok(hullWakes(trails,models,cars))
-  assert.equal(trails[4].y,-waterOut)
+  assert.equal(trails[4].y,sample(waterOut).z)
   assert.equal(hullWakes(trails,[],[]),false)
   assert.ok(trails.every(v=>v.lengthSq()===0))
   models.forEach((model,i)=>{

@@ -2,6 +2,7 @@
 // seven Grands Prix. The seven-car championship is independent.
 import {fieldStandings, racePoints} from '../weekend.js'
 import {Session} from '../session.js'
+import {layouts} from '../flight/layout.js'
 import {approachValues} from '../driverProfile.js'
 
 export const schedule = [
@@ -15,10 +16,12 @@ export const schedule = [
 ]
 export const points = racePoints.slice(0,5)
 export const laps = 3
-// The original game drops layout identifiers on its next save. Import
-// progress once, then keep the two calendars independent.
+// Older games drop or reject unknown layout identifiers. Copy one
+// calendar in full, then keep progress independent in each game.
 export const previousTourKey = 'riviera-world-tour-21'
-export const tourKey = 'riviera-world-tour-ridge-414'
+export const ridgeTourKey = 'riviera-world-tour-ridge-414'
+export const arcTourKey = 'riviera-world-tour-arc-415'
+export const tourKey = 'riviera-world-tour-narrows-416'
 export const standings = tour => fieldStandings(tour.results.map(r=>r.order), schedule.length, points)
 export const startTour = () => ({version:1, assist:true, followProfile:true, results:[]})
 export const next = tour => schedule[tour.results.length]
@@ -44,8 +47,8 @@ function clean(record,event) {
   if(approach!==undefined)result.approach=approach
   // A missing layout denotes a finish on the original course.
   if(record.layout!==undefined){
-    if(event.course!=='canyon'||record.layout!=='ridge')return null
-    result.layout='ridge'
+    if(record.layout!==layouts[event.course]?.id)return null
+    result.layout=record.layout
   }
   // Older archives only have the adjusted finish. Retain that order
   // even when the optional road penalty detail is absent or malformed.
@@ -103,7 +106,7 @@ export function score(tour,round,s,classification) {
   }
   const pilot=classification??s
   const result=clean({
-    course:event.course, layout:event.course==='canyon'?'ridge':undefined,
+    course:event.course, layout:layouts[event.course]?.id,
     assist:road?null:pilot.assist,
     approach:!road&&!pilot.assist?pilot.approach:undefined, order:s.order.map(c=>c.id),
     penalty:road?s.finishPenalty(s.player):undefined,

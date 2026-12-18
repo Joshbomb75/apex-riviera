@@ -1,6 +1,7 @@
 // Run from the source tree being measured, including an earlier build.
 // The grid trial starts from the lights with stock spacing and traffic.
 // The isolated trial puts each pilot through the exact same release state.
+import {directFlight} from './orbit-controls.mjs'
 import assert from 'node:assert/strict'
 import {pathToFileURL} from 'node:url'
 import {resolve} from 'node:path'
@@ -8,7 +9,8 @@ import {mkdirSync,writeFileSync} from 'node:fs'
 
 const source=name=>import(pathToFileURL(resolve('src/orbit',name+'.js')))
 const {OrbitRace}=await source('race')
-const {launch,turnIn,turnOut,dock,gates,ring,sample}=await source('course')
+const route=await source('course')
+const {launch,dock,gates,ring,sample}=route
 const {burnCue}=await source('hud')
 const {brakeDistance}=await source('guidance')
 const dt=1/120,full={throttle:1}
@@ -23,6 +25,15 @@ function controller(race,delay,hud){
     if(p.capture)return full
     if(!p.air){
       if(p.s<launch)return full
+      if(route.stationBends&&!race.assist){
+        // Drive on through turn one while waiting for the last pilot.
+        // Stopping in the entry lane forces the leader to take evasive action.
+        const {speed:v,s,x}=p,d=race.road.cars[0]
+        const k=route.curvature(s+.12*v)
+        const aim=k/(1-k*x)-(3.9*x+3.2*v*Math.sin(d.heading))/Math.max(16,v)**2
+        const brake=s<ring&&ring-s<=brakeDistance(v)
+        return {steer:aim/race.road.tyres.steeringLock(v),throttle:+!brake,brake:+brake}
+      }
       return race.assist||ring-p.s>brakeDistance(p.speed)?full:{brake:1}
     }
     if(race.assist)return full
@@ -35,10 +46,7 @@ function controller(race,delay,hud){
       if(queue.length>2)queue.shift()
       return queue.length<2?full:queue[0]
     }
-    // Existing Direct + Manual reference from tests/approach-views.mjs.
-    const {s}=p,t=air++*dt,d=dock-s
-    return {steer:s<turnIn?.015:s<turnOut?.833:.006,
-      pitch:t<.5?1:t>=7.5&&t<8?-1:t>=16&&t<16.75?-1:d<70&&d>10?1:0,throttle:1}
+    return directFlight(route,p.s,air++*dt)
   }
 }
 
@@ -66,7 +74,7 @@ export function trial({assist=false,delay=0,id=0,speed,observe}={}){
   function mark(c){
     return {time:race.time,s:c.s,v:c.speed,x:c.x,y:c.y,vz:c.vz,drift:c.vx,vertical:c.vertical}
   }
-  for(let i=0;i<60/dt;i++){
+  for(let i=0;i<70/dt;i++){
     if(observe)observe(race)
     for(const [index,c] of field.entries()){
       const row=reports[index]

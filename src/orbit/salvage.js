@@ -5,7 +5,9 @@ import {fittings} from '../fittings.js'
 import {sample,reference} from './course.js'
 
 const {cos,sin,PI}=Math
-const clusters=[[687,-1],[890,1],[1275,-1],[1510,1],[1840,-1],[2055,1],[2310,-1]]
+// The debris travels up to 109 m along each rail and 265 m sideways.
+// Keep clear of the narrow gap where the return folds back on itself.
+const clusters=[[687,-1],[1060,-1],[1710,1],[1840,-1],[2490,-1],[3000,1],[4036,-1]]
 export function driftPose(i,t){
   const [centre,side]=clusters[i%clusters.length]
   const seed=i*2.3999, phase=t*(.028+.017*cos(seed))+seed

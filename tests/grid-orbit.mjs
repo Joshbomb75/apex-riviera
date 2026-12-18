@@ -1,7 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Box3,Raycaster,Scene,Vector3} from 'three'
-import {bank,dock,launch,length,ring,sample,touchdown,width} from '../src/orbit/course.js'
+import {bank,dock,launch,length,ring,sample,touchdown,width,stationBends} from '../src/orbit/course.js'
+import * as course from '../src/orbit/course.js'
+import {coursePlot} from '../src/raceMap.js'
+import {courseCard} from '../src/courseCards.js'
+import {stationCue} from '../src/orbit/hud.js'
+import {brakeDistance} from '../src/orbit/guidance.js'
 import {OrbitRace} from '../src/orbit/race.js'
 import {createOrbitCar} from '../src/orbit/render.js'
 import {createStation} from '../src/orbit/station.js'
@@ -12,16 +17,75 @@ test('Earthrise unwinds before the last grid slot without changing the docking e
   const peak=Math.PI/18
   for(const lap of [-1,0,1,2]){
     const tilt=s=>bank(lap*length+s)
-    for(let s=-10;s<=launch;s++)near(tilt(s),0)
-    for(let s=dock;s<=ring-30;s++)near(tilt(s),0)
-    near(tilt(ring),peak/2)
-    for(let s=ring+30;s<length-72;s++)near(tilt(s),peak)
-    // Measure the exit in the direction of travel. Guard against replacing
-    // the transition with a sudden drop to a level deck at the line.
-    for(let s=length-72;s<length;s++){
-      const drop=tilt(s)-tilt(s+1)
-      assert.ok(drop>=0&&drop<.0044)
+    // The last bank finishes 93 m before the line.
+    for(let s=-93;s<=launch;s++)near(tilt(s),0)
+    for(let s=dock;s<=ring-48;s++)near(tilt(s),0)
+    // Keep both directions at the original peak. Check the entire ramp
+    // into and out of each bank, including the transitions between them.
+    for(const {start,end,radius} of stationBends){
+      const sign=Math.sign(radius)
+      near(tilt(start),sign*peak/2)
+      near(tilt(end),sign*peak/2)
+      for(let s=start+48;s<=end-48;s++)near(tilt(s),sign*peak)
+      near(tilt((start+end)/2),sign*peak)
+      for(let s=start-36;s<start+36;s++)assert.ok(sign*(tilt(s+1)-tilt(s))>=-1e-9)
+      for(let s=end-36;s<end+36;s++)assert.ok(sign*(tilt(s)-tilt(s+1))>=-1e-9)
     }
+    for(let s=dock;s<length;s++){
+      assert.ok(Math.abs(tilt(s))<=peak+1e-9)
+      assert.ok(Math.abs(tilt(s+1)-tilt(s))<.0044)
+    }
+  }
+})
+
+test('Arc maps use the three offset ring centres, signed turns, level line and new distance',()=>{
+  const chart=coursePlot(course),card=courseCard('orbit')
+  near(card.length,length)
+  assert.ok(card.text.includes((length/1000).toFixed(2)+' km'))
+  assert.ok(card.text.includes(((dock-launch)/1000).toFixed(2)+' km Zero-G'))
+  assert.equal(chart.gates.length,3)
+  const [a,b]=[chart.point(0),chart.point(100)]
+  const scale=(b.x-a.x)/100
+  assert.ok(scale>0)
+  for(const [i,{s,x}] of course.gates.entries()){
+    const f=sample(s),mark=chart.gates[i]
+    near(mark.x,a.x+scale*(launch-f.z+x*Math.sin(f.yaw)))
+    near(mark.y,a.y+scale*(f.x+x*Math.cos(f.yaw)))
+    assert.ok(card.outline.includes('cx="'+mark.x.toFixed(1)+'" cy="'+mark.y.toFixed(1)+'"'))
+  }
+  for(const {s,x,y,z} of chart.path){
+    near(x,-sample(s).z);near(y,sample(s).x)
+    near(z,course.reference(s).y)
+    if(s>=touchdown)near(z,0)
+  }
+  assert.deepEqual(chart.grid,chart.point(length))
+})
+
+test('Station braking follows road assist independently of pilot and indicates all three turns',()=>{
+  for(const assist of [false,true])for(const road of [false,true]){
+    const race=new OrbitRace({assist,laps:3})
+    race.road.cars[0].stability=road
+    race.player.speed=105
+    const cue=s=>stationCue(race,s)
+    for(const [i,bend] of stationBends.entries()){
+      const side=['left','right','right'][i]
+      const point=brakeDistance(105,i)
+      assert.ok(point>0)
+      const approach=cue(bend.start-36)
+      assert.equal(approach.label,'Turn '+(i+1)+' '+side+'   /   36 m')
+      assert.equal(approach.guide,road?'Approach':'Brake point')
+      assert.deepEqual(approach.target,road?null:{turn:i+1,speed:i<2?89:68})
+      if(i!==1){
+        const early=cue(bend.start-point-60.5)
+        assert.equal(early.guide,road?'Approach':'Brake point · 61 m')
+      }
+      const mid=cue((bend.start+bend.end)/2)
+      assert.equal(mid.label,'Turn '+(i+1)+' '+side)
+      assert.ok(!road||!mid.guide.includes('Brake'))
+    }
+    race.player.speed=40
+    assert.equal(cue(ring-8).guide,'Approach')
+    assert.equal(cue(length-46).label,'Next lap   /   46 m')
   }
 })
 
@@ -85,6 +149,41 @@ test('all five Earthrise cars sit level with four planted tyres on the rendered 
       // CPU geometry includes that rubber. Rivals use rigid tyres.
       const compression=car.id===0 ? .0025 : .0002
       assert.ok(gap>=-compression&&gap<.0002,`Car ${car.id} ${corner} gap ${gap} m`)
+    }
+  }
+})
+
+test('Earthrise tyres follow opposite slopes on both sides of each rolling bank, even in a spin',t=>{
+  stubCanvas(t)
+  const scene=new Scene(),settings={quality:0,chassis:0,livery:0}
+  createStation(scene,settings)
+  const deck=scene.getObjectByName('Magnetic deck')
+  const {model,update}=createOrbitCar(scene,0,settings)
+  const {player}=new OrbitRace({solo:true})
+  const down=new Vector3(0,-1,0)
+  const ray=new Raycaster(undefined,down,0,2)
+  const tyres=['FL','FR','RL','RR'].map(k=>model.getObjectByName(k+' upright'))
+  function gap(hub){
+    const centre=hub.getWorldPosition(new Vector3())
+    ray.ray.origin.copy(centre)
+    const [hit]=ray.intersectObject(deck,false)
+    assert.ok(hit,'missing road under '+centre.toArray())
+    // Measure along the local road normal. The grid gives the loaded
+    // radius of each wheel without relying on the suspension model.
+    return centre.sub(hit.point).dot(hit.face.normal)
+  }
+  function ride(s,x,heading){
+    Object.assign(player,{s,x,heading})
+    update(player,0,0,false)
+    model.updateMatrixWorld(true)
+    return tyres.map(gap)
+  }
+  const level=ride(0,0,0)
+  for(const {start,end} of stationBends)for(const s of [start,(start+end)/2,end]){
+    for(const x of [-9,0,9])for(const heading of [0,Math.PI/2,Math.PI]){
+      const loaded=ride(s,x,heading)
+      loaded.forEach((r,i)=>assert.ok(Math.abs(r-level[i])<.012,
+        'Contact error '+(r-level[i])+' m at '+[s,x,heading,i]))
     }
   }
 })
