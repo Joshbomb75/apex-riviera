@@ -110,7 +110,7 @@ test('Only live guidance affects a dive ghost, and approach trim starts after th
   race.assist=false
   past(split)
   const directKey=ghost.key
-  assert.equal(directKey,'riviera-dive-ghost-21-00013')
+  assert.equal(directKey,'riviera-dive-ghost-narrows-416-00013')
   // A pause and a reverted edit generate no simulation ticks.
   race.assist=true
   race.assist=false

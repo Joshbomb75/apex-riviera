@@ -26,6 +26,9 @@ export function groundAngles(route,c){
 export function setDrivingMode(race,config,settings){
   const p=race.player
   race.assist=p.aided=!!config.assist
+  // Assisted accepts a request before Gate 1. Direct reads the driver's
+  // input at the gate. A committed route survives a pause in either mode.
+  if(race.course==='dive'&&!p.aided&&!p.gates)p.selection=0
   race.approach=approachMode(config)
   race.overriding=false
   race.road.cars[0].steerHold=0

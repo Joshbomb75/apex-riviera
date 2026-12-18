@@ -22,13 +22,12 @@ function firstFlight(){
   }))
   return tour
 }
-function tourMenu(tour,settings){
-  const storage=memory()
-  storage.setItem(tourKey,JSON.stringify(tour))
+function tourMenu(tour,settings,key=tourKey,storage=memory()){
+  storage.setItem(key,JSON.stringify(tour))
   let panel,special
   function open(){
-    worldTour({settings,storage,icon:()=>'',panel:(_id,_title,_sub,actions,body,_note,selected)=>{
-      panel={actions,body,selected}
+    worldTour({settings,storage,icon:()=>'',panel:(_id,_title,sub,actions,body,_note,selected)=>{
+      panel={sub,actions,body,selected}
     },launchSpecial:(type,config,award)=>{special={type,config,award}}}).hub()
   }
   open()
@@ -36,6 +35,58 @@ function tourMenu(tour,settings){
   return {open,action,click:(name,dir=1)=>action(name)[1](dir),
     read:()=>JSON.parse(storage.getItem(tourKey)),get panel(){return panel},get launch(){return special}}
 }
+
+const arc='riviera-world-tour-arc-415'
+function arcCalendar(n){
+  return {...startTour(),results:schedule.slice(0,n).map(({course,type})=>({
+    course,assist:type==='road'?null:true,order:[1,0,2,3,4],times:[209,208,210,null,null],
+    ...(course==='canyon'?{layout:'ridge'}:course==='orbit'?{layout:'arc'}:{})
+  }))}
+}
+
+test('Narrows takes round seven from Arc before Ridge, awards once and keeps both Tour histories',()=>{
+  assert.equal(tourKey,'riviera-world-tour-narrows-416')
+  const db=memory(),old=arcCalendar(6)
+  db['riviera-world-tour-ridge-414']=JSON.stringify(firstFlight())
+  const menu=tourMenu(old,{guidance:'assisted'},arc,db)
+  assert.match(menu.panel.sub,/Round 07.*Borealis/)
+  menu.click('Start round')
+  assert.equal(db[tourKey],undefined)
+  const race=new DiveRace(menu.launch.config)
+  race.tourRound=true
+  for(let i=0;i<36000&&!race.finishTime;i++)race.tick(step,{throttle:1})
+  const mode={assist:true,approach:'manual'}
+  assert.match(menu.launch.award(race,mode),/Round 7 of 7 saved/)
+  assert.match(menu.launch.award(race,mode),/not recorded/)
+  const saved=restoreTour(menu.read())
+  assert.deepEqual(saved.results.slice(0,6),old.results)
+  assert.equal(saved.results[6].layout,'narrows')
+  assert.equal(saved.results[6].times[0],race.finishTime)
+  assert.equal(db[arc],JSON.stringify(old))
+  db[arc]=JSON.stringify(arcCalendar(7))
+  menu.open()
+  menu.click('Round results')
+  assert.match(menu.panel.sub,/Narrows layout/)
+  assert.deepEqual(standings(menu.read()),standings(saved))
+  assert.equal(db['riviera-borealis-narrows-416'],undefined)
+})
+
+test('A completed Arc calendar retains the original Borealis result after review and an explicit new Tour',()=>{
+  const db=memory(),old=arcCalendar(7)
+  const menu=tourMenu(old,{},arc,db)
+  assert.match(menu.panel.sub,/Final results/)
+  menu.click('Round results')
+  assert.match(menu.panel.sub,/Original layout/)
+  assert.match(menu.panel.body,/3:29.000/)
+  assert.equal(db[tourKey],undefined)
+  menu.click('Back')
+  menu.click('New tour')
+  menu.click('Replace tour')
+  assert.equal(db[arc],JSON.stringify(old))
+  assert.equal(menu.read().results.length,0)
+  menu.open()
+  assert.match(menu.panel.sub,/Round 01.*Port Azur/)
+})
 
 test('World Tour follows changing driver settings until a tour-only override is selected',()=>{
   const settings={guidance:'follow',assist:false,manual:true,approach:'manual'}

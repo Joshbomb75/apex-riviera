@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {eventSave} from '../src/flight/event.js'
 import {eventKey} from '../src/flight/approach.js'
 import {worldTour} from '../src/tour/menu.js'
-import {schedule,standings,startTour,restoreTour,tourKey} from '../src/tour/series.js'
+import {schedule,standings,startTour,restoreTour,tourKey,arcTourKey} from '../src/tour/series.js'
 
 const orbit='riviera-earthrise-16',arc='riviera-earthrise-arc-415'
 const originalTour='riviera-world-tour-21',ridgeTour='riviera-world-tour-ridge-414'
@@ -115,7 +115,8 @@ test('Arc imports Ridge ahead of stable, scores Earthrise once and starts a clea
     finishTime:180,player:cars[0],order:cars,cars}
   assert.match(menu.award(race,timed),/Round 6 of 7 saved/)
   assert.match(menu.award(race,timed),/not recorded/)
-  assert.equal(tourKey,'riviera-world-tour-arc-415')
+  assert.equal(arcTourKey,'riviera-world-tour-arc-415')
+  assert.equal(db[arcTourKey],undefined)
   const saved=restoreTour(JSON.parse(db[tourKey]))
   assert.deepEqual(saved.results.slice(0,5),JSON.parse(ridge).results)
   assert.equal(saved.results[5].layout,'arc')
@@ -158,7 +159,7 @@ test('A finished Earthrise round stays on its original layout through either imp
 })
 
 test('An older Tour window cannot erase a later Earthrise finish even when importing progress',()=>{
-  for(const key of [tourKey,ridgeTour,originalTour]){
+  for(const key of [tourKey,arcTourKey,ridgeTour,originalTour]){
     const db=memory()
     db[key]=JSON.stringify(calendar(5,key!==originalTour))
     const stale=visit(db)
@@ -174,7 +175,7 @@ test('An older Tour window cannot erase a later Earthrise finish even when impor
 })
 
 test('A temporary Tour read failure cannot replace or hide the saved standings once storage returns',()=>{
-  for(const key of [tourKey,ridgeTour,originalTour]){
+  for(const key of [tourKey,arcTourKey,ridgeTour,originalTour]){
     const db=memory(),read=db.getItem
     const saved=db[key]=JSON.stringify(calendar(6,key!==originalTour))
     db.getItem=function(k){

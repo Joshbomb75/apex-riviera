@@ -6,6 +6,7 @@ import {cloudLight,roadLife} from '../src/roadLife.js'
 import {fairway} from '../src/portTraffic.js'
 import {elbowPosition} from '../src/marshals.js'
 import {iceFall} from '../src/flight/calving.js'
+import {gates,sample,reference,locate as channel} from '../src/dive/course.js'
 import {sealPath} from '../src/dive/seals.js'
 import {locate} from '../src/orbit/course.js'
 import {driftPose} from '../src/orbit/salvage.js'
@@ -77,7 +78,11 @@ test('ice, debris and seals stay outside their race corridors at varied phases',
     }
     for(let i=0;i<4;i++){
       const p=sealPath(t,i)
-      assert.ok(Math.abs(p.x)>14&&p.y<-7&&Math.abs(p.z-(i<2?-569:-1148))<=13)
+      const {s,x}=channel(p.x,p.z)
+      assert.ok(Math.abs(x-reference(s,1).x)>14&&p.y<-7)
+      const bay=sample(i<2?569:gates[1].s+214)
+      const dz=(p.x-bay.x)*Math.sin(bay.yaw)+(p.z-bay.z)*Math.cos(bay.yaw)
+      assert.ok(Math.abs(dz)<=13+1e-10)
       assert.deepEqual(p,sealPath(t,i))
     }
     for(let j=0;j<18;j++){

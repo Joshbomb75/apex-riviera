@@ -37,7 +37,7 @@ export function createSound(scene,night,quality,sky,detail=quality,reflection=0)
   const land=new T.Color(night?0x466093:0xa2c0d3),bed=new T.Color(0x17528e);
   const update=(t,camera,models,cars)=>{
     const p=camera.position;
-    drift(t,models);
+    drift(t,models,p);
     waves.wakes(models,cars);
     ocean.visible=p.y<1.36;
     // Even at the clearest depth, rays to the slipways are completely

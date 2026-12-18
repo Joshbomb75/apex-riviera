@@ -95,7 +95,7 @@ export function restoreEvent(slot,orbital,dive,storage){
 export function eventSave(orbital,dive,storage){
   const slot=dive?'riviera-borealis-19':orbital?'riviera-earthrise-16':'riviera-flight-11';
   const {config,records}=restoreEvent(slot,orbital,dive,storage);
-  const layout=dive?null:orbital?layouts.orbit:layouts.canyon;
+  const layout=dive?layouts.dive:orbital?layouts.orbit:layouts.canyon;
   const revised={};
   let pending=false;
   function mergeLayout(data){
@@ -107,9 +107,9 @@ export function eventSave(orbital,dive,storage){
     try{mergeLayout(readSlot(storage??localStorage,layout.slot,eventLimit))}
     catch{} // A failed read must never fall back to the original times.
   }
-  if(layout)refresh();
+  refresh();
   // Frostfjord shares Canyon's settings and still uses its original table.
-  const table=options=>orbital||(!dive&&options.course==='canyon')?revised:records;
+  const table=options=>dive||orbital||options.course==='canyon'?revised:records;
   const best=options=>table(options)[eventKey(options)];
   function improve(options,time){
     const id=eventKey(options),times=table(options);
@@ -308,7 +308,7 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
     panel('flightHelp',dive?'Dive controls':'Flight controls',route().name+(dive?'   /   Briefing':'   /   Pilot briefing'),[
       ['Back',briefing,'back']
     ],lines.map(([l,r])=>row(l,r)).join('')+
-      (dive?'<p>Take the first gate at 18 m. Stay shallow for Ice Slot. For Current Channel, tap Dive before gate one in Assisted. In Direct, dive at gate one to 50 m, then rise to 18 m for the merge.</p>'+
+      (dive?'<p>Enter Gate 1 at 18 m. Turn early for Ice Slot. For Current Channel, tap Dive before the gate in Assisted or dive at the gate in Direct. Sweep right at 50 m. Rise to 18 m for the merge.</p>'+
       '<p>To reverse underwater, stop, release the brake and brake again. Use throttle to go forward. '+finalInstructions+' Brake before the wet hairpin.</p>':
       orbital?'<p>Launch at '+launch+' or more. The jets extend automatically. The white chevron marks your nose. The mint circle shows where you’re going.</p>'+
       '<p>In Direct, steer to fire the side jets, even while coasting. Climb into the bend. Descend through the last ring. '+finalInstructions+' Brake for the left, then turn right through the station.</p>':

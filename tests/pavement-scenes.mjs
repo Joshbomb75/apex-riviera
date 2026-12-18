@@ -6,7 +6,7 @@ import {resetTyres} from '../src/tyres.js'
 // driver gets scripted corrections. Opponents run their own controllers.
 export function setupIncident(race,stretch,name){
   const back=stretch==='back'
-  const s=back?({canyon:1160,fjord:1650,orbit:orbit.dock+206,dive:1935})[race.course]:12
+  const s=back?({canyon:1160,fjord:1650,orbit:orbit.dock+206,dive:dive.hairpin+250})[race.course]:12
   race.time=5
   race.countdown=0
   const wall=race.route?race.route.width/2-1.05:race.road.wall
@@ -70,17 +70,32 @@ export function sector(race,stretch,ride,tyreAids=true,entry={}){
   const gear=speed>88?8:speed>77?7:speed>65?6:speed>54?5:4
   const d=road.cars[0]
   const entrance=start-95
-  Object.assign(p,{s:entrance,x:-dir*4,speed,gear,gates:track.gates.length})
-  if(course==='dive'&&!out)Object.assign(p,{wetTyres,y:track.reference(p.s).y})
-  Object.assign(d,{s:p.s,x:p.x,speed,gear})
-  resetTyres(d)
-  race.countdown=0
+  // Some wet entries reward leaning on the rail *before* the corner.
+  // Carry the actual dive, tyre water and suspension state into the test.
+  const fromGrid=course==='dive'&&entry.channel
+  if(fromGrid){
+    while((p.air||p.s<dive.landing)&&race.time<50&&!p.resets){
+      race.tick(dt,{throttle:1,assist:false,tc:tyreAids,abs:tyreAids,
+        pitch:entry.channel===2&&!p.gates?-1:0,
+        steer:p.s>dive.merge+18?-4/(entry.channel===2?6.8:5.1):0})
+    }
+    if(p.air||p.route!==entry.channel||p.gates!==3||p.resets||!p.wetTyres)
+      throw Error('Expected a clean resurfacing on wet tyres in channel '+entry.channel)
+  }else{
+    Object.assign(p,{s:entrance,x:-dir*4,speed,gear,gates:track.gates.length})
+    if(course==='dive'&&!out)Object.assign(p,{wetTyres,y:track.reference(p.s).y})
+    Object.assign(d,{s:p.s,x:p.x,speed,gear})
+    resetTyres(d)
+    race.countdown=0
+  }
+  const deadline=race.time+38
   let hits=0,loadedTicks=0,pressureTicks=0,contact=0,firstAngle,first,brake=0,before,slowest=speed,peakLoad=0,maxYaw=0
   const {steeringLock,peakBraking}=road.tyres
-  while(p.s<finish&&race.time<38&&!p.air&&!p.resets){
+  while(p.s<finish&&race.time<deadline&&!p.air&&!p.resets){
     const {s,speed:v,x,heading}=d
-    const attack=ride&&contact<.45
-    const aim=attack?-dir*(s<start-aimAt?4:wall+over):dir*apex*clamp((s-start+25)/70)*clamp((end-s)/60)
+    const approach=fromGrid&&s<entrance
+    const attack=ride&&!approach&&contact<.45
+    const aim=approach?-4:attack?-dir*(s<start-aimAt?4:wall+over):dir*apex*clamp((s-start+25)/70)*clamp((end-s)/60)
     const look=max(20,.56*v)
     const k=curvature(s+.11*v)
     const command=k/(1-x*k)+2*(aim-x)/look**2-2.25*heading/look
@@ -102,8 +117,8 @@ export function sector(race,stretch,ride,tyreAids=true,entry={}){
     // throttle pinned during the wall attack in both settings.
     const grip=tyreAids?1:1-clamp(abs(rear)*12-.14)
     race.tick(dt,{assist:false,wheel:true,steer,tc:tyreAids,abs:tyreAids,
-      throttle:attack?1:grip*clamp(accel/10)*(1-.75*clamp((abs(x)-5)/2)),
-      brake:attack?0:clamp(-accel/peakBraking(v),0,.59)})
+      throttle:attack||approach?1:grip*clamp(accel/10)*(1-.75*clamp((abs(x)-5)/2)),
+      brake:attack||approach?0:clamp(-accel/peakBraking(v),0,.59)})
     if(d.wallTimer>prev){
       if(!hits){firstAngle=abs(heading)*180/PI;first=p.s-start}
       hits++

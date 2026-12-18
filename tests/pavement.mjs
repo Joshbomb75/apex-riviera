@@ -4,7 +4,7 @@ import {courses,loadSource,incident,landing,turningDive} from '../scripts/playte
 import {sector,setupIncident} from './pavement-scenes.mjs'
 import {scenarios} from './contact-scenes.mjs'
 import {dock,stationBends} from '../src/orbit/course.js'
-import {reference} from '../src/dive/course.js'
+import {reference,landing as slipway} from '../src/dive/course.js'
 import {strikeBarrier} from '../src/barrier.js'
 import {resetTyres,tyreForces} from '../src/tyres.js'
 
@@ -116,7 +116,7 @@ for(const course of courses){
     for(const wet of conditions)for(const back of [false,true])for(const side of [-1,1]){
       const race=start({assist:true,wet})
       const road=race.road,wall=flight?race.route.width/2-1.05:road.wall
-      const s=back?({canyon:1150,fjord:1650,orbit:dock+166,dive:1530})[course]:24
+      const s=back?({canyon:1150,fjord:1650,orbit:dock+166,dive:slipway+20})[course]:24
       const rival=side>0?2:1
       race.countdown=0
       race.time=5
@@ -182,14 +182,28 @@ test('Borealis · braking beats pressure at the measured ramp exits and faster s
   }
 })
 
+test('Borealis · braking beats early rail pressure from both live water exits',()=>{
+  for(const channel of [1,2])for(const [pace,apex] of [[1,1],[1.07,3.8]]){
+    const run=(ride,aimAt)=>sector(source.create('dive',{solo:true,assist:true}),'back',ride,false,
+      {channel,aimAt,over:2.5,pace,apex})
+    const clean=run(false,0)
+    assert.ok(clean.reached&&!clean.hits&&!clean.resets&&clean.brake>0)
+    for(const aimAt of [74,77]){
+      const rail=run(true,aimAt)
+      assert.ok(rail.reached&&rail.first<0&&rail.pressureTicks>0&&!rail.resets&&rail.clear)
+      assert.ok(rail.time>clean.time,JSON.stringify({channel,pace,aimAt,clean,rail}))
+    }
+  }
+})
+
 test('Borealis · a submerged rear hit still changes a turn, without the road contact solver',()=>{
   const run=name=>turningDive(source,name).history
   const hit=run('rear'),miss=run('clear')
   const turn=hit[2].cars[0],free=miss[2].cars[0]
   assert.ok(hit[0].cars.every(c=>c[9]>0))
   assert.ok(miss[0].cars.every(c=>!c[9]))
-  assert.ok(Math.abs(turn[0]-806.58691550631)<1e-6)
-  assert.ok(Math.abs(turn[3]-.0705238279)<1e-6)
+  assert.ok(Math.abs(turn[0]-806.3654288181144)<1e-6)
+  assert.ok(Math.abs(turn[3]-.1585564521752829)<1e-6)
   assert.ok(turn[0]-free[0]>5&&Math.abs(turn[3]-free[3])>.01)
 })
 

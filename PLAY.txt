@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 4.15.0 | Offline
+Windows x64 | 4.16.0 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -102,7 +102,7 @@ Sirocco Park      5.96 km   15 turns   Desert straights and sweepers
 Canyon Flight     3.67 km    2 gates   Ridge, suspension bridge and climb
 Frostfjord        4.72 km    3 gates   Glacier, crosswinds and viaduct
 Earthrise         6.79 km    3 gates   Arc, magnetic dock and banked turns
-Borealis Sound    4.37 km    3 gates   Two channels under the ice
+Borealis Sound    4.47 km    3 gates   Narrows under the ice
 
 The red mark is the start line. Colour marks DRS zones on road circuits
 and the gate sector on the other four. Check the card for conditions,
@@ -634,9 +634,7 @@ Bank left, switch right and set up a pass on the diagonal straight.
 Brake for the tighter final right and accelerate back to the grid.
 
 Arc times have a separate record. Play 4.14.0 for the original Earthrise
-layout and times. Arc starts from your 4.14 Tour if you have one or
-your original Tour otherwise. After the first save, results in each
-version stay with that version. Driver settings remain shared.
+layout and times. Driver settings remain shared.
 
 BOREALIS SOUND
 Choose Race > Borealis Sound > Start Grand Prix. The car seals itself.
@@ -647,9 +645,14 @@ In Assisted, stay shallow for the mint Ice Slot or tap Q after entering
 the water and before gate one for the amber Current Channel at 50 m.
 Tap E to change back before gate one. Both routes merge at 18 m.
 
+Turn left into the split. In Ice Slot, turn right early under the ice.
+In Current Channel, take the sweeping outside line through the wider
+ring. Carry that speed into the left bend to pass before the merge.
+
 In Direct, use A / D to steer, Q to dive and E to rise. Tap Q right at
 gate one to select the deep fork. Follow the cues to the second gate,
-then rise for the merge. Use short inputs to oppose vertical drift.
+then rise for the merge from the deep channel. Use short inputs to
+oppose drift. The wheel shows a left or right arrow for steering.
 Push the left stick forward to dive or pull back to rise. Calibrated
 steering-wheel paddles give the same commands. Watch for rivals at the
 merge and follow the lights up the slipway. Brake early for the hairpin.
@@ -671,6 +674,12 @@ split and merge times to judge your route. H hides both HUD and ghost.
 The tour and each standalone configuration have separate references.
 The split, merge and sector ghost keep their own timing rules. You can
 still improve the sector after using reverse on a run.
+
+Narrows has its own bests and ghosts. Open 4.15.0 separately to race
+the original Borealis layout and use its times. Your first Tour in
+4.16 starts with 4.15 progress if available, then 4.14 or the original
+save. After that, each version keeps its own Tour. Run one game at a
+time. If progress is missing, close the game and check storage access.
 
 STEERING WHEEL
 1. Install your wheel manufacturer's Windows driver. Secure the wheel and

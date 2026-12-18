@@ -5,7 +5,9 @@ import {eventKey} from '../src/flight/approach.js'
 import {startTour,restoreTour,schedule,standings,tourKey} from '../src/tour/series.js'
 import {worldTour} from '../src/tour/menu.js'
 import {DiveGhost} from '../src/tour/trace.js'
+import {DiveRace} from '../src/dive/race.js'
 import {launch,merge} from '../src/dive/course.js'
+import {step} from '../src/session.js'
 
 const flight='riviera-flight-11',ridge='riviera-canyon-ridge-414',originalTour='riviera-world-tour-21'
 const memory=()=>({getItem(k){return this[k]??null},setItem(k,v){this[k]=v}})
@@ -29,6 +31,16 @@ test('Each ridge field, distance, weather and guidance class gets a fresh best b
   const ghost='riviera-dive-ghost-21-00151'
   const sector={route:1,split:5,merge:10,frames:[[0,launch,0,0,0,0,0,0],[10,merge,0,0,0,0,0,0]]}
   const trace=db[ghost]=JSON.stringify(sector)
+  const active='riviera-dive-ghost-narrows-416-00151'
+  const dive=new DiveRace(),saved=new DiveGhost(dive,false,db)
+  assert.equal(saved.best,undefined)
+  for(let tick=0;tick<7200&&!saved.best;tick++){
+    dive.tick(step,{throttle:1})
+    saved.tick(dive)
+  }
+  assert.ok(saved.best)
+  saved.save()
+  const current=db[active]
   const state=open(db)
   assert.equal(state.config.course,'fjord')
   assert.equal(state.config.cars,1)
@@ -60,8 +72,9 @@ test('Each ridge field, distance, weather and guidance class gets a fresh best b
   assert.deepEqual(JSON.parse(db[flight]).records,{...records,'fjord-0101':68})
   assert.equal(db[ridge],retained)
   assert.equal(db[ghost],trace)
+  assert.equal(db[active],current)
   const race={cars:Array(5),player:{s:0,resets:0},lap:1,totalLaps:1,assist:true,wet:false}
-  assert.deepEqual(new DiveGhost(race,false,db).best,sector)
+  assert.deepEqual(new DiveGhost(race,false,db).best,saved.best)
   assert.equal(JSON.parse(db['riviera-before-4.11'])[flight],before)
 })
 

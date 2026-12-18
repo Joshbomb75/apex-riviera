@@ -5,7 +5,7 @@ import {readSlot,writeProgress} from '../src/storage.js'
 import {raceMemory} from '../src/raceMenu.js'
 import {restoreEvent} from '../src/flight/event.js'
 import {DiveGhost} from '../src/tour/trace.js'
-import {launch,merge} from '../src/dive/course.js'
+import {launch,split,merge,reference} from '../src/dive/course.js'
 import {baseline} from '../src/setup.js'
 import {wheelDefaults} from '../src/drivingWheel.js'
 import {activeProfile, applyProfile, cyclePreset, graphicsBudget, presetName, profiles} from '../src/profile.js'
@@ -75,8 +75,13 @@ test('event records accept only maps of valid times and retain older guidance se
 
 test('dive ghost reader keeps only validated frames and timing fields', () => {
   const race={cars:[{}],player:{s:0,resets:0},lap:1,totalLaps:1,assist:true,wet:true}
-  const ref={route:1,split:5,merge:10,frames:[[0,launch,0,0,0,0,0,0],[10,merge,0,0,0,0,0,0]]}
-  const load=pad=>new DiveGhost(race,false,{getItem:()=>JSON.stringify({...ref,pad})})
+  const speed=(split-launch)/5,end=(merge-launch)/speed
+  const frames=Array.from({length:Math.ceil(end*15)+1},(_,i)=>{
+    const t=Math.min(i/15,end),s=launch+t*speed,{x,y}=reference(s)
+    return [t,s,x,y,0,0,0,0]
+  })
+  const ref={route:1,split:5,merge:end,frames}
+  const load=pad=>new DiveGhost(race,false,{getItem:()=>JSON.stringify({...ref,layout:'narrows',category:'01111',pad})})
   assert.deepEqual(load('ignored').best,ref)
   assert.equal(load(' '.repeat(128*1024)).best,undefined)
 })

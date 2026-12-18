@@ -20,7 +20,8 @@ export const laps = 3
 // calendar in full, then keep progress independent in each game.
 export const previousTourKey = 'riviera-world-tour-21'
 export const ridgeTourKey = 'riviera-world-tour-ridge-414'
-export const tourKey = 'riviera-world-tour-arc-415'
+export const arcTourKey = 'riviera-world-tour-arc-415'
+export const tourKey = 'riviera-world-tour-narrows-416'
 export const standings = tour => fieldStandings(tour.results.map(r=>r.order), schedule.length, points)
 export const startTour = () => ({version:1, assist:true, followProfile:true, results:[]})
 export const next = tour => schedule[tour.results.length]

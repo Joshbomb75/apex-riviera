@@ -7,7 +7,7 @@ import {readSlot,writeProgress} from '../storage.js'
 import {syncDriver} from '../driverProfile.js'
 import {drivingMode} from '../flight/guidance.js'
 import {layouts} from '../flight/layout.js'
-import {startTour,restoreTour,tourKey,ridgeTourKey,previousTourKey,points,schedule,laps,next,standings,roadRound,score} from './series.js'
+import {startTour,restoreTour,tourKey,arcTourKey,ridgeTourKey,previousTourKey,points,schedule,laps,next,standings,roadRound,score} from './series.js'
 
 const symbols={road:'race',air:'wing',orbit:'orbit',dive:'dive'}
 const tint={road:'#40f0ce',air:'#92caff',orbit:'#d8b4ff',dive:'#ffbb65'}
@@ -55,7 +55,7 @@ export function worldTour({settings,panel,row,icon,home,launchRoad,launchSpecial
   try{
     const db=storage??localStorage
     const current=read(db,tourKey)
-    const data=current??read(db,ridgeTourKey)??read(db,previousTourKey)
+    const data=current??read(db,arcTourKey)??read(db,ridgeTourKey)??read(db,previousTourKey)
     const saved=restoreTour(data)
     if(saved)state=saved
     else if(data)notice=current?'Previous tour could not be loaded. New progress lasts until you close the game.':importError

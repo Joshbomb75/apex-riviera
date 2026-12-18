@@ -23,10 +23,12 @@ export function diveHud(settings){
     const keys=pilotKeys(settings??{key})
     const down=pad?'Stick ↑':wheel?'Paddle −':keys.down
     const up=pad?'Stick ↓':wheel?'Paddle +':keys.up
-    const assist=r.assist?'Assisted':'Direct'
+    const roadAssist=r.road?.cars[0].stability??r.assist
+    const assist=p.air?(r.assist?'Assisted':'Direct'):(roadAssist?'Road aids':'Driver')
+    const lateral=target.steer>0?'→':target.steer<0?'←':''
     const gate=gates[p.gates]
     // Show only rivals already committed ahead, never reveal AI intent.
-    const traffic=r.cars.filter(c=>c!==p&&c.air&&c.s>p.s&&c.s-p.s<105)
+    const traffic=r.cars.filter(c=>c!==p&&c.air&&distance(c.s-p.s)>0&&distance(c.s-p.s)<105)
     const mode=p.air&&s<merge?(deep?'Current Channel':'Ice Slot'):assist
     hud.style.setProperty('--info',deep&&p.air?'#ffbb69':'#77ffed')
     let label=mode,text='',warn=false
@@ -34,7 +36,17 @@ export function diveHud(settings){
     if(reverse){
       label=reverse.label;text=reverse.guide;warn=!!reverse.warn
     }else if(p.ghost>0&&r.message){
+      // A restart at the fork already faces a bend. Keep the correction
+      // visible during the grace period without hiding the reason.
       label='Recovery'
+      if(p.air&&p.retryFork&&!p.gates&&s<split){
+        const lower=r.assist?deep:p.y<-24
+        label=(lower?up+' for Ice Slot':down+(r.assist?'':' at gate')+' for deep')+
+          (!r.assist&&lateral?'  '+lateral:'')
+      }else if(p.air&&!r.assist&&!p.capture){
+        const action=target.pitch>0?'Rise':target.pitch<0?'Dive':'Hold depth'
+        label+='   /   '+action+' '+lateral
+      }
       text=r.message
       warn=true
     }else if(s<launch){
@@ -44,15 +56,15 @@ export function diveHud(settings){
       const guide=target.pitch>0?up+'  Rise':target.pitch<0?down+'  Dive':'Hold depth'
       if(!r.assist&&!p.capture){
         label=mode+'   /   Aim '+m(p.targetDepth)
-        if(!p.gates&&s<split&&s>split-90)label=down+' at gate for deep'
-        text=guide+(target.steer>0?'  →':target.steer<0?'  ←':'')
+        if(!p.gates&&s<split&&s>split-90)label=p.y<-24?up+' for Ice Slot':down+' at gate for deep'
+        text=guide+(lateral?'  '+lateral:'')
         warn=!!target.pitch
       }else if(!p.gates&&s<split){
         const blocked=traffic.some(c=>c.route===1)
         label=blocked&&!deep?'Traffic in Ice Slot':'Split   /   '+m(split-s)
         text=deep?up+'  for Ice Slot':down+'  for Current Channel'
       }else if(gate){
-        const closing=gate.s===merge&&merge-s<125&&traffic.some(c=>c.route!==p.route&&c.s-p.s<22)
+        const closing=gate.s===merge&&merge-s<125&&traffic.some(c=>c.route!==p.route&&distance(c.s-p.s)<22)
         warn=closing
         text=(closing?'Merge traffic':gate.s===merge?'Merge':'Gate 02')+'   /   '+m(gate.s-s)
       }else{
@@ -65,8 +77,8 @@ export function diveHud(settings){
       warn=true
     }else{
       label='Coast road   /   '+assist
-      text=!r.assist&&target.brake?'Brake':m(length-s)+' to line'
-      warn=!r.assist&&target.brake
+      text=!roadAssist&&target.brake?'Brake':m(length-s)+' to line'
+      warn=!roadAssist&&target.brake
     }
     const final=!reverse&&approachCue(r,s,gates,landing,text)
     cue.classList.toggle('final',!!final)

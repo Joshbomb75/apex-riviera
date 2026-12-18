@@ -106,7 +106,7 @@ test('Clean Borealis dives save only their field ghost, without disturbing Solo,
   for(const cars of [1,5,2,3,4]){
     const race=new DiveRace({cars})
     const ghost=new DiveGhost(race,false,storage)
-    assert.equal(ghost.key,'riviera-dive-ghost-21-001'+cars+'1')
+    assert.equal(ghost.key,'riviera-dive-ghost-narrows-416-001'+cars+'1')
     assert.equal(ghost.best,undefined)
     while(race.time<60&&race.player.s<=merge){
       race.tick(step,{throttle:1})
@@ -115,12 +115,14 @@ test('Clean Borealis dives save only their field ghost, without disturbing Solo,
     assert.equal(race.player.resets,0)
     assert.ok(ghost.best)
     ghost.save()
+    assert.equal(JSON.parse(storage[ghost.key]).category,'001'+cars+'1')
     const again=new DiveRace({cars})
     assert.deepEqual(new DiveGhost(again,false,storage).best,ghost.best)
     if(cars===5){
       const tour=new DiveGhost(again,true,storage)
       assert.equal(tour.best,undefined)
-      storage[tour.key]=originals[tour.key]=storage[ghost.key]
+      storage[tour.key]=originals[tour.key]=JSON.stringify({...JSON.parse(storage[ghost.key]),category:'10151'})
+      assert.deepEqual(new DiveGhost(again,true,storage).best,ghost.best)
     }
     originals[ghost.key]=storage[ghost.key]
     for(const [key,raw] of Object.entries(originals))assert.equal(storage[key],raw)

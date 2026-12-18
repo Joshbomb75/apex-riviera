@@ -220,3 +220,21 @@ test('Borealis Direct returns to an unassisted manual drive on wet tyres',()=>{
   }
   assert.ok(landed&&r.finishTime>0&&p.gates===3&&p.resets===0)
 })
+
+test('Borealis · taking Direct control clears only an uncommitted Assisted choice',()=>{
+  for(const commit of [false,true]){
+    const race=new DiveRace({assist:true,solo:true}),p=race.player
+    for(let i=0;i<2600&&(commit?!p.gates:p.s<642);i++)
+      race.tick(dt,{throttle:1,pitch:p.air&&p.s<610?-1:0})
+    assert.ok(p.air&&p.selection===2&&p.route===(commit?2:0))
+    setDrivingMode(race,guided)
+    assert.equal(p.selection,2)
+    setDrivingMode(race,direct)
+    assert.equal(p.route,commit?2:0)
+    assert.equal(p.selection,commit?2:0)
+    for(let i=0;i<120&&!p.gates;i++)race.tick(dt,{throttle:1})
+    assert.equal(p.route,commit?2:1)
+    setDrivingMode(race,guided)
+    assert.equal(p.route,commit?2:1)
+  }
+})

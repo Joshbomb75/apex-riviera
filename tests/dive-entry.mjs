@@ -7,12 +7,16 @@ import {chromium} from 'playwright-core'
 import {build} from 'esbuild'
 import {mkdirSync,writeFileSync} from 'node:fs'
 import {resolve} from 'node:path'
+import {pathToFileURL} from 'node:url'
 import assert from 'node:assert/strict'
 
 const width=Number(process.env.WIDTH)||512
 const switching=!!process.env.SWITCH
 const switchAt=process.env.SWITCH==='wet'?406:289
 const checks=[]
+// Use the measured version's gate and the two original exit offsets.
+const {gates,landing,split}=await import(pathToFileURL(resolve(process.env.SOURCE||'.','src/dive/course.js')))
+const middle=Math.round(gates[1].s-56),exit=Math.round(landing+31),spray=Math.round(landing+66)
 if(process.env.PROFILE)assert.ok(['0','8'].includes(process.env.PROFILE),'Use PROFILE=0 or PROFILE=8')
 const out=process.env.SHOTS||'dist/dive-entry'
 mkdirSync(out,{recursive:true})
@@ -105,7 +109,7 @@ const {outputFiles}=await build({bundle:true,write:false,stdin:{
     return end(start)
   }
   let race
-  window.sample=({s,capture,switchTo,paused})=>{
+  window.sample=({s,capture,switchTo,paused,mirrorCheck})=>{
     begin()
     if(!s){
       race=new DiveRace({assist:true,solo:false})
@@ -124,11 +128,11 @@ const {outputFiles}=await build({bundle:true,write:false,stdin:{
     const start=now()
     if(switchTo!==undefined)settings.view=switchTo
     const current=settings.view
-    g.draw(paused?0:1/60,race,current)
+    g.draw(paused?0:mirrorCheck?1/10:1/60,race,current)
     end(start)
     hud.drive(race,current,false,true,k=>k,camera)
     return {...row,s,view:current,paused,actual:p.s,y:camera.position.y,depth:p.depth,time:race.time,
-      traffic:race.cars.filter(c=>c!==p&&c.air&&Math.abs(p.s-c.s)<100).length,
+      air:p.air,traffic:race.cars.filter(c=>c!==p&&c.air&&Math.abs(p.s-c.s)<100).length,
       gates:p.gates,resets:p.resets,cue:document.querySelector('#diveCue').textContent,
       calls:info.render.calls,image:capture?canvas.toDataURL().split(',')[1]:null}
   }
@@ -160,14 +164,25 @@ try{
       }
       for(const lap of ['cold','warm']){
         const rows=result[lap]=[]
-        const frames=switching&&profile===8?[0,289,390,406,414,610,1541]:
-          switching&&switchAt===289?[0,289,331,372,390,397,403,406,414,425,441,610,924,1541,1576]:
-          [0,223,289,372,390,403,406,414,425,441,610,924,1541,1576]
+        const frames=switching&&profile===8?[0,289,390,406,414,610,exit]:
+          switching&&switchAt===289?[0,289,331,372,390,397,403,406,414,425,441,610,middle,exit,spray]:
+          [0,223,289,372,390,403,406,414,425,441,610,middle,exit,spray]
+        // Keep both original splash sequences. In Narrows the bend hides
+        // two prepared variants from the 610 m rear view. Sample beyond
+        // the split as well, allowing a whole Low mirror interval to elapse.
+        const rear=split+95
+        if(profile===0&&!view&&!switching&&lap==='warm'&&!process.env.BASELINE)
+          frames.splice(frames.indexOf(middle),0,rear)
         for(const s of frames){
-          const capture=[390,406,414,425,441,610,924,1541,1576].includes(s)
+          const capture=[390,406,414,425,441,610,middle,exit,spray].includes(s)
           const switchTo=switching&&s===switchAt?0:undefined
           const paused=switchTo===0&&lap==='warm'
-          const {image,...row}=await page.evaluate(o=>window.sample(o),{s,capture,switchTo,paused})
+          const mirrorCheck=s===rear
+          const {image,...row}=await page.evaluate(o=>window.sample(o),{s,capture,switchTo,paused,mirrorCheck})
+          if(mirrorCheck){
+            assert.ok(row.passes.some(p=>p.kind==='mirror'&&p.calls>0))
+            assert.deepEqual(row.unseenMirrors,[])
+          }
           rows.push(row)
           writeFileSync(out+'/'+label+'.json',JSON.stringify(result,null,2))
           assert.deepEqual(errors,[])
@@ -185,6 +200,8 @@ try{
         assert.ok(rows.find(r=>r.s===610).traffic>0)
         assert.match(rows.find(r=>r.s===610).cue,/Current Channel/)
         assert.equal(rows.at(-1).gates,3)
+        const resurfaced=rows.find(r=>r.s===exit)
+        assert.ok(!resurfaced.air&&resurfaced.actual>=landing&&resurfaced.y>0,'exit sample must be back above water')
         if(switching){
           assert.equal(rows[0].view,1)
           assert.equal(rows.find(r=>r.s===switchAt).paused,lap==='warm')

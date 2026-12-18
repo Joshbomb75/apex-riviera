@@ -2,17 +2,21 @@
 // hind flippers provide propulsion, while the fore flippers steer.
 import * as T from 'three'
 import {fittings} from '../fittings.js'
+import {gates,sample,reference} from './course.js'
+import {section} from './channel.js'
+
 const {sin,cos}=Math
+const bays=[569,gates[1].s+214].map(s=>({
+  at:section(s),yaw:sample(s).yaw,center:reference(s,1).x
+}))
 
 export function sealPath(t,i){
   const side=i<2?-1:1, a=t*.23-i*.51
   const vx=side*2.8*cos(a),vy=4.6*cos(2*a),vz=13*sin(a)
-  return {
-    x:side*((i%2?21:17.6)+2.8*sin(a)),
-    y:(side>0?-16:-11)+2.3*sin(2*a)-(i%2?1.7:0),
-    z:(side>0?-1148:-569)-13*cos(a),
-    yaw:Math.atan2(vx,vz),pitch:-Math.atan2(vy,Math.hypot(vx,vz)),bank:-side*.44*cos(a)
-  }
+  const {at,yaw,center}=bays[i<2?0:1]
+  const {x,y,z}=at(center+side*((i%2?23:20)+2.8*sin(a)),
+    (side>0?-16:-11)+2.3*sin(2*a)-(i%2?1.7:0),-13*cos(a))
+  return {x,y,z,yaw:yaw+Math.atan2(vx,vz),pitch:-Math.atan2(vy,Math.hypot(vx,vz)),bank:-side*.44*cos(a)}
 }
 
 function pelt(){

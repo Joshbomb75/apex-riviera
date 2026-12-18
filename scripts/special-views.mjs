@@ -13,7 +13,7 @@ const views={
   canyon:[-35,13.5,-95,.527,-.047],
   fjord:[42,26,-89,-.37,-.117],
   orbit:[31.7071,36.5362,-611.9167,.211,.0259,-.11,14.7],
-  dive:[-1,-18.4,-516.6,-.43,-.056,0,24.03]
+  dive:[-128.2802,-15,-1083.4802,.4511,-.09,0,24]
 };
 const {WIDTH='1920',SHOTS='media/preview',CHROME='/usr/bin/chromium',PROFILE='8',COURSE,WET}=process.env;
 const width=Number(WIDTH),height=Math.round(width*9/16);
@@ -34,6 +34,7 @@ import {createOrbitGraphics} from './src/orbit/render.js';
 import {createDiveGraphics} from './src/dive/render.js';
 import {applyProfile,profiles} from './src/profile.js';
 import {locate} from './src/orbit/course.js';
+import {locate as narrows} from './src/dive/course.js';
 const {course,wet,profile}=window.shot;
 const settings={course,wet,scale:1,halo:0,motion:0,fov:63,blur:0,tear:0,dirt:false,chassis:0,livery:0};
 applyProfile(settings,profiles[profile]);
@@ -53,9 +54,9 @@ g.renderer.toneMappingExposure*=dive?(wet ? .96 : 1.25):(wet ? 2.52 : 1);
 window.take=([x,y,z,yaw,pitch,roll=0,t=10])=>{
   const race=new Race({course,solo:true,wet});
   const p=race.player;
-  // The orbital preview is on a bend. Place the viewer on that section
+  // The orbital and underwater previews are on bends. Locate the viewer
   // so lights and upcoming turn signals share the racing camera’s position.
-  const pos=orbit?locate(x,z):{x,s:(dive?0:race.route.launch)-z};
+  const pos=orbit?locate(x,z):dive?narrows(x,z):{x,s:race.route.launch-z};
   Object.assign(p,{air:true,y,...pos});
   race.time=t;
   race.countdown=0;

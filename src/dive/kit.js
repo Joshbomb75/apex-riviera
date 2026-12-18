@@ -586,7 +586,7 @@ export function divePage(ctx,c,speed,lap,settings){
   const mint='#41ffe0',dim='#a3cedd',black='#041420',alert='#ffc05b';
   const lane=c.route||c.selection||0;
   const route=['DIVE','ICE SLOT','CURRENT'][lane];
-  const {pitch}=diveCue(c);
+  const {pitch,steer}=diveCue(c);
   const cue=c.capture?'EXIT':pitch<0?'↓ DIVE':pitch>0?'↑ RISE':'LEVEL';
   function fill(color,x,y,w,h){
     ctx.fillStyle=color;
@@ -602,6 +602,10 @@ export function divePage(ctx,c,speed,lap,settings){
   fill(mint,10,9,492,6);
   label(route,130,61,41,lane===2?alert:mint);
   label('LAP '+lap,394,61,39,dim);
+  // The nose can point past the next bend. Keep the lateral correction
+  // separate from the rise/dive tile, even with the screen HUD off.
+  if(steer&&!c.aided&&!c.waterReverse&&c.vz<0)
+    label(steer>0?'→':'←',269,59,54,alert);
   fill('#123043',10,77,242,151);
   fill('#123043',260,77,242,151);
   label(depth,131,182,108);

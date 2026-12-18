@@ -11,6 +11,10 @@ function frame(s,x=0,y=0){
   return V(f.x+x*cos(f.yaw),f.y+y,f.z-x*sin(f.yaw));
 }
 
+// Keep the checkerboard, kerbs and paint fixed on the unchanged road.
+// The dive winds west, so its timing coordinate is longer than its reach.
+const quayStart=-sample(landing).z;
+const roadEnd=length-landing+quayStart;
 function tarmac(scene,grain,night,clock){
   // The lamp bands repeat precisely between posts. Flecks in the wet lane
   // reflect cyan and amber, while tyre marks soften highlights on dry asphalt.
@@ -33,7 +37,7 @@ function tarmac(scene,grain,night,clock){
         vec3 kerb=mix(vec3(.97,.12,.024),vec3(.87,.93,.98),step(2.,edge));
         base=mix(base,kerb,band);
         if(abs(line-7.9)<.096 || (abs(line-3.9)<.055&&mod(road.y,18.)<5.))base=vec3(.81,.91,.94);
-        float grid=min(road.y,abs(road.y-${length.toFixed(3)}));
+        float grid=min(road.y,abs(road.y-${roadEnd.toFixed(3)}));
         if(grid<1.2)base=vec3(mod(floor(line/.6)+floor(road.y/.6),2.)*.82+.07);
         float drift=texture2D(grit,road*vec2(.038,.004)).r;
         // Windscreen-height reflections in patches of polished black ice.
@@ -47,7 +51,7 @@ function tarmac(scene,grain,night,clock){
         float roughnessFactor=mix(mix(.76,.27,max(puddle,ice*(aurora?.89:.46)))+.16*(stone.g-.5),.96,snow);
       `).replace('#include <emissivemap_fragment>',`
         // Lamp spacing starts at the far landing and wraps the lap seam.
-        float meters=road.y+(road.y < ${launch+1}.0 ? ${length.toFixed(3)} : 0.)-${landing}.0;
+        float meters=road.y+(road.y < ${launch+1}.0 ? ${roadEnd.toFixed(3)} : 0.)-${quayStart.toFixed(3)};
         float phase=abs(mod(meters+11.,22.)-11.);
         float shoulderDist=9.5-line;
         float shine=1./(1.+.072*phase*phase+.24*shoulderDist*shoulderDist);
@@ -77,7 +81,7 @@ function tarmac(scene,grain,night,clock){
       const s=a+(b-a)*i/n;
       for(const dir of [-1,1]){
         const vertex=frame(s,dir*width*.5);
-        p.push(...vertex.toArray());uv.push(dir*width*.5,s);lab.push(stationLight(vertex.x,vertex.z));
+        p.push(...vertex.toArray());uv.push(dir*width*.5,a===landing?s-landing+quayStart:s);lab.push(stationLight(vertex.x,vertex.z));
       }
       const k=2*i;if(i)indices.push(k-2,k-1,k,k,k-1,k+1);
     }
@@ -147,18 +151,19 @@ export function station(scene,grain,night,clock){
   tarmac(scene,grain,night,clock);
   const kit=structure(scene),{box,beam,add,cyl}=kit;
   const h=width/2;
-  for(let s=landing;s<length+launch;s+=4){
+  for(let i=0;landing+i*4<length+launch;i++){
+    const s=landing+i*4;
     const t=Math.min(length+launch,s+4);
     for(const side of [-1,1]){
       function rail(x,y,w,H,c,power){beam(frame(s,side*x,y),frame(t,side*x,y),w,H,c,power)}
       rail(h+.22,-.62,.64,3.4,iron);
       rail(h+.12,1.14,.77,.18,snow);
       rail(h-.02,.8,.46,.073,cyan,3);
-      if(s%12===2)rail(h-.02,.39,.52,.5,orange);
-      if(s%16===2)beam(frame(s,side*(h-.05),.02),frame(s,side*(h-.05),1.2),.15,.15,snow);
+      if(i%3===1)rail(h-.02,.39,.52,.5,orange);
+      if(i%4===3)beam(frame(s,side*(h-.05),.02),frame(s,side*(h-.05),1.2),.15,.15,snow);
     }
     beam(frame(s,0,-1.9),frame(t,0,-1.9),19.4,3.58,navy);
-    if(s%20===10)for(const d of [-1,1])add(cyl,frame(s,d*7.8,-13),2.8,23,2.8,iron);
+    if(i%5===0)for(const d of [-1,1])add(cyl,frame(s,d*7.8,-13),2.8,23,2.8,iron);
   }
   const bulbs=[];
   for(let s=landing;s<length+launch;s+=22){

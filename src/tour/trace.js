@@ -1,14 +1,15 @@
 // Synchronise runs at the slipway. Both branches use the same along-track
 // coordinate, so the deep route pays for the extra distance it travels.
-import {launch,split,merge,length} from '../dive/course.js'
+import {launch,split,merge,length,gates} from '../dive/course.js'
 import {step} from '../session.js'
 import {crossedAt} from '../stewards.js'
 import {readSlot,writeProgress} from '../storage.js'
+import {layouts} from '../flight/layout.js'
 const names=['','Ice Slot','Current Channel']
 // Preserve non-finite samples for validation, normalize signed zero for JSON.
 const round=n=>Math.round(n*10000)/10000+0
 const channels=['x','y','heading','pitch','bank','steer']
-const cap=90
+const cap=90,interval=1/15,precision=.0001
 // Up to 1,440 frames with eight values rounded to four decimal places.
 const ghostLimit=128*1024
 const reference=({route,split,merge,frames})=>({route,split,merge,frames})
@@ -19,15 +20,32 @@ function valid(r){
   if(!r||![1,2].includes(r.route)||!Number.isFinite(r.split)||!Number.isFinite(r.merge)||
       r.split<=0||r.merge<=r.split||r.merge>cap||
       !Array.isArray(r.frames)||r.frames.length<2||r.frames.length>cap*16)return false
-  let previous=-1
+  const gate=gates[1],deep=r.route===2
+  const x=deep?gate.x2??gate.x:gate.x,y=deep?gate.y2:gate.y,radius=deep?gate.radius2:gate.radius
+  let previous,fork=false,middle=false
   for(const frame of r.frames){
     if(!Array.isArray(frame)||frame.length!==channels.length+2||
-      !frame.every(Number.isFinite)||frame[0]<=previous||frame[0]<0||frame[0]>cap||
+      !frame.every(Number.isFinite)||frame[0]<0||frame[0]>cap||
       frame[1]<launch-2||frame[1]>merge+2||
       frame.slice(2).some(v=>Math.abs(v)>150))return false
-    previous=frame[0]
+    const [t,s]=frame
+    if(previous){
+      // 15 Hz plus the timing gates. Allow well above launch speed and
+      // room for contact to push the car back, but never a forward jump.
+      const dt=t-previous[0],ds=s-previous[1]
+      if(dt<=0||dt>interval+precision||ds>150*(dt+precision)||ds< -15||
+        Math.hypot(frame[2]-previous[2],frame[3]-previous[3])>15)return false
+    }
+    // Keep the first crossing even if the car reverses through the fork.
+    if(t<r.split-precision&&s>split+precision)return false
+    if(t>=r.split-precision&&t<=r.split+step+precision&&s>=split&&s<split+2)fork=true
+    // The middle gate can fall between samples. The apertures are at
+    // different depths, so the saved branch must match the actual path.
+    if(Math.abs(s-gate.s)<6&&Math.hypot(frame[2]-x,frame[3]-y)<radius+6)middle=true
+    previous=frame
   }
-  return r.frames[0][0]<.02&&r.frames[0][1]<launch+2&&Math.abs(previous-r.merge)<.1&&r.frames.at(-1)[1]>merge-2
+  return fork&&middle&&r.frames[0][0]<=step+precision&&r.frames[0][1]<launch+2&&
+    Math.abs(previous[0]-r.merge)<=step+precision&&previous[1]>=merge-precision
 }
 
 function ghostAt(frames,t,p,origin){
@@ -61,15 +79,20 @@ export class DiveGhost {
     // Approach trim starts after the merge. The pre-merge ghost therefore
     // shares the existing Direct key for Manual, Cues and approach Assist.
     this.assisted=assisted
-    this.key='riviera-dive-ghost-21-'+[+this.inTour,+race.wet,+assisted,race.cars.length,race.totalLaps].join('')
+    this.category=[+this.inTour,+race.wet,+assisted,race.cars.length,race.totalLaps].join('')
+    this.key='riviera-dive-ghost-narrows-416-'+this.category
     this.runs=[]
     this.best=undefined
-    this.changed=false
+    this.changed=this.unavailable=false
     try{
       this.storage??=localStorage
       const r=readSlot(this.storage,this.key,ghostLimit)
-      if(valid(r))this.best=reference(r)
+      if(r&&this.matches(r))this.best=reference(r)
+      else if(r)this.unavailable=true
     }catch{this.unavailable=true}
+  }
+  matches(run){
+    return run.layout===layouts.dive.id&&run.category===this.category&&valid(run)
   }
   tick(race){
     if(!race.time)return
@@ -103,7 +126,7 @@ export class DiveGhost {
     const elapsed=race.time-r.start
     if(elapsed>cap){this.current=this.banner=race.ghostCar=null;return}
     const last=r.frames.at(-1)
-    if(!last||elapsed-last[0]>=1/15-.0001||end!==null){
+    if(!last||elapsed-last[0]>=interval-precision||fork!==null&&!r.split||end!==null){
       r.frames.push([round(elapsed),round(s),...channels.map(k=>round(p[k]))])
     }
     if(fork!==null&&!r.split){
@@ -129,8 +152,22 @@ export class DiveGhost {
   }
   save(){
     if(!this.changed)return
-    try{writeProgress(this.storage,this.key,this.best,ghostLimit)}
-    catch{this.unavailable=true}
+    // The initial read may have failed, or another window may have
+    // finished first. Never replace an unknown trace or a faster run.
+    let retained
+    try{
+      const record={layout:layouts.dive.id,category:this.category,...this.best}
+      writeProgress(this.storage,this.key,record,ghostLimit,old=>{
+        if(!this.matches(old))return false
+        if(old.merge>record.merge)return true
+        retained=reference(old)
+        return false
+      })
+    }catch{
+      if(!retained){this.unavailable=true;return}
+      this.best=retained
+    }
+    this.changed=this.unavailable=false
   }
   show(race){
     let card=document.getElementById('diveDelta')
@@ -158,6 +195,6 @@ export class DiveGhost {
     const mark=where=>time(r[where])+(ref?'   /   '+signed(r[where]-ref[where]):'')
     return row(names[r.route]+' split',mark('split'))+row('Merge',mark('merge'))+
       (ref?row('Sector vs '+names[ref.route],signed((r.merge-r.split)-(ref.merge-ref.split))):'')+
-      (this.unavailable?row('Ghost storage','Session only'):'')
+      (this.unavailable?row('Ghost storage','Not saved'):'')
   }
 }

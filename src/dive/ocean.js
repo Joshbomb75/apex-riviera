@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {V} from './base.js'
 import {auroraLobe} from './polar-light.js'
-import {waterIn,waterOut,slope,width} from './course.js'
+import {waterIn,waterOut,slope,width,sample} from './course.js'
 
 // Reflect the shore in a second perspective camera only during the short
 // window where the water is in view at the slipways. Oblique near clipping
@@ -48,6 +48,7 @@ export function hullWakes(trails,models,cars){
 }
 
 export function sea(scene,grain,clock,night,detail,reflection,shoreMap,focus){
+  const farSlip=-sample(waterOut).z
   const size=Math.round([0,0,690,1024,1408][detail]*reflection)
   const target=size?new T.WebGLRenderTarget(size,Math.round(size*.5625),{type:T.HalfFloatType}):null
   const mirror=reflectedView()
@@ -99,7 +100,7 @@ export function sea(scene,grain,clock,night,detail,reflection,shoreMap,focus){
       float dist=length(cameraPosition-surface);
       // Project a Kelvin V and a pair of shorter, rolling bow shoulders
       // into the swell. Restrict the five-hull loop to the two slipways.
-      float run=min(-uv.y-${waterIn.toFixed(4)},${waterOut.toFixed(4)}+uv.y);
+      float run=min(-uv.y-${waterIn.toFixed(4)},${farSlip.toFixed(4)}+uv.y);
       float turbulent=0.;
       vec2 bow=vec2(0.);
       if(crossing&&abs(run)<73.&&abs(uv.x)<24.){
@@ -165,8 +166,8 @@ export function sea(scene,grain,clock,night,detail,reflection,shoreMap,focus){
       float foam=smoothstep(.61,.86,.28*wide.b+.47*chop.g+.22*ripple.b+.39*surface.y);
       // Crest froth curls back off the ice. Keep the contact band fixed
       // to the shelf as individual filaments drift with the swell.
-      vec2 shoreUV=(uv+vec2(128.,1664.)+1.15*(wide.rg-.5))/vec2(256.,1408.);
-      float edge=texture2D(iceEdge,shoreUV).r*(1.-smoothstep(117.,128.,abs(uv.x)));
+      vec2 shoreUV=(uv+vec2(320.,1664.)+1.15*(wide.rg-.5))/vec2(448.,1408.);
+      float edge=texture2D(iceEdge,shoreUV).r*(1.-smoothstep(213.,224.,abs(uv.x+96.)));
       float wash=.43*wide.r+.34*chop.g+.23*ripple.g+.18*surface.y;
       float froth=smoothstep(.68,1.12,edge+wash*.65);
       // Ribbons stretch parallel to the ice edge. A finer cellular mask
@@ -215,7 +216,7 @@ export function sea(scene,grain,clock,night,detail,reflection,shoreMap,focus){
   scene.add(water)
   function reflect(renderer,camera){
     const {x,y,z}=camera.position
-    const gap=Math.min(Math.abs(z+waterIn),Math.abs(z+waterOut))
+    const gap=Math.min(Math.abs(z+waterIn),Math.abs(z+farSlip))
     uniforms.strength.value=target?T.MathUtils.smoothstep(y,.26,1.2)*
       (1-T.MathUtils.smoothstep(gap,71,136))*(1-T.MathUtils.smoothstep(Math.abs(x),12,37)):0
     if(!uniforms.strength.value)return

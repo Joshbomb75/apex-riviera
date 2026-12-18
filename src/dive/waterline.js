@@ -1,16 +1,16 @@
 import {DataTexture,RedFormat,LinearFilter} from 'three'
 
 // Rasterise the intersection of the fractured ice with mean sea level.
-// One sample per metre, from x=-128..128 and z=-1664..-256. A narrow
+// One sample per metre, from x=-320..128 and z=-1664..-256. A narrow
 // gradient lets the shader move the wash up and down the actual shore.
 export function waterline(points,tiles){
-  const width=256,height=1408
+  const width=448,height=1408
   const field=new Uint8Array(width*height)
   function segment(x,z,X,Z){
     const dx=X-x,dz=Z-z
     const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)))
     for(let k=0;k<=steps;k++){
-      const u=x+dx*k/steps+127.5,v=z+dz*k/steps+1663.5
+      const u=x+dx*k/steps+319.5,v=z+dz*k/steps+1663.5
       for(let j=Math.max(0,Math.ceil(v-6));j<=Math.min(height-1,v+6);j++)
         for(let i=Math.max(0,Math.ceil(u-6));i<=Math.min(width-1,u+6);i++){
           const d2=(u-i)**2+(v-j)**2

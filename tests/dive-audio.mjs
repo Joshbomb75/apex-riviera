@@ -12,6 +12,7 @@ silent.dispose()
 assert.ok(!silent.mix)
 
 const bundle=await build({stdin:{resolveDir:process.cwd(),contents:`
+  export {length} from './src/dive/course.js'
   export {DiveAudio} from './src/dive/audio.js'
   export {FlightReplay} from './src/flight/replay.js'
   export {DiveRace} from './src/dive/race.js'`},
@@ -103,6 +104,40 @@ try{
   assert.ok(outside<.00001&&rms.muted<.00001)
   assert.ok(rms.approach>.02&&rms.return>.02&&rms.waterline>.01)
   assert.ok(rms.coasting>.005&&rms.coasting<rms.jets)
+  // A nearby car can be a lap ahead or behind. Feed the same recorded
+  // pass at all three offsets. Check the actual Web Audio gain targets.
+  const passes=await page.evaluate(()=>{
+    const ctx=new OfflineAudioContext(2,48000,48000)
+    ctx.resume=()=>{}
+    window.AudioContext=function(){return ctx}
+    const audio=new Sound.DiveAudio()
+    audio.start()
+    const frame=window.clip.at(21),p=frame.player
+    const car={...p,id:1,x:p.x+1,vx:0,vertical:0,ghost:0,finishTime:null}
+    frame.cars=[p,car]
+    const gain={}
+    for(const key of ['passing','wake']){
+      const param=audio.cabin[key].gain.gain
+      const target=param.setTargetAtTime.bind(param)
+      param.setTargetAtTime=(v,...rest)=>{
+        gain[key]=v
+        return target(v,...rest)
+      }
+    }
+    const read=offset=>{
+      car.s=p.s+offset
+      audio.update(1/30,frame,0,.8,1)
+      return {...gain}
+    }
+    const result=[8,8+Sound.length,8-Sound.length,80].map(read)
+    audio.dispose()
+    return result
+  })
+  const [same,ahead,behind,far]=passes
+  assert.ok(same.passing>.1&&far.passing===0&&same.wake>far.wake)
+  for(const target of [ahead,behind])for(const key of ['passing','wake'])
+    assert.ok(Math.abs(target[key]-same[key])<1e-9,'lapped '+key)
+
   // Feed fresh interpolated frames, without a road solver. Cross both
   // slipways at 2x, seek into the channel, pause, then seek straight onto
   // the road. A discontinuous camera cut must never invent a splash.

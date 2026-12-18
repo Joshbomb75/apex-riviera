@@ -1,6 +1,7 @@
 // Render one assisted lap in a real WebGL2 context. DEEP=1 requests the
 // current, NIGHT=1 the aurora and SOLO=1 a solo run. WIDTH/PROFILE/MATCH
 // and SHOTS match the flight and orbit tools.
+import {launch,split,merge,gates,landing,hairpin} from '../src/dive/course.js';
 import {chromium} from 'playwright-core';
 import {build} from 'esbuild';
 import {mkdirSync,writeFileSync} from 'node:fs';
@@ -53,12 +54,14 @@ try{
   await page.addScriptTag({content:outputFiles[0].text});
   await page.evaluate(()=>window.ready);
   assert.deepEqual(errors,[]);
+  // Keep distances relative to the same gate, slipway or paved bend.
+  const fork=gates[1].s;
   for(const [name,s,view] of [
     ['grid',0,0],['base',106,1],['seal',184,3],['cover',268,1],['extend',331,1],['ramp',373,0],
-    ['splash',413,1],['entry',462,1],['choice',554,0],['gate',616,1],['fork',716,1],['descent',787,0],
-    ['slot',889,1],['cockpit',925,0],['side',1011,3],['climb',1168,2],['merge',1227,1],
-    ['approach',1418,0],['return',1498,1],['surface',1543,0],['spray',1576,1],
-    ['braking',1626,0],['hairpin',1810,1],['coast',2460,1],['straight',3410,0],['corner',3891,1]
+    ['splash',413,1],['entry',462,1],['choice',554,0],['gate',split-49,1],['fork',split+51,1],['descent',split+122,0],
+    ['slot',fork-91,1],['cockpit',fork-55,0],['side',fork+31,3],['climb',merge-107,2],['merge',merge-48,1],
+    ['approach',landing-92,0],['return',landing-12,1],['surface',landing+33,0],['spray',landing+66,1],
+    ['braking',hairpin-59,0],['hairpin',hairpin+125,1],['coast',hairpin+775,1],['straight',hairpin+1725,0],['corner',hairpin+2206,1]
   ]){
     if(process.env.MATCH&&!new RegExp(process.env.MATCH).test(name))continue;
     const {image,...stats}=await page.evaluate(o=>window.take(o),{s,view});
@@ -70,7 +73,8 @@ try{
     if(name==='seal')assert.ok(stats.canopy>0&&stats.canopy<1&&!stats.air);
     if(name==='cover')assert.ok(stats.covers>0&&stats.covers<1&&!stats.air);
     if(name==='extend')assert.ok(stats.jets>0&&stats.jets<1&&!stats.air);
-    if(s>430&&s<1510)assert.ok(stats.air&&stats.fins===1&&stats.jets===1&&stats.canopy===1);
+    if(s>launch&&s<landing)assert.ok(stats.air&&stats.fins===1&&stats.jets===1&&stats.canopy===1);
+    if(s>landing)assert.ok(!stats.air, name+' must be on the exit road');
     if(name==='cockpit'){
       assert.equal(stats.route,deep?2:1);
       assert.ok(Math.abs(stats.depth-(deep?50:18))<2);
