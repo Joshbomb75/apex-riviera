@@ -87,18 +87,28 @@ try{
     const label=course+' '+lighting,road=variants===roads,changing=lighting==='changing';
     const previous=await recent();
     await click('Race');
-    if(label==='azur dry'||label==='orbit station'){
+    if(label==='azur dry'||label==='orbit station'||label==='dive day'){
+      const viaGarage=label==='dive day';
       await page.locator('#choices button.route').filter({hasText:name}).hover();
       const browsing=await page.evaluate(()=>window.preview);
       assert.equal(browsing.course,course);
-      await page.keyboard.press('g');
+      if(viaGarage){
+        await page.keyboard.press('ArrowDown');
+        assert.equal(await page.textContent('.active:focus'),'Garage');
+        assert.deepEqual(await page.evaluate(()=>window.preview),browsing);
+      }
+      await page.keyboard.press(viaGarage?'Enter':'g');
       await click('Car setup');
       assert.equal(await page.textContent('#sheet strong'),name);
       assert.deepEqual(await page.evaluate(()=>window.preview),browsing);
       await back();
       await click('Chassis');await click('Livery');await click('Done');
-      chassis=(chassis+1)%3;livery++;
+      chassis=(chassis+1)%3;livery=(livery+1)%8;
       assert.ok(await page.locator('button.launch').isDisabled());
+      if(viaGarage){
+        assert.equal(await page.textContent('.active:focus'),'Garage');
+        await page.keyboard.press('ArrowUp');
+      }
       assert.ok((await page.textContent('.route.active')).startsWith(name));
       assert.deepEqual(await page.evaluate(()=>window.preview),{...browsing,chassis,livery});
       assert.equal(await recent(),previous);
@@ -111,9 +121,10 @@ try{
       await page.waitForSelector('#panel.venues[data-ready]');
     }
     for(let n=0;n<4&&await page.getAttribute('#panel','data-condition')!==lighting;n++)await click('Conditions');
-    if(label==='azur golden'||label==='dive aurora'){
+    if(label==='azur golden'||label==='canyon wet'||label==='dive aurora'){
       await click('Garage');await click('Chassis');await click('Livery');await click('Done');
-      chassis=(chassis+1)%3;livery++;
+      assert.equal(await page.textContent('#panel[data-ready] .active:focus'),'Garage');
+      chassis=(chassis+1)%3;livery=(livery+1)%8;
     }
     assert.equal(await page.textContent('#survey strong'),name);
     assert.ok(await page.locator('#panel.venues[data-ready] .launch:enabled').isVisible());
@@ -142,5 +153,12 @@ try{
     assert.deepEqual(errors,[],label);
     starts++;
   }
+  const last=await recent();
+  await page.reload();await page.waitForSelector('#panel.home');
+  assert.equal(await recent(),last);
+  await click('Race');
+  assert.deepEqual(await page.evaluate(()=>window.preview),{course:'dive',lighting:'aurora',chassis,livery});
+  assert.ok(await page.locator('button.launch').isDisabled());
+  assert.deepEqual(errors,[]);
   console.log('Preview and grid agree on',starts,'starts, including three changing forecasts.');
 }finally{await browser.close()}

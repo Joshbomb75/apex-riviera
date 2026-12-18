@@ -60,9 +60,15 @@ export function pickerInput(code,{commands,circuitReady,browseIndex,rightColumn,
   if(!rows.includes(selected))return focus(rows[0]);
   const v=vertical(code),h=horizontal(code);
   if(!circuitReady){
-    // Up/down wrap through circuits. Tab and G/Y can also reach Garage.
-    if(v)focus(circuits.includes(selected)?step(circuits,selected,v):browseIndex);
-    else if(h&&selected>=primary)focus(h<0?garageRow:backRow);
+    // Down visits the bottom pair before wrapping. Up from the pair
+    // restores the preview, including after a pointer or Tab shortcut.
+    if(selected>=primary){
+      if(v)focus(v<0?browseIndex:circuits[0]);
+      else if(h)focus(h<0?garageRow:backRow);
+    }else if(v){
+      // Keep the quick Up shortcut from the first circuit to the last.
+      focus(step(v>0?rows:circuits,selected,v));
+    }
     return;
   }
   if(v){

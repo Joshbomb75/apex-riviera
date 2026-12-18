@@ -46,6 +46,42 @@ test('replays retain pit phases, compound change, hybrid state and wing activati
 
 import {raceMemory,describeCircuit,homeCaption,roadDetails,formats,weekendFormat,launchLabel,discipline} from '../src/raceMenu.js';
 import {courses} from '../src/courseCards.js';
+import {pickerInput,primary,setupRow,garageRow,backRow,formatRow,weatherRow} from '../src/menuFocus.js';
+
+test('Browse reaches Garage below the last circuit without confirming or crossing disabled settings',()=>{
+  const children=Array.from({length:weatherRow+1},(_,i)=>({
+    disabled:[primary,setupRow,formatRow,weatherRow].includes(i)
+  }));
+  for(const [up,down] of [['ArrowUp','ArrowDown'],['KeyW','KeyS']]){
+    let selected=0,browseIndex=0;
+    const focus=i=>{
+      assert.ok(!children[i].disabled);
+      selected=i;
+      if(i<primary)browseIndex=i;
+    };
+    const move=(code,target,preview=target)=>{
+      pickerInput(code,{commands:{children},list:[],selected,browseIndex,circuitReady:false,focus});
+      assert.deepEqual([selected,browseIndex],[target,preview],code);
+    };
+    for(let i=1;i<primary;i++)move(down,i);
+    move(down,garageRow,primary-1);
+    move('ArrowRight',backRow,primary-1);
+    move('ArrowLeft',garageRow,primary-1);
+    move(up,primary-1);
+    move(down,garageRow,primary-1);
+    move(down,0);
+    move(up,primary-1);
+    for(let i=0;i<primary;i++){
+      focus(i);
+      move('ArrowRight',i);
+      focus(garageRow);
+      move(up,i);
+      focus(backRow);
+      move(up,i);
+    }
+  }
+});
+
 test('every discipline starts a Grand Prix independently of pilot guidance',()=>{
   assert.deepEqual(discipline,['Road','Road','Road','Flight','Flight','Zero-G','Dive']);
   for(const [i,id] of courses.entries()){

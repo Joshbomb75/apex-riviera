@@ -41,6 +41,19 @@ try {
   assert.match(await active(),/^Port Azur/);
   assert.ok(await page.locator('button.launch').isDisabled());
   assert.ok(await page.locator('button.customize').isEnabled());
+  // Reach Garage from the last preview without ever confirming a race.
+  for(let i=0;i<7;i++)await page.keyboard.press('ArrowDown');
+  assert.equal(await active(),'Garage');
+  await page.waitForSelector('#panel.venues[data-preview][data-course="dive"][data-live^="dive-"]');
+  assert.ok(await page.locator('button.launch').isDisabled());
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#panel.car[data-course="dive"]');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#panel.venues[data-preview][data-course="dive"]');
+  assert.equal(await active(),'Garage');
+  await page.keyboard.press('ArrowDown');
+  assert.match(await active(),/^Port Azur/);
+  console.log('Windows reached Garage from Browse and kept the Borealis preview.');
   await page.keyboard.press('ArrowDown');
   await page.waitForSelector('#panel.venues[data-live="summit-wet"]');
   await page.keyboard.press('g');
@@ -53,7 +66,10 @@ try {
   await page.waitForSelector('#panel.venues[data-preview][data-live="summit-wet"]');
   assert.match(await active(),/^Col du Vent/);
   assert.ok(await page.locator('button.launch').isDisabled());
-  await page.keyboard.press('Enter');
+  await page.keyboard.down('Enter');
+  await page.keyboard.press('Space');
+  await page.keyboard.up('Enter');
+  assert.ok(await page.locator('#panel.venues[data-ready]').isVisible());
   await page.waitForSelector('#panel.venues[data-ready][data-live="summit-wet"]');
   assert.match(await active(),/^Start/);
   assert.match(await page.textContent('.route[aria-pressed=true]'),/^Col du Vent/);

@@ -312,7 +312,15 @@ try{
     if(report.stressWidth!==width)await page.evaluate(w=>sizeForStress(w),report.stressWidth);
     // Explicit changes before each rapid pass exercise both shared
     // weather settings (all roads, both flights) and independent dive light.
-    // Only the edits may write. The seven subsequent arrows cannot.
+    // Each cycle starts at Borealis. Include the new focus stop on the way
+    // to Port Azur and keep all seven live course checks in both loops.
+    async function passGarage(writes){
+      const frame=await frameStep('ArrowDown');
+      verify(frame,true);
+      assert.equal(frame.course,'dive');
+      assert.equal(frame.writes,writes);
+      assert.equal(await page.locator('#panel[data-preview] .customize.active:focus').count(),1);
+    }
     const fast=new Set();
     for(let pass=0;pass<3;pass++){
       await page.evaluate(pass=>{
@@ -326,6 +334,7 @@ try{
       await settle();
       const before=await sample();
       verify(before);
+      await passGarage(before.writes);
       for(const id of ids){
         const frame=await frameStep('ArrowDown');
         verify(frame,true);
@@ -341,6 +350,7 @@ try{
     const geometry=await page.evaluate(()=>geometryIds());
     await memory(0);
     for(let n=1;n<=Number(CYCLES);n++){
+      await passGarage(ready.writes);
       for(const id of ids){
         const frame=await frameStep('ArrowDown');
         verify(frame,true);

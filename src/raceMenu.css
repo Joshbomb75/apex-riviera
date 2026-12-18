@@ -51,6 +51,7 @@
 #panel.venues .option:last-child{grid-row:9}
 #panel.venues .route i,#panel.venues .option i{font:700 .78rem/1 var(--reg);letter-spacing:.075em;opacity:1;gap:.48rem}
 #panel.venues .route:not(.active) i{color:#b7c8d7}
+#panel.venues .route[data-preview]:not(.active){border-color:#89d4ff;color:#b8e6ff;background:#14354ce8}
 #panel.venues .route[aria-pressed=true]:not(.active){background:#103e43eb;color:var(--a);border-color:var(--a)}
 #panel.venues .route[aria-pressed=true]:not(.active) i{color:inherit}
 #panel.venues .route[aria-pressed=true] i::after{
