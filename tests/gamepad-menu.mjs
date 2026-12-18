@@ -231,6 +231,49 @@ async function checkResume(page,press){
     await page.waitForFunction(()=>window.driver().gear===2&&window.driver().canShift);
     await press(back);
     await page.waitForFunction(()=>window.driver().gear===1);
+    // A held B leaves replay just once. A separate menu choice makes
+    // subsequent Escape presses deliberate, even before the next poll.
+    await page.waitForFunction(()=>window.mix().recorded>.3);
+    await page.keyboard.press('Escape');
+    for(const resample of [false,true]){
+      const trace=await page.evaluate(({back,resample})=>{
+        const pad=window.inputs[1],states=[];
+        const poll=()=>window.pollPad(performance.now());
+        const escape=()=>{
+          for(const type of ['keydown','keyup'])dispatchEvent(new KeyboardEvent(type,{code:'Escape'}));
+          states.push(window.driver().mode);
+        };
+        const click=label=>{
+          Array.from(document.querySelectorAll('#choices button')).find(b=>b.textContent.startsWith(label)).click();
+          if(resample)poll();
+        };
+        click('Instant replay');
+        pad.buttons[back]={pressed:true,value:1};
+        poll();
+        states.push(window.driver().mode);
+        escape();
+        if(window.driver().mode==='pause'){
+          click('Settings');click('Camera & seat');click('Seat position');
+          escape();escape();
+        }
+        pad.buttons[back]={pressed:false,value:0};
+        poll();
+        return states;
+      },{back,resample});
+      assert.deepEqual(trace,['pause','pause','settings','pause'],'Escape after replay and a new choice');
+    }
+    // Start and B can change in opposite directions in one poll. A
+    // release followed by a fresh button needs no extra neutral frame.
+    const handoff=await page.evaluate(back=>{
+      const pad=window.inputs[1],states=[];
+      for(const held of [back,9,-1,9,back]){
+        for(const i of [9,back])pad.buttons[i]={pressed:i===held,value:Number(i===held)};
+        window.pollPad(performance.now());
+        if(held!==-1)states.push([window.driver().mode,window.driver().shift]);
+      }
+      return states;
+    },back);
+    assert.deepEqual(handoff,[['drive',0],['pause',0],['drive',0],['drive',-1]]);
   }
 }
 

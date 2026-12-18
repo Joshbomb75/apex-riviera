@@ -96,9 +96,12 @@ const hint=(...items)=>items.map(([name,...keys])=>'<div>'+keys.map(k=>'<kbd>'+k
 const commands=el('choices');
 const keys=new Set();
 const menuSelectKeys=new Set(),menuSelectPads=new Map();
-const menuBackKeys=new Set(),menuBackPads=new Set();
+const menuBackKeys=new Set(),menuBackPads=new Map(),menuPausePads=new Map();
+// Only a Back action from the pad can have a mirrored Escape. A held
+// level by itself must not block keyboard navigation after a new choice.
+let padBack=false;
 const holdingSelect=()=>menuSelectKeys.size>0||menuSelectPads.size>0;
-const holdingBack=()=>menuBackKeys.size>0||menuBackPads.size>0;
+const holdingPadBack=()=>menuBackPads.size>0||menuPausePads.size>0;
 // A second controller can mirror the first without producing a routed
 // edge. Remember Select and Back separately until released.
 function trackMenuPads(fresh=false){
@@ -109,7 +112,8 @@ function trackMenuPads(fresh=false){
     const current=devices?devices[index]:pad;
     if(!current||current.id!==pad.id||current.connected===false)continue;
     if(current.buttons[button]?.pressed)menuSelectPads.set(key,button);
-    if(current.buttons[1-button]?.pressed||current.buttons[9]?.pressed)menuBackPads.add(key);
+    if(current.buttons[1-button]?.pressed)menuBackPads.set(key,1-button);
+    if(current.buttons[9]?.pressed)menuPausePads.set(key,9);
   }
 }
 // LB also hides the replay HUD. Require a fresh driving press when
@@ -274,6 +278,7 @@ function panel(id,title,sub,options,extra='',note='',which=0){
       pointerFocus();
       // A click and a gamepad press can both arrive between two frames.
       trackMenuPads(true);
+      padBack=false;
       // A detached focus target can outlive the session. Do not retain
       // the original action list on each button.
       clickOption(list[i],e.target);
@@ -1367,7 +1372,8 @@ function toggleTelemetry(){
   settings.hud=true;
   save();
 }
-function press(code){
+function press(code,fromPad=false){
+  padBack=fromPad&&code==='Escape';
   cancelMenuPress();
   routeHover=null;
   scrollPixels=0;
@@ -1445,7 +1451,7 @@ addEventListener('keydown',e=>{
     if(held)return;
   }
   if(e.code==='Escape'||e.code==='KeyP'){
-    const held=holdingBack();
+    const held=menuBackKeys.size>0||padBack&&holdingPadBack();
     menuBackKeys.add(e.code);
     if(held)return;
   }
@@ -1478,6 +1484,8 @@ function lostFocus(){
   menuSelectPads.clear();
   menuBackKeys.clear();
   menuBackPads.clear();
+  menuPausePads.clear();
+  padBack=false;
   wheel.stop(true);
   if(!photo.active)pause();
 }
@@ -1541,17 +1549,17 @@ function readPad(now){
   const hadPad=!!pad;
   pad=sample.pad;
   padState=sample.buttons;
-  // Changing the active pad doesn't release Select on the previous one.
-  for(const [key,button] of menuSelectPads){
-    if(pads.manual&&key!==pads.manual||!pads.states.get(key)?.buttons[button])menuSelectPads.delete(key);
-  }
-  for(const key of menuBackPads){
-    const buttons=pads.states.get(key)?.buttons;
-    if(pads.manual&&key!==pads.manual||!buttons?.[settings.nintendo?0:1]&&!buttons?.[9])menuBackPads.delete(key);
+  // Track the exact physical button across device and layout changes.
+  // Releasing Start and pressing B can happen in a single poll.
+  for(const holds of [menuSelectPads,menuBackPads,menuPausePads]){
+    for(const [key,button] of holds){
+      if(pads.manual&&key!==pads.manual||!pads.states.get(key)?.buttons[button])holds.delete(key);
+    }
   }
   // Check the prior hold before recording new presses. On focus return
   // and reconnect, a held level waits for release without selecting.
-  const held=holdingSelect(),backHeld=holdingBack();
+  const held=holdingSelect(),backHeld=menuBackKeys.size>0||holdingPadBack();
+  if(!holdingPadBack())padBack=false;
   if(menu)trackMenuPads();
   // The first poll after reconnect can report a held LB as a new edge.
   if(menu||!hadPad||sample.disconnected||!padState[4])padRear=false;
@@ -1576,7 +1584,7 @@ function readPad(now){
   if(menu){
     if(sample.active||sample.step)keyRepeat=null;
     // Never route B through the adjustable row's previous-value action.
-    if(b[1]||b[9])press('Escape');
+    if(b[1]||b[9])press('Escape',true);
     else if(b[0]){
       if(!held)press('Enter');
     }
@@ -1585,11 +1593,12 @@ function readPad(now){
     return;
   }
   // Pause takes priority over shifts or D-pad taps from the same poll.
-  if(b[9]){trackMenuPads();press('Escape');return}
+  if(b[9]){trackMenuPads();press('Escape',true);return}
   const map=mode==='film'||mode==='skyReplay'?{0:'Enter',1:'Escape',2:'Space',3:'KeyC',4:'KeyH',5:'KeyF',14:'ArrowLeft',15:'ArrowRight'}:{0:'KeyE',1:'KeyQ',2:'KeyR',3:'KeyC',12:'KeyV',13:'KeyT',14:'KeyH',15:'KeyX'};
   const sourceMode=mode;
   for(const [n,code] of Object.entries(map))if(b[n]){
-    press(code);
+    if(code==='Escape')trackMenuPads();
+    press(code,true);
     if(mode!==sourceMode)break;
   }
 }
