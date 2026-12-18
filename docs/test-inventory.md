@@ -19,6 +19,7 @@ Every row runs in `npm test` locally and in the **regression** job of Security C
 
 | Regression risk | Test modules |
 | --- | --- |
+| Road landmarks hide the next turn, move during replay or disrupt the original scenery | [promenade](../tests/promenade.mjs), [village](../tests/village.mjs), [sail](../tests/sail.mjs) |
 | Legacy or corrupt saves overwrite progress, settings or backups | [saves](../tests/saves.mjs), [driver-profile](../tests/driver-profile.mjs), [guidance](../tests/guidance.mjs) |
 | A changed field or assistance setting admits the wrong ghost, record or Tour result | [field-records](../tests/field-records.mjs), [assist-history](../tests/assist-history.mjs), [approach](../tests/approach.mjs) |
 | Conflicting bindings, diagonal jitter, repeated Select after reconnect or regaining focus or a menu showing the wrong event, field or weather | [controls](../tests/controls.mjs), [gamepads](../tests/gamepads.mjs), [paddock-unit](../tests/paddock-unit.mjs) |

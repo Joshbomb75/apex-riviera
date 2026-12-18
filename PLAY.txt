@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 4.16.1 | Offline
+Windows x64 | 4.16.2 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -220,6 +220,11 @@ line stays hidden in qualifying, races, replays and the rear view.
   Red double bars     Brake before the bend. Ease off as you turn.
   Amber diamonds      Coast or balance the throttle to hold speed.
   Mint chevrons       Feed in power as you straighten the wheel.
+
+To learn a corner, pick a landmark on the approach. Turn the line
+off and aim for the same exit. Compare laps in the same weather,
+on the same tyres. Leave more room when it's wet. In Sirocco Park,
+prepare for turn 4 while you're still turning through turn 3.
 
 Look ahead to the next change of shape. Follow a clean flying lap
 before chasing a time. A standing start can need less braking.

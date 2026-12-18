@@ -2,6 +2,7 @@
 // independent seed keeps vegetation, chalets and track lighting repeatable.
 import * as T from 'three'
 import {alpineClouds} from './highlands.js'
+import {village,mountainStandard,flowerBox} from './village.js'
 
 const V=(...v)=>new T.Vector3(...v)
 const {sin,cos,PI,floor,abs,min,max}=Math
@@ -138,6 +139,10 @@ function viaduct(w,stone){
       const p=(dx,h,d=3)=>V(x+dx,h,z+d*s)
       face(p(-2,-4),p(2,-4),p(2,deck),p(-2,deck),0xddd3c1)
       face(p(-2.64,-4,3.96),p(2.64,-4,3.96),p(1.66,spring,3.36),p(-1.66,spring,3.36),0xe2d4b8)
+      if(s===1&&abs(x)<60){
+        mountainStandard(b,(dx,h,d)=>p(dx,20.56+h,4.78+d))
+        flowerBox(b,(dx,d,h)=>p(dx,10.22+h,3.17+d))
+      }
       const edge=s*2
       wall.quad(V(x+edge,-4,z-3.5),V(x+edge,-4,z+3.5),V(x+edge,spring,z+3.5),V(x+edge,spring,z-3.5),0xafa798,0,0,.75,2.48)
       for(const v of [-1,1])b.quad(p(v*2.64,-4,3.96),p(v*2.64,-4,3),p(v*1.66,spring,3),p(v*1.66,spring,3.36),granite)
@@ -373,6 +378,10 @@ function cuttings(w,stone){
         if(k%3===0)b.pole(join(a,.87),join(d,.12),.028,iron)
         const catchment=w.batch(a.bay.x,a.bay.z,net,687,false)
         catchment.quad(a.post,d.post,d.tip,a.tip,0xe8ecf4,0,0,4,2)
+        if(k%5===2&&min(a.h,d.h)>4&&a.s<3600){
+          const base=min(a.h,d.h)-1.61
+          flowerBox(b,(x,out,y)=>a.at(15.62-out,base+y).lerp(d.at(15.62-out,base+y),.5+x/5))
+        }
         if(k%5===1){
           const p=over(a,15.48,-.87)
           b.pole(over(a,15.6,-.93),over(a,15.21,-.93),.189,iron,6)
@@ -398,4 +407,5 @@ export function alpineDetail(w){
   const stone=stonework(w)
   viaduct(w,stone)
   cuttings(w,stone)
+  village(w,stone)
 }

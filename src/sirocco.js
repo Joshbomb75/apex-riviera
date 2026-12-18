@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {windSail} from './sail.js'
 
 const {sin,cos,PI,min,max,abs,sign}=Math
 const tau=2*PI
@@ -272,6 +273,7 @@ function pavilion(w,glass,s,side,count){
 }
 
 export function siroccoDetail(w){
+  windSail(w)
   const glass=curtainWall(w)
   resort(w,glass)
   for(const [s,side,count] of [
