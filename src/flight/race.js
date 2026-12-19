@@ -127,12 +127,17 @@ function fly(c, dt, steer, pitch, race, pilot) {
     // the course plane before adding velocity damping or route guidance.
     const side=cos(c.bank), up=sin(c.bank)
     const right=side*steer-up*pitch, climb=up*steer+side*pitch
-    // Lift already turns with the wing. Taper the extra coupling as
-    // vertical support falls in steep banks. Keep less on the elevator
-    // so sustained turns don't cost the pilot too much height.
+    // Lift already turns with the wing. Ease the extra coupling as
+    // sideways and vertical speed build, especially on the elevator
+    // where sustained corrections can cost too much height.
+    const across=v*cos(c.climb)*sin(c.heading)
+    const motion=across**4+c.vertical**4
+    const effort=steer*steer+pitch*pitch
     const support=side*side
-    steer=bankedAxis(steer,.10*support*(right-steer))
-    pitch=bankedAxis(pitch,.02*support*(climb-pitch))
+    const rollWeight=support/sqrt(1+effort*(1+motion/64))
+    const pitchWeight=support/sqrt(1+effort*(1+motion/9))
+    steer=bankedAxis(steer,.10*rollWeight*(right-steer))
+    pitch=bankedAxis(pitch,.02*pitchWeight*(climb-pitch))
   }
   const {ax,ay} = guidance(c,steer,pitch,race.route,blend)
   const flow=airflow(c,race)

@@ -24,6 +24,8 @@ Every row runs in `npm test` locally and in the **regression** job of Security C
 | A changed field or assistance setting admits the wrong ghost, record or Tour result | [field-records](../tests/field-records.mjs), [assist-history](../tests/assist-history.mjs), [approach](../tests/approach.mjs) |
 | Conflicting bindings, diagonal jitter, repeated Select after reconnect or regaining focus or a menu showing the wrong event, field or weather | [controls](../tests/controls.mjs), [gamepads](../tests/gamepads.mjs), [paddock-unit](../tests/paddock-unit.mjs) |
 | A stale image, camera jump, second car or leaked Garage model during rapid changes | [menu-continuity](../tests/menu-continuity.mjs), [preview-images](../tests/preview-images.mjs), [preview-poses](../tests/preview-poses.mjs), [garage](../tests/garage.mjs) |
+| Banked flight loses pitch or yaw response, recovery or approach override | [banked-flight](../tests/banked-flight.mjs) |
+| Returning to circuit selection shows the wrong vehicle or folded wings | [preview-return](../tests/preview-return.mjs) |
 | Held arrows, remapped controls or shifts cross into a new role | [pilot-arrows](../tests/pilot-arrows.mjs) |
 | Display conversion changes a limit or alters speed and record data | [speed-units](../tests/speed-units.mjs) |
 | Wrong landmark, opening fanfare length or camera jump at handoff | [opening](../tests/opening.mjs) |
