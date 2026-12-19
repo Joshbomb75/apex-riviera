@@ -1754,6 +1754,13 @@ function soundtrack(){
   if(mode==='film')return filmAudio(film);
   return 'off';
 }
+function drawPicker(dt){
+  const live=g.preview.draw(clock,dt,()=>g.draw(dt,clock,session.race,session.lap,true,false),!inPicker(mode));
+  const {dataset}=el('panel');
+  if(live&&inPicker(mode)){
+    if(dataset.live!==live)dataset.live=live;
+  }else delete dataset.live;
+}
 function loop(now){
   if(graphicsLost())return;
   music.update(soundtrack(),settings,flight.active?flight.course:settings.venue);
@@ -1867,11 +1874,7 @@ function loop(now){
   }
   if(g?.preview&&(inPicker(mode)||menuScene(mode)&&g.preview.returning)){
     clock+=dt;
-    const live=g.preview.draw(clock,dt,()=>g.draw(dt,clock,session.race,session.lap,true,false),!inPicker(mode));
-    const {dataset}=el('panel');
-    if(live&&inPicker(mode)){
-      if(dataset.live!==live)dataset.live=live;
-    }else delete dataset.live;
+    drawPicker(dt);
     requestAnimationFrame(loop);
     return;
   }
@@ -1952,9 +1955,12 @@ const flightOptions={exitChoice,playFilm,settings,key,panel,keys,readInput:pilot
           g=createGraphics(canvas,settings);
           pendingWeather=false;
           hud=createHud(g.track);
+          await g.preview?.prepareReturn?.(flight.course,flight.summary(flight.course).lighting);
+          if(graphicsLost())return;
           home();
         }
         await ready(canvas);
+        if(returning&&inPicker(mode)&&g.preview)drawPicker(0);
         el('loading').hidden=true;
         last=performance.now();
         if(document.hidden)pause();

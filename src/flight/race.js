@@ -109,10 +109,31 @@ function guidance(c, steer, pitch, {distance,reference,landing,touchdown}, blend
   }
 }
 
-function fly(c, dt, steer, pitch, race) {
+// Independent wheel and paddle inputs can both reach full travel.
+// Ease the added deflection into the stop without flattening the last
+// part of the axis. The two branches meet with equal value and slope.
+function bankedAxis(axis,delta) {
+  const sign=Math.sign(delta), room=1-sign*axis
+  if (2*abs(delta)<=room) return axis+delta
+  return sign*(1-room*room/(4*abs(delta)))
+}
+
+function fly(c, dt, steer, pitch, race, pilot) {
   const v = c.speed
   const {distance,gates,landing}=race.route
   const blend=approachBlend(race,c,distance(c.s),gates,landing,{steer,pitch})
+  if (pilot) {
+    // Positive roll raises the right wing. Project the pilot axes onto
+    // the course plane before adding velocity damping or route guidance.
+    const side=cos(c.bank), up=sin(c.bank)
+    const right=side*steer-up*pitch, climb=up*steer+side*pitch
+    // Lift already turns with the wing. Taper the extra coupling as
+    // vertical support falls in steep banks. Keep less on the elevator
+    // so sustained turns don't cost the pilot too much height.
+    const support=side*side
+    steer=bankedAxis(steer,.10*support*(right-steer))
+    pitch=bankedAxis(pitch,.02*support*(climb-pitch))
+  }
   const {ax,ay} = guidance(c,steer,pitch,race.route,blend)
   const flow=airflow(c,race)
   // Point-mass flight in velocity coordinates. Lift is perpendicular to
@@ -440,7 +461,7 @@ export class CanyonRace {
     c.throttle = smooth(c.throttle,throttle*(1-brake),12,dt)
     c.brake = smooth(c.brake,brake,15,dt)
     const before = distance(c.s), x = c.x, y = c.y
-    fly(c,dt,bot ? 0 : input.steer,bot ? 0 : input.pitch,this)
+    fly(c,dt,bot ? 0 : input.steer,bot ? 0 : input.pitch,this,!bot&&input.pilot)
     const p = distance(c.s)
     const gate = gates[c.gates]
     if (gate && p >= gate.s) {
@@ -502,6 +523,9 @@ export class CanyonRace {
   tick(dt, controls={}) {
     if (!(dt>0) || this.finishTime!==null) return
     const input = drivingInput(this,controls)
+    // flightInput supplies a stick sample for every live device, even
+    // keyboard and wheel. Scripted velocity targets stay in course axes.
+    input.pilot = 'stick' in controls
     if (this.countdown>0) {
       this.countdown = max(0,this.countdown-dt)
       if (this.countdown<1e-8) this.countdown = 0

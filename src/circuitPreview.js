@@ -25,7 +25,7 @@ export function previewImages(load,onReady){
     }
     const slot={key};
     slots.set(id,slot);
-    load(key).then(texture=>{
+    slot.ready=load(key).then(texture=>{
       if(slots.get(id)!==slot){texture.dispose();return}
       slot.texture=texture;
       onReady?.(id,slot);
@@ -207,7 +207,7 @@ function stage(renderer,world,settings){
     // can delete the programs in the same batch on parallel shader drivers.
     renderer.getContext().flush();
   }
-  function draw(selection,time,dt,still,home,road){
+  function draw(selection,time,dt,still,home,road,initial){
     scene.environment=world.environment;
     const layers=blend.advance(selection,still?blendSeconds:dt);
     camera.aspect=innerWidth/innerHeight;
@@ -235,7 +235,7 @@ function stage(renderer,world,settings){
       scene.environmentIntensity+=weight*source.env;
       if(lighting==='wet')rainfall+=weight;
     }
-    car.update(road?.id??selection.id,road?.lighting??selection.lighting,time,dt,still,home);
+    car.update(road?.id??selection.id,road?.lighting??selection.lighting,time,initial?undefined:dt,still,home);
     rain.visible=rainfall>0;
     if(rain.visible)rain.update({dt,t:time,camera,quality:settings.quality,menu:true,race:{surface:{rain:rainfall}}});
     grid.capture(home);
@@ -305,6 +305,13 @@ export function circuitPreview(renderer,scene,settings,homeKey){
     backlog.set(id,lighting);
     schedule();
   }
+  // Rebuilding Home after a special race creates a new grid, but that
+  // grid has never been shown. Start directly on the selected panorama.
+  let initial=false;
+  function prepareReturn(id,lighting){
+    initial=true;
+    return images.request(id,lighting).ready;
+  }
   function select(id,lighting){
     if(failed)clear();
     priority=id;
@@ -324,6 +331,12 @@ export function circuitPreview(renderer,scene,settings,homeKey){
     const still=reducedMotion();
     const time=still?0:t;
     const ready=onRoad||selection.slot.texture;
+    // The player may change selection before a replacement plate decodes.
+    // Keep the selected poster until the first live frame can take over.
+    if(initial&&!ready)return null;
+    const first=initial;
+    initial=false;
+    if(first&&!onRoad)home=0;
     if(ready&&!onRoad)current=selection;
     // A late decode leaves the last view and its camera running.
     const target=ready?!!onRoad:!current;
@@ -341,7 +354,7 @@ export function circuitPreview(renderer,scene,settings,homeKey){
     }
     try{
       const [id,lighting]=onRoad?key.split('-'):[];
-      const settled=ensure().draw(current,time,dt,still,mix,onRoad?{id,lighting}:null);
+      const settled=ensure().draw(current,time,dt,still,mix,onRoad?{id,lighting}:null,first);
       return ready&&settled&&!mix?current.key:'pending';
     }catch(error){
       console.warn('Circuit preview unavailable',error);
@@ -355,13 +368,13 @@ export function circuitPreview(renderer,scene,settings,homeKey){
     idle=undefined;
     backlog.clear();uploads.clear();prepared.clear();priority=null;
     selection=current=null;
-    failed=false;home=1;
+    initial=false;failed=false;home=1;
     view?.dispose();
     view=null;
     images.clear();
   }
-  return {select,draw,clear,warm,preload:warm,warmGarage:()=>view?.warmGarage(),
+  return {select,draw,clear,warm,prepareReturn,preload:warm,warmGarage:()=>view?.warmGarage(),
     get offGrid(){return !!current&&home===0},
-    get returning(){return !!current}
+    get returning(){return !!current||initial}
   };
 }
