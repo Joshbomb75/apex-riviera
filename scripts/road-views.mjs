@@ -7,8 +7,8 @@ import {chromium} from 'playwright-core';
 import {mkdirSync,writeFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 
-// Distance in metres. Look back toward the marina, chalet and copper arches.
-const positions={azur:135,summit:175,dune:459};
+// Distance in metres. Look back toward the quay, viaduct and sail.
+const positions={azur:144,summit:374,dune:2087};
 const out=process.env.SHOTS||'media/preview';
 mkdirSync(out,{recursive:true});
 const {outputFiles}=await build({stdin:{resolveDir:process.cwd(),contents:`

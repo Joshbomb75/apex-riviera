@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 4.16.0 | Offline
+Windows x64 | 4.16.2 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -55,16 +55,20 @@ RACE
 All seven circuits offer Grand Prix. Road, Flight, Zero-G and Dive tell
 you what to expect on each lap. Choose Race and use Up / Down or hover
 to preview a circuit. Click or press Enter / A to confirm. A green check
-marks your choice. Press again to drive, or move Right from Start
-to Race setup. Up and Down move through the available choices. Left
-and Right on a value change it. Esc, B or Back returns to the chosen
-circuit. Press Back again to go Home.
+marks your choice. Release Select before pressing again to drive.
+Move Right from Start to Race setup. Up and Down move through the
+available choices. Left and Right change a value. Esc, B or Back
+returns to the chosen circuit. Press Back again to go Home.
 
-Open Garage with G, Y or the Garage button before or after confirming.
-You can change paint, chassis and setup against the circuit you see.
-G or Y while browsing returns to your preview. After confirmation,
-G or Y returns to Garage on the same circuit. Down from Garage moves
-to Start. Selecting the Garage button always returns to that button.
+Before confirming, press Down past Borealis Sound to reach Garage.
+Holding Down stops there. Right moves to Back. Up from either button
+returns to your preview. A fresh Down wraps to Port Azur. You can also
+scroll with the mouse wheel while browsing. It stops at each end.
+
+G or Y opens Garage directly from any preview. Change your paint,
+chassis or setup and return to the same circuit. If you selected
+the Garage button, you return to that button. After confirmation,
+both routes return to Garage and Down moves to Start.
 
 On roads, Format switches between Grand Prix and Time trial. Choose
 Race setup > Sessions for one weekend, or Series > Championship on
@@ -216,6 +220,11 @@ line stays hidden in qualifying, races, replays and the rear view.
   Red double bars     Brake before the bend. Ease off as you turn.
   Amber diamonds      Coast or balance the throttle to hold speed.
   Mint chevrons       Feed in power as you straighten the wheel.
+
+To learn a corner, pick a landmark on the approach. Turn the line
+off and aim for the same exit. Compare laps in the same weather,
+on the same tyres. Leave more room when it's wet. In Sirocco Park,
+prepare for turn 4 while you're still turning through turn 3.
 
 Look ahead to the next change of shape. Follow a clean flying lap
 before chasing a time. A standing start can need less braking.

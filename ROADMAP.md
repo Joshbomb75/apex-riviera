@@ -4,7 +4,11 @@ The [studio development plan](docs/plan/README.md) explores how to build and tes
 
 ## Release plan
 
-[4.16.0](releases/4.16.0.md) is the stable Windows release. It includes both redesigned circuits below. The [studio plan](docs/plan/Apex-Riviera-Development-Plan.md#p13) pairs the next offline menu work with a separate [two-PC connection trial](docs/plan/Apex-Riviera-Development-Plan.md#p14). The public game remains offline.
+[4.16.2](releases/4.16.2.md) is the stable Windows release. It brings new landmarks to three road circuits and lets you visit Garage before choosing a course. The public game remains offline. The [two-PC connection trial](docs/plan/Apex-Riviera-Development-Plan.md#p14) is separate.
+
+**[4.16.2 Brake by the scenery](docs/playtests/4.16.2.md).** Learn the harbour turn, the alpine descent and the entrance to the desert infield using the scenery. Repeat in the rain and in traffic. Keep all three layouts, handling, times and ghosts intact.
+
+**[4.16.1 Choosing a race](docs/playtests/4.16.1.md).** Browse down to Garage before choosing a circuit. Keep the preview visible, change paint and return to the same course. Ask a new driver and a returning driver to try the four tasks without hints. A race should start only after a separate press.
 
 **[4.16.0 Borealis Sound](docs/playtests/4.16.0.md).** The Narrows layout links three bends under the ice. Turn in early on the shallow line or use the deep current to set up a pass before the merge. The original dive, times and ghosts stay with the earlier layout.
 

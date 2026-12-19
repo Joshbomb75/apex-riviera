@@ -21,6 +21,8 @@ window.checkButtonText=()=>{
   return [button.textContent,button.querySelectorAll('b,strong').length];
 };
 window.pollPad=readPad;
+window.driver=()=>({mode,shift,gear:session.player.gear,canShift:!session.player.shiftTime,
+  green:mode==='drive'&&settings.manual&&session.countdown<=0});
 window.mix=()=>({
   scene:music.current?.scene??'off', fading:music.fading.length,
   volume:audio.output?.gain.value, recorded:recording?.end
@@ -93,6 +95,185 @@ async function cycleGraphics(page){
     },device);
     assert.deepEqual(taps,[1,0,4,3,2,3,4,0,1,2].map(i=>'Preset'+tiers[i]),device+' taps');
     assert.deepEqual(changes,[1,0,4,3,4,0,1,2].map((v,i)=>[[1,25,35,45][i%4],'Preset'+tiers[v]]),device+' repeat and reversal');
+  }
+}
+
+// Both layouts can report one press through two receivers or an Enter
+// mapping. Check the actual Ready screen and its normal release path.
+async function checkSelectOverlap(page,button){
+  const ready=page.locator('#panel.venues[data-ready]:not([hidden]) .launch.active:focus');
+  for(const step of ['staggered','simultaneous','disconnect','reconnect','pad blur','key blur','key tap','route click']){
+    await page.evaluate(({step,button})=>{
+      const [one,two]=window.inputs;
+      const hold=(pad,pressed=true)=>pad.buttons[button]={pressed,value:Number(pressed)};
+      const poll=()=>window.pollPad(performance.now());
+      const key=(type,repeat=false)=>dispatchEvent(new KeyboardEvent(type,{code:'Enter',repeat}));
+      const refocus=()=>{dispatchEvent(new Event('blur'));dispatchEvent(new Event('focus'))};
+      if(step==='key blur'){
+        key('keydown');refocus();key('keydown',true);
+      }else if(step==='key tap'||step==='route click'){
+        // No frame intervenes between confirmation and the A press.
+        if(step==='key tap')key('keydown');
+        hold(one);
+        if(step==='key tap')key('keyup');
+        else document.querySelector('button.route.active').click();
+        poll();
+      }else{
+        hold(one);
+        if(step==='simultaneous')hold(two);
+        poll();
+        if(step==='pad blur')refocus();
+        else if(step==='reconnect'){
+          one.connected=false;poll();one.connected=true;poll();
+        }else{
+          hold(two);poll();
+          if(step==='disconnect')one.connected=false;
+          else hold(one,false);
+          poll();
+        }
+      }
+    },{step,button});
+    assert.equal(await ready.count(),1,step+' confirmation');
+    await page.keyboard.press('Space');
+    assert.equal(await ready.count(),1,step+' plus Space');
+    await page.locator('button.launch').click();
+    assert.equal(await ready.count(),1,step+' plus click');
+    await page.evaluate(button=>{
+      for(const pad of window.inputs){
+        pad.connected=true;
+        pad.buttons[button]={pressed:false,value:0};
+      }
+      window.pollPad(performance.now());
+      dispatchEvent(new KeyboardEvent('keyup',{code:'Enter'}));
+    },button);
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#panel[data-preview] .route.active:focus').count(),1,step+' Back');
+    await page.keyboard.press('Enter');
+    assert.equal(await ready.count(),1,step+' fresh press');
+    await page.keyboard.press('Escape');
+  }
+  // A mapped Select on Race setup must not also start Grand Prix.
+  // Keep the same guard after losing focus while entering setup.
+  for(const blur of [false,true]){
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('ArrowRight');
+    await page.evaluate(({button,blur})=>{
+      const pad=window.inputs[0];
+      const key=type=>dispatchEvent(new KeyboardEvent(type,{code:'Enter'}));
+      if(!blur)key('keydown');
+      pad.buttons[button]={pressed:true,value:1};
+      if(!blur)key('keyup');
+      window.pollPad(performance.now());
+      if(blur){
+        dispatchEvent(new Event('blur'));dispatchEvent(new Event('focus'));
+        key('keydown');key('keyup');
+      }
+      pad.buttons[button]={pressed:false,value:0};
+      window.pollPad(performance.now());
+    },{button,blur});
+    assert.equal(await page.locator('#panel.raceSetup:not([hidden]) button.active:focus').count(),1);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+  }
+}
+
+// A keyboard mapping or click can complete before the next pad poll.
+// Exercise a real Manual grid and verify the next gear after release.
+async function checkResume(page,press){
+  for(const nintendo of [false,true]){
+    const select=Number(nintendo),back=1-select;
+    await page.evaluate(nintendo=>{
+      const save=JSON.parse(localStorage.getItem('riviera-08'));
+      Object.assign(save.settings,{nintendo,manual:true,assist:false,wet:false,films:true});
+      localStorage.setItem('riviera-08',JSON.stringify(save));
+    },nintendo);
+    await page.reload();
+    await page.waitForSelector('#panel.home');
+    await page.keyboard.press('Enter');
+    await press(15); // Route driving to pad 2 before the grid locks the active controller.
+    await page.keyboard.press('Enter');
+    assert.equal(await page.locator('#panel[data-ready] .launch.active:focus').count(),1);
+    const overlap=(code,button)=>page.evaluate(({code,button})=>{
+      const pad=window.inputs[1];
+      if(code!=='click')dispatchEvent(new KeyboardEvent('keydown',{code}));
+      pad.buttons[button]={pressed:true,value:1};
+      if(code==='click')document.querySelector('button.active:focus').click();
+      else dispatchEvent(new KeyboardEvent('keyup',{code}));
+      window.pollPad(performance.now());
+      const {mode,shift}=window.driver();
+      pad.buttons[button]={pressed:false,value:0};
+      window.pollPad(performance.now());
+      return [mode,shift];
+    },{code,button});
+    assert.deepEqual(await overlap('Enter',select),['film',0],'A duplicate must not skip the opening');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>window.driver().green);
+    for(const [code,button] of [['Escape',back],['Escape',9],['Enter',select],['click',select]]){
+      await page.keyboard.press('Escape');
+      assert.equal(await page.locator('#panel.pause:not([hidden]) .active:focus').textContent(),'Resume');
+      assert.deepEqual(await overlap(code,button),['drive',0],code+' and '+button);
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      assert.equal(await page.evaluate(()=>window.driver().gear),1);
+    }
+    // A mirrored Escape arriving after the physical Pause must not resume.
+    const paused=await page.evaluate(()=>{
+      const pad=window.inputs[1];
+      pad.buttons[9]={pressed:true,value:1};
+      window.pollPad(performance.now());
+      for(const type of ['keydown','keyup'])dispatchEvent(new KeyboardEvent(type,{code:'Escape'}));
+      pad.buttons[9]={pressed:false,value:0};
+      window.pollPad(performance.now());
+      return window.driver().mode;
+    });
+    assert.equal(paused,'pause');
+    await page.keyboard.press('Escape');
+    await press(select);
+    await page.waitForFunction(()=>window.driver().gear===2&&window.driver().canShift);
+    await press(back);
+    await page.waitForFunction(()=>window.driver().gear===1);
+    // A held B leaves replay just once. A separate menu choice makes
+    // subsequent Escape presses deliberate, even before the next poll.
+    await page.waitForFunction(()=>window.mix().recorded>.3);
+    await page.keyboard.press('Escape');
+    for(const resample of [false,true]){
+      const trace=await page.evaluate(({back,resample})=>{
+        const pad=window.inputs[1],states=[];
+        const poll=()=>window.pollPad(performance.now());
+        const escape=()=>{
+          for(const type of ['keydown','keyup'])dispatchEvent(new KeyboardEvent(type,{code:'Escape'}));
+          states.push(window.driver().mode);
+        };
+        const click=label=>{
+          Array.from(document.querySelectorAll('#choices button')).find(b=>b.textContent.startsWith(label)).click();
+          if(resample)poll();
+        };
+        click('Instant replay');
+        pad.buttons[back]={pressed:true,value:1};
+        poll();
+        states.push(window.driver().mode);
+        escape();
+        if(window.driver().mode==='pause'){
+          click('Settings');click('Camera & seat');click('Seat position');
+          escape();escape();
+        }
+        pad.buttons[back]={pressed:false,value:0};
+        poll();
+        return states;
+      },{back,resample});
+      assert.deepEqual(trace,['pause','pause','settings','pause'],'Escape after replay and a new choice');
+    }
+    // Start and B can change in opposite directions in one poll. A
+    // release followed by a fresh button needs no extra neutral frame.
+    const handoff=await page.evaluate(back=>{
+      const pad=window.inputs[1],states=[];
+      for(const held of [back,9,-1,9,back]){
+        for(const i of [9,back])pad.buttons[i]={pressed:i===held,value:Number(i===held)};
+        window.pollPad(performance.now());
+        if(held!==-1)states.push([window.driver().mode,window.driver().shift]);
+      }
+      return states;
+    },back);
+    assert.deepEqual(handoff,[['drive',0],['pause',0],['drive',0],['drive',-1]]);
   }
 }
 
@@ -267,7 +448,7 @@ try{
   await click('Layout');await press(0);await page.waitForSelector('#panel.settings');
   // With Nintendo labels the physical west button is Y, south is B.
   await press(0);await page.waitForSelector('#panel.home');
-  await click('Race');await press(13);
+  await click('Race');await checkSelectOverlap(page,1);await press(13);
   assert.match(await active(),/^Col du Vent/);
   assert.match(await page.textContent('#footer'),/Y Garage/);
   await press(2);await page.waitForSelector('#panel.car');
@@ -310,6 +491,72 @@ try{
       return set.call(this,key,value);
     };
   });
+  await checkSelectOverlap(page,0);
+  // A pad may send a key at the same time. Until both are released,
+  // overlapping Select inputs cannot turn confirmation into a launch.
+  for(const order of ['pad first','key first','two keys','pad switch']){
+    if(order==='pad first'||order==='pad switch')await input([0,0],[0]);
+    if(order==='pad switch'){
+      // Take control with the other stick, keeping the original A down.
+      await page.evaluate(()=>{
+        const p=window.inputs[0];
+        p.axes=[-1,0];window.pollPad(performance.now());
+        p.axes=[0,0];window.pollPad(performance.now()+16);
+      });
+    }
+    await page.keyboard.down('Enter');
+    if(order==='key first')await input([0,0],[0]);
+    if(order==='two keys')await page.keyboard.down('Space');
+    await checkPhase('Port Azur',true);await assertStart();
+    await page.keyboard.up('Enter');
+    await page.locator('button.launch').click();
+    await checkPhase('Port Azur',true);await assertStart();
+    if(order==='two keys')await page.keyboard.up('Space');
+    else await input();
+    await page.keyboard.press('Escape');await checkPhase('Port Azur');
+  }
+  // A held Down should reach Garage but never skip past it or confirm.
+  // Try both pad controls and keyboard repeats, then reconnect holding A.
+  for(const device of ['D-pad','Stick','Keyboard']){
+    await page.keyboard.press('End');await checkPhase('Borealis Sound');
+    const trace=await page.evaluate(device=>{
+      const p=window.inputs[1],rows=[];
+      let now=performance.now();
+      const poll=(frame,held)=>{
+        now+=500;
+        if(device==='Keyboard'){
+          const e=new KeyboardEvent(held?'keydown':'keyup',{code:'ArrowDown',repeat:held&&frame>0});
+          Object.defineProperty(e,'timeStamp',{value:now});
+          dispatchEvent(e);
+        }else{
+          if(device==='Stick')p.axes=held?[.66,.82]:[0,0];
+          else p.buttons[13]={value:Number(held),pressed:held};
+          window.pollPad(now);
+        }
+        rows.push(document.querySelector('#panel.venues[data-preview] button.active:focus')?.textContent);
+      };
+      for(let frame=0;frame<4;frame++)poll(frame,frame<3);
+      p.connected=false;
+      window.pollPad(now+=16);
+      p.connected=true;
+      for(const held of [true,true,false]){
+        p.buttons[0]={value:Number(held),pressed:held};
+        window.pollPad(now+=16);
+        rows.push(document.querySelector('#panel.venues[data-preview] button.active:focus')?.textContent);
+      }
+      return rows;
+    },device);
+    assert.deepEqual(trace,Array(7).fill('Garage'),device);
+    await press(15);assert.equal(await active(),'Back');
+    await press(14);assert.equal(await active(),'Garage');
+    await hold(0);assert.match(await active(),/^Chassis/);
+    await hold(1);assert.equal(await active(),'Garage');
+    assert.equal(await page.textContent('#survey strong'),'Borealis Sound');
+    assert.ok(await page.locator('button.launch').isDisabled());
+    await press(12);await checkPhase('Borealis Sound');
+    await press(13);assert.equal(await active(),'Garage');
+    await press(13);await checkPhase('Port Azur');
+  }
   for(const [i,name] of names.entries()){
     assert.ok(buttons[i].startsWith(name));
     await checkPhase('Port Azur');
@@ -498,6 +745,7 @@ try{
   await page.waitForSelector('#panel.home');
   await click('Settings');await click('Graphics');
   await checkGraphics(page,4,8);
+  await checkResume(page,press);
   assert.deepEqual(errors,[]);
   console.log('Silent menus and Pause, saved music choices, dual pads, vibration, previews, intro, lights and replay passed.');
 }finally{await browser.close()}

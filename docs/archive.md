@@ -4,6 +4,12 @@
 
 The controls, menu names and images below describe the builds in which they appeared. For the current controls, see [PLAY.txt](../PLAY.txt).
 
+## [4.16.2 · Brake by the scenery](../releases/4.16.2.md)
+
+Use the harbour wall at Port Azur, the château at Col du Vent and the sail at Sirocco Park to learn when to lift. Scroll to Garage before choosing a circuit and return to the same preview. The routes and record classes are unchanged.
+
+[Windows release and checksum](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.16.2) · [Security checks](../releases/checks/4.16.2.md)
+
 ## [4.16.0 · The Narrows and Earthrise Arc](../releases/4.16.0.md)
 
 Turn early for the shallow passage at Borealis Sound or dive into the current to challenge a rival at the merge. At Earthrise, feather the jets through five bends and line up with the docking rail. Both layouts have separate records. Keep 4.14.0 in its own folder to revisit the original routes.

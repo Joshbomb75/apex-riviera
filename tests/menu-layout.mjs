@@ -171,11 +171,20 @@ try{
    assert.equal(await page.locator('#choices button[aria-pressed]').count(),7)
    await shot('browse')
    if(width===1280){
-     // Up and Down still wrap through the courses. Garage is available
-     // before confirmation without enabling Start or the race settings.
+     // Up still jumps to the last course. Down visits Garage before
+     // wrapping. The bottom pair must leave the preview unconfirmed.
      await key('ArrowRight');await active('Port Azur');await preview('Port Azur',false)
      await key('ArrowUp');await active('Borealis Sound')
-     await key('ArrowDown');await active('Port Azur')
+     await key('ArrowDown');await active('Garage');await preview('Borealis Sound',false)
+     assert.match(await page.textContent('.route[data-preview]'),/^Borealis Sound/)
+     assert.match(await page.textContent('#note'),/Up.*Borealis Sound/)
+     await shot('browse-garage')
+     await hold('Enter');await active('Chassis')
+     await click('Car setup');assert.equal(await page.textContent('#sheet strong'),'Borealis Sound')
+     await key('Escape');await click('Done');await active('Garage');await preview('Borealis Sound',false)
+     await key('ArrowRight');await active('Back');await preview('Borealis Sound',false)
+     await key('ArrowLeft');await active('Garage')
+     await key('ArrowDown');await active('Port Azur');await preview('Port Azur',false)
      await key('Shift+Tab');await active('Back')
      await key('Shift+Tab');await active('Garage');await preview('Port Azur',false)
      await key('Enter');await active('Chassis')

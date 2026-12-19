@@ -84,7 +84,7 @@ async function play(width,height){
     await page.evaluate(()=>document.fonts.ready)
     const boxes=await page.evaluate(watch)
     assert.ok(boxes.length)
-    const passes=20
+    const passes=40 // Twenty sweeps in each direction.
     for(let pass=0;pass<passes;pass++){
       // Alternate directions and corners, including the sloped right edge.
       for(const [l,t,r,b] of pass%2?boxes.slice().reverse():boxes){
@@ -211,6 +211,53 @@ async function play(width,height){
   for(const name of ['Start','Race setup','Format','Conditions']){
     await clickDisabled(name);await focused('Port Azur')
   }
+  // Scroll over the last row. A wheel notch takes focus to Garage
+  // without selecting the circuit under a parked pointer on release.
+  const scroll=async delta=>{
+    await page.evaluate(()=>{window.scrolled=new Promise(done=>addEventListener('wheel',()=>done(true),{once:true}))})
+    await page.mouse.wheel(0,delta)
+    await page.evaluate(()=>window.scrolled)
+  }
+  await button('Borealis Sound').hover()
+  await page.mouse.down()
+  await scroll(100);await focused('Garage')
+  await page.mouse.up();await focused('Garage')
+  await scroll(100);await focused('Garage')
+  assert.ok(await button('Start').isDisabled())
+  assert.equal(await page.textContent('#survey strong'),'Borealis Sound')
+  await key('Enter');await focused('Chassis')
+  await back();await focused('Garage')
+  await scroll(-100);await focused('Borealis Sound')
+  await key('Enter');await focused('Start')
+  await scroll(-100);await focused('Start')
+  await back();await focused('Borealis Sound')
+  await key('Home');await scroll(-100);await focused('Port Azur')
+  // Fractional wheel events in one gesture add up, but an intervening
+  // navigation action or phase change must discard any partial step.
+  const smallSteps=await page.evaluate(()=>{
+    const send=(dy,dt=0)=>{
+      const e=new WheelEvent('wheel',{bubbles:true,deltaY:dy})
+      Object.defineProperty(e,'timeStamp',{value:1000+dt})
+      document.getElementById('choices').dispatchEvent(e)
+    }
+    const tap=code=>{
+      for(const type of ['keydown','keyup'])dispatchEvent(new KeyboardEvent(type,{code}))
+    }
+    const active=()=>document.querySelector('#choices button.active:focus')?.textContent
+    const rows=[]
+    for(const codes of [['End'],['KeyG','Escape'],['Enter','Escape']]){
+      send(30)
+      codes.forEach(tap)
+      send(11)
+      rows.push(active())
+      tap('End')
+    }
+    send(30);send(11,250);rows.push(active())
+    send(30,260);rows.push(active())
+    return rows
+  })
+  assert.deepEqual(smallSteps,['Borealis SoundDive','Borealis SoundDive','Borealis SoundDive','Borealis SoundDive','Garage'])
+  await key('Home');await focused('Port Azur')
   // Browse and Ready reuse the same buttons. Even a disabled Start can
   // receive a native click if it becomes enabled before the mouse comes up.
   async function heldAcrossPhase(name,keys,ready,course='Col du Vent'){
@@ -311,7 +358,10 @@ async function play(width,height){
   await back();await sweep('pause')
   await choose('Main menu',true);await sweep('leaveRace');await back();await focused('Main menu')
   await choose('Resume');await page.evaluate(()=>window.finishRace())
-  await sweep('finish');await choose('Main menu',true)
+  await sweep('finish')
+  await choose('Race again',true);await page.waitForSelector('#hud')
+  await page.evaluate(()=>window.finishRace())
+  await choose('Main menu',true)
   await page.waitForSelector('#panel.home')
   // A fresh press on the same Start button still launches normally.
   await choose('Race');await choose('Port Azur');await choose('Start')

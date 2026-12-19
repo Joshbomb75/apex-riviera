@@ -236,6 +236,12 @@ export function plantLandscape(w,random,noise){
     // A denser, cooler understory anchors the lower half of the stand.
     const base=alpine?color.clone().multiply(tint(0x98acaa)):color
     const planes=near&&h>5?3:2
+    // Skip the entire plant including the trunk and baked shadow, but take
+    // the same draws so that every tree beyond the clearing stays put.
+    if(w.clearCrown?.(x,z,h,width*.5+abs(lean))){
+      for(let j=0;j<planes;j++)rand()
+      return
+    }
     const u=(species%4)*.25+.002,v=species>3?.004:.504
     for(let j=0;j<planes;j++){
       const a=angle+j*PI/planes

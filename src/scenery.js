@@ -1,3 +1,4 @@
+import {oldTownPlot,promenade} from './promenade.js'
 import {roadLife} from './roadLife.js'
 import {cutoutMips} from './coverage.js'
 import {roadsideNursery,roadsideTree,foliageLight,palmSkirt} from './roadside.js'
@@ -1154,9 +1155,11 @@ export function buildScenery(scene,track) {
   cutoutMips(fronds)
   canopy.onBeforeCompile=shader=>foliageLight(shader,scene.userData.solar,nocturnal,clock)
   function tree(x,z,y,h,kind,near=false){
-    contact(x,z,h*(kind?.33:.52),near?.79:.55)
-    const b=batch(x,z,canopy,300),angle=rnd()*PI
+    const angle=rnd()*PI
     const col=tint(pick([0xe8edc7,0xd1deae,0xd6e9c3,0xffffff]),between(.78,1.26))
+    if(oldTownPlot(x,z))return
+    contact(x,z,h*(kind?.33:.52),near?.79:.55)
+    const b=batch(x,z,canopy,300)
     roadsideTree(near?batch(x,z):null,b,x,y,z,h,kind,angle,col,near)
   }
   for(let i=0;i<3900;i++){
@@ -1179,6 +1182,7 @@ export function buildScenery(scene,track) {
     const p=pos.addScaledVector(right,(rnd()<.5?-1:1)*between(16,26))
     if(clear(p.x,p.z,1)&&distance(p.x,p.z)>15)tree(p.x,p.z,p.y-1.9,between(5,14),rnd()<.6?1:0,true)
   }
+  const quarter=promenade({batch,lights,track,canvasMap})
   for(const {b,material,cast} of groups.values())b.mesh(scene,material,cast)
   const luminous=lights.mesh(scene,new THREE.MeshBasicMaterial({side:THREE.DoubleSide,vertexColors:true}),false)
   const interiors=bays.mesh(scene,new THREE.MeshBasicMaterial({map:service,side:THREE.DoubleSide,vertexColors:true}),false)
@@ -1194,6 +1198,7 @@ export function buildScenery(scene,track) {
     water.uniforms.t.value=t
     turnWheel(t,wet)
     beacon(t,wet)
+    quarter(wet,scene.userData.solar.gold.value)
     // Let the windows light up as the sun drops. A single atlas holds
     // the different blind positions, warm interiors and empty offices.
     if(!wet)facade.emissive.setScalar(.82*smooth((scene.userData.solar.gold.value-.4)/.6))

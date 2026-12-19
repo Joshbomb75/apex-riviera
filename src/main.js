@@ -95,6 +95,27 @@ const row=(name,val,me=false)=>'<div class="row'+(me?' me':'')+'"><span>'+name+'
 const hint=(...items)=>items.map(([name,...keys])=>'<div>'+keys.map(k=>'<kbd>'+k+'</kbd>').join('')+' '+name+'</div>').join('');
 const commands=el('choices');
 const keys=new Set();
+const menuSelectKeys=new Set(),menuSelectPads=new Map();
+const menuBackKeys=new Set(),menuBackPads=new Map(),menuPausePads=new Map();
+// Only a Back action from the pad can have a mirrored Escape. A held
+// level by itself must not block keyboard navigation after a new choice.
+let padBack=false;
+const holdingSelect=()=>menuSelectKeys.size>0||menuSelectPads.size>0;
+const holdingPadBack=()=>menuBackPads.size>0||menuPausePads.size>0;
+// A second controller can mirror the first without producing a routed
+// edge. Remember Select and Back separately until released.
+function trackMenuPads(fresh=false){
+  const devices=fresh&&navigator.getGamepads?.();
+  const button=settings.nintendo?1:0;
+  for(const {key,index,pad} of pads.devices){
+    if(pads.manual&&key!==pads.manual)continue;
+    const current=devices?devices[index]:pad;
+    if(!current||current.id!==pad.id||current.connected===false)continue;
+    if(current.buttons[button]?.pressed)menuSelectPads.set(key,button);
+    if(current.buttons[1-button]?.pressed)menuBackPads.set(key,1-button);
+    if(current.buttons[9]?.pressed)menuPausePads.set(key,9);
+  }
+}
 // LB also hides the replay HUD. Require a fresh driving press when
 // returning from pause, a controller change, or playback.
 let padRear=false;
@@ -111,9 +132,10 @@ addEventListener('pointerdown',cancelMenuPress,true);
 addEventListener('pointercancel',cancelMenuPress,true);
 // Keep the highlighted car on screen outside the list. When heading down
 // toward Garage, skip rows the pointer is only crossing. A click is immediate.
-let routeHover,keyRepeat;
+let routeHover,keyRepeat,scrollPixels=0,scrollTime=0;
 function stopRepeat(){
   routeHover=keyRepeat=null;
+  scrollPixels=0;
   pads.suspendRepeat();
 }
 function crossingToGarage(e,i){
@@ -127,7 +149,10 @@ function crossingToGarage(e,i){
 }
 function focus(index){
   routeHover=null;
+  scrollPixels=0;
   if(index!==selected&&(mode==='venues'||mode==='leaveRace'))cancelMenuPress();
+  // Holding Down reaches Garage. Wrapping requires a fresh tap.
+  if(mode==='venues'&&!circuitReady&&index===garageRow)stopRepeat();
   if(mode==='seating')dirty=true;
   selected=(index+list.length)%list.length;
   if(mode==='venues'&&[primary,setupRow,garageRow,backRow].includes(selected)){
@@ -160,7 +185,7 @@ function footer(){
   if(mode!=='keyboard'&&commands.querySelector('button.option:enabled:not([hidden])'))extra.push(['Adjust','←','→']);
   if(picker)extra.push(['Garage',padUsed?'Y':'G']);
   const action=picker&&!circuitReady?'Confirm':'Select';
-  const grid=mode==='keyboard'||picker&&circuitReady||el('panel').classList.contains('benchmark');
+  const grid=mode==='keyboard'||picker||el('panel').classList.contains('benchmark');
   const movement=mode==='leaveRace'?['←','→']:grid?['↑','↓','←','→']:['↑','↓'];
   el('footer').innerHTML=padUsed?hint(['Navigate','LS / D-pad'],...extra,[action,'A'],['Back','B']):
     hint(['Navigate',...movement],...extra,[action,'Enter'],['Back','Esc']);
@@ -233,7 +258,7 @@ function panel(id,title,sub,options,extra='',note='',which=0){
     if(id==='venues')b.onpointerleave=()=>{if(b.isConnected)routeHover=null};
     let pressedArrow;
     b.onpointerdown=e=>{
-      if(!available()||e.button!==0||!e.isPrimary)return;
+      if(!available()||e.button!==0||!e.isPrimary||holdingSelect())return;
       pressedArrow=value!==undefined&&e.target.closest('i svg');
       pointerFocus();
       menuPress={row:i,pointer:e.pointerId};
@@ -247,10 +272,13 @@ function panel(id,title,sub,options,extra='',note='',which=0){
       const pressed=menuPress?.row===i&&menuPress.pointer===e.pointerId;
       cancelMenuPress();
       // Keyboard and assistive activations have no pointer gesture.
-      if((e.detail||e.pointerType)&&!pressed)return;
+      if(holdingSelect()||(e.detail||e.pointerType)&&!pressed)return;
       // A drag off an arrow must not become an opposite adjustment.
       if(e.detail&&pressedArrow&&!pressedArrow.contains(e.target))return;
       pointerFocus();
+      // A click and a gamepad press can both arrive between two frames.
+      trackMenuPads(true);
+      padBack=false;
       // A detached focus target can outlive the session. Do not retain
       // the original action list on each button.
       clickOption(list[i],e.target);
@@ -426,9 +454,19 @@ function previewCircuit(i){
   const info=raceDetails(id,format);
   showCourse(id,info);
   el('extra').innerHTML=describeCircuit(i,info,!circuitReady);
-  el('note').textContent=!circuitReady?courseCard(id).description:
+  // Keep a quiet marker on the preview when focus moves below the list.
+  // Only an explicit confirmation earns the check mark.
+  for(let row=0;row<primary;row++)commands.children[row].toggleAttribute('data-preview',!circuitReady&&row===i);
+  defaultNote=!circuitReady?courseCard(id).description:
     info.trial?'Solo with a ghost. Racing line in Settings → Driving aids.':
     info.lighting==='changing'?'Dry qualifying. A shower and a drying line during the race.':info.controls||courseCard(id).description;
+  list[garageRow][4]=circuitReady?'Change your car or paint. '+courseCard(id).name+' stays selected.':
+    'Change your car or paint. Press Up to return to '+courseCard(id).name+'.';
+  list[backRow][4]=circuitReady?'Return to the circuit list on '+courseCard(id).name+'.':
+    'Return to the main menu. Your last race stays the same.';
+  list[setupRow][4]=special?'Change the field, distance and driving settings.':
+    'Change the field or conditions. Choose Sessions for a race weekend.';
+  el('note').textContent=list[selected]?.[4]??defaultNote;
   // Keep even the dimmed actions consistent with the course in view.
   const start=commands.children[primary],type=commands.children[formatRow],weather=commands.children[weatherRow];
   buttonLabel(start,launchLabel(info),'race');
@@ -446,7 +484,7 @@ function pickerState(ready,index){
   cancelMenuPress();
   // A direction held while entering the picker must not move focus on
   // the next screen, even if another device made the selection.
-  pads.suspendRepeat();
+  stopRepeat();
   circuitReady=ready;
   if(ready)browseIndex=venueIndex;
   else if(index<primary)browseIndex=index;
@@ -466,6 +504,23 @@ function pickerState(ready,index){
   }
   footer();
 }
+// Scroll the list without wrapping at either end. A trackpad can keep
+// sending small deltas after release. Never turn these into adjustments.
+el('panel').addEventListener('wheel',e=>{
+  if(mode!=='venues'||circuitReady||!document.hasFocus()||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey)return;
+  if(Math.abs(e.deltaY)<=Math.abs(e.deltaX))return;
+  e.preventDefault();
+  cancelMenuPress();
+  routeHover=null;
+  if(e.timeStamp-scrollTime>200||scrollPixels*e.deltaY<0)scrollPixels=0;
+  scrollTime=e.timeStamp;
+  scrollPixels+=e.deltaY;
+  if(!e.deltaMode&&Math.abs(scrollPixels)<40)return;
+  stopRepeat();
+  if(e.deltaY>0?selected>=primary:selected===0)return;
+  if(padUsed){padUsed=false;footer()}
+  press(e.deltaY>0?'ArrowDown':'ArrowUp');
+},{passive:false});
 function paddock(index,ready=index>=primary){
   prev='home';
   // Home opens Browse on the last actual start. Returning from setup or
@@ -1317,9 +1372,11 @@ function toggleTelemetry(){
   settings.hud=true;
   save();
 }
-function press(code){
+function press(code,fromPad=false){
+  padBack=fromPad&&code==='Escape';
   cancelMenuPress();
   routeHover=null;
+  scrollPixels=0;
   if(photo.active){photo.press(code);return}
   if(mode==='loading')return;
   if(mode==='capture'){if(code==='Escape'||code==='Enter')list[0][1]();return}
@@ -1360,7 +1417,8 @@ function press(code){
 addEventListener('keydown',e=>{
   // Suppress native button activation even for held or modified keys.
   // The menu owns confirmation, including the numeric keypad.
-  if(['Space','Enter','NumpadEnter'].includes(e.code))e.preventDefault();
+  const select=['Space','Enter','NumpadEnter'].includes(e.code);
+  if(select)e.preventDefault();
   if(e.altKey||e.metaKey||e.ctrlKey)return;
   if(!e.repeat)stopRepeat();
   if(!e.repeat&&padUsed){padUsed=false;footer()}
@@ -1373,16 +1431,30 @@ addEventListener('keydown',e=>{
     }
     return;
   }
+  const menu=!['drive','sky','film','skyReplay','loading'].includes(mode);
   // Honour the OS repeat setting. A slow frame between a keydown and
   // its queued keyup isn't evidence that the driver kept the key held.
   if(e.repeat){
+    // A repeat after blur is evidence that the key is still down.
+    if(menu&&select)menuSelectKeys.add(e.code);
     if(keyRepeat?.code===e.code&&e.timeStamp>=keyRepeat.next){
       keyRepeat.next=e.timeStamp+repeatInterval;
       press(e.code);
     }
     return;
   }
-  const menu=!['drive','sky','film','skyReplay','loading'].includes(mode);
+  // A controller can also send Enter through a keyboard mapping. Count
+  // overlapping Select inputs as one press, even across menu changes.
+  if(select&&(menu||(mode==='film'||mode==='skyReplay')&&holdingSelect())){
+    const held=holdingSelect();
+    menuSelectKeys.add(e.code);
+    if(held)return;
+  }
+  if(e.code==='Escape'||e.code==='KeyP'){
+    const held=menuBackKeys.size>0||padBack&&holdingPadBack();
+    menuBackKeys.add(e.code);
+    if(held)return;
+  }
   if(menu&&e.code==='Tab'){
     press(e.shiftKey?'BackTab':'Tab');
     return;
@@ -1396,6 +1468,9 @@ addEventListener('keydown',e=>{
   press(driving?action:e.code==='NumpadEnter'?'Enter':e.code);
 });
 addEventListener('keyup',e=>{
+  // A pad mapped to Enter or Escape can still be down even if a whole
+  // key tap happened between two polls. Check its level on release.
+  if(menuSelectKeys.delete(e.code)||menuBackKeys.delete(e.code))trackMenuPads(true);
   if(keyRepeat?.code===e.code)keyRepeat=null;
   keys.delete(keyboard.action(e.code));
 });
@@ -1405,6 +1480,12 @@ function lostFocus(){
   cancelMenuPress();
   stopRepeat();
   keys.clear();
+  menuSelectKeys.clear();
+  menuSelectPads.clear();
+  menuBackKeys.clear();
+  menuBackPads.clear();
+  menuPausePads.clear();
+  padBack=false;
   wheel.stop(true);
   if(!photo.active)pause();
 }
@@ -1468,6 +1549,18 @@ function readPad(now){
   const hadPad=!!pad;
   pad=sample.pad;
   padState=sample.buttons;
+  // Track the exact physical button across device and layout changes.
+  // Releasing Start and pressing B can happen in a single poll.
+  for(const holds of [menuSelectPads,menuBackPads,menuPausePads]){
+    for(const [key,button] of holds){
+      if(pads.manual&&key!==pads.manual||!pads.states.get(key)?.buttons[button])holds.delete(key);
+    }
+  }
+  // Check the prior hold before recording new presses. On focus return
+  // and reconnect, a held level waits for release without selecting.
+  const held=holdingSelect(),backHeld=menuBackKeys.size>0||holdingPadBack();
+  if(!holdingPadBack())padBack=false;
+  if(menu)trackMenuPads();
   // The first poll after reconnect can report a held LB as a new edge.
   if(menu||!hadPad||sample.disconnected||!padState[4])padRear=false;
   else if(sample.edges[4]&&(mode==='sky'||mode==='drive'))padRear=true;
@@ -1483,22 +1576,29 @@ function readPad(now){
   if(!pad)return;
   if(!padUsed&&sample.active){padUsed=true;footer()}
   const b=sample.edges;
+  // A delayed copy must not skip the opening, shift on Resume or
+  // undo a pause. Leave the physical levels and other edges intact.
+  if(!menu&&held)b[0]=false;
+  if(backHeld)b[1]=b[9]=false;
   if(photo.active){photo.pad(b);return}
   if(menu){
     if(sample.active||sample.step)keyRepeat=null;
     // Never route B through the adjustable row's previous-value action.
-    if(b[1]||b[9])press('Escape');
-    else if(b[0])press('Enter');
+    if(b[1]||b[9])press('Escape',true);
+    else if(b[0]){
+      if(!held)press('Enter');
+    }
     else if(b[3]&&mode==='venues')press('KeyG');
     else if(sample.step)press(sample.step);
     return;
   }
   // Pause takes priority over shifts or D-pad taps from the same poll.
-  if(b[9]){press('Escape');return}
+  if(b[9]){trackMenuPads();press('Escape',true);return}
   const map=mode==='film'||mode==='skyReplay'?{0:'Enter',1:'Escape',2:'Space',3:'KeyC',4:'KeyH',5:'KeyF',14:'ArrowLeft',15:'ArrowRight'}:{0:'KeyE',1:'KeyQ',2:'KeyR',3:'KeyC',12:'KeyV',13:'KeyT',14:'KeyH',15:'KeyX'};
   const sourceMode=mode;
   for(const [n,code] of Object.entries(map))if(b[n]){
-    press(code);
+    if(code==='Escape')trackMenuPads();
+    press(code,true);
     if(mode!==sourceMode)break;
   }
 }

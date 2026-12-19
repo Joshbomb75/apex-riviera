@@ -19,6 +19,7 @@ Every row runs in `npm test` locally and in the **regression** job of Security C
 
 | Regression risk | Test modules |
 | --- | --- |
+| Road landmarks hide the next turn, move during replay or disrupt the original scenery | [promenade](../tests/promenade.mjs), [village](../tests/village.mjs), [sail](../tests/sail.mjs) |
 | Legacy or corrupt saves overwrite progress, settings or backups | [saves](../tests/saves.mjs), [driver-profile](../tests/driver-profile.mjs), [guidance](../tests/guidance.mjs) |
 | A changed field or assistance setting admits the wrong ghost, record or Tour result | [field-records](../tests/field-records.mjs), [assist-history](../tests/assist-history.mjs), [approach](../tests/approach.mjs) |
 | Conflicting bindings, diagonal jitter, repeated Select after reconnect or regaining focus or a menu showing the wrong event, field or weather | [controls](../tests/controls.mjs), [gamepads](../tests/gamepads.mjs), [paddock-unit](../tests/paddock-unit.mjs) |
@@ -152,7 +153,7 @@ For extended selector stress run `WIDTH=960 STRESS_WIDTH=384 CYCLES=50 node test
 | Risk | Local command | Where | Modules |
 | --- | --- | --- | --- |
 | Unexpected ZIP content, unsafe Electron settings, changed ASAR or wheel helper | `node tests/package.mjs` after `npm run package` | Package, with explicit ZIP path | [package](../tests/package.mjs) |
-| Wrong game, browser-only features, broken Stay or Leave actions or lost settings in the actual Windows build | `node tests/windows.mjs` on Windows after extraction into `windows-check` | Windows | [windows](../tests/windows.mjs) |
+| Wrong game, browser-only features, unreachable Garage, overlapping Enter and Space launching a race, broken Stay or Leave actions or lost settings in the actual Windows build | `node tests/windows.mjs` on Windows after extraction into `windows-check` | Windows | [windows](../tests/windows.mjs) |
 | Linux Electron, fullscreen, start, skip or pause fails | `node tests/desktop.mjs` | Local with matching `runtime/linux/electron` and `dist/app.asar` | [desktop](../tests/desktop.mjs) |
 | Performance test cannot complete, display results or return Home | `node tests/benchmark.mjs` | Local, same Linux Electron prerequisites | [benchmark](../tests/benchmark.mjs) |
 
@@ -172,7 +173,9 @@ These helpers are imported by their callers. Running a helper alone does not exe
 ### Menu regression checks
 
 - Run `node tests/menu-pointer.mjs` for stationary clicks on both preset arrows at 800 × 540, 1280 × 720, 1680 × 720 and 2560 × 1440. It also holds a press across a one-pixel resize, checks other changing labels and sweeps through the new Stay and Leave actions.
-- In the same pointer test, direct movement between circuits must update every preview, even with one pixel of jitter. Diagonal moves from Col du Vent to Garage must preserve that circuit over 3, 4, 6, 8, 12 or 36 pointer steps. Ten presses held across Browse and Ready at each size must leave the new screen unchanged. A fresh press must still work.
+- In the same pointer test, sweep each way 20 times. Direct movement between circuits must update every preview, even with one pixel of jitter. Diagonal moves from Col du Vent to Garage must preserve that circuit over 3, 4, 6, 8, 12 or 36 pointer steps. Ten presses held across Browse and Ready at each size must leave the new screen unchanged. Scroll past the last circuit with the mouse button held, release on that row and check that Garage still has focus. Scroll again in Ready and check that Start stays focused. Check Race again from results.
+- Run `node tests/menu-layout.mjs` and inspect Garage below Borealis Sound. The preview should keep the circuit name and conditions with no check mark. Press Up to return to that preview or Down again to wrap. The picker case in `npm run quick:menu` checks both arrow keys and W/S. In `npm run test:preview`, the grid test checks Garage changes in both phases, the next race and the shortcut on relaunch. The live selector includes the Garage stop and all seven circuit changes per cycle.
+- Hold Down past Borealis Sound. Focus should stop at Garage until a new press, even on the diagonal. Reconnect with A held, then release it. Check that it takes a new press to enter Garage. Hold A while confirming with Enter and reverse the order. Releasing only one control and clicking Start must leave you in Ready. Repeat once with Enter and Space. Try both controller layouts, two pads together, a disconnect, and focus loss with Select held. Test a click and a complete Enter tap between polls. Each must leave Start waiting for a fresh press. On both layouts in Manual, repeat the overlaps at Start and Resume. Check that the opening plays and first gear holds. Fresh A and B presses must still change gear. Release B and press Start between polls, then reverse the order. Leave replay with B held, open Camera & seat and press Escape twice to return to Pause.
 - Run `node tests/gamepad-menu.mjs` for simulated D-pad and stick input, keys, holds, reversal, diagonal motion, switching away and back with buttons held, restored focus and silent navigation. Compare the applied graphics budget and save during pause and after reloading, including an upgraded profile.
 - Run `node tests/leave-race.mjs` for the two pause menus. Use `npm run test:season` and `npm run test:world` to check saved results and nested navigation between standings and individual rounds. Check completed results and benchmark cancellation return directly.
 
