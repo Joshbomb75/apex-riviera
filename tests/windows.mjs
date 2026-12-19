@@ -1,6 +1,7 @@
 // Exercise the executable from the extracted download on a Windows runner.
 // SwiftShader checks WebGL support without relying on a particular GPU.
 import {leaveFromPause} from './pause-exit.mjs';
+import {canyonTrial} from './combined-play.mjs';
 import {launchArchive} from './launch-archive.mjs';
 import {extractFile} from '@electron/asar';
 import assert from 'node:assert/strict';
@@ -260,6 +261,7 @@ try {
     await page.waitForSelector('#panel.skyPause');
     await leaveFromPause(page,click,'Leave race');
     await page.waitForSelector('#panel.hangar');
+    if(course==='Canyon Flight')await canyonTrial(page,click,5,'canyon');
     if(course==='Frostfjord'){
       await click('Field');
       assert.equal(await active(),'FieldSolo');

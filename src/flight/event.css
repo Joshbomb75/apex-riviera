@@ -114,3 +114,40 @@
 #panel:is(.skyPause,.skyResults) .sheet{width:27rem}
 #panel.skyResults h1{font-size:3.5rem}
 #panel.pilot #note{min-height:4.2em}
+
+#panel.ridgeTrial{justify-content:center;background:linear-gradient(125deg,#020c13f5,#091a29ee 62%,#020b15ce);padding:0 4vw}
+#panel.ridgeTrial .sheet{width:min(58rem,92vw);max-width:none;font-variant-numeric:tabular-nums}
+#panel.ridgeTrial nav{display:grid;grid-template-columns:1fr 1.15fr 1.15fr;gap:.5rem}
+#panel.ridgeTrial #note{min-height:2lh}
+.trialLine{display:flex;justify-content:space-between;align-items:baseline;gap:.4rem;flex-wrap:wrap;margin-bottom:.6rem}
+.trialLine b{font:italic 700 1.65rem var(--cond);text-transform:uppercase;color:var(--a)}
+.trialReview{display:grid;grid-template-columns:2fr 3fr;gap:.9rem}
+.trialReview .sectorMap svg{height:10rem}
+.trialReview table{width:100%;border-collapse:collapse;background:#102333ad;text-align:right}
+.trialReview :is(th,td){padding:.65rem;font-weight:600}
+.trialReview th:first-child{text-align:left}
+.trialReview thead{color:#c2d2e1;font-size:.86rem;letter-spacing:.05em;text-transform:uppercase}
+.trialReview td:nth-child(3){color:#ffb56e}
+.trialReview .chosen{background:#1c4653;box-shadow:inset .23rem 0 var(--a)}
+.trialReview .chosen th{color:var(--a)}
+@media(max-width:650px){
+  #panel.ridgeTrial{overflow:auto;align-items:start;padding-top:2vh}
+  #panel.ridgeTrial nav{grid-template-columns:1fr 1fr}
+  .trialReview{grid-template-columns:1fr}
+  .trialReview .sectorMap svg{height:6.5rem}
+}
+@media(max-width:440px){
+  #panel.ridgeTrial nav{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #panel.ridgeTrial button{padding:0 .85rem;gap:.3rem;font-size:1.15rem}
+  #panel.ridgeTrial button.option{font-size:.95rem}
+}
+#panel.skyResults.ridgeTrial button.option:not(.fieldSize) i{max-width:none;width:var(--option-width,10rem)}
+@media(max-width:360px){
+  #panel.skyResults.ridgeTrial button.option i{font-size:.78rem;--option-width:9.5rem}
+}
+
+/* Keep the Approach placeholder and the full-size button targets. */
+#panel.hangar[data-course=canyon] h1{margin-bottom:.85rem}
+#panel.hangar[data-course=canyon] #extra{margin-bottom:.75rem}
+#panel.hangar[data-course=canyon] nav{gap:.22rem}
+#panel.hangar[data-course=canyon] #note{margin-top:.75rem}

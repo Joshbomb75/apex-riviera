@@ -1,3 +1,4 @@
+import {duration} from '../session.js'
 import {speedText,launchMessage} from '../speed.js'
 import {approachCue,landingDistances} from './approach.js'
 import {reverseCue} from './ground.js'
@@ -18,8 +19,16 @@ export function instruments(settings){
   retry.hidden=true
   cue.append(marks,retry)
   const set=(el,text)=>{if(el.textContent!==text)el.textContent=text}
-  function drive(r,view,hidden,pad,key,camera,wheel){
+  function drive(r,view,hidden,pad,key,camera,wheel,trial){
     if(!start(r,view,hidden,pad,key,wheel))return
+    if(trial){
+      const lap=trial.current
+      const place=document.getElementById('flightPlace'),clock=document.getElementById('flightTime')
+      place.children[1].textContent=lap.lap===1?'Out lap':'Fly '+(lap.lap-1)+'/2'
+      place.children[2].textContent=trial.sections[lap.splits.length]?.name??'Finish'
+      clock.children[0].textContent=lap.lap===1?'Practice':lap.invalid?'Invalid':'Flying lap'
+      clock.children[1].textContent=duration(lap.time)
+    }
     const {launch,gates,distance,touchdown,north,south,turns,name,bridge}=r.route
     const message=launchMessage(r.message,launchSpeed,settings)
     const p=r.player,s=distance(p.s);

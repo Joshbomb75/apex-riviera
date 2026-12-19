@@ -1645,7 +1645,7 @@ function linkReplay(){
   };
   return item;
 }
-function playFilm(kind){
+function playFilm(kind,eventName='Grand Prix'){
   wheel.stop();
   const replay=kind==='replay',special=flight.active;
   const s=special?flight.race:session;
@@ -1666,7 +1666,7 @@ function playFilm(kind){
   document.body.classList.add('driving');
   const course=special?courseCard(flight.course).name:g.track.name;
   el('filmTitle').textContent=kind==='intro'?course:replay?'Replay':count===1?'Solo':'P'+s.position+'  /  '+count;
-  el('filmSub').textContent=kind==='intro'?'Grand Prix   /   '+(special?flight.conditions():conditions()):
+  el('filmSub').textContent=kind==='intro'?eventName+'   /   '+(special?flight.conditions():conditions()):
     replay?(replayCameras[film.view]||'Director'):'Chequered flag   /   '+duration(s.finishTime);
   if(kind==='finish'&&!special&&(s.player.penalty||s.race.time<s.rulingUntil)){
     el('filmSub').textContent+=(s.race.time<s.rulingUntil?'   /   '+s.ruling:'   /   +'+s.player.penalty+' s included');

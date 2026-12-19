@@ -42,6 +42,7 @@ Every row runs in `npm test` locally and in the **regression** job of Security C
 | Rear brake and rain lamps, loaded shifts and recorded exhaust timing on pavement and through transformations | [rear-signals](../tests/rear-signals.mjs) |
 | Racing line scope, tyre grip, legal entry and exit, braking cues, lap seam and record integrity | [practice-line](../tests/practice-line.mjs) |
 | Time trial sector totals, stale ghosts, setup changes on the crossing step, weather comparisons or unbounded history | [lab](../tests/lab.mjs) |
+| Canyon flying laps, recovery, split rounding and assistance or storage isolation | [trial-pilot](../tests/trial-pilot.mjs) |
 | Gearbox, braking, tyre or steering choices change at launch or touchdown, a rejected shift disappears on replay, or pavement contact breaks on a special course | [transform-driving](../tests/transform-driving.mjs), [special-reverse](../tests/special-reverse.mjs), [pavement](../tests/pavement.mjs) |
 | Ridge grades, field lines and two-wide passes, or a new Canyon time replaces an original result | [canyon-driving](../tests/canyon-driving.mjs), [canyon-records](../tests/canyon-records.mjs) |
 | A gate, landing mark, approach cue or retry on Canyon or Frostfjord is wrong, or a rival blocks recovery | [canyon](../tests/canyon.mjs), [aero15](../tests/aero15.mjs), [landing-guidance](../tests/landing-guidance.mjs), [flight-retry](../tests/flight-retry.mjs) |
@@ -101,6 +102,8 @@ These switches add cases that do **not** run in plain `npm test`. Set them only 
 | Missing rival times or stale results after film, replay or rematch | `npm run test:late-results` | Local browser | [late-results-play](../tests/late-results-play.mjs) |
 | Broken fields, standings, landings, map or rematches across 38 grids | `npm run test:field` | Package. Node and browser, `FIELD_REPORT=1` adds diagnostics | [field-race](../tests/field-race.mjs), [field-landings](../tests/field-landings.mjs), [field-play](../tests/field-play.mjs) |
 | Incorrect guidance, records, transitions, replays or manual gear return on four special courses | `npm run test:flight` | Package | [flight-play](../tests/flight-play.mjs) |
+| Ridge trial navigation, records, split comparisons and road Inspect maps | `npm run test:trial-pilot` | Local | [trial-pilot-play](../tests/trial-pilot-play.mjs) |
+| Standalone road to Ridge trial, version and setup return | `npm run test:combined` | Local browser | [combined-play](../tests/combined-play.mjs) |
 | Calendar, scoring, restore or archive failures | `npm run test:season` | Package | [season-play](../tests/season-play.mjs) |
 | Lost Tour progress, wrong record or player settings | `npm run test:world` | Package | [world-tour-play](../tests/world-tour-play.mjs) |
 | Weekend weather, pit calls, tyre choice or repairs | `node tests/strategy-play.mjs` | Package | [strategy-play](../tests/strategy-play.mjs) |

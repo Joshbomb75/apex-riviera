@@ -1,3 +1,4 @@
+import {sectorMap} from './sectorMap.js';
 import {roadLabel} from '../golden.js';
 import {getChassis} from '../constructor.js';
 import {duration} from '../session.js';
@@ -53,10 +54,12 @@ export function lapLab({panel,settings,back}){
   function open(selected=0,keep=false){
     const {session:s,pair}=trial;
     const parts=sectionsFor(trial),part=parts[section];
-    const {at,html}=analysis(trial,section,part);
+    const map=pair.last?sectorMap(s.track,part,trial.line):null;
+    const {at,html}=analysis(trial,section,part,map?.html);
     const move=m=>{
       cursor=Math.max(part.start,Math.min(part.end,m));
       inspect(pair,part,cursor,settings);
+      map.move(cursor);
     };
     const items=[];
     function switchItem(title,key){
@@ -81,10 +84,12 @@ export function lapLab({panel,settings,back}){
     if(!pair.persisted)notes.push('Local storage unavailable. Laps kept until you exit.');
     if(trial.invalid)notes.push('Last lap invalid'+(s.lastLapReason?' · '+s.lastLapReason:'')+'. Reference unchanged.');
     if(pair.last?.mixed||pair.reference?.mixed)notes.push('Setup changed mid-lap. Showing starting values.');
-    if(!notes.length&&pair.last)notes.push('Drag the graph or adjust Inspect. Use Section to zoom into a sector or turn.');
+    if(!notes.length&&pair.last)notes.push('Drag or use Inspect. Select a sector or turn with Section.');
     panel('lab','Lap analysis',sub,items,html,notes.join('  '),selected);
     if(pair.last){
-      document.getElementById('labScrub').oninput=e=>move(part.start+(part.end-part.start)*Number(e.target.value)/10000);
+      const scrub=document.getElementById('labScrub');
+      scrub.onpointerup=scrub.onchange=()=>document.getElementById('choices').children[1].focus({preventScroll:true});
+      scrub.oninput=e=>move(part.start+(part.end-part.start)*Number(e.target.value)/10000);
       move(keep?cursor:at);
     }
   }

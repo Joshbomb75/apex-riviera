@@ -1,3 +1,5 @@
+import {trialBook} from './trial.js';
+import {sectorMap} from '../lab/sectorMap.js';
 import {speedText} from '../speed.js';
 import {gridSignal,showSignals} from '../countdown.js';
 import {photo} from '../photo.js';
@@ -160,6 +162,7 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
   let sample=null,survey=null;
   const pilot=new PilotInput();
   let live;
+  let book,trial,attempt,section,submitting;
   let race,graphics,clip,replay,acc=0,hidden=false,saved=true,record=false;
   const route=()=>dive?{...strait,name:'Borealis Sound'}:orbital?station:flightCourse(config.course);
   const fjord=()=>config.course==='fjord';
@@ -177,6 +180,7 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
   const landingAssist=()=>!config.assist&&config.approach==='assist';
   const finalHint=()=>config.approach==='assist'?
     'After the last gate, centre the stick to line up with the '+finalName+'. Push firmly to override. Separate best time.':
+    config.approach==='cues'&&config.course==='canyon'?'Prompts only. Share Manual times in Grand Prix. Separate best in Time trial.':
     config.approach==='cues'?'Final approach prompts only. You control the car and keep your Manual record.':
     dive?'Control the fins yourself. Choose Cues for alerts or Assist for steering and pitch correction.':
     orbital?'Line up over the deck at racing speed. Keep the nose straight and cancel sideways drift.':
@@ -275,8 +279,16 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
       approachLabels[config.approach],finalHint()]);
     items.push(['Camera',change('view',[0,1,2,3]),null,views[config.view],dive?'Watch the pressure canopy from inside or see the waterjets and fins unfold in chase view.':orbital?'See the canopy seal from the cockpit or watch the jets swing out in chase view.':'Chase shows the wing deployment. You can change views throughout the race.']);
     const controls=dive?'Dive controls':'Flight controls';
-    items.push([controls,help,'help',undefined,'Review the controls and guidance for '+name+'.'],
-      ['Back',()=>home(),'back',undefined,'Return to circuit selection.']);
+    items.push([controls,help,'help',undefined,'Review the controls and guidance for '+name+'.']);
+    if(config.course==='canyon'){
+      book??=trialBook();
+      const best=book.best(config,settings);
+      if(index==='trial')index=items.length;
+      items.push(['Time trial',()=>start(false,true),'gauge',undefined,
+        'Ridge solo · 1 out lap, then 2 flying laps. '+(book.pending?'Session only.':'Finish both to save.')+
+        (best?' Flying best '+duration(best.time)+'.':'')]);
+    }
+    items.push(['Back',()=>home(),'back',undefined,'Return to circuit selection.']);
     panel('hangar',name,'Race setup   /   Grand Prix'+'   /   '+(length/1000).toFixed(2)+' km   /   '+gates.length+' gates',items,row('Gearbox',gearbox())+row('Guidance',drivingMode(config))+row(bestLabel(settings.assist&&!config.assist),personal(projected(config))),'',index);
     decorate();
     document.getElementById('panel').classList.toggle('assisted',config.assist);
@@ -320,19 +332,19 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
         key('KeyR')+' or X retries from your last ring in flight. The clock runs on. Only clean races set records.');
     decorate();
   }
-  function start(test){
+  function start(test,timed=false){
     sound.start();
     swap('Preparing '+route().name,async canvas=>{
       live={...settings,golden:false,course:config.course,wet:config.wet,view:config.view,tear:settings.tear};
       graphics=create(canvas,live);
-      await graphics.prepare?.({traffic:!!test||!config.solo});
+      await graphics.prepare?.({traffic:!!test||(!timed&&!config.solo)});
       if(graphicsLost())return;
       if(test){
         runTest(test);
         graphics.draw(0,race,drivingView(config.view));
-      }else restart(settings.films);
+      }else restart(settings.films,timed);
       // A failed shader warmup or first draw must keep the last playable race.
-      if(!test&&!round){
+      if(!test&&!round&&!timed){
         save();
         onStart?.(config.course);
       }
@@ -386,9 +398,12 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
   function updateCamera(){
     for(const k of ['helmet','seat','reach','apex','halo','motion','dirt','fov','view','deadzone','tear','blur','speedUnits'])live[k]=settings[k];
   }
-  function restart(intro=false){
+  function restart(intro=false,timed=!!trial){
     refreshDriver();
-    race=new Race(config);
+    // Only this race receives the out lap and empty grid. Never borrow
+    // the persisted field, distance or recent Grand Prix for practice.
+    race=new Race(timed?{...config,...field(1),laps:3}:config);
+    trial=timed?book.start(race,settings):null;
     race.assistHistory=new AssistHistory();
     race.tourRound=!!round;
     trace=dive?new DiveGhost(race,!!round):null;
@@ -408,7 +423,7 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
     disarmReverse(race);
     replay=null;acc=0;
     sound.start();
-    if(intro===true)playFilm('intro');
+    if(intro===true)playFilm('intro',trial?'Time trial':undefined);
     else activate('sky');
   }
   function frameOpening(film,advance){
@@ -416,7 +431,14 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
     // renderer draw both sides of the handoff (including visor and mirrors).
     graphics.draw(advance,race,film?-1:drivingView(config.view),null,false,film);
   }
+  function clearTrial(){
+    if(submitting)indicator.hidden=true;
+    submitting=null;
+    trial?.cancel();
+    trial=null;
+  }
   function leave(){
+    clearTrial();
     photo.close();
     stopTest();
     hud.hide();
@@ -429,6 +451,7 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
   function exit(){returnToMenu('')}
   function returnToMenu(message){
     if(survey){completeSurvey(null,message);return}
+    const opener=trial&&!message?'trial':0;
     leave();
     if(focused){
       const {original,done}=focused;
@@ -439,9 +462,10 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
     }
     const event=round;
     if(event){Object.assign(config,event.original);round=null}
-    swap('Returning to the paddock',()=>event?event.done(message):menu(0,message),null,true);
+    swap('Returning to the paddock',()=>event?event.done(message):menu(opener,message),null,true);
   }
   function pause(index=replay?.opener??0){
+    if(submitting)return;
     graphics?.resetLook?.();
     if(sample){exit();return}
     disarmReverse(race);
@@ -451,17 +475,38 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
     hud.hide();rumble.stop();sound.mute();keys.clear();
     refreshDriver();
     if(round)round.signature=pilotSettings();
-    panel('skyPause','Paused',(round?'World Tour':'Grand Prix')+'   /   '+route().name,[
+    panel('skyPause','Paused',(trial?'Time trial':round?'World Tour':'Grand Prix')+'   /   '+route().name,[
       ['Resume',resume,'go'],['Restart',restart,'retry'],
       ...(clip.end-clip.start>.25?[['Instant replay',()=>watch(2),'film']]:[]),
       ['Settings',openSettings,'tune',undefined,'Change gearbox, guidance, camera or controls without leaving this race.'],
       exitChoice([round?'World Tour':'Leave race',exit,'back'])
     ],row('Gearbox',gearbox())+row('Guidance',drivingMode(config))+row('Camera',views[config.view])+
+      (trial?row('Lap',race.lap===1?'Out lap · Practice':'Flying '+(race.lap-1)+' / 2')+
+        row('Lap time',duration(trial.current.time))+row('Flying best',duration(trial.best?.time)):
       row('Lap',race.lap+' / '+race.totalLaps)+row('Time',duration(race.time))+
-      (round?'':row('Record',race.player.resets?'Ineligible after recovery':race.reversed?'Ineligible after reverse':drivingMode(race.assistHistory.classify(projected(config))))),brief(config),index);
+      (round?'':row('Record',race.player.resets?'Ineligible after recovery':race.reversed?'Ineligible after reverse':drivingMode(race.assistHistory.classify(projected(config)))))),trial?
+        (trial.current.invalid||'Finish both flying laps. Recovery voids one lap, powered reverse voids the run.'):brief(config),index);
   }
   function finish(){
     hud.hide();rumble.stop();keys.clear();
+    if(trial){
+      // Keep the finish frame while the local record lock is queued.
+      // A disposed run must never reopen the results over a newer race.
+      const completed=submitting=trial;
+      indicator.textContent='Checking flying laps';
+      indicator.hidden=false;
+      let locks;
+      try{locks=navigator.locks}catch{}
+      completed.submit(()=>{
+        if(trial!==completed)return;
+        submitting=null;
+        indicator.hidden=true;
+        attempt=trial.laps[2].invalid&&!trial.laps[1].invalid?1:2;
+        section=0;
+        results();
+      },locks);
+      return;
+    }
     trace?.save();
     const driven=race.assistHistory.classify(config);
     if(round)round.receipt=round.award(race,driven);
@@ -479,8 +524,37 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
     Object.assign(frame,finishFrame(route(),clip,film));
     graphics.draw(advance,frame,-1,null,false,film);
   }
+  function trialResults(index){
+    const lap=trial.laps[attempt],m=lap.mode;
+    const parts=[{name:'Full lap',start:0,end:route().length},...trial.sections];
+    const part=parts[section],map=sectorMap(route(),part);
+    const legs=parts.map(({name},i)=>{
+      const value=i?lap.splits[i-1]:lap.time;
+      const ref=i?lap.best?.splits[i-1]:lap.best?.time;
+      const diff=Math.round(value*1000)-Math.round(ref*1000);
+      const delta=ref==null||lap.invalid?'—':(diff<0?'−':diff>0?'+':'')+(Math.abs(diff)/1000).toFixed(3);
+      return '<tr'+(i===section?' class="chosen"':'')+'><th>'+name+'</th><td>'+duration(value)+
+        '</td><td>'+duration(ref)+'</td><td>'+delta+'</td></tr>';
+    });
+    const status=lap.invalid?'Invalid · '+lap.invalid:lap.record?'New best':'Clean lap';
+    const setup=drivingMode(m)+' · Road '+(m.road?'on':'off')+' · ABS '+(m.abs?'on':'off')+
+      ' · TC '+(m.tc?'on':'off')+' · '+(m.manual?'Manual':'Auto');
+    const note=book.pending?'Storage unavailable. Check times before leaving.':
+      'Flight to north bend · Descent to bridge · Return to line. Compare with your prior best on the same aids.';
+    panel('skyResults','Time trial',route().name+' · Ridge   /   '+conditions()+'   /   Out lap unscored',[
+      ['Retry',()=>restart(),'retry'],
+      ['Lap',()=>{attempt=3-attempt;results(1)},null,'Flying '+attempt+' / 2'],
+      ['Section',dir=>{section=(section+dir+parts.length)%parts.length;results(2)},null,part.name],
+      ['Watch replay',()=>watch(3),'film'],['Leave race',exit,'back']
+    ],'<div class="trialLine"><b>Flying '+attempt+' · '+status+'</b><span>'+setup+'</span></div>'+
+      '<div class="trialReview">'+map.html+'<table><thead><tr><th>Section</th><th>Lap '+attempt+
+      '</th><th>Prior best</th><th>Delta (s)</th></tr></thead><tbody>'+legs.join('')+'</tbody></table></div>',note,index);
+    document.getElementById('panel').classList.add('ridgeTrial');
+    map.move(part.start);
+  }
   function results(index=0){
     hud.hide();rumble.stop();sound.fadeFinish();keys.clear();
+    if(trial)return trialResults(index);
     const headline=race.cars.length===1?'Solo complete':'P'+race.position+'  /  '+race.cars.length;
     const reason=race.player.resets?'Recovered '+race.player.resets+(race.player.resets===1?' time':' times')+'. Complete a clean race to set a record.':
       race.reversed?'Reversing rules out a personal best for this race.':'';
@@ -508,6 +582,7 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
     activate('skyReplay');
   }
   function press(mode,code,padUsed=false){
+    if(submitting)return;
     if(sample){if(code==='Escape'||code==='KeyP')exit();return}
     if(mode==='skyReplay'){
       const r=replay;
@@ -546,6 +621,7 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
     else if(code==='KeyT'){toggleTelemetry();hidden=false}
   }
   function frame(dt,input,padUsed,refresh,delta=dt,pad,preview=null,behind=false){
+    if(submitting)return;
     if(replay){
       const {clock,frame,recorded}=replay;
       if(!replay.paused){
@@ -587,7 +663,7 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
     while(acc+stepTolerance>=step&&race.finishTime===null){
       race.assistHistory?.tick(race,input);
       const {air,resets}=race.player;
-      race.tick(step,sample?input:pilot.tick(input,air,race));
+      (trial??race).tick(step,sample?input:pilot.tick(input,air,race));
       if(!sample&&(air!==race.player.air||resets!==race.player.resets)){
         // A single display frame can straddle a launch, touchdown or
         // automatic retry. Refresh before the first step in the new role.
@@ -618,10 +694,10 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
     // Looking aft hides the steering wheel and its instruments. Use the
     // full HUD until the driver releases the button, without changing view.
     if(!sample)showSignals(gridSignal(race),padUsed,key,input.wheel);
-    hud.drive(race,rear?'rear':view,hidden,padUsed,key,rear?null:graphics.camera,input.wheel);
+    hud.drive(race,rear?'rear':view,hidden,padUsed,key,rear?null:graphics.camera,input.wheel,trial);
     tyrePanel(race.player,settings.telemetry&&!hidden&&!sample,performance.now(),race.road.surface,race);
     trace?.show(race);
     if(!sample&&race.finishTime!==null)finish();
   }
-  return {interrupt(){stopTest();rumble.stop();sound.dispose()},menu,selectCourse,cycleWeather,measure,summary,briefing,surveyLap,startRound,home,press,exit,pause,resume,frame,failed,frameFilm,frameOpening,results,conditions,get race(){return race},get onGrid(){return !sample&&!!gridSignal(race)},get course(){return config.course},get active(){return !!graphics},get replayRunning(){return !!replay&&!replay.paused}};
+  return {interrupt(){clearTrial();stopTest();rumble.stop();sound.dispose()},menu,selectCourse,cycleWeather,measure,summary,briefing,surveyLap,startRound,home,press,exit,pause,resume,frame,failed,frameFilm,frameOpening,results,conditions,get race(){return race},get onGrid(){return !sample&&!!gridSignal(race)},get course(){return config.course},get active(){return !!graphics},get replayRunning(){return !!replay&&!replay.paused}};
 }
