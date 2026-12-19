@@ -36,8 +36,14 @@ const script=await gameScript({main,probe,road:probeRenderer,
       // Leave every argument intact for rendered shots, including traffic.
       const event=read(path),prepare='await graphics.prepare?.('
       assert.equal(event.split(prepare).length,2,'expected one event preparation call')
+      const controls='sample?input:pilot.tick(input,air,race)'
+      const tick=`(trial??race).tick(step,${controls});`
+      assert.equal(event.split(tick).length-1,1,'expected exactly one flight physics tick for telemetry')
+      // Capture the argument in place so receiver lookup still precedes pilot input.
       const contents=event.replace(prepare,'if(window.captures)'+prepare)
-        .replace(/race\.tick\(step,([^;]+)\);/,'const driveControls=$1;race.tick(step,driveControls);sampleStep(race.player,driveControls);')
+        .replace(tick,`let driveControls;
+          (trial??race).tick(step,driveControls=${controls});
+          sampleStep(race.player,driveControls);`)
       assert.ok(contents.includes('if(window.captures)'+prepare),'capture preparation probe')
       return {contents}
     })
@@ -83,6 +89,7 @@ function controller({course,asphalt,captures}){
     trace.push(values)
   }
   window.run=({ms,step=50,buttons=[],left=[0,0],right=[0,0],capture,disconnect})=>{
+    const start=trace.length
     pad.connected=!disconnect
     pad.axes=[...left,...right]
     pad.buttons=Array.from({length:17},(_,i)=>({pressed:buttons.includes(i),value:+buttons.includes(i)}))
@@ -90,7 +97,7 @@ function controller({course,asphalt,captures}){
       window.paint=capture&&t>=ms-2*step
       advance(step)
     }
-    return {mode:currentMode(),...window.shot,...window.driver}
+    return {mode:currentMode(),...window.shot,...window.driver,sampled:trace.length>start}
   }
 }
 
@@ -142,6 +149,10 @@ async function drive(browser,course){
   const live=asphalt?'drive':'sky',paused=asphalt?'pause':'skyPause'
   await mode(live)
   const baseline={}
+  function checkTelemetry(state,label){
+    assert.ok(state.sampled&&Number.isFinite(state.speed)&&Number.isFinite(state.s),
+      `Missing telemetry for ${course} at ${label}`)
+  }
   function checkRear(state,rear){
     assert.equal(state.behind,rear)
     if(!rear)return
@@ -159,6 +170,7 @@ async function drive(browser,course){
       const rear=label==='behind'&&look
       if(rear)buttons=[...buttons,4]
       const state=await run({ms,right:look?right:[0,0],left,buttons,capture})
+      checkTelemetry(state,label)
       assert.equal(state.mode,live)
       assert.equal(state.view,view)
       checkRear(state,rear)
@@ -180,6 +192,7 @@ async function drive(browser,course){
     await run({ms:3250,step:125,buttons:[7]})
     if(look)await page.keyboard.down('Space')
     const rear=await run({ms:250,step:125,buttons:[7]})
+    checkTelemetry(rear,'rear')
     checkRear(rear,look)
     assert.equal(rear.view,0)
     const speed=page.locator(asphalt?'#speed':'.raceSpeed:visible b')
@@ -187,6 +200,7 @@ async function drive(browser,course){
     if(look)assert.equal(await speed.textContent(),String(Math.round(rear.speed*3.6)))
     if(look)await page.keyboard.up('Space')
     const launch=await run({ms:(delay[course]??5750)-3500,step:125,buttons:[7]})
+    checkTelemetry(launch,'launch')
     checkRear(launch,false)
     assert.ok(!await speed.isVisible(),'Cockpit instruments return after release')
     assert.ok(launch.view===0&&launch.helmet&&launch.fov===74)
