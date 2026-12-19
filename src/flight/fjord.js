@@ -629,18 +629,19 @@ function outposts(scene,route,shore,wet){
 
 // A camera-relative periodic cell. World anchoring permits realistic
 // parallax under braking, banking and crosswind without particle history.
-function spindrift(scene,clock,quality,wet,preset){
+export function spindrift(scene,{quality=2,wet,preset}){
+  const clock={value:0},driftX={value:0};
   const rng=random(14273),count=preset===8?7200:[840,1800,3200,5200][quality];
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.Float32BufferAttribute(Float32Array.from({length:count*3},rng),3));
   const m=new T.ShaderMaterial({
-    transparent:true,depthWrite:false,uniforms:{clock,night:{value:wet}},
+    transparent:true,depthWrite:false,uniforms:{clock,driftX,night:{value:wet}},
     vertexShader:`
-      uniform float clock;
+      uniform float clock,driftX;
       varying float opacity;
       void main(){
         vec3 size=vec3(74.,26.,74.);
-        vec3 drift=vec3(6.2+3.1*position.y,-1.6-position.z,.77)*clock;
+        vec3 drift=vec3(driftX,(-1.6-position.z)*clock,.77*clock);
         drift.y+=2.1*sin(7.*position.x+.57*clock);
         vec3 p=mod(position*size+drift-cameraPosition+.5*size,size)-.5*size;
         vec4 eye=viewMatrix*vec4(p+cameraPosition,1.);
@@ -664,9 +665,18 @@ function spindrift(scene,clock,quality,wet,preset){
   snow.name='Spindrift';
   snow.renderOrder=10;
   scene.add(snow);
+  // Move the snow with the sampled crosswind, including in slow motion.
+  // Multiplying the current wind by absolute time would fling the field
+  // sideways on every reversal. Restart the cell on a seek or race reset.
+  return race=>{
+    const t=race.time-(race.countdown||0),wind=race.cars[0].wind||0;
+    const dt=t-clock.value;
+    driftX.value=dt<0||dt>.5?0:(driftX.value+wind*dt)%74;
+    clock.value=t;
+  };
 }
 
-export function createFjord(scene,route,{wet,quality=2,preset}){
+export function createFjord(scene,route,{wet,quality=2}){
   const map=noiseTexture(),span=route.landing-route.launch,clock={value:0};
   ridgeMist(scene,map,clock,wet,true);
   const shore=topography(route);
@@ -676,7 +686,6 @@ export function createFjord(scene,route,{wet,quality=2,preset}){
   const fall=calving(scene,sources,clock,quality,wet);
   sound(scene,span,map,clock,wet,atlas,quality);
   if(wet)aurora(scene,map,clock);
-  spindrift(scene,clock,quality,wet,preset);
   outposts(scene,route,shore,wet);
   const update=t=>{clock.value=t;fall?.(t)};
   update.shade=(x,y,z)=>wet?1:.97-.32*smooth(shore(x+82,z-101),38,63);

@@ -202,6 +202,12 @@ function bridge(structure,{x:centre,y:deck}){
           for(const n of [-1,1])beam(V(x+1.66*n,h-1.24,z+face*3),V(x+2.22*n,h,zz),.146,.156,steel);
         }
       }
+      // The broad side of the portal faces the flight corridor. Carry the
+      // saddle colour down that face so the towers read against the rock.
+      if(side<0){
+        box(x-1.82,33,z,.13,70,1.16,0xff9238,true);
+        for(const h of [14.9,43.9,61.9])box(x-2.42,h,z,.11,.65,7.42,white,true);
+      }
       box(x,71,z,1.4,.54,1.4,amber,true);
       box(x-side*1.85,35,z,.22,61,.58,amber,true);
       if(side>0){
@@ -254,6 +260,21 @@ function viaduct({beam},track){
   for(let i=0;i<7;i++){
     const at=start+i*span, rise=i===3?47:i%2?29:34;
     const height=u=>4*u*(1-u)*rise;
+    // Glazed service rooms suspended beneath the seaward fascia of
+    // the three middle arches. Keep all lamps below deck, off the glide line.
+    if(i>=2&&i<=4){
+      const mid=at+span/2;
+      function strip(x,h,offset,length,w,d,color,lit=false){
+        const s=mid+offset;
+        beam(point(s-length/2,x,h),point(s+length/2,x,h),w,d,color,lit);
+      }
+      strip(-10,-5.35,0,36,5.7,5.6,steel);
+      strip(-10,-8.15,0,37,6.8,.47,stone);
+      for(let j=-4;j<=4;j++){
+        strip(-12.98,-5.29,j*3.8,3.28,.38,2.54,j%3?0xff993e:0xffc877,true);
+        strip(-13.19,-5.29,j*3.8,.14,.12,2.54,steel);
+      }
+    }
     for(let j=0;j<24;j++){
       const s=at+j*span/24,t=s+span/24;
       const h=height(j/24),k=height((j+1)/24);

@@ -1616,7 +1616,7 @@ function controls(arrowPitch=false){
   else if(rt>.08||lt>.08)digitalSteering=false;
   return {
     manual:settings.manual,setup:settings,shift,deploy:!!(keys.has('ShiftLeft')||keys.has('ShiftRight')||padState[5]),
-    wheel:!!analog && !kb && !axis,
+    wheel:!!analog && !kb && !axis,padSteer:!kb && !!axis,
     steer:kb||axis||analog?.steer||0,throttle:Math.max(analog?.throttle||0,throttle,rt),
     brake:Math.max(analog?.brake||0,brake,lt),
     digital:digitalSteering,assist:settings.assist,abs:settings.abs,tc:settings.tc

@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {CanyonRace} from '../src/flight/race.js'
 import {driverDefaults} from '../src/driverProfile.js'
 import {loadSave} from '../src/saves.js'
 import {Keyboard,drivingKeys,pilotKeys} from '../src/keyboard.js'
@@ -94,4 +95,142 @@ test('Opposite arrows cancel independently of the left stick and right-stick loo
   assert.equal(tick().pitch,1)
   keys.clear()
   assert.equal(tick().pitch,.5)
+})
+
+test('Canyon Direct trims small pad turns once per step without weakening countersteer',()=>{
+  const pilot=new PilotInput()
+  const race={course:'canyon',assist:false,approach:'manual',player:{speed:80,climb:0}}
+  const sample=(steer,padSteer=true)=>flightInput({steer,padSteer},
+    {axes:[Math.sign(steer)*(.08+.92*Math.abs(steer)),.54]},null,new Set(),.08)
+  function turn(input,across,options={},air=true){
+    race.player.heading=Math.asin(across/race.player.speed)
+    return pilot.tick(input,air,{...race,...options}).steer
+  }
+  for(const sign of [-1,1]){
+    pilot.reset()
+    const u=.1*sign,v=.95*sign,input=sample(u)
+    const fine=turn(input,v)
+    assert.ok(fine*sign>.05&&fine*sign<.09)
+    assert.equal(turn(input,v),fine,'a reused frame must not compound the trim')
+    assert.equal(input.steer,u)
+    assert.equal(input.pitch,.5)
+    assert.equal(turn(input,v,{approach:'cues'}),fine)
+    for(const options of [{course:'fjord'},{course:'orbit'},{course:'dive'},{assist:true},{approach:'assist'}])
+      assert.equal(turn(input,v,options),u)
+    assert.equal(turn(input,v,{},false),u)
+    assert.equal(turn(sample(u,false),v),u)
+    for(const [stick,speed] of [[u,0],[-u,v],[0,v],[u,2*v],[u,3*v],[.4*sign,v],[sign,v]])
+      assert.equal(turn(sample(stick),speed),stick)
+    let last=-.5
+    for(let i=-499;i<=500;i++){
+      const next=turn(sample(i/1000),v)
+      assert.ok(next>last&&next-last<.002)
+      last=next
+    }
+  }
+})
+
+test('Canyon takeoff honours a sampled wheel release independently for each paddle',()=>{
+  const keys=new Set(),pilot=new PilotInput()
+  const read=wheel=>flightInput({},null,wheel,keys,.08)
+  for(const direction of [1,-1]){
+    const press=direction>0?'upshift':'downshift',other=direction>0?'downshift':'upshift'
+    const held={upshift:false,downshift:false,[press]:true}
+    const neutral={upshift:false,downshift:false}
+    for(const approach of ['manual','cues']){
+      const race={course:'canyon',assist:false,approach,player:{air:true}}
+      const tick=wheel=>pilot.tick(read(wheel),true,race).pitch
+      const begin=wheel=>{pilot.reset(keys);pilot.takeoff(read(wheel),race)}
+      begin(neutral)
+      assert.equal(tick(held),direction)
+      begin(held)
+      assert.equal(tick(held),0)
+      assert.equal(tick({...held,[other]:true}),-direction)
+      assert.equal(tick(neutral),0)
+      assert.equal(tick(held),direction)
+      begin(null)
+      assert.equal(tick(held),0)
+      begin(held)
+      tick(null)
+      assert.equal(tick(held),0)
+      pilot.reset(keys,true)
+      assert.equal(tick(held),0)
+    }
+    for(const options of [{course:'fjord'},{course:'orbit'},{course:'dive'},{assist:true},{approach:'assist'}]){
+      // No ground-to-air transition means the existing guard stays armed.
+      const race={course:'canyon',assist:false,approach:'manual',player:{air:false},...options}
+      pilot.reset(keys)
+      pilot.takeoff(read(neutral),race)
+      assert.equal(pilot.tick(read(held),true,race).pitch,0)
+    }
+  }
+})
+
+test('Direct pad trim expires on fixed steps despite tiny changes and momentary release',()=>{
+  const pilot=new PilotInput()
+  const race={course:'canyon',assist:false,approach:'manual',player:{speed:80,climb:0,air:true}}
+  const turn=u=>{
+    race.player.heading=Math.asin(9.5*u/80)
+    return pilot.tick({steer:u,padSteer:!!u,stick:0},true,race).steer
+  }
+  for(const sign of [1,-1]){
+    pilot.reset()
+    const u=.1*sign,first=turn(u)
+    assert.ok(Math.abs(first)<.09)
+    let prev=first
+    for(let i=1;i<72;i++){
+      const next=turn(u)
+      if(i<36)assert.equal(next,first)
+      assert.ok(sign*(next-prev)>=0&&Math.abs(next-prev)<.001)
+      prev=next
+    }
+    assert.equal(turn(u),u)
+    const keys=new Set()
+    pilot.tick(flightInput({},null,{},keys,.08),true,race)
+    pilot.reset(keys,false,race)
+    const held=flightInput({steer:u,padSteer:true},null,{upshift:true},keys,.08)
+    const resumed=pilot.tick(held,true,race)
+    assert.equal(resumed.steer,u)
+    assert.equal(resumed.pitch,0)
+    for(let i=0;i<120;i++){
+      const jitter=i%19===1?0:u+Math.sin(i)*.002
+      assert.equal(turn(jitter),jitter)
+    }
+    for(let i=0;i<30;i++)assert.equal(turn(0),0)
+    assert.equal(turn(u),first)
+    pilot.reset()
+    for(let i=1;i<=120;i++){
+      const ramp=u*i/120
+      const out=turn(ramp)
+      if(i>=72)assert.equal(out,ramp)
+    }
+  }
+})
+
+test('Both flight courses preserve a fresh wheel command on the first airborne step',()=>{
+  const keys=new Set()
+  const sample=(upshift=false,downshift=false)=>flightInput({},null,{upshift,downshift},keys,.08)
+  for(const course of ['canyon','fjord'])for(const mode of ['manual','cues','assist','guided']){
+    const race=new CanyonRace({course,solo:true,assist:mode==='guided',approach:mode})
+    for(let i=0;i<2400&&!race.player.air;i++)race.tick(1/120,{throttle:1})
+    assert.ok(race.player.air&&!race.player.resets)
+    for(const up of [true,false]){
+      const pilot=new PilotInput()
+      const press=()=>sample(up,!up)
+      const tick=input=>pilot.tick(input,true,race).pitch
+      pilot.reset(keys)
+      pilot.takeoff(sample(),race)
+      assert.equal(tick(press()),up?1:-1,course+' '+mode)
+      pilot.reset(keys)
+      pilot.takeoff(press(),race)
+      assert.equal(tick(press()),0)
+      assert.equal(tick(sample(true,true)),up?-1:1)
+      tick(flightInput({},null,null,keys,.08))
+      assert.equal(tick(press()),0)
+      tick(sample())
+      assert.equal(tick(press()),up?1:-1)
+      pilot.reset(keys,true)
+      assert.equal(tick(press()),0)
+    }
+  }
 })

@@ -4,9 +4,24 @@ const {cos,sin,PI}=Math;
 const tau=2*PI;
 const teal=0x38fff4,orange=0xff6623;
 
+// A full chase glance can put the eye inside Frostfjord's second truss.
+// Fade only nearby fragments. A fixed screen pattern avoids a whole-ring
+// cut, time-dependent shimmer and sorting translucent faces on a seek.
+function clearGlance(shader){
+  const eye='varying vec3 gateEye;\n';
+  shader.vertexShader=eye+shader.vertexShader.replace('#include <project_vertex>',`
+    #include <project_vertex>
+    gateEye=mvPosition.xyz;`);
+  shader.fragmentShader=eye+shader.fragmentShader.replace('#include <clipping_planes_fragment>',`
+    #include <clipping_planes_fragment>
+    float coverage=smoothstep(3.,6.,length(gateEye));
+    float threshold=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+    if(coverage<=threshold) discard;`);
+}
+
 // Keep the luminous inner edge exactly on the scoring radius. The truss,
 // numbered headboard and mounting cleats sit outside the flight aperture.
-function ring(scene,{s,x,y,radius},index,wet,launch){
+function ring(scene,{s,x,y,radius},index,wet,launch,steady){
   const gate=new T.Group();
   gate.position.set(x,y,launch-s);
   scene.add(gate);
@@ -50,6 +65,9 @@ function ring(scene,{s,x,y,radius},index,wet,launch){
   plate(PI*.5,radius+5.08,.23,14.27,1.01,.87,orange);
   for(const sign of [-1,1])plate(PI*.5+sign*.38,radius+2.41,2.59,.44,.01,1.67,0x394d5e);
   gate.add(blocks,bars);
+  if(steady&&index===1){
+    for(const material of [rim,trim,metal,blocks.material])material.onBeforeCompile=clearGlance;
+  }
   // A physical billboard with a high-contrast gate index.
   const canvas=document.createElement('canvas');canvas.width=768;canvas.height=224;
   const ctx=canvas.getContext('2d');
@@ -61,13 +79,15 @@ function ring(scene,{s,x,y,radius},index,wet,launch){
   const board=new T.Mesh(new T.PlaneGeometry(13.7,4),new T.MeshBasicMaterial({map,toneMapped:false}));
   board.position.set(0,radius+2.5,1.41);
   gate.add(board);
+  const level=wet?4.6:2.4;
+  rim.color.multiplyScalar(level);
   return t=>{
-    rim.color.setHex(teal).multiplyScalar((wet?4.6:2.4)+.65*sin(4.1*t-2*index));
+    if(!steady)rim.color.setHex(teal).multiplyScalar(level+.65*sin(4.1*t-2*index));
   };
 }
 
-export function flightGates(scene,wet,{gates,launch,landing,reference}){
-  const lights=gates.map((g,i)=>ring(scene,g,i,wet,launch));
+export function flightGates(scene,wet,{id,gates,launch,landing,reference}){
+  const lights=gates.map((g,i)=>ring(scene,g,i,wet,launch,id==='fjord'));
   // A sparse series of paired glide lights gives distance and lateral
   // references above the void, including the otherwise blind final descent.
   const markers=[];
@@ -88,6 +108,18 @@ export function flightGates(scene,wet,{gates,launch,landing,reference}){
   const route=new T.InstancedMesh(new T.BoxGeometry(.34,1.45,.21),material,markers.length);
   markers.forEach((m,i)=>route.setMatrixAt(i,m));
   route.name='Glide path';
+  if(id==='fjord'){
+    // The paired arms share a depth plane. Use only the far Z face from
+    // either direction. Side walls would cut across the neighbouring arm
+    // during an oblique glance. The last two BoxGeometry faces are ±Z.
+    const outline=new T.BoxGeometry(.62,1.76,.39);
+    outline.setDrawRange(24,12);
+    const backs=new T.InstancedMesh(outline,
+      new T.MeshBasicMaterial({color:0x0b1c2b,side:T.BackSide}),markers.length);
+    backs.instanceMatrix.copy(route.instanceMatrix);
+    backs.name='Glide light surrounds';
+    scene.add(backs);
+  }
   scene.add(route);
   return t=>{for(const light of lights)light(t)};
 }

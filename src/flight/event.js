@@ -398,7 +398,7 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
     clip.record(race);
   }
   function resume(intro=false){
-    pilot.reset(keys);
+    pilot.reset(keys,false,race);
     if(!sample){
       refreshDriver();
       updateCamera();
@@ -587,12 +587,13 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
     while(acc+stepTolerance>=step&&race.finishTime===null){
       race.assistHistory?.tick(race,input);
       const {air,resets}=race.player;
-      race.tick(step,sample?input:pilot.tick(input,air));
+      race.tick(step,sample?input:pilot.tick(input,air,race));
       if(!sample&&(air!==race.player.air||resets!==race.player.resets)){
         // A single display frame can straddle a launch, touchdown or
         // automatic retry. Refresh before the first step in the new role.
         pilot.reset(keys,settings.pilotArrows||resets!==race.player.resets);
         input=readInput();
+        if(!air&&race.player.air&&resets===race.player.resets)pilot.takeoff(input,race);
       }
       trace?.tick(race);
       clip?.record(race);
