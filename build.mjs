@@ -2,6 +2,12 @@ import {build} from 'esbuild';
 import fs from 'node:fs';
 import {createHash} from 'node:crypto';
 
+const {version}=JSON.parse(fs.readFileSync('package.json','utf8'));
+if(typeof version!=='string'||!/^(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}$/.test(version))
+  throw Error('Expected a numeric major.minor.patch package version');
+const template=fs.readFileSync('src/index.html','utf8');
+if(template.split('APP_VERSION').length!==2||!template.includes('<span id="version">APP_VERSION　/　RIVIERA</span>'))
+  throw Error('Expected exactly one APP_VERSION in the version label');
 const out='dist';
 fs.mkdirSync(out,{recursive:true});
 // Live selector plates have no cars. Keep the 4.6 photographs independent
@@ -32,7 +38,7 @@ const font=(name,weight,type='normal')=>{
 font('barlow',500);font('barlow',700);font('barlow',900,'italic');
 font('barlow-condensed',600);font('barlow-condensed',700,'italic');
 const hash=createHash('sha256').update(js).digest('base64');
-const html=fs.readFileSync('src/index.html','utf8').replace('SCRIPT_HASH',hash)
+const html=template.replace('APP_VERSION',version).replace('SCRIPT_HASH',hash)
   .replace('<!--style-->',()=>'<style>'+style+'</style>')
   .replace('<!--bundle-->',()=>'<script>'+js+'</script>')
   .replace('<!--credits-->',()=>'<template>'+licenses.replaceAll('&','&amp;').replaceAll('<','&lt;')+'</template>');
