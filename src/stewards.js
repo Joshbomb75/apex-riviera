@@ -283,7 +283,7 @@ function crossingTraffic(c,race,z){
   return false
 }
 
-function pitStep(s,c,dt){
+function pitStep(s,c,dt,active){
   const race=s.race
   const z=c.s-c.pitBase
   // Allow a short run after commitment to observe the response to
@@ -318,7 +318,9 @@ function pitStep(s,c,dt){
   // One service bay. A following car queues at least eight metres back.
   let leaderSpeed=Infinity
   for(const q of race.cars){
-    if(q===c)continue
+    // Classified copies are parked as inert pit cars to preserve car IDs.
+    // They occupy no space in the queue on the extended results timeline.
+    if(q===c||(active&&!active.has(q)))continue
     const gap=race.gap(c,q)
     if(gap<=0||gap>=50)continue
     if(q.pitting){
@@ -461,12 +463,20 @@ export function crossedAt(time,dt,before,after,line){
   return time-dt*(after-line)/(after-before)
 }
 
-// A penalised winner can lose places to cars still approaching the line.
-// Run only that short time window on isolated car states. Preserve the
-// player's exact finish-line sample and keep the live road and film frozen.
+// Complete the mandatory review before reporting the player's place.
+// Only the optional tail can yield, always on the same isolated race.
 export function settlePenalties(s,dt){
+  if(s.pendingResults!==undefined)return
+  const review=finishReview(s,dt)
+  if(!review.next().done)s.pendingResults=review
+  else if(s.lateWindow)s.pendingResults=null
+}
+
+function* finishReview(s,dt){
   const live=s.race
-  let deadline=max(...s.results.values())
+  let mandatory=max(...s.results.values())
+  const cutoff=s.lateWindow?s.rawTime(s.player)+s.lateWindow:0
+  let deadline=max(mandatory,cutoff)
   if(deadline<=live.time||s.results.size===live.cars.length)return
   // Allow 120 m/s for the shorter inside radius, plus room for contact.
   const reach=(deadline-live.time)*120
@@ -490,7 +500,7 @@ export function settlePenalties(s,dt){
   // A rival assessed a penalty during review can extend the deadline.
   // Run everyone from the same clock, stopping as soon as even the
   // maximum approach speed cannot bring another driver into contention.
-  const old=[],crossings=[]
+  const old=[],crossings=[],late=[]
   while(race.time<deadline&&pending.size){
     let nearest=Infinity
     for(const c of pending.keys()){
@@ -498,7 +508,8 @@ export function settlePenalties(s,dt){
       nearest=min(nearest,s.finish-c.s)
     }
     if(nearest>(deadline-race.time)*120+10)break
-    for(const c of race.cars)if(c.pitting&&c.pitPhase)pitStep(officials,c,dt)
+    if(race.time>=mandatory)yield
+    for(const c of race.cars)if(c.pitting&&c.pitPhase)pitStep(officials,c,dt,s.lateWindow?pending:null)
     race.step(dt,{})
     if(race.wet||race.surface?.weather)race.surface.step(race.cars,dt)
     trackLimits(officials,dt)
@@ -511,10 +522,15 @@ export function settlePenalties(s,dt){
     if(crossings.length>1)crossings.sort((a,b)=>a.at-b.at)
     for(const {c,at} of crossings){
       if(at>deadline)break
-      s.classify(pending.get(c),at,c.penalty)
-      deadline=max(deadline,at+c.penalty)
+      if(at<=mandatory){
+        s.classify(pending.get(c),at,c.penalty)
+        mandatory=max(mandatory,at+c.penalty)
+        deadline=max(mandatory,cutoff)
+      }else late.push([pending.get(c),at,c.penalty])
       pending.delete(c)
       exclude(c)
     }
   }
+  // An extra arrival cannot extend the window. Publish the tail together.
+  for(const [car,at,penalty] of late)s.classify(car,at,penalty)
 }

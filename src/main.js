@@ -34,7 +34,7 @@ import {Benchmark} from './benchmark.js';
 import {createGraphics} from './graphics.js';
 import {Music} from './music.js';
 import {RaceAudio,filmAudio} from './audio.js';
-import {Session,duration,drivers,step} from './session.js';
+import {Session,duration,drivers,step,gridWindow} from './session.js';
 import {createHud} from './hud.js';
 import {activeLine,racingLines} from './practiceLine.js';
 import {exportResults,exportButton} from './exports.js';
@@ -1011,15 +1011,19 @@ function finishDecision(s){
   const times=penalty?'<div>Raw P'+place+' <b>'+duration(raw)+'</b> → Adjusted P'+s.position+' <b>'+duration(s.finishTime)+'</b></div>':'';
   return '<aside class="decision" role="status">'+cause.join('　/　')+times+'</aside>';
 }
+function finishRows(s){
+  const missing=!s.lateWindow?'On track':s.pendingResults?'Timing…':'No time recorded';
+  return s.order.map((c,i)=>{
+    const t=s.results.get(c),penalty=s.finishPenalty(c);
+    return row(i+1+'　'+drivers[c.id]+(penalty?'  +'+penalty+'s':''),t!=null?duration(t):missing,!c.id);
+  }).join('')+finishDecision(s);
+}
 function results(index=0){
   audio.fadeFinish();
   const s=session;
   if(s.stage==='qualifying'){qualifyingResults();return}
   scoreSeason(s);
-  const finish=s.order.map((c,i)=>{
-    const t=s.results.get(c),penalty=s.finishPenalty(c);
-    return row(i+1+'　'+drivers[c.id]+(penalty?'  +'+penalty+'s':''),t!=null?duration(t):'On track',!c.id);
-  }).join('')+finishDecision(s);
+  const finish=finishRows(s);
   if(s.stage==='world'){
     panel('finish','P'+s.position+' / '+s.race.cars.length,'World Tour   /   '+g.track.name,
       [tourLink,linkReplay()],finish,s.tourReceipt,index);
@@ -1337,9 +1341,11 @@ function start(solo,short=false,stage,round=null,timing=false){
   const grid=round!=null?season.qualifying?.grid:qualifications[surface()]?.grid;
   if(stage==='world')best=null;
   const rivals=!timing&&!stage?settings.roadCars-1:6;
+  // Only standalone road Grands Prix time nearby finishers after the flag.
+  const lateWindow=!timing&&!solo&&!stage&&round==null?gridWindow:0;
   session=stage==='world'?world.roadRace(g.track):
     stage&&stage!=='cup'?new WeekendSession(g.track,settings.wet,stage,validGrid(grid)?grid:undefined,round!=null?season.distance:settings.distance,{dynamic:settings.dynamic&&round==null}):
-    new Session(g.track,solo,settings.wet,3,rivals);
+    new Session(g.track,solo,settings.wet,3,rivals,lateWindow);
   audio.setWet(settings.wet);
   if(timing)session.countdown=0;
   session.round=round;
@@ -1815,6 +1821,10 @@ function loop(now){
     }
     requestAnimationFrame(loop);
     return;
+  }
+  // Use only the current race. A replay can finish the review off screen.
+  if((mode==='finish'||mode==='film')&&session?.pendingResults){
+    if(session.advanceResults()&&mode==='finish')el('extra').innerHTML=finishRows(session);
   }
   if(mode==='film'){
     drawFilm(dt);

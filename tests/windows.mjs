@@ -412,3 +412,6 @@ try {
 } finally {
   await app.close();
 }
+
+// Separate source diagnostic after the extracted game has passed and closed.
+await import('./late-results-profile.mjs');

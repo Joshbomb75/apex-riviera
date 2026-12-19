@@ -8,6 +8,7 @@ const startLine=85;
 // Solo timing can run indefinitely. Only recent splits are needed for review.
 export const recentLapLimit=64;
 export const step=1/120;
+export const gridWindow=15;
 export const duration = sec => {
   if(sec==null||!Number.isFinite(sec))return '–:––.–––';
   const ms=Math.round(sec*1000);
@@ -15,8 +16,9 @@ export const duration = sec => {
 };
 
 export class Session {
-  constructor(track,solo=false,wet=false,totalLaps=3,rivals=6) {
+  constructor(track,solo=false,wet=false,totalLaps=3,rivals=6,lateWindow=0) {
     this.solo=solo;
+    this.lateWindow=solo||!Number.isFinite(lateWindow)?0:Math.max(0,Math.min(gridWindow,lateWindow));
     this.race=new Race(track,solo?0:rivals,wet);
     this.race.surface=new Surface(track,wet);
     this.previousS=new Float64Array(this.race.cars.length);
@@ -108,6 +110,19 @@ export class Session {
     this.notify(!this.solo?'Recovery   /   +5 s penalty':
       this.start===null?'Recovery':'Recovery   /   Lap invalid',2.5);
     return true;
+  }
+  // Check the soft time budget after each complete step, up to 32 per call.
+  advanceResults(){
+    if(!this.pendingResults)return true;
+    const until=performance.now()+3;
+    for(let i=0;i<32;i++){
+      if(this.pendingResults.next().done){
+        this.pendingResults=null;
+        return true;
+      }
+      if(performance.now()>=until)break;
+    }
+    return false;
   }
   classify(car,raw,penalty=car.penalty){
     // A rival can cross in the penalty review after the live film ends.

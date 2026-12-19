@@ -24,6 +24,7 @@ Every row runs in `npm test` locally and in the **regression** job of Security C
 | A changed field or assistance setting admits the wrong ghost, record or Tour result | [field-records](../tests/field-records.mjs), [assist-history](../tests/assist-history.mjs), [approach](../tests/approach.mjs) |
 | Conflicting bindings, diagonal jitter, repeated Select after reconnect or regaining focus or a menu showing the wrong event, field or weather | [controls](../tests/controls.mjs), [gamepads](../tests/gamepads.mjs), [paddock-unit](../tests/paddock-unit.mjs) |
 | A stale image, camera jump, second car or leaked Garage model during rapid changes | [menu-continuity](../tests/menu-continuity.mjs), [preview-images](../tests/preview-images.mjs), [preview-poses](../tests/preview-poses.mjs), [garage](../tests/garage.mjs) |
+| Late crossings change penalties, final order or the frozen race | [late-results](../tests/late-results.mjs) |
 | Banked flight loses pitch or yaw response, recovery or approach override | [banked-flight](../tests/banked-flight.mjs) |
 | Returning to circuit selection shows the wrong vehicle or folded wings | [preview-return](../tests/preview-return.mjs) |
 | Held arrows, remapped controls or shifts cross into a new role | [pilot-arrows](../tests/pilot-arrows.mjs) |
@@ -96,6 +97,8 @@ These switches add cases that do **not** run in plain `npm test`. Set them only 
 | Reverse bypasses shift, pause or timing protections with keyboard, pad or wheel | `npm run test:reverse` | Package | [reverse-play](../tests/reverse-play.mjs) |
 | Simulated wheel setup, menus or disconnection leave force armed | `npm run test:wheel` | Regression | [wheel-menu](../tests/wheel-menu.mjs) |
 | Throttle-only wall ride wins, player cannot recover or rivals stall | `npm run test:handling` | Package, Node only | [wall-play](../tests/wall-play.mjs) |
+| Source timing, wet pit crossing and synthetic menu input after the Windows archive check | `node tests/late-results-profile.mjs` | Local Node and Windows | [late-results-profile](../tests/late-results-profile.mjs) |
+| Missing rival times or stale results after film, replay or rematch | `npm run test:late-results` | Local browser | [late-results-play](../tests/late-results-play.mjs) |
 | Broken fields, standings, landings, map or rematches across 38 grids | `npm run test:field` | Package. Node and browser, `FIELD_REPORT=1` adds diagnostics | [field-race](../tests/field-race.mjs), [field-landings](../tests/field-landings.mjs), [field-play](../tests/field-play.mjs) |
 | Incorrect guidance, records, transitions, replays or manual gear return on four special courses | `npm run test:flight` | Package | [flight-play](../tests/flight-play.mjs) |
 | Calendar, scoring, restore or archive failures | `npm run test:season` | Package | [season-play](../tests/season-play.mjs) |
