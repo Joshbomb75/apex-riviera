@@ -1,0 +1,220 @@
+name: Verify 4.16.5 release inputs
+on:
+  workflow_call:
+permissions:
+  contents: read
+
+jobs:
+  dependencies:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Check locked packages and the separate Electron download
+        run: node scripts/security-check.mjs audit
+      - name: Identify the public Windows release
+        id: stable
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release view --json tagName --jq .tagName)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Read the public release manifests
+        if: steps.stable.outputs.tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ steps.stable.outputs.tag }}
+          path: stable
+          persist-credentials: false
+      - name: Check for new advisories affecting the released game
+        if: steps.stable.outputs.tag
+        run: node scripts/security-check.mjs audit stable
+
+  verified-source:
+    name: Match source to the two accepted 4.16.5 scans
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Check original scan receipts, source and rehearsal
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          // Read-only proof for the 4.16.5 release. Only the source scans are reused.
+          // All inputs come from the Git checkout and the named GitHub run at execution.
+          import assert from 'node:assert/strict'
+
+          const repo = 'Joshbomb75/apex-riviera'
+          const source = 'c31052c80bb2cdbc306db48d25a2f4faa0cc432a'
+          const original = 50543536070
+          const workflow = '.github/workflows/windows.yml'
+          const branch = 'codex/release-4.16.5'
+          const tag = 'refs/tags/v4.16.5'
+          const accepted = [
+            [155956525480, 'package'],
+            [155956525647, 'security / dependencies'],
+            [155956525704, 'security / regression'],
+            [155956525738, 'security / source (javascript-typescript, js, ubuntu-24.04)'],
+            [155956525787, 'security / source (c-cpp, cpp, windows-latest)'],
+            [155956526925, 'extras', 'skipped'],
+            [155961095636, 'windows'],
+            [155966172207, 'evidence'],
+            [155966287087, 'publish', 'skipped']
+          ]
+
+          function runIdentity(run, id, commit, ref) {
+            assert.ok(Number.isSafeInteger(id) && id > 0)
+            assert.equal(run.id, id)
+            assert.equal(run.repository.full_name, repo)
+            assert.equal(run.head_repository.full_name, repo)
+            assert.equal(run.event, 'push')
+            assert.equal(run.path, workflow)
+            assert.equal(run.head_sha, commit)
+            assert.equal(run.head_branch, ref)
+            assert.equal(run.run_attempt, 1)
+            assert.equal(run.status, 'completed')
+            assert.equal(run.conclusion, 'success')
+          }
+
+          function receipt(run, attempt) {
+            runIdentity(run, original, source, 'codex/trial-playtest')
+            assert.equal(attempt.total_count, accepted.length)
+            assert.ok(Array.isArray(attempt.jobs))
+            assert.equal(attempt.jobs.length, accepted.length)
+            for (const [id, name, result = 'success'] of accepted) {
+              const job = attempt.jobs.find(j => j.id === id)
+              assert.equal(job.name, name)
+              assert.equal(job.run_id, original)
+              assert.equal(job.run_attempt, 1)
+              assert.equal(job.head_sha, source)
+              assert.equal(job.head_branch, 'codex/trial-playtest')
+              assert.equal(job.status, 'completed')
+              assert.equal(job.conclusion, result)
+              if (!name.startsWith('security / source ')) continue
+              const pin = '@536ab0cf61cdc964bbc218ac93b5274e7c297b2c'
+              const steps = ['Set up job',
+                'Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1',
+                'Run actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce',
+                'Run github/codeql-action/init' + pin,
+                'Run github/codeql-action/analyze' + pin,
+                'Check security findings without exposing the raw report']
+              steps.push(...steps.slice(1, 5).reverse().map(s => 'Post ' + s), 'Complete job')
+              assert.deepEqual(job.steps.map(s => s.name), steps)
+              assert.deepEqual(job.steps.map(s => s.number), [1,2,3,4,5,6,9,10,11,12,13])
+              for (const step of job.steps) {
+                assert.equal(step.status, 'completed')
+                assert.equal(step.conclusion, 'success')
+              }
+            }
+          }
+
+          function sourceIdentity(context, parentTree, before, after) {
+            assert.equal(context.repository, repo)
+            assert.equal(context.event, 'push')
+            assert.ok(context.ref === 'refs/heads/' + branch || context.ref === tag)
+            assert.equal(context.attempt, '1')
+            assert.match(context.commit, /^[0-9a-f]{40}$/)
+            assert.equal(context.parents, context.commit + ' ' + source)
+            assert.equal(parentTree, '4259a010095fe26dd27c02c941c690a58cd265ed')
+            const previous = '100644 blob 7217dedea7eca0d37c862dad6805e17f2513b766\t' + workflow
+            const next = '100644 blob f8f95d16f180f7e84eff681868c26dc476de83cb\t' + workflow
+            const notes = '100644 blob 4139ea8c820760f8fb219ebcba2ae5d0bfaaf823\treleases/4.16.5.md'
+            const proof = /^100644 blob [a-f0-9]{40}\t\.github\/workflows\/verified-4\.16\.5\.yml$/
+            assert.equal(before.length, 761)
+            assert.equal(after.length, 763)
+            assert.equal(before.filter(item => item === previous).length, 1)
+            assert.equal(after.filter(item => proof.test(item)).length, 1)
+            assert.equal(after.filter(item => item === notes).length, 1)
+            const restored = after.filter(item => item !== notes && !proof.test(item))
+              .map(item => item === next ? previous : item)
+            assert.equal(after.filter(item => item === next).length, 1)
+            assert.deepEqual(restored, before)
+          }
+
+          function tagPrerequisite(context, listing) {
+            assert.equal(context.ref, tag)
+            assert.equal(listing.total_count, 1)
+            assert.equal(listing.workflow_runs.length, 1)
+            const rehearsal = listing.workflow_runs[0]
+            runIdentity(rehearsal, rehearsal.id, context.commit, branch)
+            assert.notEqual(rehearsal.id, original)
+          }
+
+          export {receipt, sourceIdentity, tagPrerequisite}
+
+          import {execFileSync} from 'node:child_process'
+          const git = (...args) => execFileSync('git', args, {encoding:'utf8'})
+          const inventory = ref => {
+            const entries = git('ls-tree', '-r', '-z', ref).split('\0')
+            assert.equal(entries.pop(), '')
+            return entries
+          }
+          const context = {
+            repository:process.env.GITHUB_REPOSITORY, event:process.env.GITHUB_EVENT_NAME,
+            ref:process.env.GITHUB_REF, attempt:process.env.GITHUB_RUN_ATTEMPT,
+            commit:process.env.GITHUB_SHA, parents:git('rev-list','--parents','-n','1','HEAD').trim()
+          }
+          sourceIdentity(context, git('rev-parse','HEAD^1^{tree}').trim(), inventory('HEAD^1'), inventory('HEAD'))
+
+          // Use only public run records. No added token permissions or raw log downloads.
+          async function readPublic(path) {
+            const response = await fetch('https://api.github.com/repos/' + repo + '/actions/' + path, {
+              redirect:'error', signal:AbortSignal.timeout(30000),
+              headers:{Accept:'application/vnd.github+json','User-Agent':'Apex-Riviera-release-proof'}
+            })
+            assert.equal(response.status, 200, 'GitHub evidence unavailable')
+            assert.ok(!response.headers.has('link'), 'Unexpected pagination')
+            return response.json()
+          }
+          const trail = await readPublic('runs/' + original + '/attempts/1/jobs?per_page=100')
+          receipt(await readPublic('runs/' + original), trail)
+          // Test the exact lookup on the known parent before depending on it for the tag.
+          async function pushes(ref, sha) {
+            const filter = new URLSearchParams({event:'push',branch:ref,head_sha:sha,per_page:'100'})
+            return readPublic('workflows/windows.yml/runs?' + filter)
+          }
+          const baseline = await pushes('codex/trial-playtest', source)
+          assert.equal(baseline.total_count, 1)
+          assert.equal(baseline.workflow_runs.length, 1)
+          runIdentity(baseline.workflow_runs[0], original, source, 'codex/trial-playtest')
+          if (context.ref === tag) tagPrerequisite(context, await pushes(branch, context.commit))
+          console.log('Verified both original analyses and findings checks on matching source. No new CodeQL run.')
+          NODE
+
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Test saves, wheel limits, scene disposal and memory bounds
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm test
+          npm run build
+          export CHROME="$(which google-chrome)"
+          npm run test:wheel
+          npm run test:disposal
+          npm run test:recovery
+          node tests/race-retention.mjs
+          node tests/audio-idle.mjs
