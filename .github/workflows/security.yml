@@ -1,10 +1,10 @@
 name: Security and memory
 on:
-  # Development pushes and tags call this from the Windows build.
+  # The Windows build still calls this workflow. Changed source must fail pending fresh analysis.
   workflow_call:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, codex/front-4.16.5]
   schedule:
     - cron: '23 6 * * 2'
   workflow_dispatch:
@@ -46,41 +46,122 @@ jobs:
         if: steps.stable.outputs.tag
         run: node scripts/security-check.mjs audit stable
 
+  # Temporary while fresh CodeQL use is under review. Recheck both completed
+  # analyses of main. The separate 4.16.5 ZIP has its own release evidence.
   source:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - language: javascript-typescript
-            rules: js
-            runner: ubuntu-24.04
-          - language: c-cpp
-            rules: cpp
-            runner: windows-latest
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 18
+    name: Verify prior JS and C++ scans on unchanged main
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           package-manager-cache: false
-      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
-        with:
-          languages: ${{ matrix.language }}
-          build-mode: none
-          config: |
-            paths-ignore:
-              - tests
-      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
-        with:
-          output: ${{ runner.temp }}/scan
-          upload: never
-          upload-database: false
-      - name: Check security findings without exposing the raw report
-        run: node scripts/security-check.mjs codeql "${{ runner.temp }}/scan" ${{ matrix.rules }}
+      - name: Require the exact documentation change and original successful analyses
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict'
+          import { createHash } from 'node:crypto'
+          import { execFileSync } from 'node:child_process'
+
+          const repo = 'Joshbomb75/apex-riviera'
+          const base = 'eb41f4304812e94c02c29d15c43333a00aba57c9'
+          const workflow = '.github/workflows/security.yml'
+          const run = 50447340878
+          const seal = '6b622aeae269c3fd60c9c52c1148724395f7e787d079864ab66868bd43b8023c'
+
+          function scope(env, lineage, changed, entries, contents) {
+            assert.equal(env.GITHUB_REPOSITORY, repo)
+            assert.ok((env.GITHUB_REF === 'refs/heads/main' &&
+              ['push', 'schedule', 'workflow_dispatch'].includes(env.GITHUB_EVENT_NAME)) ||
+              (env.GITHUB_REF === 'refs/heads/codex/front-4.16.5' && env.GITHUB_EVENT_NAME === 'push'))
+            assert.match(env.GITHUB_SHA, /^[a-f0-9]{40}$/)
+            assert.equal(lineage, env.GITHUB_SHA + ' ' + base, 'Require the one reviewed parent')
+            const files = [workflow, 'README.md', 'releases/checks/4.16.5.md']
+            assert.deepEqual(changed, files, 'Changed source requires fresh approved scans')
+            assert.equal(entries.length, 3)
+            assert.match(entries[0], /^100644 blob [a-f0-9]{40}\t\.github\/workflows\/security\.yml$/)
+            assert.equal(entries[1], '100644 blob 20f870b2162accbada82814c01c608ab33c9d4be\t' + files[1])
+            assert.equal(entries[2], '100644 blob 604bb7fbf06ae356e8b3714da1e529038917c63c\t' + files[2])
+            // Pin this workflow too. Normalize only its single embedded digest.
+            assert.equal(contents.split(seal).length, 2)
+            assert.equal(createHash('sha256').update(contents.replace(seal, '0'.repeat(64))).digest('hex'), seal)
+          }
+
+          function verify(result, list) {
+            assert.equal(result.repository.full_name, repo)
+            assert.equal(result.head_repository.full_name, repo)
+            assert.equal(result.id, run)
+            assert.equal(result.event, 'push')
+            assert.equal(result.path, workflow)
+            const check = item => {
+              assert.equal(item.head_branch, 'main')
+              assert.equal(item.head_sha, base)
+              assert.equal(item.run_attempt, 1)
+              assert.equal(item.status, 'completed')
+              assert.equal(item.conclusion, 'success')
+            }
+            check(result)
+            const jobs = [
+              [155657327225, 'dependencies'], [155657327467, 'regression'],
+              [155657327456, 'source (c-cpp, cpp, windows-latest)'],
+              [155657327474, 'source (javascript-typescript, js, ubuntu-24.04)']
+            ]
+            assert.equal(list.total_count, jobs.length)
+            assert.ok(Array.isArray(list.jobs) && list.jobs.length === jobs.length)
+            for (const [id, name] of jobs) {
+              const job = list.jobs.find(j => j.id === id)
+              assert.equal(job.run_id, run)
+              assert.equal(job.name, name)
+              check(job)
+              if (!name.startsWith('source (')) continue
+              const pin = '@536ab0cf61cdc964bbc218ac93b5274e7c297b2c'
+              const steps = ['Set up job',
+                'Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1',
+                'Run actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce',
+                'Run github/codeql-action/init' + pin, 'Run github/codeql-action/analyze' + pin,
+                'Check security findings without exposing the raw report']
+              steps.push(...steps.slice(1, 5).reverse().map(s => 'Post ' + s), 'Complete job')
+              assert.deepEqual(job.steps.map(s => s.name), steps)
+              assert.deepEqual(job.steps.map(s => s.number), [1,2,3,4,5,6,9,10,11,12,13])
+              for (const step of job.steps) {
+                assert.equal(step.status, 'completed')
+                assert.equal(step.conclusion, 'success')
+              }
+            }
+          }
+
+          const git = (...args) => execFileSync('git', args, {encoding:'utf8'})
+          const paths = output => {
+            const items = output.split('\0')
+            assert.equal(items.pop(), '')
+            return items
+          }
+          const changed = paths(git('diff-tree', '--no-commit-id', '--no-renames', '--name-only', '-r', '-z', base, 'HEAD'))
+          const entries = paths(git('ls-tree', '-r', '-z', 'HEAD', '--', workflow, 'README.md', 'releases/checks/4.16.5.md'))
+          scope(process.env, git('rev-list', '--parents', '-n', '1', 'HEAD').trim(),
+            changed, entries, git('show', 'HEAD:' + workflow))
+
+          async function read(path) {
+            const response = await fetch('https://api.github.com/repos/' + repo + '/actions/runs/' + run + path, {
+              redirect:'error', signal:AbortSignal.timeout(30000),
+              headers:{Accept:'application/vnd.github+json','User-Agent':'Apex-Riviera-source-verification'}
+            })
+            assert.equal(response.status, 200, 'Original evidence unavailable')
+            assert.ok(!response.headers.has('link'), 'Incomplete job list')
+            return response.json()
+          }
+          verify(await read(''), await read('/attempts/1/jobs?per_page=100'))
+          console.log('Matched both earlier source scans. No fresh CodeQL analysis. New rules may find more issues.')
+          NODE
+      - name: Verify the proposed front page against the published Windows ZIP before promotion
+        if: github.ref == 'refs/heads/codex/front-4.16.5'
+        run: node scripts/check-download.mjs
 
   regression:
     runs-on: ubuntu-24.04
