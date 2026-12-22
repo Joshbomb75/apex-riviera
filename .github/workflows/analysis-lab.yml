@@ -97,9 +97,14 @@ jobs:
           test "$(git hash-object package-lock.json)" = da0a881a31b9fd7c7f39009eafcf3ec5c2c29262
           test ! -e .npmrc
           node ../kit/analysis-lab/lab.mjs lock
+          echo 'LAB beginning locked restore'
           npm ci --include=dev --ignore-scripts --legacy-peer-deps --no-audit --no-fund --loglevel=error --registry=https://registry.npmjs.org/
+          echo 'LAB npm ci successful'
           test "$(git hash-object package-lock.json)" = da0a881a31b9fd7c7f39009eafcf3ec5c2c29262
-          test -z "$(git diff --name-only)"
+          echo 'LAB unchanged lock verified'
+          git diff --quiet --exit-code
+          git diff --cached --quiet --exit-code
+          echo 'LAB unchanged tracked tree verified'
       - name: Exercise controls and inventory without network or stored credentials
         shell: bash
         run: |

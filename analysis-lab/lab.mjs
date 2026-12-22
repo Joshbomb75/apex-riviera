@@ -71,7 +71,11 @@ function clang(files){
   const cc='/usr/bin/clang++-18',tidy='/usr/bin/clang-tidy-18',gxx='/usr/bin/x86_64-w64-mingw32-g++-posix'
   const version=(exe,flag)=>run(exe,[flag]).stdout.trim()
   for(const exe of [cc,tidy])need(/\bversion 18\.1\.3\b/.test(version(exe,'--version')),'LLVM version')
-  need(version(gxx,'-dumpmachine')==='x86_64-w64-mingw32'&&version(gxx,'-dumpfullversion')==='13.2.0','POSIX compiler')
+  const target=version(gxx,'-dumpmachine'), release=version(gxx,'-dumpfullversion')
+  need(/^[a-zA-Z0-9_.-]{1,48}$/.test(target)&&/^[a-zA-Z0-9_.+-]{1,48}$/.test(release),'compiler identity format')
+  note('compiler triple '+target+' version '+release)
+  need(target==='x86_64-w64-mingw32','POSIX target')
+  need(release==='13.2.0','POSIX version')
   const std=dirname(version(gxx,'-print-libgcc-file-name'))+'/include/c++'
   need(std.endsWith('/13-posix/include/c++'),'compiler ABI')
   const flags=['--target=x86_64-w64-windows-gnu','--sysroot=/usr/x86_64-w64-mingw32','-nostdinc++',
@@ -117,8 +121,27 @@ function opengrep(files){
     const config=write(folder+'.yaml',JSON.stringify({rules}))
     const args=['scan','--config',config,'--json','--strict','--jobs','2','--max-target-bytes','4194304']
     if(flow)args.push('--enable-interfile')
-    const report=run(exe,[...args,'.'],resolve(temp,folder))
+    const cwd=resolve(temp,folder)
+    const report=spawnSync(exe,[...args,'.'],{cwd,encoding:'utf8',timeout:100000,maxBuffer:24*1024*1024})
+    need(!report.error&&!report.signal&&Number.isInteger(report.status),'Opengrep process '+folder)
+    note(folder+' exit '+report.status)
     const data=JSON.parse(report.stdout)
+    if(Array.isArray(data?.errors)&&data.errors.length){
+      note(folder+' errors '+data.errors.length+' expected files '+paths.length)
+      for(const e of data.errors.slice(0,18)){
+        const code=Number.isInteger(e?.code)?e.code:-1
+        const type=String(e?.type)
+        const kind=/parse|syntax/i.test(type)?'parse':/timeout/i.test(type)?'timeout':/memory/i.test(type)?'memory':'other'
+        const index=paths.indexOf(String(e?.path||'').replace(/^\.\//,''))
+        note(folder+' code '+code+' category '+kind+' path index '+index)
+      }
+    }
+    if(report.status!==0&&Array.isArray(data?.paths?.scanned)){
+      const observed=new Set(data.paths.scanned.map(x=>String(x).replace(/^\.\//,'')))
+      const missing=paths.flatMap((x,i)=>observed.has(x)?[]:[i])
+      note(folder+' observed '+observed.size+' missing '+missing.length+' indices '+missing.slice(0,18).join(' '))
+    }
+    need(report.status===0,'tool execution opengrep status '+report.status)
     need(Array.isArray(data.results)&&Array.isArray(data.errors)&&!data.errors.length,'report '+folder)
     const names=data.paths?.scanned?.map(x=>x.replace(/^\.\//,'')).sort()
     note(folder+' scanned '+(names?.length??0)+' expected '+paths.length+' rows '+data.results.length+' report sha256 '+sha(report.stdout))
