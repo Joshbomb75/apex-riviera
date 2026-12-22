@@ -1,0 +1,118 @@
+name: Offline analysis qualification
+on:
+  push:
+    branches: [codex/scanner-qualification-4166]
+    paths: ['.github/workflows/analysis-lab.yml', 'analysis-lab/**']
+
+# One disposable runner per tool. This never feeds release status.
+permissions:
+  contents: read
+jobs:
+  qualify:
+    if: github.repository == 'Joshbomb75/apex-riviera'
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: [opengrep, clang, electrong]
+    name: Trial ${{ matrix.tool }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 13
+    env:
+      TOOL: ${{ matrix.tool }}
+    steps:
+      - name: Only the original push attempt may qualify
+        run: test "$GITHUB_RUN_ATTEMPT" = 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: kit
+          sparse-checkout: analysis-lab
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: c31052c80bb2cdbc306db48d25a2f4faa0cc432a
+          path: subject
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Verify read-only public input
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C kit rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C subject rev-parse HEAD)" = c31052c80bb2cdbc306db48d25a2f4faa0cc432a
+          test "$(git -C subject rev-parse 'HEAD^{tree}')" = 4259a010095fe26dd27c02c941c690a58cd265ed
+          test -z "$(git -C subject status --porcelain)"
+          printf 'Qualification only. Subject %s, harness %s, run %s, attempt %s\n' "$(git -C subject rev-parse HEAD)" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+          node -v
+          npm -v
+          mkdir -m 700 work
+      - name: Verify signed Opengrep 2.2.0
+        if: matrix.tool == 'opengrep'
+        working-directory: work
+        shell: bash
+        run: |
+          set -euo pipefail
+          pull() {
+            curl -fsSL --proto '=https' --proto-redir '=https' --max-time 90 --retry 2 "https://github.com/$1" -o "$2"
+            printf '%s  %s\n' "$3" "$2" | sha256sum --check -
+          }
+          pull sigstore/cosign/releases/download/v3.1.7/cosign-linux-amd64 cosign 51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe
+          src=opengrep/opengrep/releases/download/v2.2.0/opengrep_linux_x86
+          pull "$src" opengrep c5c4eaa125fb86348107e90faedee4fb8dfcd69b02eede3d035a7dd798e73a74
+          pull "$src.cert" tool.cert 04b9c573ec8313da16029345b4e2fc666e29b95e54044a376fb412b97fd84f6e
+          pull "$src.sig" tool.sig cde66dcf1840eb1718155f726dee61b3d012fedc9aaead74f4c20878807cf6fa
+          chmod u+x cosign
+          ./cosign verify-blob --certificate tool.cert --signature tool.sig \
+            --certificate-identity 'https://github.com/opengrep/opengrep/.github/workflows/rolling-release.yml@refs/heads/main' \
+            --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' opengrep
+          chmod u+x opengrep
+      - name: Verify target compiler and Windows SDK headers
+        if: matrix.tool == 'clang'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            g++-mingw-w64-x86-64-posix=13.2.0-6ubuntu1+26.1 mingw-w64-x86-64-dev=11.0.1-3build1
+          dpkg-query -W clang-18 clang-tidy-18 libclang-cpp18 libllvm18 g++-mingw-w64-x86-64-posix mingw-w64-x86-64-dev mingw-w64-common
+          sha256sum /usr/bin/clang++-18 /usr/bin/clang-tidy-18 /usr/x86_64-w64-mingw32/include/dinput.h
+      - name: Check out the ElectroNG source revision
+        if: matrix.tool == 'electrong'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          repository: doyensec/ElectroNG-core
+          ref: 0e313653178bbe234851a0acef7df869e2bd50d9
+          path: electro
+      - name: Verify upstream tree and restore locked packages without scripts
+        if: matrix.tool == 'electrong'
+        working-directory: electro
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 0e313653178bbe234851a0acef7df869e2bd50d9
+          test "$(git rev-parse 'HEAD^{tree}')" = af806f0b72b7c5253b3af25bc69ac0434efede02
+          test "$(git hash-object package-lock.json)" = da0a881a31b9fd7c7f39009eafcf3ec5c2c29262
+          test ! -e .npmrc
+          node ../kit/analysis-lab/lab.mjs lock
+          npm ci --include=dev --ignore-scripts --legacy-peer-deps --no-audit --no-fund --loglevel=error --registry=https://registry.npmjs.org/
+          test "$(git hash-object package-lock.json)" = da0a881a31b9fd7c7f39009eafcf3ec5c2c29262
+          test -z "$(git diff --name-only)"
+      - name: Exercise controls and inventory without network or stored credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Only unshare and the privilege drop run as root. Analyzers never do.
+          test "$(id -u)" -ne 0
+          rc=0
+          sudo -n /usr/bin/unshare --net -- /usr/bin/setpriv --reuid="$(id -u)" --regid="$(id -g)" \
+            --clear-groups --no-new-privs --bounding-set=-all /usr/bin/env -i \
+            PATH="$(dirname "$(command -v node)"):/usr/bin:/bin" LC_ALL=C HOME="$PWD/work" \
+            /usr/bin/timeout 360 "$(command -v node)" kit/analysis-lab/lab.mjs "$TOOL" > "$RUNNER_TEMP/observations" 2>&1 || rc=$?
+          LC_ALL=C grep -E '^LAB [A-Za-z0-9 ._+/-]{1,221}$' "$RUNNER_TEMP/observations" || true
+          test "$rc" -eq 0
+          test "$(grep -Fxc "LAB finished $TOOL compatibility checks only" "$RUNNER_TEMP/observations")" = 1
+          test -z "$(git -C subject status --porcelain)"
+          test -z "$(git -C kit status --porcelain)"
