@@ -12,6 +12,13 @@ export function checkEvidence(record,version,sha256){
   assert.match(version,/^\d+\.\d+\.\d+$/)
   assert.match(sha256,/^[a-f0-9]{64}$/)
   assert.equal(record.schema,1)
+  if(version==='4.16.7'){
+    assert.equal(record.commit,'c01d016bf4c4c1226b4c07187c902735f2dfb448')
+    assert.equal(record.sha256,'dc2c9b3d6c3deb0e4831e28de97cda657f8216271d4b5b5027eb71b705d35eee')
+    assert.match(record.verificationCommit,/^[a-f0-9]{40}$/)
+    assert.equal(record.attempt,'1')
+    assert.ok(['refs/tags/verify-4.16.7.1','refs/heads/codex/verify-4167-1'].includes(record.verificationRef))
+  }
   if(version==='4.16.6'||version==='4.16.7'){
     assert.equal(record.sourceAnalysis,'skipped')
     assert.equal(record.securityScope,'dependency advisories and desktop policy tests')
@@ -39,6 +46,12 @@ export function evidence(version,sha256,needs,env){
     record.sourceAnalysis='skipped'
     record.securityScope='dependency advisories and desktop policy tests'
   }
+  if(version==='4.16.7'){
+    record.commit='c01d016bf4c4c1226b4c07187c902735f2dfb448'
+    record.verificationCommit=env.GITHUB_SHA
+    record.verificationRef=env.GITHUB_REF
+    record.attempt=env.GITHUB_RUN_ATTEMPT
+  }
   checkEvidence(record,version,sha256)
   return record
 }
@@ -53,7 +66,7 @@ export function playerReport(record){
 
 Both the game and the wheel helper are unsigned. Windows can show an unknown publisher warning.
 
-| Check | Result for this build |
+${version==='4.16.7'?'The first tag check did not observe the intro audio. A [separate verification run]('+repo+'/commit/'+record.verificationCommit+') checked the unchanged game ZIP and signed its build record under '+record.verificationRef+'.\n\n':''}| Check | Result for this build |
 | --- | --- |
 | Download | The Windows runner verified the [SHA-256](${release}/download/v${version}/${archive}.sha256) and launched the extracted game. |
 | Opening and Campaign | ${version==='4.16.7'?'The full stereo intro played automatically on the Windows audio clock. The game reached Home and started Port Azur. Physical speaker output was not tested.':'The game reached Home automatically and started the Port Azur lesson against Marchi.'} |
@@ -115,7 +128,12 @@ if(import.meta.main){
     if(command==='report')process.stdout.write(playerReport(record))
     else{
       assert.equal(command,'verify')
-      assert.equal(record.commit,process.env.GITHUB_SHA)
+      if(version==='4.16.7'){
+        assert.equal(record.verificationCommit,process.env.GITHUB_SHA)
+        assert.equal(record.verificationRef,process.env.GITHUB_REF)
+        assert.equal(record.verificationRef,'refs/tags/verify-4.16.7.1')
+        assert.equal(record.attempt,process.env.GITHUB_RUN_ATTEMPT)
+      }else assert.equal(record.commit,process.env.GITHUB_SHA)
       assert.equal(record.run,process.env.GITHUB_RUN_ID)
     }
   }

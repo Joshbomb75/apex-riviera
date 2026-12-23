@@ -1,8 +1,8 @@
 name: Windows game
 on:
   push:
-    branches: [codex/finish-4167]
-    tags: ['v4.16.7']
+    branches: [codex/verify-4167-1]
+    tags: ['verify-4.16.7.1']
 permissions:
   contents: read
 
@@ -45,6 +45,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -73,7 +74,10 @@ jobs:
           runtime=electron-v$electron-win32-x64.zip
           curl -fsSL --retry 3 "https://github.com/electron/electron/releases/download/v$electron/$runtime" -o "runtime/$runtime"
           version=$(node -p "require('./package.json').version")
-          if [ "$GITHUB_REF_TYPE" = tag ]; then test "v$version" = "$GITHUB_REF_NAME"; fi
+          test "$version" = 4.16.7
+          test "$GITHUB_REPOSITORY" = Joshbomb75/apex-riviera
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          if [ "$GITHUB_REF_TYPE" = tag ]; then test "$GITHUB_REF_NAME" = 'verify-4.16.7.1'; fi
           FILE="Apex-Riviera-$version-Windows-x64.zip"
           npm run package
           echo "cdd7c43705fcfd47718df38eaf88f15767c0e4b514aac38326019da09b839d18  dist/index.html" | sha256sum -c -
@@ -83,24 +87,46 @@ jobs:
           unzip -Z1 "$FILE" | grep -Fx 'resources/app.asar'
           unzip -Z1 "$FILE" | grep -Fx 'resources/wheel.exe'
           sha256sum "$FILE" > "$FILE.sha256"
-      - name: Identify the successful Windows rehearsal of this exact commit
-        if: github.ref == 'refs/tags/v4.16.7'
+      - name: Verify the original game tag, parent and release-only changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GITHUB_REPOSITORY/git/ref/tags/v4.16.7 --jq .object.sha)" = c01d016bf4c4c1226b4c07187c902735f2dfb448
+          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA c01d016bf4c4c1226b4c07187c902735f2dfb448"
+          expected=$(printf '%s\n' .github/workflows/windows.yml scripts/release-evidence.mjs scripts/windows-harbour.mjs)
+          test "$(git diff --no-renames --name-only HEAD^ HEAD)" = "$expected"
+          test "$(gh api repos/$GITHUB_REPOSITORY/releases/latest --jq .tag_name)" = v4.16.6
+      - name: Require the reviewed delivery rehearsal on the same verification commit
+        if: github.ref == 'refs/tags/verify-4.16.7.1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/windows.yml/runs?branch=codex%2Fverify-4167-1&event=push&head_sha=$GITHUB_SHA" |
+            jq -e --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '
+              select(.total_count == 1) | .workflow_runs[0] |
+              select(.head_sha == $sha and .head_branch == "codex/verify-4167-1" and
+                .head_repository.full_name == $repo and .repository.full_name == $repo and
+                .event == "push" and .path == ".github/workflows/windows.yml" and
+                .run_attempt == 1 and .conclusion == "success") | .id'
+      - name: Identify the original game rehearsal with the tested ZIP
         id: rehearsal
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/windows.yml/runs?branch=codex%2Ffinish-4167&event=push&head_sha=$GITHUB_SHA" |
-            jq -er --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/windows.yml/runs?branch=codex%2Ffinish-4167&event=push&head_sha=c01d016bf4c4c1226b4c07187c902735f2dfb448" |
+            jq -er --arg sha "c01d016bf4c4c1226b4c07187c902735f2dfb448" --arg repo "$GITHUB_REPOSITORY" '
               select(.total_count == 1) | .workflow_runs[0] |
               select(.head_sha == $sha and .head_branch == "codex/finish-4167" and
                 .head_repository.full_name == $repo and .repository.full_name == $repo and
                 .event == "push" and .path == ".github/workflows/windows.yml" and
                 .run_attempt == 1 and .conclusion == "success") | .id')
           [[ "$run" =~ ^[0-9]+$ ]]
+          test "$run" = 51265003331
           echo "run=$run" >> "$GITHUB_OUTPUT"
       - name: Retrieve the rehearsed archive
-        if: github.ref == 'refs/tags/v4.16.7'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           github-token: ${{ github.token }}
@@ -108,7 +134,6 @@ jobs:
           name: windows-game
           path: ${{ runner.temp }}/accepted
       - name: Compare every file with the new build and promote the original bytes
-        if: github.ref == 'refs/tags/v4.16.7'
         run: |
           set -euo pipefail
           file=Apex-Riviera-4.16.7-Windows-x64.zip
@@ -123,6 +148,7 @@ jobs:
           cp "$accepted" "$file"
           sha256sum "$file" > "$file.sha256"
           cmp "$accepted.sha256" "$file.sha256"
+          echo "dc2c9b3d6c3deb0e4831e28de97cda657f8216271d4b5b5027eb71b705d35eee  $file" | sha256sum -c -
       - name: Record the exact ZIP for Windows
         run: cat Apex-Riviera-4.16.7-Windows-x64.zip.sha256 >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -199,7 +225,7 @@ jobs:
           retention-days: 3
           if-no-files-found: error
   publish:
-    if: github.ref == 'refs/tags/v4.16.7' && github.run_attempt == 1 && github.repository == 'Joshbomb75/apex-riviera'
+    if: github.ref == 'refs/tags/verify-4.16.7.1' && github.run_attempt == 1 && github.repository == 'Joshbomb75/apex-riviera'
     needs: evidence
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -233,12 +259,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version=${GITHUB_REF_NAME#v}
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/tags/verify-4.16.7.1
+          test "$(gh api repos/$GITHUB_REPOSITORY/git/ref/tags/v4.16.7 --jq .object.sha)" = c01d016bf4c4c1226b4c07187c902735f2dfb448
+          test "$(gh api repos/$GITHUB_REPOSITORY/git/ref/tags/verify-4.16.7.1 --jq .object.sha)" = "$GITHUB_SHA"
+          test "$(gh api repos/$GITHUB_REPOSITORY/releases/latest --jq .tag_name)" = v4.16.6
+          version=4.16.7
           FILE="Apex-Riviera-$version-Windows-x64.zip"
-          gh release create "$GITHUB_REF_NAME" --verify-tag --latest \
+          gh release create "v$version" --verify-tag --latest \
             --title "APEX Riviera $version for Windows" --notes-file "releases/$version.md" "$FILE" "$FILE.sha256" "$FILE.checks.json"
           dest=$(mktemp -d)
-          gh release download "$GITHUB_REF_NAME" --dir "$dest"
+          gh release download "v$version" --dir "$dest"
           cmp "$FILE" "$dest/$FILE"
           cmp "$FILE.sha256" "$dest/$FILE.sha256"
           cmp "$FILE.checks.json" "$dest/$FILE.checks.json"
