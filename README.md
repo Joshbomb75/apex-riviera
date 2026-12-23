@@ -2,7 +2,7 @@
 
 <div align="center">
 
-**Fly over the canyon. Dive under the ice. Catch your opponent - and try not to spin out.**
+**The road is just the beginning.**
 
 ### [Download APEX Riviera 4.16.7 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.16.7/Apex-Riviera-4.16.7-Windows-x64.zip) · 165 MB
 
