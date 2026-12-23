@@ -1,7 +1,7 @@
 // Exercise the executable from the extracted download on a Windows runner.
 // SwiftShader checks WebGL support without relying on a particular GPU.
 import {leaveFromPause} from './pause-exit.mjs';
-import {canyonTrial} from './combined-play.mjs';
+import {canyonTrial,roadGrid} from './combined-play.mjs';
 import {launchArchive} from './launch-archive.mjs';
 import {extractFile} from '@electron/asar';
 import assert from 'node:assert/strict';
@@ -32,7 +32,7 @@ try {
   await page.waitForSelector('#panel.home');
   assert.equal(await page.locator('#choices button').last().innerText(),'QUIT');
   assert.ok(page.url().endsWith('/resources/app.asar/index.html'));
-  assert.ok((await page.locator('#version').textContent()).startsWith(version));
+  assert.equal(await page.locator('#version').textContent(),version+'　/　RIVIERA');
   assert.equal(await page.evaluate(()=>typeof window.require),'undefined');
   console.log('Packaged game opened',version,await page.title());
   await page.keyboard.press('Enter');
@@ -140,7 +140,7 @@ try {
   await click('Input source');
   await click('Back');
   await click('Back');
-  await click('Race');await click('Port Azur');await click('Race setup');await click('Sessions');
+  await click('Race');await click('Port Azur');await roadGrid(page,click,true);await click('Sessions');
   await click('Race distance');
   await click('Start race');
   await skipOpening('Port Azur');
@@ -227,7 +227,7 @@ try {
     });
     assert.deepEqual(saved,{venue:id,wet:true,golden:false,dynamic:false,course:id,trial:true,weekend:false});
   }
-  await click('Race setup');
+  await roadGrid(page,click,false);
   await checkConditions('summit','wet','Night rain');
   await wetTrial('summit','Col du Vent');
   console.log('Windows changed circuit, livery and chassis, then began an alpine time trial.');
@@ -236,7 +236,7 @@ try {
   assert.equal(await page.locator('#panel.home #choices button:first-child i').textContent(),'Col du Vent');
   await click('Race');
   await click('Sirocco Park');
-  await click('Race setup');
+  await roadGrid(page,click,false);
   await checkConditions('dune','wet','Night rain');
   for(const [light,label] of [['dry','Sunny day'],['golden','Golden hour'],['wet','Night rain']]){
     await click('Conditions');

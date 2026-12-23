@@ -56,6 +56,17 @@ const {outputFiles}=await build({stdin:{resolveDir:process.cwd(),contents:`
   window.input=()=>{
     photo.open(false,1)
     photo.tick(0)
+    const row=n=>document.querySelector('#still button[data-row="'+n+'"]')
+    const selected=n=>document.activeElement===row(n)&&row(n).classList.contains('picked')
+    row(1).focus()
+    row(1).click()
+    photo.press('KeyE')
+    if(!selected(2))throw Error('Keyboard left focus on Aperture')
+    photo.pad({12:true})
+    if(!selected(1))throw Error('Pad left focus on Focus')
+    row(0).dispatchEvent(new WheelEvent('wheel',{bubbles:true,deltaY:1}))
+    if(!selected(0))throw Error('Wheel left focus on Aperture')
+    photo.press('KeyR')
     const pose=()=>{
       frameCamera(camera,[car],race.cars[0],'flight')
       return [...camera.position.toArray(),camera.fov]

@@ -1,3 +1,4 @@
+import {transformingControls} from '../flight/transform.js';
 import {openingCamera} from '../opening.js';
 import {finishCamera} from '../finishCamera.js';
 import {photo} from '../photo.js';
@@ -11,7 +12,7 @@ import {cockpitAppearance,eventCamera,replayOnly,drySettings} from '../flight/ca
 import {createCar,createHelmet} from '../car.js';
 import {createWheel} from '../wheel.js';
 import {getLivery} from '../constructor.js';
-import {rearView} from '../graphics.js';
+import {rearView,eventMirrors} from '../graphics.js';
 import {graphicsBudget,pixelRatio} from '../profile.js';
 import {createOptics} from '../optics.js';
 
@@ -22,10 +23,9 @@ import {createStation} from './station.js';
 import {orbitalPanel} from './instruments.js';
 import {orbitSky} from './space.js';
 
-const {sin,cos,max}=Math;
+const {sin,cos}=Math;
 const {clamp}=T.MathUtils;
 const V=(...p)=>new T.Vector3(...p);
-const up=V(0,1,0);
 const colors=[0xff5d0a,0x0fe2c7,0xffb815,0x2a75f0,0xfafcfc];
 
 export function createOrbitCar(scene,id,settings){
@@ -72,7 +72,7 @@ export function createOrbitCar(scene,id,settings){
   return {model,update};
 }
 
-export function createOrbitGraphics(canvas,settings){
+export function createOrbitGraphics(canvas,settings,recording){
   settings=drySettings(settings);
   const {quality}=settings,budget=graphicsBudget(settings);
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(53,1,.065,4300);
@@ -105,19 +105,20 @@ export function createOrbitGraphics(canvas,settings){
     entries.push(entry);models.push(entry.model);
   }
   appendCar();
-  const car=models[0],wheel=createWheel(settings.livery,orbitalPanel),rear=rearView(car);
+  const rig=transformingControls('orbit',settings.motion,recording);
+  const car=models[0],wheel=createWheel(settings.livery,orbitalPanel,undefined,rig),rear=rearView(car);
   car.add(wheel);
   rear.rt.setSize(budget.mirrorWidth,budget.mirrorWidth/5);
   const glance=new FreeLook();
-  let mirror=0,lastView,lastCut;
-  const shadow=V(),aim=V(),inverse=new T.Quaternion();
+  const mirrors=eventMirrors(renderer,scene,car,rear,budget);
+  const shadow=V(),inverse=new T.Quaternion();
   const frame={camera,models,quality,menu:false,behind:false,post:!!optics};
   function resize(){
     camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
     renderer.setPixelRatio(pixelRatio(settings,innerWidth,innerHeight,devicePixelRatio));
     renderer.setSize(innerWidth,innerHeight,false);
     optics?.resize(quality,canvas.width,canvas.height,settings.profile5060||settings.preset===6);
-    mirror=0;
+    mirrors.reset();
   }
   resize();
   addEventListener('resize',resize);
@@ -148,7 +149,7 @@ export function createOrbitGraphics(canvas,settings){
     station(t,race.cars);
     wheel.visible=cockpit;
     cockpitAppearance(canvas,car,cockpit,settings);
-    if(cockpit)wheel.userData.update(p.steer,p.speed,p.gear,p.rpm,race.lap,p,t,false,gates.length,settings.motion,settings);
+    if(cockpit)wheel.userData.update(p.steer,p.speed,p.gear,p.rpm,race.lap,p,t,false,gates.length,settings.motion,settings,undefined,race.sampleTime??t);
     if(photo.active||view===4)frameCamera(camera,models,p,'orbit',race.cars.length);
     else if(cutscene?.kind==='intro')openingCamera(camera,car,'orbit',cutscene);
     else if(cutscene?.kind==='finish')finishCamera(camera,course,race,cutscene);
@@ -163,27 +164,11 @@ export function createOrbitGraphics(canvas,settings){
     }
     Object.assign(frame,{race,dt,t,cockpit,behind});
     cascades.update(budget,camera);
+    mirrors.draw(cockpit,dt,t,race,settings.motion);
     renderer.shadowMap.needsUpdate=true;
     // Never blend the frame before a recovery with the new gate position.
     const cut=race.cutTime??p.resets;
     renderFrame(renderer,scene,camera,optics,dt,settings,'orbit-'+(cutscene?.kind??(behind?'rear':view))+'-'+cut,0,frame);
-    if(cockpit){
-      if(view!==lastView||cut!==lastCut)mirror=0;
-      rear.vibrate(t,p,settings.motion);
-      mirror-=dt;
-      if(mirror<=0){
-        mirror=max(0,mirror+1/budget.mirror);
-        car.visible=false;
-        rear.camera.position.set(0,1.12,.11).applyQuaternion(car.quaternion).add(car.position);
-        rear.camera.up.copy(up).applyQuaternion(car.quaternion);
-        rear.camera.lookAt(aim.set(0,.86,5).applyQuaternion(car.quaternion).add(car.position));
-        renderer.setRenderTarget(rear.rt);
-        renderer.render(scene,rear.camera);
-        renderer.setRenderTarget(null);
-        car.visible=true;
-      }
-    }
-    lastView=behind?null:view;lastCut=cut;
   }
   const dispose=rendererDisposer(renderer,scene,resize,()=>{
     rear.rt.dispose();
@@ -193,5 +178,5 @@ export function createOrbitGraphics(canvas,settings){
     sky.dispose();
   });
   return {draw,resetLook:()=>glance.reset(),resize,dispose,renderer,scene,camera,
-    prepare:()=>prepareCar(renderer,scene,camera,car,sky,{cascades,budget,optics})};
+    prepare:({current}={})=>prepareCar(renderer,scene,camera,car,sky,{cascades,budget,optics,current})};
 }

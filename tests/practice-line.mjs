@@ -161,6 +161,76 @@ test('an unassisted Brake warning takes priority over the next power arrows on c
   }
 })
 
+test('clear only a temporary brake warning on the exit after a full refresh', () => {
+  const track=roads[2], scene=new Scene(), paint=linePaint(scene,track)
+  for(const [wet,s,speed,targetSpeed] of [
+    [false,2364.842,31.4391,31.1762], [true,3643.792,27.5935,27.3304]
+  ]) for(const mode of ['Full lap','Corners']){
+    const p={s,speed:targetSpeed,targetSpeed,gear:2,brake:0,stability:false,grip:[.95],pace:1}
+    const draw=(time,change={},limit=80)=>{
+      paint.show(mode,wet,{...p,...change},{time,limitFor:()=>limit})
+      const {attributes,index,drawRange}=scene.children[0].geometry
+      return attributes.cue.getX(index.getX(drawRange.start+72))
+    }
+    paint.reset()
+    assert.equal(draw(0,{speed}),3)
+    assert.equal(draw(.01),3)
+    assert.equal(draw(.059),3)
+    assert.equal(draw(.059),3)
+    assert.equal(draw(.06),1)
+    // A quick brake reapplication can hide the renewed speed warning
+    // between two draws. A held tile must not keep urging acceleration.
+    assert.equal(draw(.07,{speed:targetSpeed+.28,brake:.385}),3)
+    // The speed alarm can be clear while the corner still needs braking.
+    for(const t of [.08,.11,.14])assert.equal(draw(t,{},18),3)
+    for(const t of [.15,.19,.23])assert.equal(draw(t,{brake:.36}),3)
+    for(const t of [.24,.28,.32])assert.equal(draw(t,{speed:targetSpeed+.1}),3)
+    assert.equal(draw(.34),3)
+    assert.equal(draw(.395),3)
+    assert.equal(draw(.435),3)
+    assert.equal(draw(.445),1)
+    assert.equal(draw(.46,{speed}),3)
+    for(const t of [.47,.51,.55])assert.equal(draw(t,{gear:-1}),3)
+    assert.equal(draw(.57),3)
+    assert.equal(draw(.61,{s:s-.01}),3)
+    assert.equal(draw(.63),3)
+    assert.equal(draw(.1),1)
+    assert.equal(draw(.11,{speed}),3)
+    assert.equal(draw(.12),3)
+    assert.equal(draw(.17),3)
+    assert.equal(draw(.22),3)
+    paint.reset()
+    assert.equal(draw(.23),1)
+    // A cold start under braking still follows the original signals.
+    assert.equal(draw(.25,{speed:targetSpeed+.28,brake:.385}),1)
+    assert.equal(draw(.27,{speed}),3)
+    assert.equal(draw(.29),3)
+    assert.equal(draw(.31),3)
+    assert.equal(draw(.34),1)
+    assert.equal(draw(.36,{},18),3)
+  }
+})
+
+test('a changing grip cannot create a warning on a blank tile or erase a planned stop', () => {
+  const track=roads[0], scene=new Scene(), paint=linePaint(scene,track)
+  const stride=track.length/(2*Math.ceil(track.length/16))
+  // A grip recovery blanks tile 9, leaves 31 coasting and relaxes 109
+  // from brake to power. The last draw backs up within one tile.
+  for(const [tile,expected] of [[9,[1,1,1,1,1]],[31,[2,3,3,3,3]],[109,[3,3,3,3,3]]]){
+    paint.reset()
+    const draw=(time,ahead,grip,targetSpeed=32)=>{
+      const s=(tile+.5)*stride-ahead
+      const p={s,speed:30,targetSpeed,gear:3,brake:0,stability:false,grip:[grip],pace:1}
+      paint.show('Corners',false,p,{time,limitFor:()=>98})
+      const {attributes,index,drawRange}=scene.children[0].geometry
+      const offset=tile-Math.floor(s/stride)+2
+      return attributes.cue.getX(index.getX(drawRange.start+offset*24))
+    }
+    assert.deepEqual([draw(1,15,.96),draw(1.02,14,1,28),draw(1.04,13,1),
+      draw(1.09,10,1),draw(1.10,10.01,1)],expected)
+  }
+})
+
 test('only the visible stretch is drawn and the same mesh survives wraps, retries and weather changes', () => {
   const track = roads[2], scene = new Scene(), paint = linePaint(scene,track)
   const p = {s:0, speed:82, grip:[1]}
@@ -220,7 +290,7 @@ test('switching the racing line during a wet Sirocco trial leaves exact controls
       lab.tick()
       trajectory.push(p.s,p.x,p.speed,p.steer,p.throttle,p.brake,...p.wear)
       if (switching && n%2 === 0) {
-        paint.show(activeLine(s,setup.racingLine),true,p)
+        paint.show(activeLine(s,setup.racingLine),true,p,s.race)
         if (nextCorner(track,s.race,p)?.brake) {
           const {index,drawRange,attributes} = scene.children[0].geometry
           const code = attributes.cue.getX(index.getX(drawRange.start+48))

@@ -1,8 +1,14 @@
+import {waitForPrograms} from '../loadingSteps.js';
+import {sceneCurrent} from '../recovery.js';
+
 // The initial grid hides the transformation hardware. Compile the whole
 // player car (including closed bays) with the circuit's real light setup.
 // Avoid compiling an extra copy of every scenery shader for the backbuffer.
-export async function prepareCar(renderer,scene,camera,car,sky,{cascades,budget,optics}={}){
-  await sky?.prepare?.();
+export async function prepareCar(renderer,scene,camera,car,sky,{cascades,budget,optics,current}={}){
+  const active=sceneCurrent(renderer,current);
+  if(!active())return false;
+  await sky?.prepare?.(active);
+  if(!active())return false;
   // Three keys programs on the light count. Include the outer Ultra+
   // shadow light before compiling even though the first draw is pending.
   cascades?.update(budget,camera);
@@ -17,14 +23,22 @@ export async function prepareCar(renderer,scene,camera,car,sky,{cascades,budget,
     }
   });
   for(const texture of uploads)renderer.initTexture(texture);
-  if(!optics)return renderer.compileAsync(car,camera,scene);
   // Match the linear scene pass. Compiling for the display would prepare
   // an unused tone-mapped variant for every hidden piece of hardware.
-  const target=renderer.getRenderTarget();
+  const target=optics&&renderer.getRenderTarget();
   try{
-    renderer.setRenderTarget(optics.hdr);
-    return renderer.compileAsync(car,camera,scene);
+    if(optics)renderer.setRenderTarget(optics.hdr);
+    renderer.compile(car,camera,scene);
   }finally{
-    renderer.setRenderTarget(target);
+    if(optics)renderer.setRenderTarget(target);
   }
+  // Keep polls on our frame loop. Without parallel completion queries,
+  // still give the driver a turn before the first draw.
+  async function nextFrame(){
+    await new Promise(requestAnimationFrame);
+    return active();
+  }
+  if(!active())return false;
+  if(!renderer.extensions.has('KHR_parallel_shader_compile'))return nextFrame();
+  return await waitForPrograms(renderer,nextFrame)&&active();
 }

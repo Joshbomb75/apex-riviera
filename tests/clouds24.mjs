@@ -6,6 +6,7 @@ import {airflow,groundEffect} from '../src/flight/flow.js'
 import {createWings} from '../src/flight/wings.js'
 import {FlightReplay} from '../src/flight/replay.js'
 import {cloudCentre} from '../src/flight/clouds.js'
+import {createRain} from '../src/rain.js'
 import {contactEffects} from '../src/flight/contact.js'
 import {FlightAudio} from '../src/flight/audio.js'
 import {flightGates} from '../src/flight/gates.js'
@@ -165,4 +166,126 @@ test('Frostfjord holds all three rims steady while Canyon keeps its pulse',t=>{
     update(.3)
     rings.forEach((r,i)=>assert.equal(r.children[1].material.color.g===levels[i],course==='fjord'))
   }
+})
+
+test('each corner spins up on its own landing clock, including a seek across contact',()=>{
+  for(const course of ['canyon','fjord'])for(const quality of [0,3])for(const wet of [false,true]){
+    const r=new CanyonRace({course,wet,solo:true}),p=r.player,q=r.route
+    const scene=new Scene(),camera=new PerspectiveCamera()
+    const fx=contactEffects(scene,q,{quality,wet})
+    const mist=scene.getObjectByName(wet?'Touchdown spray':'Tyre spin-up smoke')
+    const count=quality?16:8
+    r.countdown=0
+    r.time=3
+    for(const bank of [-.23,.23])for(const pitch of [-.16,.085]){
+      Object.assign(p,{air:true,gates:q.gates.length,deploy:1,x:0,s:q.touchdown,speed:71,
+        bank,pitch,heading:bank>0?.14:-.14,vertical:-7})
+      r.land(p)
+      assert.ok(!p.air&&!p.resets)
+      const snapshot=age=>{
+        // Deliberately separate the replay sample clock from presentation.
+        r.sampleTime=p.contactTime+age
+        fx(r,camera)
+        if(!mist.visible)return []
+        const a=mist.geometry.attributes.opacity
+        const m=new Matrix4(),rows=[]
+        for(let i=0;i<mist.count;i++){
+          mist.getMatrixAt(i,m)
+          assert.ok(a.getX(i)>0)
+          rows.push([m.elements[12],m.elements[13],m.elements[14],a.getX(i)])
+        }
+        return rows
+      }
+      const early=snapshot(.078)
+      assert.ok(early.length>0&&early.length<=count)
+      for(const [x,,z] of early){
+        const local=x*Math.cos(p.heading)+(z-q.launch+p.s)*Math.sin(p.heading)
+        assert.ok(local*Math.sign(bank)<-.55,'only the low side can spray')
+      }
+      assert.equal(snapshot(.27).length,4*count)
+      assert.ok(snapshot(.68).length>0,'late corner keeps its tail')
+      assert.equal(snapshot(.81).length,0)
+      assert.equal(snapshot(-.001).length,0)
+      for(let t=0;t<.27;t+=1/30)snapshot(t)
+      assert.deepEqual(snapshot(.078),early)
+      p.air=true
+      assert.equal(snapshot(.078).length,0)
+      p.air=false
+      p.sink=0
+      assert.equal(snapshot(.078).length,0)
+    }
+    // No hard-coded low corner, rear axle or whole-car waiting period.
+    Object.assign(p,{sink:2,landingPitch:0,landingBank:0})
+    r.sampleTime=p.contactTime+.10
+    fx(r,camera)
+    assert.ok(mist.visible&&mist.count===4*count)
+  }
+})
+
+test('rain jets and flecks wait for each tyre and ordinary roads keep their own water map',()=>{
+  const r=new CanyonRace({solo:true,wet:true}),p=r.player,q=r.route
+  const scene=new Scene(),camera=new PerspectiveCamera()
+  const fx=contactEffects(scene,q,{quality:3,wet:true})
+  const rain=createRain(scene)
+  const layers=scene.getObjectByName('Rain').children
+  const jets=layers.find(m=>m.geometry.attributes.centre)
+  const flecks=layers.find(m=>m.geometry.attributes.spray)
+  const frame={models:[new Group()],race:r,camera,quality:3,dt:1/60,t:2}
+  r.countdown=0
+  r.time=2
+  Object.assign(p,{speed:71,air:true,deploy:1,gates:q.gates.length,s:q.touchdown,
+    bank:.23,pitch:-.16,vertical:-7})
+  r.land(p)
+  function sample(age){
+    r.sampleTime=p.contactTime+age
+    rain.update({...frame,tyreLoads:fx(r,camera)})
+    assert.ok(flecks.visible)
+    return Array.from(flecks.geometry.attributes.spray.array.slice(0,4))
+  }
+  assert.deepEqual(sample(0),[0,0,0,0])
+  assert.equal(jets.visible,false)
+  assert.deepEqual(sample(.07),[1,0,0,0])
+  const first=jets.geometry.instanceCount
+  assert.ok(first>0)
+  assert.deepEqual(sample(.24),[1,1,1,1])
+  assert.ok(jets.geometry.instanceCount>first)
+  assert.deepEqual(sample(.07),[1,0,0,0])
+  rain.update({...frame,race:{cars:[{speed:71,s:10,x:0}],surface:{
+    rain:1,waterAt:(s,x)=>(s>10?.5:0)+(x<0?.125:.25)
+  }}})
+  assert.deepEqual(Array.from(flecks.geometry.attributes.spray.array.slice(0,4)),[.625,.75,.125,.25])
+})
+
+test('a full grid can settle independently, clear on reset and seek straight back',()=>{
+  const r=new CanyonRace({assist:true,wet:true}),q=r.route
+  assert.equal(r.cars.length,5)
+  r.countdown=0
+  r.time=6
+  for(const c of r.cars){
+    Object.assign(c,{air:true,gates:q.gates.length,deploy:1,x:c.id-2,s:q.touchdown,
+      bank:c.id%2?.21:-.21,pitch:c.id<3?.06:-.12,speed:68,vertical:-6})
+    r.land(c)
+    assert.equal(c.contactTime,6)
+  }
+  const scene=new Scene(),camera=new PerspectiveCamera()
+  const fx=contactEffects(scene,q,{quality:3,wet:true})
+  const mist=scene.getObjectByName('Touchdown spray')
+  r.sampleTime=6.075
+  const state=()=>fx(r,camera).map(row=>row.slice())
+  const expected=state()
+  assert.equal(expected.length,5)
+  assert.ok(expected[0][3]>0&&expected[1][2]>0&&expected[3][0]>0&&expected[4][1]>0)
+  r.sampleTime=6.29
+  fx(r,camera)
+  assert.equal(mist.count,5*4*16)
+  r.sampleTime=6.075
+  r.player.air=true
+  assert.equal(state()[0],undefined)
+  r.player.air=false
+  assert.deepEqual(state(),expected)
+  // A later lap with the same car number can load the opposite side.
+  r.player.landingBank*=-1
+  const swapped=state()
+  assert.ok(swapped[0][2]>0&&swapped[0][3]===0)
+  assert.deepEqual(swapped.slice(1),expected.slice(1))
 })

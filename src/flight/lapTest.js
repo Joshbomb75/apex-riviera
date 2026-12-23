@@ -61,7 +61,7 @@ export class LapTest {
   endFrame(){this.active?.endFrame()}
   status(race) {
     if(!this.ready)return 'Warming up'
-    const progress=Math.min(100,Math.floor(100*race.player.s/this.route.length))
+    const progress=Math.max(0,Math.min(100,Math.floor(100*race.player.s/this.route.length)))
     return 'Full lap   /   '+(this.active?.name||this.sections[0].name)+'   /   '+progress+'%'
   }
   result(){

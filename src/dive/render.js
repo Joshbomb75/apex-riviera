@@ -1,3 +1,4 @@
+import {transformingControls} from '../flight/transform.js';
 import {openingCamera} from '../opening.js';
 import {finishCamera} from '../finishCamera.js';
 import {photo} from '../photo.js';
@@ -12,7 +13,7 @@ import {createCar,createHelmet} from '../car.js';
 import {createGhost} from '../lab/ghost.js';
 import {getLivery} from '../constructor.js';
 import {configureAir} from '../daylight.js';
-import {atmosphere,rearView} from '../graphics.js';
+import {atmosphere,rearView,eventMirrors} from '../graphics.js';
 import {graphicsBudget,pixelRatio} from '../profile.js';
 import {createOptics} from '../optics.js';
 
@@ -22,7 +23,7 @@ import {createDiveKit,createDiveWheel} from './kit.js';
 import {canopyFilm,bowSpray,prepareCrossing} from './immersion.js';
 import {createSound} from './sound.js';
 
-const {sin,cos,max}=Math;
+const {sin,cos}=Math;
 const {clamp,smoothstep}=T.MathUtils;
 const V=(...p)=>new T.Vector3(...p);
 const up=V(0,1,0);
@@ -61,7 +62,7 @@ function makeCar(scene,id,settings,wakes){
   return {model,update};
 }
 
-export function createDiveGraphics(canvas,settings){
+export function createDiveGraphics(canvas,settings,recording){
   const night=!!settings.wet;
   settings=drySettings(settings);
   const {quality}=settings,budget=graphicsBudget(settings);
@@ -101,19 +102,20 @@ export function createDiveGraphics(canvas,settings){
     entries.push(entry);models.push(entry.model);
   }
   appendCar();
-  const car=models[0],wheel=createDiveWheel(settings.livery),rear=rearView(car);
+  const rig=transformingControls('dive',settings.motion,recording);
+  const car=models[0],wheel=createDiveWheel(settings.livery,rig),rear=rearView(car);
   car.add(wheel);
   rear.rt.setSize(budget.mirrorWidth,budget.mirrorWidth/5);
   const glance=new FreeLook();
-  let mirror=0,lastView;
-  const shadow=V(),aim=V(),inverse=new T.Quaternion();
+  const mirrors=eventMirrors(renderer,scene,car,rear,budget);
+  const shadow=V(),inverse=new T.Quaternion();
   const frame={camera,models,quality,menu:false,behind:false,post:!!optics};
   function resize(){
     camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
     renderer.setPixelRatio(pixelRatio(settings,innerWidth,innerHeight,devicePixelRatio));
     renderer.setSize(innerWidth,innerHeight,false);
     optics?.resize(quality,canvas.width,canvas.height,settings.profile5060||settings.preset===6);
-    mirror=0;
+    mirrors.reset();
   }
   resize();
   addEventListener('resize',resize);
@@ -142,7 +144,7 @@ export function createDiveGraphics(canvas,settings){
       steer:g.steer||0,chassis:settings.chassis,alpha:g.alpha??.62});
     wheel.visible=cockpit;
     cockpitAppearance(canvas,car,cockpit,settings);
-    if(cockpit)wheel.userData.update(p.steer,p.speed,p.gear,p.rpm,race.lap,p,t,false,gates.length,settings.motion,settings);
+    if(cockpit)wheel.userData.update(p.steer,p.speed,p.gear,p.rpm,race.lap,p,t,false,gates.length,settings.motion,settings,undefined,race.sampleTime??t);
     if(photo.active||view===4)frameCamera(camera,models,p,'dive',race.cars.length);
     else if(cutscene?.kind==='intro')openingCamera(camera,car,'dive',cutscene);
     else if(cutscene?.kind==='finish')finishCamera(camera,course,race,cutscene);
@@ -167,30 +169,14 @@ export function createDiveGraphics(canvas,settings){
     presentation.surface.rain=1-smoothstep(camera.position.y,.1,3.45);
     Object.assign(frame,{race:presentation,dt,t,cockpit,behind});
     cascades.update(budget,camera);
+    mirrors.draw(cockpit,dt,t,race,settings.motion);
     renderer.shadowMap.needsUpdate=true;
     renderFrame(renderer,scene,camera,optics,dt,settings,'dive-'+(cutscene?.kind??(behind?'rear':view))+'-'+(race.cutTime??p.resets),0,frame);
-    if(cockpit){
-      film.draw(t,p,camera.position.y);
-      if(view!==lastView)mirror=0;
-      rear.vibrate(t,p,settings.motion);
-      mirror-=dt;
-      if(mirror<=0){
-        mirror=max(0,mirror+1/budget.mirror);
-        car.visible=false;
-        rear.camera.position.set(0,1.12,.11).applyQuaternion(car.quaternion).add(car.position);
-        rear.camera.up.copy(up).applyQuaternion(car.quaternion);
-        rear.camera.lookAt(aim.set(0,.86,5).applyQuaternion(car.quaternion).add(car.position));
-        renderer.setRenderTarget(rear.rt);
-        renderer.render(scene,rear.camera);
-        renderer.setRenderTarget(null);
-        car.visible=true;
-      }
-    }
-    lastView=behind?null:view;
+    if(cockpit)film.draw(t,p,camera.position.y);
   }
-  async function prepare({traffic=false}={}){
-    await prepareCar(renderer,scene,camera,car,sky,{cascades,budget,optics});
-    if(renderer.getContext().isContextLost())return;
+  async function prepare({traffic=false,current}={}){
+    const ready=await prepareCar(renderer,scene,camera,car,sky,{cascades,budget,optics,current});
+    if(!ready||renderer.getContext().isContextLost())return false;
     sound.prepareReflection(renderer);
     // A seat change can happen on the slipway itself. Use the first
     // actual traffic car for the Low mirror, including on Chase starts.

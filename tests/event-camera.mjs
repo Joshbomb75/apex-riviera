@@ -135,6 +135,22 @@ for(const [id,kind,Race,route] of [
   });
 }
 
+test('the flight Flyby rail holds position across a sudden loss of speed at touchdown',()=>{
+  for(const course of ['canyon','fjord']){
+    const race=new CanyonRace({solo:true,course}),{player:p,route:q}=race;
+    const car=new Object3D(),camera=new PerspectiveCamera(53,16/9,.065,4300);
+    Object.assign(p,{s:q.touchdown,deploy:1});
+    car.position.set(0,.1,q.launch-p.s);
+    const shot=speed=>{
+      p.speed=speed;
+      eventCamera('flight',q,camera,car,p,3,18.55,{motion:0},new FreeLook());
+      return camera.matrixWorld.clone();
+    };
+    const impact=shot(60);
+    for(const speed of [64,62,60])shot(speed).elements.forEach((n,i)=>near(n,impact.elements[i]));
+  }
+});
+
 test('Canyon survey, driving and replay cameras follow the return below the landing strip',()=>{
   const race=new CanyonRace({course:'canyon',solo:true,assist:true});
   const {route,player:p}=race,{bridge,turns,sample,rampAngle}=route;

@@ -250,7 +250,7 @@ try{
      const road=conditions===roads
      const conditionsRow=button('Conditions')
      assert.equal(await conditionsRow.count(),Number(id!=='orbit'),name+' conditions')
-     assert.equal(await button('Format').count(),Number(road),name+' format')
+     assert.equal(await button('Format').count(),1,name+' format')
      // Cover the complete weather matrix once, and repeat Port Azur
      // with Col du Vent loaded to include all three static previews.
      const exhaustive=width===1280||width===2560&&id==='azur'

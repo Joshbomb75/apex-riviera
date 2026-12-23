@@ -102,6 +102,64 @@ test('same turn with two real setups, official sector totals and persistent fast
 });
 
 const pose=(time,s,yaw=0)=>({time,s,yaw,x:1.5,steer:.05,throttle:.83,brake:0,speed:30,pitch:0,roll:0});
+for(const [field,elapsed,short,speed] of [['distance',80,.000030,1],['time',1024.00010,.001,80]]){
+  test('a ghost sample rounded up in '+field+' beside the finish survives reload',()=>{
+    const circuit=createTrack(null,'summit'),length=circuit.length;
+    const db=store(),s=new Session(circuit,true),trial=new Trial(s,settings,new LapBook(db));
+    s.countdown=0;
+    // Skip the intervening drive. Use Session for beam crossings and
+    // interpolation, Trial for sector checks and its eighth-tick sample.
+    s.race.step=(_,input)=>{s.player.s=input.distance;s.race.time=input.time};
+    function pass(distance,time){
+      s.tick({distance:85+distance,time:1+time});
+      trial.tick();
+    }
+    pass(0,0);
+    for(let i=1;i<=7;i++)pass(i*length/8,i*elapsed/8);
+    pass(length-short,elapsed);
+    pass(length-short+speed*step,elapsed+step);
+    assert.deepEqual(s.lapValid,[true]);
+    const {last,persisted}=trial.pair;
+    assert.ok(persisted&&last.samples.length===3);
+    const near=last.samples[1];
+    assert.ok(near.s<length&&near.time<last.time);
+    assert.ok(Math.fround(near.s)>=length||Math.fround(near.time)>=last.time);
+    const cold=new LapBook(db).read(trial.key,length).last;
+    assert.ok(cold,'ghost available after reload at '+elapsed+' seconds');
+    assert.equal(cold.time,s.laps[0]);
+    assert.deepEqual(cold.sectors,last.sectors);
+    assert.equal(cold.samples.at(-1).s,length);
+    assert.ok(cold.samples[1].s<length&&length-cold.samples[1].s<.002);
+    assert.ok(cold.samples[1].time<cold.time&&cold.time-cold.samples[1].time<.0002);
+    assert.equal(cold.atDistance(length).time,last.time);
+    // Tampering the encoded sample to the original rounded-up value
+    // still fails. Reading must never repair a malformed payload.
+    const packet=JSON.parse(db.getItem(trial.key));
+    const bytes=Buffer.from(packet.last.data,'base64');
+    if(field==='distance')bytes.writeFloatBE(length,24);
+    else bytes.writeFloatBE(near.time,20);
+    packet.last.data=bytes.toString('base64');
+    db.setItem(trial.key,JSON.stringify(packet));
+    assert.equal(new LapBook(db).read(trial.key,length).last,null);
+  });
+}
+
+test('packing only corrects roundoff inside the line and preserves the previous reference',()=>{
+  const db=store(),book=new LapBook(db),length=4096,key='round-trip';
+  const lap=(t,s)=>new Trace([pose(0,0),pose(10,5),pose(t,s),pose(80,length)],settings,[25,57]);
+  book.save(key,lap(12,-3));
+  const original=JSON.parse(db.getItem(key)).last;
+  assert.equal(new LapBook(db).read(key,length).last.samples[2].s,-3);
+  for(const bad of [lap(10,7),lap(80,7),lap(81,7),lap(79,length),lap(79,length+.01)]){
+    book.save(key,bad);
+    const saved=JSON.parse(db.getItem(key));
+    assert.deepEqual(saved.reference,original);
+    const cold=new LapBook(db).read(key,length);
+    assert.equal(cold.last,null);
+    assert.equal(cold.reference.samples[2].s,-3);
+  }
+});
+
 test('after a spin use first passage for comparison and the actual timeline for the ghost',()=>{
   const trace=new Trace([pose(0,0),pose(1,50,3.13),pose(2,35,-3.13),pose(3,60),pose(4,100)],settings,[.9,3.2]);
   assert.equal(trace.atDistance(40).time,.8);
@@ -287,4 +345,100 @@ test('a quicker lap after a wall brush replaces the saved ghost but a cut touchi
   const before=db.getItem(trial.key);
   assert.ok(fly(76).trial.invalid);
   assert.equal(db.getItem(trial.key),before);
+});
+
+// Synthetic constant deceleration, sampled on a 15 Hz clock. Keep exact
+// crossing times separate from first-passage estimates between samples.
+function lateTrace(length,end,metres){
+  const v=55,a=7.5,begin=end-metres,brakeAt=begin/v;
+  const exit=Math.sqrt(v*v-2*a*metres),stop=brakeAt+(v-exit)/a;
+  const crossing=s=>s<=begin?s/v:s>=end?stop+(s-end)/exit:
+    brakeAt+(v-Math.sqrt(v*v-2*a*(s-begin)))/a;
+  const samples=[],time=crossing(length);
+  for(let i=0;i/15<time;i++){
+    const t=i/15,dt=t-brakeAt;
+    const s=t<brakeAt?v*t:t>=stop?end+exit*(t-stop):begin+v*dt-a*dt*dt/2;
+    samples.push({...pose(t,s),speed:t<brakeAt?v:t>=stop?exit:v-a*dt});
+  }
+  samples.push({...pose(time,length),speed:exit});
+  return new Trace(samples,settings,[crossing(length/3),crossing(2*length/3)]);
+}
+
+for(const id of ['azur','summit','dune'])test(id+' samples the last 120 m of each road range',()=>{
+  const trial=new Trial(new Session(createTrack(null,id),true),settings,new LapBook(store()));
+  const parts=sectionsFor(trial),length=trial.length;
+  assert.equal(parts[3].end,length);
+  for(const [index,part] of parts.slice(0,4).entries()){
+    const {start,end}=part;
+    for(const m of [15,12,14.6]){
+      const last=lateTrace(length,end,m),reference=lateTrace(length,end,0);
+      const delta=x=>last.atDistance(x).time-reference.atDistance(x).time;
+      const loss=delta(end)-delta(end-120);
+      const split=index?last.sectors[index-1]-reference.sectors[index-1]:last.time-reference.time;
+      const stride=start+10*Math.floor((end-start)/10);
+      assert.ok(stride<end&&delta(stride)-delta(stride-120)<.005);
+      // At this near miss the first sector estimate crosses the threshold
+      // on Col du Vent, although the exact split remains below it.
+      const warn=m===15||(m===14.6&&id==='summit'&&index===1);
+      assert.equal(loss>=.005,warn);
+      assert.equal(split>=.005,m===15);
+      const {at,html}=analysis({...trial,pair:{last,reference}},index,part);
+      assert.doesNotMatch(html,/NaN|Infinity/);
+      assert.equal(at,warn?end-60:(start+end)/2);
+      if(warn){
+        assert.ok(html.includes('Largest sampled loss  /  +'+loss.toFixed(3)+' s'));
+        assert.ok(html.includes('Review '+Math.round(end-120)+'–'+Math.round(end)+' m.'));
+      }else assert.match(html,/Steady pace/);
+      assert.equal(last.atDistance(end).s,end);
+    }
+  }
+  const part=parts[4],last=lateTrace(length,length,15);
+  const first=analysis({...trial,pair:{last}},4,part);
+  assert.match(first.html,/Reference set/);
+  assert.equal(first.at,(part.start+part.end)/2);
+  const turn=analysis({...trial,pair:{last,reference:lateTrace(length,length,0)}},4,part);
+  assert.equal(turn.at,part.entry);
+  assert.match(turn.html,/Compare the throttle traces at the exit\. Exit speed matched/);
+});
+
+test('keep every stride once and compare the boundary without overrunning it',()=>{
+  for(const length of [240,245]){
+    const trial={settings,length,session:{track:{turns:[]}}},part=sectionsFor(trial)[0];
+    const calls=[];
+    class Recorded extends Trace {
+      atDistance(s){calls.push(s);return super.atDistance(s)}
+    }
+    const last=new Recorded([pose(0,0),pose(10,length)],settings,[3,6]);
+    // Discount the chart's own lookups, identical with and without a prior.
+    analysis({...trial,pair:{last}},0,part);
+    const chart=calls.splice(0);
+    const reference=new Trace([pose(0,0),pose(10,length)],settings,[3,6]);
+    analysis({...trial,pair:{last,reference}},0,part);
+    const expected=[];
+    for(let i=0;i<=120;i+=10)expected.push(i,i+120);
+    if(length===245)expected.push(125,245);
+    assert.deepEqual(calls.sort((a,b)=>a-b),[...chart,...expected].sort((a,b)=>a-b));
+  }
+});
+
+test('the last window competes on first passage, with earlier windows winning ties',()=>{
+  const trial={settings,length:245,session:{track:{turns:[]}}},part=sectionsFor(trial)[0];
+  const trace=rows=>new Trace(rows.map(([s,t])=>pose(t,s)),settings,[8,16]);
+  const reference=trace([[0,0],[120,12],[125,12.5],[240,24],[245,24.5]]);
+  const review=last=>analysis({...trial,pair:{last,reference}},0,part);
+  for(const extra of [.0625,.125]){
+    const result=review(trace([[0,0],[120,12.125],[125,12.625],[240,24.125],[245,24.625+extra]]));
+    assert.equal(result.at,60);
+    assert.match(result.html,/Review 0–120 m\./);
+    assert.match(result.html,/Largest sampled loss  \/  \+0\.125 s/);
+  }
+  // Spin at the start of the final window. Its first passage precedes
+  // the reversal, while the ghost must still replay the retreat.
+  const spin=trace([[0,0],[125,12.5],[122,13],[125,13.5],[240,25],[245,25.75]]);
+  assert.equal(spin.atDistance(125).time,12.5);
+  const result=review(spin);
+  assert.equal(result.at,185);
+  assert.match(result.html,/Review 125–245 m\./);
+  assert.match(result.html,/Largest sampled loss  \/  \+1\.250 s/);
+  assert.equal(spin.atTime(13).s,122);
 });

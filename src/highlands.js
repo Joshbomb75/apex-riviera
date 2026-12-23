@@ -204,6 +204,10 @@ const granite=`
   float fluting=smoothstep(.17,.76,cliff.r*.32+cracks.b*.21+cracks.r*.47);
   sheltered+=(fluting-.5)*.22-.18*smoothstep(.6,1.,abs(aspect));
   float frost=(altitude-411.)*.00129+sheltered+1.22*roughness+.29*(detritus-.5)-.23*fissure;
+  // Wind strips the steepest ribs. Hold snow in the same sheltered grooves
+  // as the ledges below so the broad faces read as folded rock at distance.
+  float rib=smoothstep(.31,.81,1.-slope.y)*smoothstep(375.,620.,p.y);
+  frost-=rib*(.59-.39*fluting);
   // A narrow darker band of saturated moraine below the ice, broken
   // by ledges and igneous seams. Filter fine snow fingers in the distance.
   float edge=.041+min(.078,fwidth(frost)*.64);
@@ -266,7 +270,38 @@ function alps(w,mat,noise){
   const count=cols*(rows+1)
   const vertices=new Float32Array(count*3),shades=new Float32Array(count*3)
   const indices=new Uint16Array(cols*rows*6)
-  function relief(x,z,r){
+  // Shape the divides independently. The taller crest above the switchback
+  // drops into a saddle behind the village spire. The nearer shoulder moves
+  // across its lower face as the car climbs through the next bend.
+  // Pairs give the bearing from +Z in survey divisions and a height factor.
+  const divisions=624
+  const near=[
+      0,.42,   8,.59,  15,.46,  21,.62,  38,.37,  45,.54,  50,.71,  54,.73,  57,.57,
+     60,.68,  66,.59,  75,.46,  82,.88,  95,.69, 109,1.10, 122,.94, 133,.37, 148,.63,
+    164,.27, 177,.59, 185,.46, 197,.86, 204,.98, 207,.80, 212,.97, 218,.50, 235,.60,
+    251,1.00, 255,1.57, 258,1.13, 261,1.30, 267,.65, 278,.38, 292,.98, 298,.68, 317,1.32,
+    332,.53, 337,.39, 340,.65, 342,.63, 344,.80, 346,.68, 349,.90, 354,.57, 365,.74, 380,.29, 390,.48,
+    402,.21, 419,.57, 439,.36, 465,.73, 488,.37, 504,.26, 520,.19, 535,.18, 545,.60, 561,.25,
+    576,.27, 585,.46, 598,.30, 611,.24, 624,.42
+  ]
+  const distant=[
+      0,.67,  12,.86,  16,.93,  19,.78,  22,.87,  24,.75,  38,.55,  60,.66,
+     76,.90,  81,1.33,  86,1.18,  94,.98, 106,.59, 114,.95, 131,.56, 137,.86, 144,.78,
+    151,.76, 158,.78, 164,.58, 172,.83, 177,.76, 187,1.01, 193,.95, 196,.79,
+    205,.63, 211,.76, 218,.49, 224,.34, 228,.61, 232,1.04, 234.6,1.34, 236.5,1.15,
+    239,1.20, 241,1.05, 246,1.30, 248,1.10, 253,.70, 260,.57, 273,.845, 284,.62, 292,.85,
+    303,.62, 320,.90, 335,.88, 355,.64, 373,.84, 391,.55, 407,1.10, 430,.63,
+    448,.84, 468,.71, 480,.83, 495,.56, 520,.48, 535,.52, 543,.79, 547,.72, 554,.41,
+    563,.65, 580,.28, 595,.59, 611,.49, 624,.67
+  ]
+  function profile(keys,at){
+    const u=(at+divisions)%divisions
+    let i=2
+    while(keys[i]<u)i+=2
+    const t=(u-keys[i-2])/(keys[i]-keys[i-2])
+    return keys[i-1]+t*(keys[i+1]-keys[i-1])
+  }
+  function relief(x,z,r,i,j){
     const x0=x+.19*z+45*noise(x*.0054,z*.0041)
     const z0=z-.37*x+36*noise(x*.0047,z*.0058)
     const cut=abs(noise(.00293*x0,.00214*z0))
@@ -279,7 +314,22 @@ function alps(w,mat,noise){
     const divide=563+saddle-abs(fold-1570)*1.22
     const far=808+183*noise(x0/410,z0/527)-abs(fold-2185)*1.36
     const summit=732-1.04*abs(x-112)-1.38*abs(fold-1570)-.36*abs(z+1458)
-    const elevation=max(scarps,divide,far,summit)+fracture
+    let elevation=max(scarps,divide,far,summit)+fracture
+    if(j>=8&&elevation>330){
+      // Carry the crest into oblique buttresses. Ease into unchanged bedrock
+      // below the snow line without flattening the sides of the passes.
+      const farSide=smooth((fold-1670)/410)
+      const along=i*divisions/cols+.009*(fold-1570)+.92*noise(x0/64,z0/142)
+      const gain=profile(near,along)*(1-farSide)+profile(distant,along-6)*farSide
+      const h=elevation-330
+      elevation+=h*h/(h+21)*(gain-1)
+      // A lower spur runs west from the grid summit into the pass.
+      // Bend it towards the road and break its lip on the same gullies.
+      const west=50-x
+      const spur=567-max(.32*west,-1.2*west,1.7*west-248)
+        -1.12*abs(z+1490-.28*west)+.52*fracture
+      elevation+=max(0,spur-elevation)*smooth(h/58)
+    }
     return [elevation,.75+.28*(1.-cut)-.18*gully-.13*vein]
   }
   for(let i=0;i<cols;i++){
@@ -288,7 +338,7 @@ function alps(w,mat,noise){
     for(let j=0;j<=rows;j++){
       const r=.89+j*.0268
       const x=553+s*k*r*863,z=-8+c*k*r*938
-      const [y,shade]=relief(x,z,r)
+      const [y,shade]=relief(x,z,r,i,j)
       const h=j<8?w.surface(x,z):0
       const height=j===0?h-94:j<8?h-26+(y-h+26)*smooth(j/8):y
       const m=j*cols+i

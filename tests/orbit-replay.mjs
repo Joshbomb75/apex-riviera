@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {DiveRace} from '../src/dive/race.js'
 import {OrbitRace} from '../src/orbit/race.js'
 import {CanyonRace} from '../src/flight/race.js'
 import {FlightReplay} from '../src/flight/replay.js'
@@ -115,6 +116,38 @@ test('reusing a replay on other routes changes its layout without leaking channe
     assert.equal(frame.route,race.route)
     assert.equal(frame.cutTime,-1)
     assert.deepEqual(frame.cars,race.cars)
+  }
+})
+
+test('only a wing replay retains the intermediate numeric dial on a course change',()=>{
+  const tape = new FlightReplay()
+  for (const race of [new OrbitRace(),new CanyonRace(),new DiveRace(),new CanyonRace({course:'fjord'}),new OrbitRace()]) {
+    tape.record(race)
+    const frame = tape.at(0)
+    assert.equal(frame.course,race.course)
+    assert.equal(frame.route,race.route)
+    assert.equal(frame.cutTime,-1)
+    if(race instanceof DiveRace){
+      // The dive tape omits transient spray and turbulence inputs.
+      // Compare the reused tape with a fresh recording of this grid.
+      const fresh=new FlightReplay()
+      fresh.record(race)
+      assert.deepEqual(frame.cars,fresh.at(0).cars)
+    }else assert.deepEqual(frame.cars,race.cars)
+    for(let i=1;i<=4;i++){
+      race.time=i/120
+      race.player.rpm=i===2?.81:.64
+      tape.record(race)
+    }
+    const middle=tape.at(2/120)
+    near(middle.player.rpm,(frame.player.rpm+.64)/2)
+    if(race instanceof CanyonRace){
+      assert.equal(middle.dialStep,81)
+      assert.equal(tape.dial.byteLength,tape.times.length*3)
+    }else{
+      assert.equal(middle.dialStep,undefined)
+      assert.equal(tape.dial,null)
+    }
   }
 })
 

@@ -4,6 +4,11 @@ import assert from 'node:assert/strict';
 import { headMotion, headNod } from '../src/helmet.js';
 import { chassis, liveries, getChassis, getLivery } from '../src/constructor.js';
 import { createCar, createHelmet } from '../src/car.js';
+import { CanyonRace } from '../src/flight/race.js';
+import { FlightReplay } from '../src/flight/replay.js';
+import { deckSupport } from '../src/flight/contact.js';
+import { flightCourse } from '../src/flight/course.js';
+import { createWings } from '../src/flight/wings.js';
 import { createWheel, wheelAlert } from '../src/wheel.js';
 
 test('garage retains default AX-27 and Papaya on old or invalid saves',()=>{
@@ -46,6 +51,59 @@ async function withCanvas(check){
     }
   }
 }
+
+test('landing support clears the runway with the real tyres, floor and all three front wings',()=>withCanvas(()=>{
+  const route=flightCourse('canyon'),point=new Vector3();
+  for(const id of [0,1])for(const frame of id?[0]:chassis.keys()){
+    const car=createCar(0xff5d0a,!id,id,frame,0,'flight');
+    for(const bank of [-.239,-.086,0,.086,.239])for(const pitch of [-.22,-.04,.016,.04,.13]){
+      const c={id,air:true,y:.001,x:0,s:route.touchdown,steer:.04,heading:0,ride:0,pitch,bank};
+      const travel=[],support=deckSupport(route,c,travel);
+      assert.ok(travel.every(h=>h>=-.03&&h<=.062));
+      car.rotation.set(pitch,0,bank,'YXZ');
+      car.position.y=c.y+.011+support;
+      car.userData.update(c.steer,1.41,0,{},travel);
+      car.updateMatrixWorld(true);
+      // Include the actual tread before compression, a conservative bound.
+      // Ignore soft shadows, lamp glow and instanced suspension hardware.
+      let low=Infinity,treads=0,wing=false;
+      car.traverseVisible(o=>{
+        if(!o.isMesh||o.isInstancedMesh||o.material.transparent||o.renderOrder===-1)return;
+        // The square sidewall decals discard the pixels outside the tyre.
+        const wheel=o.parent.parent?.name.endsWith(' upright');
+        if(wheel&&o.material.alphaTest)return;
+        const a=o.geometry.attributes.position;
+        if(wheel&&a.count===14*(id?33:73))treads++;
+        if(o.parent.name==='Front wing')wing=true;
+        for(let i=0;i<a.count;i++){
+          point.fromBufferAttribute(a,i).applyMatrix4(o.matrixWorld);
+          low=Math.min(low,point.y);
+        }
+      });
+      assert.equal(treads,4);
+      assert.ok(wing&&low>=-.001,JSON.stringify({id,frame,pitch,bank,low}));
+      if(pitch===.016)assert.ok(low<.005,'the car should still touch the runway');
+      const lip=s=>deckSupport(route,{...c,s},[]);
+      assert.ok(Math.abs(lip(route.landing-.001)-lip(route.landing+.001))<.001);
+      assert.equal(lip(route.launch+10),0);
+    }
+  }
+}));
+
+test('flight wing paint follows each car, including rivals on the standard chassis',()=>withCanvas(labels=>{
+  for(const [selected,frame] of chassis.entries()){
+    for(const [id,number] of ['27','91','04','38','72'].entries()){
+      const player=id===0,code=player?frame.code:'AX-27';
+      const car=createCar(0xff5d0a,player,id,selected,0,'flight');
+      assert.ok(car.name.endsWith(' '+code+' #'+number));
+      labels.length=0;
+      createWings(car,{body:car,scale:player?1:.25});
+      assert.deepEqual(labels.filter(s=>/^[A-Z]{2}-\d+$/.test(s)),[code,code]);
+      assert.deepEqual(labels.filter(s=>/^\d{2}$/.test(s)),[number,number]);
+      assert.ok(labels.includes(code+'   //   LIFT'));
+    }
+  }
+}));
 
 test('distinct single-seater body meshes have a functional DRS flap and mirror pair',()=>withCanvas(()=>{
   const counts=new Set();
@@ -183,6 +241,63 @@ test('service takes all four tyres off the uprights and refits the selected comp
   }
   car.userData.update(0,0,2,{...pit,serviceLeft:.2});
   for(const hub of hubs)assert.equal(hub.children[0].position.length(),0);
+}));
+
+test('a pit replay follows two separate sets, even with the same sidewall colour',()=>withCanvas(()=>{
+  for(const player of [false,true])for(const next of ['Medium','Hard']){
+    const car=createCar(0xffb815,player,player?0:2);
+    const hubs=['FL','FR','RL','RR'].map(name=>car.getObjectByName(name+' upright'));
+    const band=wheel=>wheel.children.find(o=>o.material.alphaTest>0).material.color.getHex();
+    const job={pitPhase:'service',compound:'Medium',replacement:next,ride:0,
+      wear:[.75,.7,.63,.66],brakeTemp:[810,860,575,620]};
+    const fresh=next==='Medium'?0xffdd56:0xf8fafc;
+    const point=new Vector3();
+    function draw(c){
+      car.userData.update(0,.25,1,c);
+      car.updateMatrixWorld(true);
+    }
+    // A direct seek can be the first visit to this car's stop.
+    function exchange(left){
+      draw({...job,serviceLeft:left});
+      const snapshot=[];
+      for(const hub of hubs){
+        assert.equal(hub.children.length,2);
+        const [wheel,used]=hub.children;
+        assert.notEqual(wheel,used);
+        assert.equal(wheel.children[0].geometry,used.children[0].geometry);
+        assert.equal(band(wheel),fresh);
+        assert.equal(band(used),0xffdd56);
+        assert.ok(wheel.visible&&used.visible);
+        const from=wheel.getWorldPosition(point).clone();
+        const to=used.getWorldPosition(point);
+        assert.ok(Math.abs(to.z-from.z-1)<1e-6);
+        for(const p of [from,to]){
+          assert.ok(Math.abs(p.y-.35)<1e-6);
+          assert.ok(Math.abs(p.x-hub.position.x)>.45);
+        }
+        snapshot.push([...wheel.matrixWorld.elements,...used.matrixWorld.elements]);
+      }
+      return snapshot;
+    }
+    const middle=exchange(1.3);
+    const early=exchange(1.8);
+    const late=exchange(.9);
+    for(const [i,pose] of middle.entries()){
+      for(const index of [14,30])assert.ok(early[i][index]<pose[index]&&pose[index]<late[i][index]);
+    }
+    draw({...job,pitPhase:'exit',compound:next,serviceLeft:0});
+    for(const h of hubs){
+      assert.ok(h.children[0].visible&&!h.children[1].visible);
+      assert.equal(h.children[0].position.length(),0);
+      assert.equal(band(h.children[0]),fresh);
+    }
+    assert.deepEqual(exchange(1.3),middle);
+    draw({...job,wingChange:true,serviceLeft:4.2});
+    for(const h of hubs){
+      assert.ok(h.children[0].visible&&!h.children[1].visible);
+      assert.equal(band(h.children[0]),0xffdd56);
+    }
+  }
 }));
 
 test('cockpit supports telemetry without race fields and prioritizes pit instructions',()=>withCanvas(async labels=>{
@@ -337,3 +452,63 @@ test('wheel redraws units at rest and in flight, preserves rack motion and shows
   draw('km/h',0);
   draw('mph',0);
 }));
+
+test('the replay dial follows the actual shift and paints a stopped tape once',t=>withCanvas(labels=>{
+  // One upload window. Consecutive ordinary poses must stay throttled.
+  t.mock.method(performance,'now',()=>1000)
+  for(const final of [true,false]){
+    const wheel=createWheel()
+    const texture=wheel.getObjectByName('Instrument glass').material.emissiveMap
+    const race=new CanyonRace({solo:true}),clip=new FlightReplay()
+    for(const [i,rpm] of [.64,.65,.81,.80,.74,.73].entries()){
+      if(final&&i===5)break
+      race.time=i/120
+      Object.assign(race.player,{gear:i<2?8:7,rpm,speed:70})
+      clip.record(race)
+    }
+    const clock=clip.playhead(),frame={},audio={}
+    const paint=delta=>{
+      clock.advance(delta)
+      clock.read(frame,audio)
+      const p=frame.player,version=texture.version
+      assert.equal(p,audio.player)
+      labels.length=0
+      wheel.userData.update(0,p.speed,p.gear,p.rpm,frame.lap,p,frame.time,false,2,1,{},frame)
+      return [texture.version-version,...labels.filter(x=>typeof x==='string'&&/^[0-9]+,[0-9]{3}$/.test(x))]
+    }
+    assert.deepEqual(paint(0),[1,'9,600'])
+    assert.deepEqual(paint(1/120),[0])
+    assert.deepEqual(paint(1/120),[1,'12,150'])
+    assert.equal(frame.player.gear,7)
+    assert.ok(Math.abs(audio.player.rpm-.69)<1e-10)
+    assert.deepEqual(paint(1/120),[0])
+    assert.deepEqual(paint(1/120),final?[1,'11,100']:[0])
+    assert.equal(frame.replayEnd,final)
+    if(final)assert.deepEqual(paint(0),[0])
+  }
+}))
+
+test('a gate recovery refreshes flight instruments on the first draw without defeating the upload limit',t=>withCanvas(labels=>{
+  // Same gate, gear and flight page on either side of a missed landing.
+  // All draws happen inside a single texture upload interval.
+  t.mock.method(performance,'now',()=>1000)
+  const wheel=createWheel()
+  const approach={air:true,gates:2,manual:true,y:.06544,bank:.30692,vertical:-9}
+  const retry={...approach,y:16.9578,bank:0,vertical:0}
+  const draw=(state,resets,tick)=>{
+    labels.length=0
+    wheel.userData.update(0,78,8,.8,1,{...state,resets},20+tick/120,false,2,1,{speedUnits:'km/h'})
+    return [...labels]
+  }
+  function check(values,alt,bank,rate){
+    for(const key of ['LAND','ALT '+alt+' M','BANK '+bank+'°',rate+' M/S'])
+      assert.ok(values.includes(key),'missing '+key)
+  }
+  check(draw(approach,0,0),0,'+18',-9)
+  assert.deepEqual(draw(retry,0,1),[])
+  check(draw(retry,1,2),17,0,0)
+  assert.deepEqual(draw(approach,1,3),[])
+  check(draw({...retry,y:19},2,4),19,0,0)
+  check(draw(approach,1,1),0,'+18',-9)
+  check(draw(retry,1,1),17,0,0)
+}))

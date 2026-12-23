@@ -1,27 +1,17 @@
 import {object,readSlot,writeProgress} from '../storage.js'
 import {crossedAt} from '../stewards.js'
-import {flightCourse} from './course.js'
+import {trialRoute,trialSections,traversal} from './trialRoutes.js'
 import {layouts} from './layout.js'
 import {approachMode} from './approach.js'
+import {frontSlot} from './grid.js'
 
-const route=flightCourse('canyon')
-const layout=layouts.canyon.id
-const slot='riviera-trial-canyon-'+layout+'-1'
+export {trialSections}
+
 const rules='solo-out-2'
-const limit=16*1024
 const ms=t=>Math.round(1000*t)
 const settle=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 
-export function trialSections({north,bridge,length}=route){
-  return [
-    {name:'Flight',start:0,end:north},
-    {name:'Descent',start:north,end:bridge.start},
-    {name:'Return',start:bridge.start,end:length}
-  ]
-}
-
-const sections=trialSections()
-function valid(result){
+function valid(result,sections){
   if(!object(result)||Object.keys(result).length!==2)return false
   const {time,splits}=result
   // Reject impossible speeds, lost precision and partial split tables.
@@ -37,9 +27,9 @@ function mode(config,input){
     tc:!!(input.tc??input.assist??true),manual:!!input.manual}
 }
 
-function key({wet,assist,approach,road,abs,tc,manual}){
+function key({wet,assist,approach,road,abs,tc,manual},channel){
   const pilot=assist?3:approach==='assist'?2:approach==='cues'?1:0
-  return [+wet,pilot,+road,+abs,+tc,+manual].join('')
+  return [+wet,pilot,+road,+abs,+tc,+manual].join('')+(channel||'')
 }
 
 // As in AssistHistory, count the crossing step on its outgoing lap.
@@ -61,7 +51,6 @@ function sample(lap,race,input){
       m.manual&&=!!input.manual
     }
   }
-  return key(lap.mode)
 }
 
 function result(lap){
@@ -83,16 +72,22 @@ function compare(lap,records){
   return lap.record
 }
 
-// A single slot holds at most 128 times (2 weather × 4 pilot × 16 road).
+// At most 128 classes per route (2 weather × 4 pilot × 16 road).
 // Keep malformed or future data intact. Never consult the GP slots.
-export function trialBook(storage){
+export function trialBook(storage,course='canyon'){
+  const route=trialRoute(course),sections=trialSections(route)
+  const layout=course==='fjord'?'fjord':layouts[course].id
+  const slot='riviera-trial-'+course+'-'+layout+'-1'
+  const limit=(course==='dive'?32:16)*1024
+  const classes=course==='dive'?/^[01][0-3][01]{4}[12]$/:
+    course==='orbit'?/^0[0-3][01]{4}$/:/^[01][0-3][01]{4}$/
   const records={}
   let active,pending=false,unavailable=false
   function merge(data,submitted){
-    if(data.course!=='canyon'||data.layout!==layout||data.rules!==rules||
+    if(data.course!==course||data.layout!==layout||data.rules!==rules||
         Object.keys(data).length!==4||!object(data.records))return false
     const entries=Object.entries(data.records)
-    if(!entries.every(([id,r])=>/^[01][0-3][01]{4}$/.test(id)&&valid(r)))return false
+    if(!entries.every(([id,r])=>classes.test(id)&&valid(r,sections)))return false
     for(const [id,r] of entries){
       // A write verification may find our own run or a newer rival.
       // Do not count our own submission as a previous record.
@@ -111,7 +106,7 @@ export function trialBook(storage){
   function save(laps,persist){
     // Re-evaluate the earlier lap first so only comparable previous
     // performances can be the reference for the second attempt.
-    const packet={course:'canyon',layout,rules}
+    const packet={course,layout,rules}
     function rank(){
       const times=packet.records={...records}
       let changed=false
@@ -143,7 +138,7 @@ export function trialBook(storage){
   function reconcile(){
     if(!refresh()||!pending)return
     try{
-      writeProgress(storage??localStorage,slot,{course:'canyon',layout,rules,records},limit,merge)
+      writeProgress(storage??localStorage,slot,{course,layout,rules,records},limit,merge)
     }catch{} // Keep the faster table pending until a clean finish.
   }
 
@@ -159,21 +154,31 @@ export function trialBook(storage){
   }
 
   function start(race,settings={}){
-    if(race.route!==route||race.totalLaps!==3||race.cars.length!==1||race.time||race.laps.length)
-      throw Error('Time trial needs a new three-lap solo Canyon race')
+    if(race.course!==course||race.road.track.curvature!==route.curvature||
+        (route.id&&race.route!==route)||race.totalLaps!==3||
+        race.cars.length!==1||race.time||race.laps.length||race.lap!==1||
+        race.player.s!==(race.gridStart===frontSlot?frontSlot:0))
+      throw Error('Time trial needs a new three-lap solo race')
     active?.cancel()
     refresh()
     const p=race.player,laps=[]
     let times={...records},resets=p.resets,station=p.s,clock=race.time
-    let launched=false,gates=0,landed=false
+    let path,lastSplit
     function begin(){
       const setup=mode(race,settings),id=key(setup)
-      launched=landed=false
-      gates=0
+      lastSplit=race.lastSplit
+      path=traversal(route,(race.lap-1)*route.length)
       return {lap:race.lap,time:race.time-race.lastSplit,splits:[],crossings:[],
-        mode:setup,key:id,invalid:'',record:false,best:times[id]??null}
+        mode:setup,channel:0,key:id,invalid:'',record:false,best:times[id]??null}
     }
     let lap=begin()
+    function classify(){
+      const id=key(lap.mode,lap.channel)
+      if(id!==lap.key){
+        lap.key=id
+        lap.best=times[id]??null
+      }
+    }
     function status(reason='Recovery'){
       // Powered reverse rules out the whole session, including a
       // provisional best on lap two. A retry costs only the current lap.
@@ -186,28 +191,29 @@ export function trialBook(storage){
         lap.invalid='Reverse'
         lap.best=times[lap.key]??null
       }else if(p.resets!==resets)lap.invalid||=reason
+      // A retry can return to the open fork. Clear the old comparison
+      // until the driver commits again, retaining the invalid verdict.
+      if(course==='dive'&&lap.invalid&&p.s<lap.lap*route.length&&lap.channel!==p.route){
+        lap.channel=p.route
+        classify()
+      }
       return lap
     }
     function tick(dt,input={}){
       if(active!==trial||!(dt>0)||race.finishTime!=null)return
       if(race.countdown>0)return race.tick(dt,input)
       const before=p.s,air=p.air,start=race.lastSplit,origin=(lap.lap-1)*route.length
-      const id=sample(lap,race,input)
-      if(id!==lap.key){
-        lap.key=id
-        lap.best=times[id]??null
-      }
+      const captured=p.capture,gates=p.gates
+      sample(lap,race,input)
       status()
-      if(before!==station||race.time!==clock)lap.invalid||='Incomplete lap'
+      if(before!==station||race.time!==clock||start!==lastSplit)lap.invalid||='Incomplete lap'
       race.tick(dt,input)
       status(race.message||'Recovery')
       resets=p.resets
       station=p.s
       clock=race.time
-      if(!air&&p.air&&before<origin+route.launch&&p.s>=origin+route.launch)launched=true
-      const gate=route.gates[gates]
-      if(air&&gate&&p.gates===gates+1&&before<=origin+gate.s&&p.s>=origin+gate.s)gates++
-      if(air&&!p.air&&gates===route.gates.length&&p.contactTime===race.time)landed=true
+      path.observe(lap,p,before,air,captured,gates,clock)
+      classify()
 
       lap.time=race.time-start
       const index=lap.splits.length
@@ -218,7 +224,7 @@ export function trialBook(storage){
       if(race.laps.length!==lap.lap)return
       lap.time=race.laps[lap.lap-1]
       split(lap,lap.time)
-      if(!launched||!landed||p.air||!valid(result(lap)))lap.invalid||='Incomplete lap'
+      if(!path.complete(lap,p,before)||!valid(result(lap),sections))lap.invalid||='Incomplete lap'
       compare(lap,times)
       laps.push(lap)
       if(!race.finishTime)lap=begin()
@@ -294,9 +300,9 @@ export function trialBook(storage){
 
   refresh()
   return {start,get pending(){return pending||unavailable},
-    best(config,settings={}){
-      if(config.course!=='canyon')return null
+    best(config,settings={},channel=0){
+      if(config.course!==course||course==='dive'&&channel!==1&&channel!==2)return null
       refresh()
-      return records[key(mode(config,settings))]??null
+      return records[key(mode(config,settings),channel)]??null
     }}
 }

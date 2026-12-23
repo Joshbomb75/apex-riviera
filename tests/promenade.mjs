@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import {Raycaster,Scene,Box3,Vector3} from 'three'
 import {releaseScene} from '../src/sceneResources.js'
 import {createTrack} from '../src/track.js'
-import {buildScenery} from '../src/scenery.js'
+import {buildScenery,prepareScenery} from '../src/scenery.js'
+import {loadBetweenFrames} from '../src/loadingSteps.js'
 import {promenade,oldTownPlot} from '../src/promenade.js'
 
 const track=createTrack(null,'azur')
@@ -87,7 +88,7 @@ test('Both neighbourhoods and the gate share one dimmable atlas without planting
   assert.deepEqual(state(false,0),[1,0])
 })
 
-test('The lamp and mooring post stay visible from the cockpit as the water taxis move and replay seeks',t=>{
+for(const paced of [false,true])test('The lamp and mooring post stay visible from the cockpit as the water taxis move and replay seeks'+(paced?' after staged loading':''),async t=>{
   const before=globalThis.document
   t.after(()=>{
     if(before===undefined) delete globalThis.document
@@ -100,7 +101,9 @@ test('The lamp and mooring post stay visible from the cockpit as the water taxis
   globalThis.document={createElement:()=>({getContext:()=>ctx})}
   const scene=new Scene()
   scene.userData.solar={gold:{value:0},sun:{value:new Vector3(0,1,0)},drift:{value:0}}
-  const update=buildScenery(scene,track)
+  let frames=0
+  const update=paced?await loadBetweenFrames(prepareScenery(scene,track),()=>{frames++;return true}):buildScenery(scene,track)
+  if(paced)assert.ok(frames>1,'give the opening more than one chance to see a button')
   const lit=scene.children.filter(m=>m.material?.name==='Port Azur enamel and windows')
   const taxis=scene.children.filter(m=>m.name==='Port Azur water taxi')
   assert.equal(lit.length,3)

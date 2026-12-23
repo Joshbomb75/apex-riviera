@@ -1,5 +1,5 @@
 import {BufferAttribute, BufferGeometry, DynamicDrawUsage, Mesh, ShaderMaterial} from 'three'
-import {brakeWarning} from './coach.js'
+import {brakeWarning,nextCorner} from './coach.js'
 import {createLine} from './practiceLine.js'
 
 // A tile spans four asphalt sections. Sample the actual road cross-sections
@@ -86,9 +86,11 @@ export function linePaint(scene, track) {
   const count = Math.ceil(track.length/16)*2
   const stride = track.length/count
   const visible = new Uint8Array(windowTiles)
-  let mesh, line, rain, lastMode, previous
-  function reset() { lastMode = null }
-  function show(mode, wet, p) {
+  const brake = 1, released = 2
+  const warningHistory = new Uint8Array(windowTiles)
+  let mesh, line, rain, lastMode, previous, lastTime, lastS, clearSince
+  function reset() { lastMode = null; clearSince = lastTime = lastS = undefined }
+  function show(mode, wet, p, race) {
     if (!line || rain !== wet) {
       reset()
       rain = wet
@@ -106,8 +108,22 @@ export function linePaint(scene, track) {
       }
     }
     const grip = Math.min(...p.grip)
-    const urgent = brakeWarning(p, p.stability)
     const start = Math.floor(p.s/stride)-2
+    const now = race?.time
+    if (lastMode !== mode || start < previous || now < lastTime) reset()
+    const warning = brakeWarning(p, p.stability)
+    // Wait a full guide refresh with both sampled warnings clear.
+    // A brake squeeze can suppress the instant warning while the
+    // corner still calls for braking. At least one intermediate draw
+    // must confirm clearance. Keep the hold on reversals and long gaps.
+    const manual = Number.isFinite(now) && !p.stability && !p.pitting && p.gear > 0
+    const braking = warning || p.brake >= .36 || (manual && nextCorner(track,race,p)?.brake)
+    const clear = manual && !braking && p.speed <= p.targetSpeed
+    if (!clear || p.s < lastS) clearSince = undefined
+    else if (clearSince === undefined || now-lastTime >= .05-1e-9) clearSince = now
+    const free = clearSince !== undefined && now-clearSince >= .05-1e-9
+    lastTime = now
+    lastS = p.s
     const first = (start%count+count)%count
     const {geometry} = mesh, {cue} = geometry.attributes
     let changed = false
@@ -115,19 +131,27 @@ export function linePaint(scene, track) {
       const tile = start+i-first
       const station = (tile+.5)*stride
       const {action, corner} = line.at(station, grip, p.speed, station-p.s)
-      let code = !corner && mode === 'Corners' ? 0 :
+      const planned = !corner && mode === 'Corners' ? 0 :
         action === 'brake' ? 3 : action === 'coast' ? 2 : 1
-      // The immediate HUD warning has precedence over the flying-lap
-      // reference. Keep the next few marks clear of contrary advice.
-      if (urgent && code && station-p.s < Math.max(18, p.speed*.4)) code = 3
-      // Wet contact patches can move a threshold back and forth across
-      // the same mark in consecutive frames. While approaching a tile
-      // allow a stronger instruction but never take it back. Store just
-      // this visible window, in absolute tile order across the lap seam.
+      // Keep the strongest planned mark across grip fluctuations and
+      // the lap seam. Track immediate speed warnings separately, on the
+      // same painted tiles and with the same reach as the original HUD.
       const slot = (tile%windowTiles+windowTiles)%windowTiles
-      if (lastMode === mode && start >= previous && tile < previous+windowTiles)
-        code = Math.max(code, visible[slot])
-      visible[slot] = code
+      const known = lastMode === mode && tile < previous+windowTiles
+      visible[slot] = known ? Math.max(planned, visible[slot]) : planned
+      let state = known ? warningHistory[slot] : 0
+      if (planned && warning && station-p.s < Math.max(18,p.speed*.4)) state = brake
+      // A renewed warning can fall between draws. On a previously
+      // warned tile, restore the bars as soon as the driver brakes.
+      if (state === released && (braking || visible[slot] > 1)) state = brake
+      if (state === brake && free && planned === 1 && visible[slot] === 1) {
+        const s = (station%track.length+track.length)%track.length
+        // Only restore an acceleration arrow at a corner exit. Never
+        // downgrade a planned brake, a coast mark or an approach.
+        if (track.turns.some(t => s >= (t.start+t.end)/2 && s <= t.end+48)) state = released
+      }
+      warningHistory[slot] = state
+      const code = state === brake ? 3 : visible[slot]
       if (cue.getX(i*vertices) === code) continue
       cue.array.fill(code, i*vertices, (i+1)*vertices)
       changed = true

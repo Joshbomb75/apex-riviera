@@ -135,55 +135,59 @@ function sail(w,station){
   w.glow(wing(1,.5),amber,6)
 }
 
-// From Turn 10 the crest above the eastern straight reads as a sundial.
-// Orient it across the approach. A pierced copper rim and a swept needle
-// leave the skyline visible through the centre on the way into Turn 11.
-function sundial(w){
-  const x=1153,z=344
-  const metal=w.batch(x,z),led=w.luminous
+// Two stepped shade roofs on the dune outside Turn 11. Keep the long
+// scoop of each leading edge visible from the straight after Turn 10.
+function windPavilion(w){
+  const x=1153,z=344,shell=w.batch(x,z)
   const at=(d,y,f)=>point(x-.6*d+.8*f,y,z+.8*d+.6*f)
-  const dial=(a,r,f)=>at(sin(a)*r,78+cos(a)*r,f-4*cos(a))
-  const n=48
-  for(let i=0;i<n;i++){
-    const a=2*PI*i/n,b=2*PI*(i+1)/n
-    const band=(r,f,l,v,tone,batch=metal)=>batch.quad(dial(a,r,f),dial(b,r,f),dial(b,l,v),dial(a,l,v),tone)
-    band(43,-2,43,2,copper)
-    band(34,2,34,-2,blue)
-    for(const dir of [-1,1]){
-      const face=(r,l,color,m)=>band(r,dir*2,l,dir*2,color,m)
-      face(34,35.5,copper)
-      face(35.5,38,blue)
-      face(38,42,i%4?ivory:copper)
-      face(42,43,copper)
-      band(36,dir*2.1,37.5,dir*2.1,aqua,led)
-      if(i%4===0){
-        const d=dir*2.23
-        metal.pole(dial(a,30,d),dial(a,42,d),.89,copper,5,.55)
-        led.pole(dial(a,30,d+dir*.76),dial(a,42,d+dir*.49),.48,amber,5,.29)
+  function roof(d,y,f,scale,lift){
+    const place=(a,h,b)=>at(d+a*scale,y+h*scale,f+b*scale)
+    // Each run of cloth hangs between two curved edges. Let the outer
+    // tip curl back up, with a shallower return above the crest.
+    const spans=16,panels=12
+    function cloth(t,u,drop=0){
+      const arch=sin(PI*t),bow=sin(PI*u)
+      const near=27*(1-t)**2+lift*t**3,far=16*(1-t)+5*t**3-4*arch
+      const pleat=.34*arch*sin(PI*6*u)**2
+      return place(65*t+(13-20*t)*u+3*bow*(1-2*t),
+        near+(far-near)*u-(9+2*t)*bow+pleat-drop,4*t+37*u+4*arch*(1-2*u))
+    }
+    for(let i=0;i<spans;i++){
+      const a=i/spans,b=(i+1)/spans
+      for(let j=0;j<panels;j++){
+        const u=j/panels,v=(j+1)/panels
+        const tint=j===0?0xffd394:j%2?ivory:0xf7e6c8
+        shell.quad(cloth(a,u),cloth(b,u),cloth(b,v),cloth(a,v),tint)
+      }
+      for(const side of [0,1]){
+        const edge=(t,h)=>cloth(t,side,h)
+        shell.quad(edge(a,0),edge(b,0),edge(b,.9),edge(a,.9),blue)
+        // Only the lip facing the driver lights up in night rain.
+        if(side===0)w.luminous.quad(edge(a,.9),edge(b,.9),edge(b,1.48),edge(a,1.48),amber)
+      }
+    }
+    for(let j=0;j<panels;j++){
+      const u=j/panels,v=(j+1)/panels
+      for(const end of [0,1]){
+        shell.quad(cloth(end,u),cloth(end,v),cloth(end,v,.9),cloth(end,u,.9),copper)
+      }
+    }
+    // Each branch pair shares a solid footing buried in the slope.
+    const forks=[place(20,-11,18),place(53,-17.5,22)]
+    for(const [side,fork] of forks.entries()){
+      const base=fork.clone().setY(13)
+      shell.pole(base,fork,1.6*scale,blue,8,1.06*scale)
+      for(const u of [0,1]){
+        shell.pole(fork,cloth(side,u,.72),1.08*scale,ivory,7,.35*scale)
       }
     }
   }
-  for(const side of [-1,1]){
-    const foot=at(side*19,10,3)
-    metal.pole(foot,dial(PI-side*.44,42,0),6.5,copper,8,3)
-    metal.pole(foot,dial(PI-side*.89,38,0),3,ivory,6,1.7)
-  }
-  // Sculpt the pointer like a folded sail. Its bronze keel projects out
-  // of the dial, with a trail of lit facets along the windward edge.
-  const keel=dial(PI-.57,39,0),tip=dial(-.61,42,0)
-  const ridge=at(-4,77,-12),edge=at(19,70,-1)
-  metal.tri(keel,ridge,tip,ivory)
-  metal.tri(keel,ridge,edge,copper)
-  metal.tri(edge,ridge,tip,0xffcf85)
-  metal.pole(keel,tip,.8,copper)
-  led.pole(keel,ridge,.62,amber)
-  led.pole(ridge,tip,.62,amber)
-  led.pole(tip,edge,.51,aqua)
-  led.pole(keel,edge,.51,aqua)
+  roof(-65,57,8,1,4)
+  roof(-11,45,-26,.75,8)
 }
 
 export function windSail(w){
-  sundial(w)
+  windPavilion(w)
   const turn=w.track.turns[2]
   sail(w,turn.start+(turn.end-turn.start)*.43)
   mosaic(w,w.track.turns[3].start-194)

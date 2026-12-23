@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import {rearSignals} from './rearSignals.js';
 import {headNod} from './helmet.js';
-import {wingService,tyreTime} from './damage.js';
+import {wingService,tyreService,tyreTime} from './damage.js';
 import {bodyPlan, getChassis, getLivery} from './constructor.js';
 import { mirrorGlass, enamel, tyreSurface, coachworkTextures } from './coachwork.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -474,6 +474,48 @@ function makeWheel(side,front,player) {
   return mesh;
 }
 
+// The second set shares the original wheel buffers. Its paint and surface
+// state must be independent, including when both sets are the same compound.
+function usedWheel(w,player,m){
+  const tire=makeWheel(w.s,w.front,player);
+  const tread=tire.children.find(o=>o.material===m.rubber);
+  const markings=tire.children.find(o=>o.material===m.sidewall);
+  const contact=player?tyreSurface(tread,w.index):null;
+  tire.name='Outgoing tyre';
+  tire.visible=false;
+  w.pivot.add(tire);
+  return {tire,tread,markings,contact};
+}
+
+// Wheel and crew coordinates share the level service bay. Undo camber,
+// toe and chassis tilt as the wheel comes clear of the stub axle.
+function pitMotion(){
+  const inv=new THREE.Quaternion(),level=new THREE.Quaternion();
+  function place(w,part,pull,offset,lift,spin,ride){
+    const {pivot,s}=w,{tire}=part;
+    inv.copy(pivot.quaternion).invert();
+    const x=pivot.position.x+s*.46, z=pivot.position.z+offset;
+    tire.position.set(x,.35-ride-.75*(1-lift),z)
+      .applyQuaternion(level).sub(pivot.position).applyQuaternion(inv).multiplyScalar(pull);
+    tire.quaternion.identity().slerp(inv.multiply(level),pull);
+    const angle=spin+offset/.36;
+    tire.rotateX(angle);
+    return angle;
+  }
+  const corner=new THREE.Vector3();
+  function shade(pad,w,slot,pull,offset,lift,ride){
+    const x=w.pivot.position.x+w.s*.46*pull,z=w.pivot.position.z+offset;
+    const size=THREE.MathUtils.smoothstep(lift,.87,1);
+    const a=size*(w.front?.633:.751)/2,b=size*.435;
+    for(let i=0;i<4;i++){
+      corner.set(x+(i&1?a:-a),.018-(ride??0),z+(i&2?b:-b));
+      if(ride!=null)corner.applyQuaternion(level);
+      pad.setXYZ(slot+i,corner.x,corner.y,corner.z);
+    }
+  }
+  return {level,place,shade};
+}
+
 // Both friction faces sit between the spokes and the hub. A single
 // instanced draw per car follows all four uprights, including during a
 // wheel change. Drive linear radiance with actual per-corner temperatures.
@@ -498,16 +540,16 @@ function brakeDiscs(car,wheels){
   discs.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   const pose=new THREE.Object3D(),color=new THREE.Color();
   car.add(discs);
-  return c=>{
+  return (c,wheelSpin)=>{
     discs.visible=!!c?.brakeTemp && (c.pitPhase==='service'||Math.max(...c.brakeTemp)>445);
     if(!discs.visible)return;
-    for(const {index,pivot,tire,front} of wheels){
+    for(const {index,pivot,front} of wheels){
       const h=THREE.MathUtils.clamp((c.brakeTemp[index]-445)/610,0,1.25);
       color.setRGB(.018+4*h*h,.014+.83*h**4,.013+.093*h**6);
       for(const side of sides){
         const i=2*index+(side>0?1:0);
         pose.position.set(side*(front?.144:.186),0,0).applyQuaternion(pivot.quaternion).add(pivot.position);
-        pose.rotation.set(tire.rotation.x,side<0?Math.PI:0,0);
+        pose.rotation.set(-(c[hubSpin[index]]??wheelSpin),side<0?Math.PI:0,0);
         pose.quaternion.premultiply(pivot.quaternion);
         pose.updateMatrix();
         discs.setMatrixAt(i,pose.matrix);
@@ -669,6 +711,25 @@ function torso(add,m,color){
 // Each wing station is lofted around a thin closed section. The leading
 // edge, tip rise and chord vary across the span. Deflector fences and
 // retention pins use the same station coordinates as the wing itself.
+// Keep the standard wing's centre rigid when either outer tip folds.
+// A single face across the span would lift the central handholds too.
+function standardFlap(player){
+  if(!player)return new THREE.BoxGeometry(1.946,.031,.176,8);
+  // Round the leading and trailing edges inside the endplates.
+  const part=new THREE.BoxGeometry(1.946,1,1,8,5,5);
+  const {position:p,normal:n}=part.attributes;
+  for(let i=0;i<p.count;i++){
+    const y=p.getY(i),z=p.getZ(i);
+    const a=Math.sign(y)*Math.max(0,Math.abs(y)-.100001);
+    const b=Math.sign(z)*Math.max(0,Math.abs(z)-.100001);
+    const length=Math.hypot(a,b)||1;
+    p.setY(i,.0035*Math.sign(y)+.012*a/length);
+    p.setZ(i,.076*Math.sign(z)+.012*b/length);
+    if(!n.getX(i))n.setXYZ(i,0,a/length,b/length);
+  }
+  return part;
+}
+
 function frontWing(plan,scheme,add,m) {
   const {primary,secondary,trim}=scheme;
   const count=plan.wingCount, narrow=count===3;
@@ -768,13 +829,26 @@ function coolingPod(plan,scheme,s,side,add,m){
 
 // Flex the outer elements and fold the endplates only when damage changes.
 // Always start from an untouched mesh, including when rewinding the replay.
-function fitFrontWing(car,wing){
+function fitFrontWing(car,wing,seat,grip){
   wing.name='Front wing';
   car.add(wing);
-  let previousLeft=0,previousRight=0,original;
+  const level=new THREE.Quaternion();
+  car.userData.wingPickup=(side,tip)=>wing.localToWorld(tip.set(.39*side,grip,-2.60));
+  let inService=false,previousLeft=0,previousRight=0,original;
   return (c,remaining)=>{
     const job=c?.wingChange?wingService(remaining):null;
-    wing.position.set(0,.27*(job?.lift||0),job?.z||0);
+    if(job){
+      inService=true;
+      // The two saddles touch the underside at x = ±.31, z = -2.40.
+      // Transfer from the loaded car to the level cradle in pit space.
+      const height=(.465-seat-(c.ride??0))*job.lift-job.drop;
+      wing.quaternion.identity().slerp(level.copy(car.quaternion).invert(),job.lift);
+      wing.position.set(0,height,job.z).applyQuaternion(wing.quaternion);
+    }else if(inService){
+      inService=false;
+      wing.position.set(0,0,0);
+      wing.quaternion.identity();
+    }
     const fitted=c?.wingChange && c.pitPhase==='service' && (job?.fresh||remaining<=tyreTime);
     const left=fitted?0:c?.wingLeft||0,right=fitted?0:c?.wingRight||0;
     if(left===previousLeft&&right===previousRight)return;
@@ -811,7 +885,8 @@ export function createCar(...args){
 export function* buildCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0,kit=null,palette){
   // The specialised cars have their own structural sidepods. Leave the
   // space between the cockpit tub and the floor fences clear for the bay.
-  const serviceBay=kit==='flight'||kit==='orbit'||kit==='dive';
+  const pressure=kit==='orbit'||kit==='dive';
+  const serviceBay=kit==='flight'||pressure;
   shared??=materials();
   const frame=getChassis(isPlayer?chassisIndex:0);
   const plan=bodyPlan[frame.code];
@@ -823,6 +898,14 @@ export function* buildCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
   const m={...shared,...livery(isPlayer?finish.primary:color,id,finish.trim)};
   const body=assembly(), add=body.add, car=body.group;
   car.name=teams[id]+' '+frame.code+' #'+numbers[id];
+  if(!serviceBay){
+    // The jack meets the centreline of the sloping nose between these
+    // two sections, with a different height and grade on each chassis.
+    const [a,,low]=plan.nose[3], [b,,high]=plan.nose[4];
+    const slope=(high-low)/(b-a);
+    car.userData.nosePickup={height:low+(-2-a)*slope,slope};
+  }
+  if(kit==='flight')car.userData.registration={number:numbers[id],model:frame.code};
   if(isPlayer)car.userData.livery=finish.name;
   // Keep the additional dielectric clear layer on the hero paint only.
   if(isPlayer){
@@ -876,30 +959,51 @@ export function* buildCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
   };
   const shellRes=isPlayer?32:16;
   const haloPost = isPlayer?new THREE.MeshStandardMaterial({color:dark,transparent:true,depthWrite:false,opacity:.18,roughness:.53}):m.metal;
-  const shade=(x,z,w,d)=>add(new THREE.PlaneGeometry(w,d).rotateX(-Math.PI/2).translate(x,.018,z),m.shadow);
+  let nextPad=0,pads;
+  const shade=(x,z,w,d)=>{
+    add(new THREE.PlaneGeometry(w,d).rotateX(-Math.PI/2).translate(x,.018,z),m.shadow);
+    nextPad+=4;
+    return nextPad-4;
+  };
   shade(0,.15,2.87,5.97);
   shade(0,-1.65,2.45,1.86);
   shade(0,1.81,2.55,1.85);
 
   // Monocoque, nose and floor.
-  add(shell(plan.nose,shellRes,.56),m.paint,color);
+  const wing=assembly();
+  // Detach the nose at the forward bulkhead, ahead of the jack.
+  // Cap both halves so looking into the gap never reveals the road.
+  if(serviceBay)add(shell(plan.nose,shellRes,.56),m.paint,color);
+  else{
+    const joint=plan.nose[3], [z,,lo,hi]=joint, h=(lo+hi)*.5;
+    add(shell(plan.nose.slice(3),shellRes,.56),m.paint,color);
+    add(shell([[z+.002,0,h,h],joint],shellRes,.56),m.metal,dark);
+    wing.add(shell(plan.nose.slice(0,4),shellRes,.56),m.paint,color);
+    wing.add(shell([joint,[z-.002,0,h,h]],shellRes,.56),m.metal,dark);
+  }
   add(shell([[-.55,.32,.079,.649],[-.4,.346,.061,.618],[.64,.347,.062,.618],[1.13,.3,.071,.662],[1.86,.13,.096,.45],[2.01,.001,.201,.203]],shellRes,.4),m.matte,dark);
   add(shell([[-.63,.37,.06,.075],[-.51,.831,.054,.083],[-.245,.901,.045,.089],[1.36,.907,.043,.074],[1.69,.61,.063,.093],[2.17,.54,.208,.245]],16,.16),m.metal,dark);
   // Nose stripe and twin pinstripes follow the rising deck.
-  const deck=plan.nose.slice(1,-1);
-  const stripe=(u,v,mat,tint)=>add(surface(deck,4,([z,w,a,b],f)=>{
-    const t=u+(v-u)*f;
-    const top=(1-Math.abs(t)**(2/.56))**(.56/2);
-    return [w*t,(a+b+(b-a)*top)*.5+.0022,z,f,z*8];
-  },v>u),mat,tint);
-  const broad=kestrel?.156:manta?.35:.209;
-  stripe(-broad,broad,carbon,weave);
-  for(const s of sides){
-    stripe(s*(broad+.027),s*(broad+.062),m.paint,trim);
-    if(kestrel||manta){
-      stripe(s*.548,s*.827,m.paint,secondary);
-      stripe(s*.48,s*.517,m.paint,trim);
+  function stripes(deck,apply){
+    const stripe=(u,v,mat,tint)=>apply(surface(deck,4,([z,w,a,b],f)=>{
+      const t=u+(v-u)*f;
+      const top=(1-Math.abs(t)**(2/.56))**(.56/2);
+      return [w*t,(a+b+(b-a)*top)*.5+.0022,z,f,z*8];
+    },v>u),mat,tint);
+    const broad=kestrel?.156:manta?.35:.209;
+    stripe(-broad,broad,carbon,weave);
+    for(const s of sides){
+      stripe(s*(broad+.027),s*(broad+.062),m.paint,trim);
+      if(kestrel||manta){
+        stripe(s*.548,s*.827,m.paint,secondary);
+        stripe(s*.48,s*.517,m.paint,trim);
+      }
     }
+  }
+  if(serviceBay)stripes(plan.nose.slice(1,-1),add);
+  else{
+    stripes(plan.nose.slice(1,4),wing.add);
+    stripes(plan.nose.slice(3,-1),add);
   }
   const y0=plan.nose[4][3],grade=(plan.nose[5][3]-y0)/.54;
   add(new THREE.PlaneGeometry(.19,.19).rotateZ(Math.PI).rotateX(-Math.PI/2-Math.atan(grade))
@@ -907,10 +1011,11 @@ export function* buildCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
 
   yield;
   // High downforce front wing with staggered flaps and endplates.
-  const wing=assembly();
   if(kestrel||manta)frontWing(plan,scheme,wing.add,m);
   else for(let i=0;i<4;i++){
-    wing.add(block([0,.108+i*.053,-2.603+i*.107],[1.946,.031,.176],isPlayer?.012:0,-.26),i===2?m.paint:m.metal,i===2?color:dark);
+    const flap=serviceBay?block([0,0,0],[1.946,.031,.176],isPlayer?.012:0):standardFlap(isPlayer);
+    wing.add(flap.rotateX(-.26).translate(0,.108+i*.053,-2.603+i*.107),
+      i===2?m.paint:m.metal,i===2?color:dark);
   }
   for(const s of sides){
     if(!kestrel&&!manta){
@@ -933,7 +1038,10 @@ export function* buildCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
   // Leave room for the forward wheel shutters on the Kestrel dive chassis.
   if(kit==='dive'&&kestrel)for(const mesh of frontAssembly.children)mesh.geometry.translate(0,0,-.08);
   yield;
-  const updateWing=fitFrontWing(car,frontAssembly);
+  // Underside saddle datum and upper pickup surface measured on each
+  // wing. Both points stay inside the rigid section when the tip folds.
+  const updateWing=fitFrontWing(car,frontAssembly,
+    kestrel?.2056:manta?.2012:.195,kestrel?.1533:manta?.1334:.1248);
   for(const s of sides){
     // Cockpit surrounds and bolsters.
     const side = (rows,mat,tint,exp=.53)=>add(shell(rows.map(([z,w,a,b,x])=>[z,w,a,b,s*x]),shellRes,exp,isPlayer&&mat===carbon),mat,tint);
@@ -1053,50 +1161,59 @@ export function* buildCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
     }
     yield;
     // Wing mirrors, mounting arms and thin retaining rim.
-    add(rod([s*.318,.689,-.413],[s*.624,.805,-.52],.017,.012),m.metal,dark);
-    add(rod([s*.617,serviceBay?.638:.604,-.132],[s*.637,.799,-.509],.014,.009),m.metal,dark);
+    // Lift the complete pod clear of the pressure rails. Shifting it
+    // toward the nose and inboard keeps the glass in the narrow view.
+    const offset=pressure?[-s*.065,.112,-.255]:[0,0,0];
+    const tip=(x,y,z)=>[s*x+offset[0],y+offset[1],z+offset[2]];
+    const mount=(g,mat,tint)=>add(pressure?g.translate(...offset):g,mat,tint);
+    // On the sealed cars the inner foot and brace sit on the carbon
+    // saddle outside the cassette, clear of the winding pressure glass.
+    const foot=pressure?[s*.443,.748,-.575]:[s*.318,.689,-.413];
+    add(rod(foot,tip(.624,.805,-.52),.017,.012),m.metal,dark);
+    add(rod([s*.617,serviceBay?.638:.604,-.132],tip(.637,.799,-.509),.014,.009),m.metal,dark);
     if(kit==='orbit'){
       add(block([s*.617,.659,-.168],[.065,.041,.103],.01,.35),carbon,weave);
       add(rod([s*.617,.65,-.168],[s*.617,.684,-.168],.023,.017,12),m.metal,slate);
     }
     if(kestrel){
       // Thin stabilising fins mounted flush to the mirror's trailing lip.
-      side([[-.643,.002,.827,.828,.678],[-.58,.084,.805,.844,.65],
-        [-.524,.113,.789,.872,.642],[-.46,.105,.79,.871,.642]],m.paint,color,.49);
-      add(block([s*.652,.875,-.549],[.24,.008,.147],.003,.036),m.paint,trim);
-      add(block([s*.766,.862,-.55],[.009,.042,.146],0,.036),m.paint,secondary);
+      mount(shell([[-.643,.002,.827,.828,.678],[-.58,.084,.805,.844,.65],
+        [-.524,.113,.789,.872,.642],[-.46,.105,.79,.871,.642]].map(([z,w,a,b,x])=>[z,w,a,b,s*x]),shellRes,.49),m.paint,color);
+      mount(block([s*.652,.875,-.549],[.24,.008,.147],.003,.036),m.paint,trim);
+      mount(block([s*.766,.862,-.55],[.009,.042,.146],0,.036),m.paint,secondary);
     }else if(manta){
-      add(block([s*.642,.825,-.532],[.231,.1,.135],.021),m.paint,secondary);
-      add(block([s*.644,.879,-.536],[.244,.014,.151],.006),m.paint,color);
-      add(block([s*.753,.836,-.526],[.013,.146,.127],.006),m.paint,color);
-      add(block([s*.753,.888,-.484],[.014,.015,.081]),m.paint,trim);
-      add(rod([s*.433,.807,-.448],[s*.643,.787,-.526],.009,.005),m.metal,dark);
-    }else add(block([s*.642,.83,-.522],[.218,.089,.11],.026),m.paint,color);
-    add(block([s*.642,.83,-.465],[.198,.077,.018],.008),m.metal,dark);
+      mount(block([s*.642,.825,-.532],[.231,.1,.135],.021),m.paint,secondary);
+      mount(block([s*.644,.879,-.536],[.244,.014,.151],.006),m.paint,color);
+      mount(block([s*.753,.836,-.526],[.013,.146,.127],.006),m.paint,color);
+      mount(block([s*.753,.888,-.484],[.014,.015,.081]),m.paint,trim);
+      const brace=pressure?[s*.436,.749,-.527]:[s*.433,.807,-.448];
+      add(rod(brace,tip(.643,.787,-.526),.009,.005),m.metal,dark);
+    }else mount(block([s*.642,.83,-.522],[.218,.089,.11],.026),m.paint,color);
+    mount(block([s*.642,.83,-.465],[.198,.077,.018],.008),m.metal,dark);
     if(isPlayer){
       // The mirror is isolated from its housing by a rubber gasket.
-      add(block([s*.642,.83,-.455],[.186,.068,.0016]),m.matte,0x070910);
-      add(block([s*.642,.792,-.481],[.172,.005,.037]),m.metal,slate);
+      mount(block([s*.642,.83,-.455],[.186,.068,.0016]),m.matte,0x070910);
+      mount(block([s*.642,.792,-.481],[.172,.005,.037]),m.metal,slate);
       for(const dz of [-.566,-.493]){
-        add(rod([s*.713,.865,dz],[s*.713,.876,dz],.004,.004,6),m.metal,slate);
+        mount(rod([s*.713,.865,dz],[s*.713,.876,dz],.004,.004,6),m.metal,slate);
       }
       const roof=manta?.887:kestrel?.88:.875;
-      add(block([s*.652,roof,-.52],[.025,.002,.069],0,0,-s*.26),m.paint,trim);
-      add(block([s*.624,roof,-.52],[.013,.002,.069],0,0,-s*.26),m.paint,secondary);
+      mount(block([s*.652,roof,-.52],[.025,.002,.069],0,0,-s*.26),m.paint,trim);
+      mount(block([s*.624,roof,-.52],[.013,.002,.069],0,0,-s*.26),m.paint,secondary);
       const mirror=mirrorGlass(s);
       mirrors.push(mirror);
       // Rubber seal, bowed glass and a recessed outer bevel.
       const panes=[-.5,-.475,-.45,-.415,-.3,0,.3,.415,.45,.475,.5];
-      add(surface(panes,20,(q,u)=>{
+      mount(surface(panes,20,(q,u)=>{
         const edge=Math.max(0,Math.abs(q)-.39)/.11;
         const x=(2*u-1)*(.088-.006*(1-Math.sqrt(Math.max(0,1-edge*edge))));
         return [s*.642+x,.83+q*.061,-.4536+.0015*(1-130*x*x)*(1-4*q*q),.5+x/.176,q+.5];
       }),mirror);
       for(const d of sides){
-        add(block([s*.642,.83+d*.031,-.454],[.167,.001,.0007]),m.metal,0x697383);
-        add(block([s*.642,.83+d*.035,-.456],[.155,.002,.005]),m.matte,0x171d28);
+        mount(block([s*.642,.83+d*.031,-.454],[.167,.001,.0007]),m.metal,0x697383);
+        mount(block([s*.642,.83+d*.035,-.456],[.155,.002,.005]),m.matte,0x171d28);
       }
-      for(const x of [.552,.732]) add(rod([s*x,.83,-.456],[s*x,.83,-.453],.0025),m.metal,silver);
+      for(const x of [.552,.732]) mount(rod([s*x,.83,-.456],[s*x,.83,-.453],.0025),m.metal,silver);
     }
 
     yield;
@@ -1111,8 +1228,9 @@ export function* buildCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
       const tread=tire.children.find(mesh=>mesh.material===m.rubber);
       const markings=tire.children.find(mesh=>mesh.material===m.sidewall);
       const contact=isPlayer?tyreSurface(tread,index):null;
-      wheels.push({pivot,tire,front,index,s,tread,markings,contact});
-      shade(pivot.position.x,z,front?.633:.751,.87);
+      const pad=shade(pivot.position.x,z,front?.633:.751,.87);
+      const usedPad=serviceBay?null:shade(pivot.position.x,z,0,0);
+      wheels.push({pivot,tire,front,index,s,tread,markings,contact,pad,usedPad});
     }
 
   }
@@ -1177,7 +1295,6 @@ export function* buildCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
   // Roll hoop, driver and tapered engine cover.
   // On the two pressure cars the intake sits just behind the tapered
   // canopy. Blend the offset out before the tail and rear suspension.
-  const pressure=kit==='orbit'||kit==='dive';
   const cowlZ=z=>pressure?z+.24*THREE.MathUtils.clamp((1.45-z)/.8,0,1):z;
   const fairing=rows=>pressure?rows.map(([z,...r])=>[cowlZ(z),...r]):rows;
   const cover=fairing(plan.cowling);
@@ -1365,8 +1482,15 @@ export function* buildCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
   const updateLinks=suspension(car,wheels,isPlayer,plan.nose);
   const updateDiscs=brakeDiscs(car,wheels);
   const updateSignals=rearSignals(car,m.cell,m.flare,id);
-  let lastWingTime=-1;
-  car.userData.update=(steerRadians=0,wheelSpinRadians=0,time=0,c=null,travel=null,shutter=0)=>{
+  // Let the crew follow the actual wheel without depending on child order.
+  if(!serviceBay){
+    const fitted=[];
+    for(const w of wheels)fitted[w.index]=w.tire;
+    car.userData.serviceWheel=(front,side)=>fitted[(front?0:2)+(side>0?1:0)];
+  }
+  const motion=serviceBay?null:pitMotion();
+  let lastWingTime=-1,wasWorking=false;
+  car.userData.update=(steerRadians=0,wheelSpinRadians=0,time=0,c=null,travel=null,shutter=0,changingWeather=false)=>{
     const elapsed=time-lastWingTime;
     const opening=c?.drs ? .51 : 0;
     flapGroup.rotation.x=elapsed>0&&elapsed<.25
@@ -1377,15 +1501,14 @@ export function* buildCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
     // scrubbing through a stop also moves the tyres back onto their hubs.
     const remaining=c?.pitPhase==='service' ? (c.serviceLeft??0) : 0;
     updateWing(c,remaining);
-    const {smoothstep}=THREE.MathUtils;
-    const pull=remaining>0 ? smoothstep(2-remaining,0,.48)*smoothstep(remaining,.52,1.07) : 0;
-    const transfer=pull ? smoothstep(remaining,1.07,1.52)*2-1 : 0;
-    const fresh=remaining>0&&remaining<=1.30;
-    const fitted=fresh&&c.replacement ? c.replacement : c?.compound;
+    const job=serviceBay?null:tyreService(remaining);
+    if(job)motion.level.copy(car.quaternion).invert();
+    const fitted=job&&c.replacement?c.replacement:c?.compound;
     const compoundName=fitted||(rain?'Wet':'Medium');
     const lettering=m.markings[compoundName]??m.markings.Medium;
     let changed=false;
-    for(const {pivot,tire,front,index,s,tread,markings,contact} of wheels) {
+    for(const w of wheels) {
+      const {pivot,tire,front,index,s,tread,markings,contact}=w;
       const stroke=travel?.[index]??0;
       const steer=(front?-steerRadians:0)-(c?.toe?.[index]??0);
       // Keep the loaded contact patch on the road. Compensate for the
@@ -1403,21 +1526,58 @@ export function* buildCar(color,isPlayer=false,id=0,chassisIndex=0,liveryIndex=0
       pivot.rotation.set(0,steer,camber,'YXZ');
       // Only the rim and tyre come off. The suspension and brake
       // assembly stay connected to the upright while the pit crew works.
-      tire.position.set(s*.31*pull,.065*pull,.29*pull*transfer);
-      tire.rotation.x=-(c?.[hubSpin[index]]??wheelSpinRadians)+.28*pull*transfer;
+      const spin=-(c?.[hubSpin[index]]??wheelSpinRadians);
+      let angle=spin;
+      if(!serviceBay&&!w.used&&(c?.pitting||job))w.used=usedWheel(w,isPlayer,m);
+      if(w.used){
+        w.used.tire.visible=!!job&&(job.used>0||job.usedDoor>0);
+        tire.visible=!job||job.fresh>0||job.freshDoor>0;
+      }
+      if(job){
+        const {remove,install,roll,used,fresh}=job;
+        const old=w.used;
+        angle=motion.place(w,w,install,roll-1,fresh,spin,c.ride??0);
+        const departing=motion.place(w,old,remove,roll,used,spin,c.ride??0);
+        if(old.contact){
+          // Keep the wet tread and its grooves unchanged. The polish on
+          // the discarded slick becomes visible as it clears the hub.
+          const slick=!rain&&!changingWeather&&c.compound===c.replacement&&
+            (c.compound==='Soft'||c.compound==='Medium'||c.compound==='Hard');
+          old.contact(m.rubber,departing,c,0,compression*(1-remove),slick?remove:0);
+        }
+        else old.tread.material=m.rubber;
+        old.markings.material=(m.markings[c.compound]??m.markings.Medium)[0];
+        motion.shade(pads,w,w.pad,install,roll-1,fresh,c.ride??0);
+        motion.shade(pads,w,w.usedPad,remove,roll,used,c.ride??0);
+      }else{
+        tire.position.set(0,0,0);
+        tire.rotation.set(spin,0,0);
+        if(wasWorking){
+          motion.shade(pads,w,w.pad,0,0,1);
+          motion.shade(pads,w,w.usedPad,0,0,0);
+        }
+      }
       const speed=Math.abs(c?.[hubSpeed[index]]??0)*shutter;
       const compound=rain&&speed>24?m.fastRubber:m.rubber;
-      if(contact)contact(compound,tire.rotation.x,fresh?null:c,speed,compression*(1-pull));
+      if(contact)contact(compound,angle,job?null:c,speed,compression*(1-(job?.install??0)));
       else tread.material=compound;
       markings.material=lettering[speed<14?0:speed<48?1:speed<112?2:3];
     }
     if(changed)updateLinks();
-    updateDiscs(c);
+    if(job||wasWorking)pads.needsUpdate=true;
+    wasWorking=!!job;
+    updateDiscs(c,wheelSpinRadians);
     if(!isPlayer&&!serviceBay&&c)car.userData.driver.userData.update(c,0);
   };
   car.userData.update();
   yield;
-  return body.finish();
+  const ready=body.finish();
+  if(!serviceBay){
+    const ground=ready.children.find(o=>o.material===m.shadow).geometry;
+    ground.boundingSphere=new THREE.Sphere(new THREE.Vector3(),3.9);
+    pads=ground.attributes.position.setUsage(THREE.DynamicDrawUsage);
+  }
+  return ready;
 }
 
 // Driver helmet for the external cameras. The visor wraps around towards the hinges.

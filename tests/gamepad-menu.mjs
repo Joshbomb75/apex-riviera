@@ -1,5 +1,5 @@
 // Use the built stylesheet and art. Drive the real menus from two simulated gamepads.
-import {gameHtml} from './browser-renderer.mjs';
+import {gameHtml,checkDeviceLayout} from './browser-renderer.mjs';
 import {chromium} from 'playwright-core';
 import assert from 'node:assert/strict';
 import {activeProfile,graphicsBudget,profiles} from '../src/profile.js';
@@ -21,6 +21,7 @@ window.checkButtonText=()=>{
   return [button.textContent,button.querySelectorAll('b,strong').length];
 };
 window.pollPad=readPad;
+window.padArrow=()=>document.hasFocus()?pads.devices.find(d=>d.pad===window.inputs[1])?.arrow:null;
 window.driver=()=>({mode,shift,gear:session.player.gear,canShift:!session.player.shiftTime,
   green:mode==='drive'&&settings.manual&&session.countdown<=0});
 window.mix=()=>({
@@ -327,8 +328,77 @@ async function checkBackgroundSelect(page){
   assert.deepEqual(failures,[],'A held while switching windows must never launch');
 }
 
+// A controller can deliver a key and its physical A on separate frames.
+// Exercise both orders and a button held over the natural end of the credit.
+// The first genuinely new press must still take the driver into Campaign.
+async function checkArrivalHandoff(browser){
+  const body=await gameHtml({define:{
+    RIVIERA_OPENING:'true',RIVIERA_OPEN_ROAD:'true',RIVIERA_SERIES_FIRST:'false'
+  }});
+  const page=await browser.newPage({reducedMotion:'no-preference'});
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  try{
+    await page.route('**/*',route=>route.fulfill({contentType:'text/html',body}));
+    await page.addInitScript(()=>{
+      const buttons=Array.from({length:17},()=>({value:0,pressed:false}));
+      const pad={id:'Paired controller',mapping:'standard',connected:true,index:0,axes:[0,0,0,0],buttons};
+      const receiver={...pad,id:'Second receiver',index:1,buttons:buttons.slice()};
+      Object.defineProperty(navigator,'getGamepads',{value:()=>[pad,receiver]});
+      window.confirmButton=([down,index,copy])=>{
+        (copy?receiver:pad).buttons[index]={value:Number(down),pressed:down};
+      };
+    });
+    const pad=async (down,index=0,copy=false)=>{
+      await page.evaluate(pair=>window.confirmButton(pair),[down,index,copy]);
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+    };
+    const released=()=>page.waitForFunction(()=>!document.getElementById('arrival')&&document.getElementById('loading').hidden);
+    const atHome=()=>page.evaluate(()=>document.getElementById('panel').className==='home'&&
+      document.activeElement.matches('#choices button.active')&&document.activeElement.textContent.includes('Campaign'));
+    for(const [first,key,button=0] of [
+      ['key','Enter'],['key','Space'],['pad','Enter'],['natural','NumpadEnter'],
+      ['key','KeyI'],['key','ArrowDown'],['pad','Enter',2],['pad','ArrowDown',5],
+      ['receiver','Enter',4],['fresh','Enter']
+    ]){
+      await page.goto('http://localhost/arrival');
+      await page.waitForSelector('#panel.home',{state:'attached'});
+      assert.equal(await page.locator('#arrival .skip').isHidden(),true);
+      if(first==='natural')await page.keyboard.down(key);
+      else await page.keyboard.press('k');
+      await page.waitForSelector('#arrival .skip',{state:'attached'});
+      assert.equal(await page.locator('#arrival .skip').evaluate(node=>node.hidden),false);
+      if(first==='key')await page.keyboard.down(key);
+      if(['pad','receiver','fresh'].includes(first))await pad(true,button);
+      await released();
+      assert.ok(await atHome(),'Home after '+first+' '+key);
+      if(first==='fresh'){
+        // Physical release and a genuine key before the next display poll.
+        await page.evaluate(()=>{
+          window.confirmButton([false,0]);
+          for(const type of ['keydown','keyup'])dispatchEvent(new KeyboardEvent(type,{code:'Enter'}));
+        });
+      }else{
+        if(first==='pad')await page.keyboard.down(key);
+        else if(first==='receiver')await pad(true,0,true);
+        else await pad(true,button);
+        assert.ok(await atHome(),'One physical press must not start the race, '+first+' '+key);
+        if(first==='receiver')await pad(false,0,true);
+        else await page.keyboard.up(key);
+        await pad(false,button);
+        assert.ok(await atHome());
+        await pad(true);
+      }
+      await page.waitForSelector('#coach',{state:'visible'});
+      assert.match(await page.locator('#coach').innerText(),/Marchi/i);
+      assert.deepEqual(errors,[]);
+    }
+  }finally{await page.close()}
+}
+
 const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',args:['--no-sandbox']});
 try{
+  await checkArrivalHandoff(browser);
   const page=await browser.newPage({viewport:{width:1280,height:720}});
   page.setDefaultTimeout(30000);
   const errors=[];
@@ -336,7 +406,8 @@ try{
   await page.route('**/*',r=>r.fulfill({contentType:'text/html',body:html}));
   await page.addInitScript(()=>{
     // Keep the old track selection and a mix of old and new favourites.
-    if(!localStorage.getItem('riviera-08'))localStorage.setItem('riviera-08',JSON.stringify({settings:{
+    const firstOpen=!localStorage.getItem('riviera-08');
+    if(firstOpen)localStorage.setItem('riviera-08',JSON.stringify({settings:{
       volume:100,music:100,song:12,favourites:545,
       preset:6,quality:2,goal:90,mirrors:1,shadows:1,reflections:3,taa:false
     }}));
@@ -352,6 +423,8 @@ try{
       id,index,mapping:'standard',axes:[0,0,0,0],buttons:Array.from({length:17},()=>({value:0,pressed:false})),
       vibrationActuator:{async playEffect(name,v){window.pulse={index,name,v}}}
     }));
+    // Simulate connecting with Down held only on the initial document.
+    if(firstOpen)pads[1].axes[1]=1;
     window.inputs=pads;
     Object.defineProperty(navigator,'getGamepads',{value:()=>pads});
   });
@@ -377,8 +450,15 @@ try{
   const choices=()=>page.locator('#choices button').allTextContents();
   assert.deepEqual(await page.evaluate(()=>window.checkButtonText()),['<b>Race</b><strong>7</strong>',0]);
   const menu=await choices();
-  assert.equal(menu.length,5);
-  for(const [i,name] of ['Race','Conditions','Series','Garage','Settings'].entries())assert.ok(menu[i].startsWith(name));
+  assert.equal(menu.length,6);
+  for(const [i,name] of ['Race','Conditions','Series','Garage','Settings','First drive'].entries())assert.ok(menu[i].startsWith(name));
+  // Home may paint before the first pad poll. Attachment is a level,
+  // not a new press. Wait for the actual samples, never a timer or retry.
+  await page.waitForFunction(()=>window.padArrow()==='ArrowDown');
+  assert.match(await active(),/^Race/);
+  await page.evaluate(()=>{window.inputs[1].axes[1]=0});
+  await page.waitForFunction(()=>window.padArrow()==='');
+  assert.match(await active(),/^Race/);
   await page.keyboard.press('Home');
   await page.locator('#choices button').nth(2).focus();
   await page.locator('#choices button').first().focus();
@@ -443,6 +523,7 @@ try{
   await input([.38,-.3,.19,.44],[5,7]);
   assert.match(await page.textContent('#padPanel strong'),/Xbox 360 Controller <8BitDo>/);
   assert.equal(await page.locator('#padPanel .lit').count(),2);
+  await checkDeviceLayout(page,'#padPanel');
   await shot('gamepad');await input();await click('Test vibration');
   assert.equal((await page.evaluate(()=>window.pulse)).index,1);
   await click('Layout');await press(0);await page.waitForSelector('#panel.settings');

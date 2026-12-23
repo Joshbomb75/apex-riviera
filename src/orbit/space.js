@@ -383,7 +383,7 @@ export function orbitSky(scene,renderer,settings={}){
   const direction=sun.clone();
   return {
     direction,
-    async prepare(){if(await ready)renderer.initTexture(atlas)},
+    async prepare(current=()=>true){if(await ready&&current())renderer.initTexture(atlas)},
     update(t){
       const eclipse=sunlight(t);
       uniforms.clock.value=t;

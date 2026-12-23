@@ -1,3 +1,7 @@
+import {FirstDrive,drivePrompts} from './firstDrive.js';
+import {campaign,campaignConditions,campaignFinish,campaignResult,campaignMargin,gearPractice,summitReveal} from './campaign.js';
+import {campaignWriting} from './campaignWriting.js';
+import {campaignChart} from './campaignChart.js';
 import {leaveRace} from './leaveRace.js';
 import {primary,setupRow,garageRow,backRow,formatRow,weatherRow,highlight,menuInput,pickerInput} from './menuFocus.js';
 import {icon,buttonLabel,clickOption,settingsOptions} from './menuOptions.js';
@@ -13,7 +17,7 @@ import {roadLabel,roadKey,cycleConditions} from './golden.js';
 import {lapLab} from './lab/lab.js';
 import {flightEvent,flightInput} from './flight/event.js';
 import {worldTour} from './tour/menu.js';
-import {seasonMenus} from './seasonMenu.js';
+import {seasonMenus,qualifyingBrief,qualifyingTime} from './seasonMenu.js';
 import {watchGraphics} from './recovery.js';
 import {loadSave,saveRoad} from './saves.js';
 import {speedText,pitLimit} from './speed.js';
@@ -42,8 +46,22 @@ import {playLabel,nextSpeed} from './replayControls.js';
 import {wingReport} from './wingReport.js';
 import {wingTime} from './damage.js';
 import {nextPitLap} from './stewards.js';
+import {arrival} from './arrival.js';
+import {setTransformingControls} from './flight/transform.js';
 
 const el=id=>document.getElementById(id);
+const openingStudy=typeof RIVIERA_OPENING!=='undefined'&&RIVIERA_OPENING;
+const openRoad=typeof RIVIERA_OPEN_ROAD!=='undefined'&&RIVIERA_OPEN_ROAD;
+// An explicit, session-only prototype. A race or a pause menu never
+// replaces moving controls under the driver's hands.
+const comparison=typeof RIVIERA_PLAYER_BUILD!=='undefined'&&RIVIERA_PLAYER_BUILD?'':location.hash;
+let changeRig=openRoad&&comparison==='#cockpit';
+if(openRoad)setTransformingControls(changeRig);
+const seriesFirst=typeof RIVIERA_SERIES_FIRST!=='undefined'&&RIVIERA_SERIES_FIRST;
+const writing=openingStudy?campaignWriting(comparison):null;
+const wingStudy=openingStudy&&comparison==='#wings';
+const story=writing?campaign(undefined,writing.index,wingStudy):null;
+let chart=null;
 const app=navigator.userAgent.includes('Electron/');
 // Keep the original 0.7 records available if the player returns to that release.
 const prefs='riviera-08';
@@ -76,11 +94,14 @@ const recent=raceMemory(settings.lastRoad??settings.venue,{
 });
 let venueIndex=0,browseIndex=0;
 const surface=()=>settings.venue+'-'+roadKey(settings);
-let best=records[surface()]??null,benchmark=null,tour=null;
-const stageName=()=>({qualifying:'Qualifying',practice:'Practice',cup:'Riviera Cup',world:'World Tour'})[session.stage]||(session.solo?'Time trial':'Grand Prix');
+let best=records[surface()]??null,benchmark=null,tour=null,lesson=null;
+const stageName=()=>({
+  qualifying:'Qualifying',practice:'Practice',cup:'Riviera Cup',world:'World Tour',
+  race:session.round!=null?'Championship':weekendFormat
+})[session.stage]||(session.solo?'Time trial':'Grand Prix');
 let saveFailed=false,worldConditions=null,seasonConditions=null;
 function save(){
-  if(tour)return; // Temporary test conditions never change the player's save.
+  if(tour||lesson)return; // Temporary conditions never change the player's save.
   if(best!=null&&!worldConditions)records[surface()]=best;
   settings.lastRoad=recent.road;
   const temporary=worldConditions??seasonConditions;
@@ -97,9 +118,30 @@ const commands=el('choices');
 const keys=new Set();
 const menuSelectKeys=new Set(),menuSelectPads=new Map();
 const menuBackKeys=new Set(),menuBackPads=new Map(),menuPausePads=new Map();
-// Only a Back action from the pad can have a mirrored Escape. A held
-// level by itself must not block keyboard navigation after a new choice.
-let padBack=false;
+// A remapper may report one skip through two receivers. Stop guarding
+// on release. A lost keyup or a latching switch can't lock another
+// input out of Home past the menu's normal first repeat interval.
+let arrivalHold=null,arrivalUntil=0;
+function heldArrivalButton(devices){
+  if(!arrivalHold)return false;
+  if(mode!=='home'||performance.now()>=arrivalUntil){
+    arrivalHold=null;
+    return false;
+  }
+  const native=performance.now()-wheel.received<450?wheel.nativeFrame:null;
+  if(arrivalHold.stillPressed(devices,native))return true;
+  if(!arrivalHold.held.size)arrivalHold=null;
+  return false;
+}
+for(const event of ['pointerup','pointercancel']){
+  addEventListener(event,e=>{
+    if(arrivalHold?.held.delete('pointer'+e.pointerId))trackMenuPads(true);
+  },true);
+}
+const selectKey=code=>code==='Enter'||code==='Space'||code==='NumpadEnter';
+// Only a routed button can have a mirrored Escape. A held level alone
+// must not block keyboard navigation after connection or a new choice.
+let padBack=false,downshiftPad=null;
 const holdingSelect=()=>menuSelectKeys.size>0||menuSelectPads.size>0;
 const holdingPadBack=()=>menuBackPads.size>0||menuPausePads.size>0;
 // A second controller can mirror the first without producing a routed
@@ -114,6 +156,26 @@ function trackMenuPads(fresh=false){
     if(current.buttons[button]?.pressed)menuSelectPads.set(key,button);
     if(current.buttons[1-button]?.pressed)menuBackPads.set(key,1-button);
     if(current.buttons[9]?.pressed)menuPausePads.set(key,9);
+  }
+}
+// A pad can change between the last menu poll and a click, or while
+// loading. Sample display choices and pit calls at handoff. A press
+// after reveal, even before the next frame, still counts. Keep Start
+// and driving inputs live.
+function sampleGridControls(){
+  if((mode!=='drive'&&mode!=='sky')||!pads.devices.length)return;
+  const devices=navigator.getGamepads?.()||[];
+  const actions=[settings.nintendo?2:3,13,14];
+  if(mode==='drive')actions.push(15);
+  for(const {key,index,pad,buttons} of pads.devices){
+    const current=devices[index];
+    if(!current||current.connected===false||current.mapping!=='standard'||current.id!==pad.id){
+      // A receiver can return in the same slot before the next poll.
+      // Its first report is a baseline, even when its name matches.
+      pads.states.delete(key);
+      continue;
+    }
+    for(const i of actions)buttons[i]=!!current.buttons[i]?.pressed;
   }
 }
 // LB also hides the replay HUD. Require a fresh driving press when
@@ -161,15 +223,32 @@ function focus(index){
   if(mode==='pause'||mode==='skyPause')pausedRow=selected;
   else if(mode==='home')lastHome=selected;
   else if(mode==='tests')lastTests=selected;
-  else if(mode==='venues'&&!circuitReady&&selected<primary&&selected!==browseIndex){
-    browseIndex=selected;
-    previewCircuit(browseIndex);
+  else if(mode==='venues'){
+    if(!circuitReady&&selected<primary&&selected!==browseIndex){
+      browseIndex=selected;
+      previewCircuit(browseIndex);
+    }else if(circuitReady&&directRace&&el('panel').hasAttribute('data-ready')){
+      // Previewing another course must never replace the Start target
+      // (or an option arrow) between pointer-down and activation.
+      const i=selected<primary?selected:venueIndex;
+      if(i!==browseIndex){
+        browseIndex=i;
+        showPreview(i);
+      }
+    }
   }
   if(list.some(item=>item[4]))el('note').textContent=list[selected]?.[4]??defaultNote;
+  if(mode==='home'&&story&&!story.completed&&list[selected]?.[0]==='Campaign'){
+    const line=document.createElement('span');
+    line.className='campaignHook';
+    line.textContent=writing.opening;
+    el('note').append(line);
+  }
   if(mode==='driving'&&list[selected][0]==='Racing line'){
     el('note').insertAdjacentHTML('beforeend','<div class="lineLegend"><span>Brake</span><span>Coast</span><span>Accelerate</span></div>');
   }
   if(mode==='garage')document.querySelectorAll('#sheet .setting').forEach((n,i)=>n.classList.toggle('focused',i===selected));
+  if(chart)chart.focus(list[selected]?.destination);
   highlight(commands,selected);
 }
 function footer(){
@@ -191,10 +270,17 @@ function footer(){
     hint(['Navigate',...movement],...extra,[action,'Enter'],['Back','Esc']);
 }
 const inPicker=id=>['venues','raceSetup','hangar','flightHelp','guidance'].includes(id)||inRaceGarage(id);
-const menuScene=id=>inPicker(id)||id==='home'||id==='car'||(id==='garage'&&prev==='car');
+const menuScene=id=>inPicker(id)||id==='home'||id==='gearTest'||id==='car'||(id==='garage'&&prev==='car');
 function panel(id,title,sub,options,extra='',note='',which=0){
+  chart=null;
   cancelMenuPress();
   if(id!==mode)stopRepeat();
+  // A lap save can finish between pad polls. Mirrored Enter or Escape
+  // from a held shift must not choose Retry or dismiss a save warning.
+  if(id==='skyResults'&&mode!==id){
+    trackMenuPads(true);
+    if(mode!=='sky'||!downshiftPad||menuBackPads.get(downshiftPad.key)!==downshiftPad.button)downshiftPad=null;
+  }else downshiftPad=null;
   if(!menuScene(id)&&menuScene(mode))g?.preview?.clear();
   const livePanel=menuScene(mode)&&menuScene(id)&&id!==mode;
   shift=0;
@@ -208,6 +294,7 @@ function panel(id,title,sub,options,extra='',note='',which=0){
   document.body.classList.remove('driving');
   el('film').hidden=true;
   el('panel').hidden=false;el('panel').className=id;
+  el('panel').onmousedown=null;
   const panelData=el('panel').dataset;
   for(const attr of ['preview','ready'])delete panelData[attr];
   if(!inRaceGarage(id)){
@@ -231,7 +318,8 @@ function panel(id,title,sub,options,extra='',note='',which=0){
   el('note').dataset.index='';
   defaultNote=note;
   el('note').textContent=note;
-  el('note').className=groups.includes(id)?'explain':'';
+  const detail=(id==='pause'||id==='finish')&&(session?.stage==='qualifying'||session?.stage==='firstDrive');
+  el('note').className=groups.includes(id)||detail?'explain':'';
   commands.replaceChildren();
   options.forEach(([name,,art,value],i)=>{
     const b=document.createElement('button');
@@ -279,6 +367,7 @@ function panel(id,title,sub,options,extra='',note='',which=0){
       // A click and a gamepad press can both arrive between two frames.
       trackMenuPads(true);
       padBack=false;
+      downshiftPad=null;
       // A detached focus target can outlive the session. Do not retain
       // the original action list on each button.
       clickOption(list[i],e.target);
@@ -302,7 +391,7 @@ function restoreRoadWeather(){
     audio.setWet(settings.wet);
   }
 }
-function home(which=lastHome){
+function parkRoad(){
   restoreRoadWeather();
   refreshRoad();
   hud.reset();
@@ -315,8 +404,16 @@ function home(which=lastHome){
   film=recording=null;
   audio.setWet(settings.wet);
   g.track.setLights(0);
-  benchmark?.dispose();benchmark=null;
+  stopBenchmark();
   prev='home';
+}
+let trialBrowse=false;
+function home(which=lastHome,staging=false){
+  if(!staging){
+    trialBrowse=false;
+    directRace=false;
+  }
+  parkRoad();
   const {course}=recent.last,road=venues.includes(course);
   const details=raceDetails(course,rememberedFormat(course));
   if(g.preview?.preload){
@@ -324,10 +421,20 @@ function home(which=lastHome){
     for(const id of courses)if(id!==course)g.preview.preload(id,raceDetails(id,rememberedFormat(id)).lighting);
   }
   const next=season&&eventFor(season);
-  const raceNote=details.trial?'Time trial   /   Best   '+details.best:
+  const raceNote=details.trial?'Time trial   /   '+(road?'Best   '+details.best:details.distance):
     [details.format,details.distance,road?details.field:details.conditions].join('   /   ');
-  const buttons=[['Race',()=>paddock(),'race',undefined,raceNote]];
-  if(road)buttons.push(['Conditions',dir=>{
+  const buttons=[];
+  if(story){
+    const note=story.completed===0?'Port Azur · Race Marchi · Brake assist':
+      story.completed===1?'One race finished. Marchi is waiting at Col du Vent.':
+        openRoad?'Both races finished. Explore all seven circuits or pick a rematch.':
+          'Both races finished. Revisit the coast or head back to the mountains.';
+    const temporary=['Port Azur · Brake assist','Next up · Col du Vent','Both races finished'];
+    buttons.push(['Campaign',enterCampaign,'campaign',undefined,
+      story.notice?'This session only · '+temporary[story.completed]:note]);
+  }
+  buttons.push(['Race',openRace,'race',undefined,raceNote+(story&&road&&!details.trial?'   /   '+details.conditions:'')]);
+  if(road&&!story)buttons.push(['Conditions',dir=>{
     changeWeather(dir,details.weekend);
     home('Conditions');
   },settings.wet?'rain':'sun',details.conditions,weatherNote(details)]);
@@ -337,12 +444,17 @@ function home(which=lastHome){
     ['Garage',()=>garage(false),'garage',undefined,getChassis(settings.chassis).name+'   /   '+getLivery(settings.livery).name],
     ['Settings',()=>settingsMenu(),'tune',undefined,'Controls   /   Driving aids   /   Graphics   /   Sound']
   );
+  if(!story)buttons.push(['First drive',firstDrive,'go',undefined,'Race Marchi through three turns at Port Azur. Braking help is on.']);
+  else if(!seriesFirst)[buttons[2],buttons[3]]=[buttons[3],buttons[2]];
   if(app)buttons.push(['Quit',()=>window.close(),'exit',undefined,'Return to Windows']);
   if(typeof which==='string')which=buttons.findIndex(item=>item[0]===which);
   panel('home','','',buttons,'','',Math.max(0,which));
   // The road in view and the quick repeat can differ after a series or a flight.
   el('event').innerHTML=homeCaption(g.track);
-  commands.children[0].querySelector('i').prepend((road?'':'Last race · ')+courseCard(course).name);
+  const describe=(name,text)=>commands.children[buttons.findIndex(item=>item[0]===name)].querySelector('i').prepend(text);
+  describe('Race',(road||story?'':'Last race · ')+courseCard(course).name);
+  if(story)describe('Campaign',['First drive','Continue · 1/2','Complete · 2/2'][story.completed]);
+  else describe('First drive','Tutorial');
   if(app)commands.lastElementChild.classList.add('quit');
 }
 function series(index=0){
@@ -363,18 +475,36 @@ function series(index=0){
 // On a venue change release the old renderer before allocating the next
 // set of shadow maps, temporal history buffers and scenery. Keep menus,
 // audio, keyboard/gamepad bindings and the animation loop alive.
-function visit(venue,ready){
-  if(graphicsLost())return;
+let sceneRequest=0;
+// The context can already be lost while the browser still owes us its
+// loss event. Block the next draw and the last-race shortcut in that gap.
+function roadInterrupted(){
+  if(graphicsLost())return true;
+  if(!g?.renderer?.getContext?.()?.isContextLost?.())return false;
+  mode='loading';
+  el('loading').hidden=false;
+  return true;
+}
+function visit(venue,ready,{trial=false,returnLabel='',launch=false}={}){
+  const request=++sceneRequest;
+  if(roadInterrupted())return;
   g.preview?.clear();
-  if(venue===g.track.id){refreshRoad();ready();return}
+  if(venue===g.track.id){
+    refreshRoad();
+    ready();
+    // A superseded venue callback can no longer dismiss its overlay.
+    if(request===sceneRequest&&!roadInterrupted())el('loading').hidden=true;
+    return;
+  }
   save();
   mode='loading';
   keys.clear();
   el('loading').hidden=false;
-  el('status').textContent='Preparing '+venueName(venue);
+  // The circuit restored behind a menu is not the event the player chose.
+  el('status').textContent=returnLabel||'Preparing '+(trial?'Time trial · ':'')+venueName(venue);
   el('panel').hidden=true;
   requestAnimationFrame(()=>requestAnimationFrame(()=>{
-    if(graphicsLost())return;
+    if(request!==sceneRequest||roadInterrupted())return;
     try{
       recording=film=null;
       audio.releaseSession();
@@ -384,15 +514,21 @@ function visit(venue,ready){
       el('world').replaceWith(world);
       settings.venue=venue;
       g=createGraphics(world,settings);
+      if(roadInterrupted())return;
       pendingWeather=false;
       hud=createHud(g.track);
       audio.trackLength=g.track.length;
       best=records[surface()];
-      save();
-      home();
+      // Preserve the old venue until the selected grid actually opens.
+      if(!launch)save();
+      home(lastHome,true);
       ready();
+      if(request!==sceneRequest||roadInterrupted())return;
+      if(launch)save();
+      sampleGridControls();
       last=performance.now();
       el('loading').hidden=true;
+      if(tour&&(document.hidden||tour.cancelled))pause();
     }catch(error){
       console.error(error);
       el('status').textContent='Unable to load the venue. Restart the game to return to the previous circuit.';
@@ -410,7 +546,7 @@ function rememberedFormat(id){
 }
 function raceDetails(id,format=raceFormat){
   const special=specialEvent(id);
-  if(special)return special.summary(id);
+  if(special)return special.summary(id,format===formats[1]);
   return {...roadDetails(format,settings),best:duration(records[id+'-'+roadKey(settings)])};
 }
 function weatherNote(info){
@@ -447,33 +583,38 @@ function showCourse(id,info){
   }
 }
 function previewFormat(i){
-  return i===venueIndex?raceFormat:rememberedFormat(courses[i]);
+  return trialBrowse||i===venueIndex||directRace&&raceFormat!==weekendFormat?
+    raceFormat:rememberedFormat(courses[i]);
 }
-function previewCircuit(i){
+function showPreview(i){
   const id=courses[i],special=specialEvent(id),format=previewFormat(i);
   const info=raceDetails(id,format);
   showCourse(id,info);
-  el('extra').innerHTML=describeCircuit(i,info,!circuitReady);
+  const browsing=!circuitReady||i!==venueIndex;
+  el('extra').innerHTML=describeCircuit(i,info,browsing);
   // Keep a quiet marker on the preview when focus moves below the list.
   // Only an explicit confirmation earns the check mark.
-  for(let row=0;row<primary;row++)commands.children[row].toggleAttribute('data-preview',!circuitReady&&row===i);
-  defaultNote=!circuitReady?courseCard(id).description:
-    info.trial?'Solo with a ghost. Racing line in Settings → Driving aids.':
+  for(let row=0;row<primary;row++)commands.children[row].toggleAttribute('data-preview',browsing&&row===i);
+  defaultNote=directRace&&browsing?'Select '+courseCard(id).name+' to switch circuits.':
+    !circuitReady?courseCard(id).description:
+    info.trial?info.controls||'Solo laps · Unlimited · Ghost and analysis':
     info.lighting==='changing'?'Dry qualifying. A shower and a drying line during the race.':info.controls||courseCard(id).description;
+  return {id,format,info,special};
+}
+function previewCircuit(i){
+  const {id,format,info,special}=showPreview(i);
   list[garageRow][4]=circuitReady?'Change your car or paint. '+courseCard(id).name+' stays selected.':
     'Change your car or paint. Press Up to return to '+courseCard(id).name+'.';
-  list[backRow][4]=circuitReady?'Return to the circuit list on '+courseCard(id).name+'.':
+  list[backRow][4]=circuitReady&&!directRace?'Return to the circuit list on '+courseCard(id).name+'.':
     'Return to the main menu. Your last race stays the same.';
-  list[setupRow][4]=special?'Change the field, distance and driving settings.':
+  list[setupRow][4]=info.trial?'Review Time trial rules and choose a camera.':special?'Change the field, distance and driving settings.':
     'Change the field or conditions. Choose Sessions for a race weekend.';
   el('note').textContent=list[selected]?.[4]??defaultNote;
   // Keep even the dimmed actions consistent with the course in view.
   const start=commands.children[primary],type=commands.children[formatRow],weather=commands.children[weatherRow];
   buttonLabel(start,launchLabel(info),'race');
-  start.querySelector('i').prepend(info.distance);
-  type.hidden=!!special;
-  if(type.hidden)type.replaceChildren();
-  else buttonLabel(type,'Format','time',info.weekend?'Weekend race':format);
+  start.querySelector('i').prepend(info.trial&&special?'3 laps':info.distance);
+  buttonLabel(type,'Format','time',info.weekend?'Weekend race':format);
   weather.hidden=id==='orbit';
   if(weather.hidden)weather.replaceChildren();
   else buttonLabel(weather,'Conditions',info.lighting==='wet'?'rain':'sun',info.conditions);
@@ -491,7 +632,7 @@ function pickerState(ready,index){
   el('panel').toggleAttribute('data-ready',ready);
   el('panel').toggleAttribute('data-preview',!ready);
   Array.from(commands.children).forEach((button,i)=>{
-    button.disabled=i!==backRow&&i!==garageRow&&(i<primary?ready:!ready);
+    button.disabled=i!==backRow&&i!==garageRow&&(i<primary?ready&&!directRace:!ready);
     if(i>=primary)return;
     button.setAttribute('aria-pressed',String(ready&&i===venueIndex));
     button.querySelector('i').textContent=discipline[i];
@@ -507,7 +648,7 @@ function pickerState(ready,index){
 // Scroll the list without wrapping at either end. A trackpad can keep
 // sending small deltas after release. Never turn these into adjustments.
 el('panel').addEventListener('wheel',e=>{
-  if(mode!=='venues'||circuitReady||!document.hasFocus()||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey)return;
+  if(mode!=='venues'||(circuitReady&&!directRace)||!document.hasFocus()||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey)return;
   if(Math.abs(e.deltaY)<=Math.abs(e.deltaX))return;
   e.preventDefault();
   cancelMenuPress();
@@ -517,12 +658,30 @@ el('panel').addEventListener('wheel',e=>{
   scrollPixels+=e.deltaY;
   if(!e.deltaMode&&Math.abs(scrollPixels)<40)return;
   stopRepeat();
+  if(directRace&&(selected>=primary||e.deltaY>0&&selected===primary-1))return;
   if(e.deltaY>0?selected>=primary:selected===0)return;
   if(padUsed){padUsed=false;footer()}
   press(e.deltaY>0?'ArrowDown':'ArrowUp');
 },{passive:false});
+let directRace=false;
+function openRace(){
+  if(!openingStudy)return paddock();
+  directRace=true;
+  venueIndex=courses.indexOf(recent.last.course);
+  raceFormat=rememberedFormat(courses[venueIndex]);
+  paddock(primary,true);
+}
+function explore(){
+  // Preview the first flight. No circuit is confirmed, no start is
+  // recorded and the standalone shortcut still belongs to the driver.
+  trialBrowse=false;
+  venueIndex=courses.indexOf(recent.last.course);
+  raceFormat=rememberedFormat(courses[venueIndex]);
+  paddock(courses.indexOf('canyon'),false);
+}
 function paddock(index,ready=index>=primary){
   prev='home';
+  if(!ready)directRace=false;
   // Home opens Browse on the last actual start. Returning from setup or
   // the garage keeps the current selection, including an unstarted format.
   if(index===undefined){
@@ -530,7 +689,9 @@ function paddock(index,ready=index>=primary){
     raceFormat=rememberedFormat(courses[venueIndex]);
   }
   const items=courses.map((id,i)=>[courseCard(id).name,()=>{
-    if(i!==venueIndex)raceFormat=rememberedFormat(id);
+    // Preserve a deliberate format choice across circuits in the same visit.
+    // Weekend starts depend on a specific road, so never transfer that grid.
+    raceFormat=previewFormat(i);
     venueIndex=i;
     pickerState(true,primary);
   }]);
@@ -538,6 +699,7 @@ function paddock(index,ready=index>=primary){
     ['Garage',()=>garage(true),'garage'],['Back',back,'back'],
     ['Format',dir=>{
       // A weekend race can be resumed here, but is set up only in Sessions.
+      trialBrowse=false;
       const current=formats.indexOf(raceFormat);
       raceFormat=current<0?formats[dir>0?0:1]:formats[(current+dir+formats.length)%formats.length];
       previewCircuit(venueIndex);
@@ -572,21 +734,37 @@ function resolveProfile(proceed,cancel,id){
   });
   items.push(['Back',cancel,'back',undefined,'Return without choosing a profile.']);
   panel(id?'guidance':'tourProfile','One driver','Saved preferences',items,
+    id?'<p>Which camera and pilot guidance should every circuit use? Guidance applies to flight, space and diving. Road assists stay unchanged.</p>':
     '<p>Older saves use different cameras or guidance. Choose one combination for every circuit. Your previous choices and times are kept.</p>');
   if(id)showCourse(id,raceDetails(id));
 }
 function enterCircuit(launch){
-  const id=courses[venueIndex],special=specialEvent(id);
-  if(special){
-    flight=special;
-    resolveProfile(()=>flight.selectCourse(id,launch),()=>paddock(launch?primary:setupRow),id);
-  }else if(launch){
-    const {trial,weekend}=raceDetails(id);
-    startRoad(trial,weekend);
-  }else roadSetup(raceFormat===weekendFormat?3:raceFormat===formats[1]?2:0);
+  const id=courses[venueIndex];
+  resolveProfile(()=>{
+    const special=specialEvent(id),timed=raceFormat===formats[1];
+    if(special)flight=special;
+    if(timed&&!launch)return trialSetup();
+    if(special)flight.selectCourse(id,launch,timed);
+    else if(launch){
+      const {trial,weekend}=raceDetails(id);
+      startRoad(trial,weekend);
+    }else roadSetup(raceFormat===weekendFormat?3:0);
+  },()=>paddock(launch?primary:setupRow),id);
+}
+function trialSetup(index=0){
+  const id=courses[venueIndex],info=raceDetails(id);
+  const rules=info.controls||'Unlimited laps · Ghost and lap analysis';
+  panel('raceSetup',courseCard(id).name,'Race setup   /   Time trial',[
+    ['Time trial',()=>enterCircuit(true),'time',undefined,info.trialNote||rules],
+    option('Camera','view',[0,1,2,3],cameras,()=>trialSetup(1)),
+    ['Back',back,'back',undefined,'Return to the circuit and format choices.']
+  ],row('Field','Solo')+row('Conditions',info.conditions)+row('Laps',info.distance)+
+    (info.best?row('Best lap',info.best):''),rules,index);
+  el('panel').classList.add('trialSetup');
+  showCourse(id,info);
 }
 function startRoad(solo,weekendRace=false){
-  visit(courses[venueIndex],()=>start(solo,false,weekendRace?'race':undefined));
+  visit(courses[venueIndex],()=>start(solo,false,weekendRace?'race':undefined),{trial:solo,launch:true});
 }
 function roadSetup(index=0){
   const stops=option('Pit stops','sprintStops',[false,true],['Off','On'],()=>roadSetup(5));
@@ -615,8 +793,9 @@ function roadSetup(index=0){
     ...(!settings.damage?[stops]:[]),
     ['Back',back,'back']
   ],controls+row('Best lap',info.best),'Return to circuit selection.',index);
-  const labels=changing?['Sunny day','Sunny day','Changing']:['3 laps','Solo','Single weekend'];
-  [0,2,3].forEach((i,n)=>commands.children[i].querySelector('i').prepend(labels[n]));
+  if(changing)commands.children[2].querySelector('i').prepend('Sunny day');
+  const labels=changing?['Sunny day','Changing']:['3 laps','Single weekend'];
+  [0,3].forEach((i,n)=>commands.children[i].querySelector('i').prepend(labels[n]));
   showCourse(id,info);
 }
 function garageSheet(){
@@ -645,11 +824,23 @@ function customize(index=0){
   const items=[
     option('Chassis','chassis',chassis.map((_,i)=>i),chassis.map(c=>c.name),()=>{g.changeCar();customize()}),
     option('Livery','livery',liveries.map((_,i)=>i),liveries.map(c=>c.name),()=>{g.changeCar();customize(1)}),
-    ['Car setup',()=>{prev='car';setup('garage')},'tune',undefined,'Adjust the wings, balance, suspension and gearing.'],
+    ['Car setup',()=>{prev='car';setup('garage')},'tune',undefined,'Tune wings, brake bias, springs and tyre pressure.'],
     ['Done',closeGarage,'go',undefined,'The selected car is saved for all circuits.']
   ];
   items[0][4]=getChassis(settings.chassis).description;
   items[1][4]='Paint, driver suit and trim change together.';
+  if(openRoad){
+    const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const note=!changeRig?'Try moving controls for flight, diving and space in Cockpit view. This session only.':
+      reduced?'Reduced motion is on. The standard wheel stays in place.':
+      settings.motion<1?'The standard wheel stays in place until Head movement is Full in Camera & seat.':
+      'In Cockpit view, the wheel folds away as you leave the road. Press '+key('KeyC')+' to change view.';
+    items.splice(3,0,['Cockpit',()=>{
+      changeRig=!changeRig;
+      setTransformingControls(changeRig);
+      customize(3);
+    },null,changeRig?'Transforming':'Standard',note]);
+  }
   prev='home';
   panel('car','Garage','Car & livery',items,swatches(settings),items[0][4],index);
 }
@@ -707,7 +898,7 @@ function returnToWorld(){
     g.updateSettings();
     home();
     world.hub();
-  });
+  },{returnLabel:'Returning to World Tour'});
 }
 const tourLink=['World Tour',returnToWorld,'trophy'];
 function cup(restore=false){
@@ -724,15 +915,18 @@ function cup(restore=false){
     next?'Three laps per venue. Results save after the flag.':'Champion   /   '+drivers[rank[0].id],restore&&next?1:0);
 }
 function weekend(index=0){
+  // Leaving the results can reuse this track in the picker. Never let
+  // an unfinished review publish over a later graphics report.
+  if(session?.stage==='race'&&session.pendingResults)session.pendingResults=null;
   const previous=qualifications[surface()];
   const qualified=previous&&validGrid(previous.grid);
   const grid=qualified?previous.grid:null;
   const rank=qualified?grid.indexOf(0)+1:7;
-  const position=qualified?'P'+rank+'   /   '+duration(previous.time):'P7   /   No time';
+  const position='P'+rank+'   /   '+qualifyingTime(qualified?previous:null);
   const stats=row('Grid position',position,true)+row('Race field',fieldLabel(7))+row('Start tyres',settings.wet?'Wet':settings.startingTyre);
   const items=[
     ['Practice',()=>start(true,true,'practice'),'go',undefined,'Unlimited laps. Pause to leave or choose Settings → Driving aids → Racing line.'],
-    ['Qualifying',()=>start(true,true,'qualifying'),'time',undefined,'One flying lap. A valid time sets your starting position.'],
+    ['Qualifying',()=>start(true,true,'qualifying'),'time',undefined,qualifyingBrief],
     ['Start race',()=>start(false,false,'race'),'race',undefined,'Starting P'+rank+'. Press '+key('KeyX')+' or D-pad right to call for tyres.'],
     option('Race distance','distance',[3,9],['3 laps','9 laps'],()=>weekend(3))
   ];
@@ -752,19 +946,30 @@ function weekend(index=0){
   items.push(['Back',back,'back',undefined,'Return to Race setup.'],linkHome);
   panel('weekend','Race weekend',g.track.name+'   /   '+(changing?'Sun · Rain · Sun':conditions()),items,stats,'Return to the main menu.',index);
 }
+function invalidReason(reason){
+  if(reason==='Recovery')return 'Recovery reset your car during the timed lap.';
+  if(reason==='Track limits')return 'All four wheels crossed the white line.';
+  if(reason==='Reverse')return 'Driving in reverse invalidated the lap.';
+  return 'Lap invalid.';
+}
 function qualifyingResults(){
   const s=session;
   const clean=s.lapValid[0]!==false;
   const time=clean?s.laps[0]:null;
   const q=qualifyingGrid(g.track,settings.wet,time);
-  if(s.round!=null){
-    if(s.round===season.results.length)qualify(season,time);
-  }else qualifications[surface()]={grid:q.grid,time};
-  save();
+  let applied=true;
+  if(s.round!=null)applied=s.round===season?.results.length&&qualify(season,time);
+  else qualifications[surface()]={grid:q.grid,time};
+  if(applied)save();
+  const reason=clean?'':invalidReason(s.lastLapReason)+' ';
+  const note=!applied?'This round has changed. Grid unchanged.':
+    saveFailed?reason+'Grid in memory only. Save failed.':
+    !clean?reason+'Retry for a better grid.':
+    s.round!=null?'Starting grid saved for championship round '+(s.round+1)+'.':'Grid saved for this circuit and weather.';
   const grid=q.grid.map((id,i)=>row('P'+(i+1)+'　'+drivers[id],id===0&&!clean?'Invalid':duration(q.times[id]),!id)).join('');
   panel('finish','P'+(1+q.grid.indexOf(0))+' / 7','Qualifying   /   '+g.track.name,[
     ['Race weekend',()=>s.round!=null?championship.round(2):weekend(2),'race'],['Retry',()=>start(true,true,'qualifying',s.round),'retry'],linkHome
-  ],grid,clean?(s.round!=null?'Starting grid saved for championship round '+(s.round+1)+'.':'Grid saved for this circuit and weather.'):(s.lastLapReason?s.lastLapReason+' · ':'')+'Lap invalid. You start from the back.');
+  ],grid,note);
 }
 function pitMenu(index=0){
   const s=session,p=s.player;
@@ -819,11 +1024,265 @@ function returnToPause(){
   if(flight.active)flight.pause(pausedRow);
   else pauseMenu(pausedRow);
 }
-function exitChoice(item){
-  return [item[0],()=>leaveRace(panel,item,{
-    session:flight.active?flight.race:session,special:flight.active,stay:returnToPause
-  }),item[2]];
+function exitChoice(item,warning){
+  return [item[0],()=>{
+    leaveRace(panel,item,{
+      session:flight.active?flight.race:session,special:flight.active,stay:returnToPause,warning
+    });
+    // A second click on the old pause row can land on the new dialog.
+    if(warning&&!warning.restart){
+      el('panel').classList.add('trialExit');
+      el('panel').onmousedown=e=>{
+        if(e.detail>1){
+          e.preventDefault();
+          cancelMenuPress();
+          focus(0);
+        }
+      };
+    }
+  },item[2]];
 }
+// Browse follows the trial just left, without replacing the Home shortcut.
+function trialDestinations(course,leave){
+  function finish(destination){
+    if(graphicsLost())return;
+    const open=()=>{
+      if(destination!=='home'){
+        const workshop=destination==='garage';
+        parkRoad();
+        directRace=false;
+        trialBrowse=true;
+        raceFormat=formats[1];
+        venueIndex=courses.indexOf(course);
+        // Prepare the usual circuit selection before opening the garage.
+        // Done can then return to this course, weather and Time trial.
+        paddock(workshop?garageRow:venueIndex);
+        if(workshop)garage(true);
+      }else home('Race');
+      if(g.preview)drawPicker(0);
+    };
+    if(!leave)return open();
+    leave();
+    flightOptions.swap('Returning to the paddock',open,null,'trial');
+  }
+  const browse=()=>finish('browse');
+  const choices=[['Choose circuit',browse,'race'],['Main menu',()=>finish('home'),'back']];
+  return {browse,choices,workshop:['Garage',()=>finish('garage'),'garage']};
+}
+function trialExits(course,leave,best){
+  // An unfinished lap needs confirmation. A completed result can leave directly.
+  const {workshop,choices}=trialDestinations(course,leave);
+  return [exitChoice(workshop,{best,workshop:true}),...choices.map(item=>exitChoice(item,{best}))];
+}
+// A temporary setup on the chosen car. Keep the save guard up across
+// both asynchronous venue changes, including their automatic saves.
+function firstDrive(){
+  lesson={original:{...settings},hints:true};
+  prepareDrive('azur');
+}
+// A private listening and driving comparison, accessible only from #gears.
+// Never offer the short gearbox in a timed event or a field of rivals.
+const testSetup={short:true,manual:false,course:0};
+function gearTest(index=0){
+  const t=testSetup;
+  const start=()=>{
+    lesson={original:{...settings},campaign:true,practice:true,gearTest:true,hints:false};
+    prepareDrive(venues[t.course]);
+  };
+  const instructions=t.manual?
+    'Upshift with '+key('KeyE')+' or A. Downshift with '+key('KeyQ')+' or B.':
+    'Accelerate from rest. Pause to swap the ratios and try again.';
+  panel('gearTest','Gearbox test','Private   /   Solo free drive',[
+    ['Start',start,'go',undefined,instructions],
+    ['Ratios',()=>{t.short=!t.short;gearTest(1)},null,t.short?'Short':'Standard','Listen for the first shift. Both sets keep the same eighth gear.'],
+    ['Shifting',()=>{t.manual=!t.manual;gearTest(2)},null,t.manual?'Manual':'Automatic',instructions],
+    ['Circuit',dir=>{t.course=(t.course+dir+venues.length)%venues.length;gearTest(3)},null,venueName(venues[t.course]),'Dry road. No rivals or timed laps.'],
+    ['Main menu',()=>home('Race'),'back',undefined,'Leave the test. Your usual gearbox and records stay unchanged.']
+  ],'','',index);
+}
+function prepareDrive(course){
+  const {wet,golden}=campaignConditions(lesson.campaign&&!lesson.practice?course:null);
+  Object.assign(settings,baseline,{view:3,manual:lesson.gearTest?testSetup.manual:false,assist:true,abs:true,tc:true,
+    wet,golden,dynamic:false,films:false,damage:false,radio:false,racingLine:'Off'});
+  pendingWeather=true;
+  visit(course,()=>{
+    restartDrive();
+    if(lesson.paused||document.hidden||!document.hasFocus())pause();
+    lesson.paused=false;
+  });
+}
+function restartDrive(){
+  settings.hud=true;
+  settings.telemetry=false;
+  best=null;
+  start(!!lesson.practice,true,lesson.campaign?'campaign':'firstDrive');
+}
+function leaveDrive(browse=false,invitation=false,setupTest=false){
+  const inStory=lesson.campaign,exploring=browse==='explore';
+  if(inStory)story.leave();
+  Object.assign(settings,lesson.original);
+  pendingWeather=true;
+  visit(settings.venue,()=>{
+    best=records[surface()]??null;
+    home(browse||lesson.gearTest?'Race':inStory?'Campaign':'First drive');
+    lesson=null;
+    if(setupTest)gearTest();
+    else if(exploring)explore();
+    else if(browse)openRace();
+    else if(invitation)enterCampaign();
+  },{returnLabel:setupTest?'Returning to gearbox test':exploring?'Preparing the circuits':browse?'Returning to Race':invitation?'Returning to Campaign':'Returning to the main menu'});
+}
+
+// The same temporary profile covers the complete outing, including changes
+// of venue between an invitation, a rematch and a free drive.
+function storyDrive(course,practice=false,rolling=false){
+  if(!lesson)lesson={original:{...settings},campaign:true,hints:true};
+  lesson.reveal=openRoad&&!practice&&course==='summit'&&story.completed===1&&lesson.original.films;
+  lesson.practice=practice;
+  lesson.rolling=rolling;
+  story.leave();
+  prepareDrive(course);
+}
+function enterCampaign(){
+  if(!story.completed)return storyDrive('azur');
+  storyMenu();
+}
+function wingInvitation(s){
+  const back=()=>storyMenu(s,'Canyon Flight');
+  function fly(){
+    const original=lesson?.original??{...settings};
+    lesson={original,campaign:true,exhibition:true};
+    story.leave();
+    Object.assign(settings,baseline,{view:3,manual:false,assist:true,abs:true,tc:true,
+      guidance:'assisted',wet:false,golden:false,dynamic:false,films:false,damage:false,
+      radio:false,racingLine:'Off',hud:true,telemetry:false});
+    flight=airEvent;
+    flight.exhibition(()=>Object.assign(settings,original),message=>{
+      lesson=null;
+      best=records[surface()]??null;
+      storyMenu(null,message?'Canyon Flight':'Race at Col du Vent',message);
+    });
+  }
+  panel('wingInvite','Canyon Flight','Exhibition   /   One lap with Marchi',[
+    ['Fly with Marchi',fly,'go'],
+    [s?'Back to the flag':'Campaign map',back,'back']
+  ],row('Road','Automatic · Brake assist')+row('Flight','Assisted · High chase')+
+     row('Scoring','No records or progress'),
+    'Hold the throttle and launch straight. Watch Marchi take off. Guidance helps you through both rings and onto the runway.');
+  showCourse('canyon',{lighting:'day'});
+}
+function storyMenu(s=null,highlight='',message=''){
+  const done=story.completed===2,course=s?.track.id??(done?'summit':'azur');
+  const complete=openRoad&&done&&course==='summit'&&(!s||campaignFinish(s));
+  const actions=[];
+  function add(name,where,art,note){
+    const item=[name,()=>storyDrive(where),art,undefined,note];
+    item.destination=where;
+    actions.push(item);
+  }
+  const invitation=['Canyon Flight',()=>wingInvitation(s),'go',undefined,
+    'See Marchi unfold his wings. Optional assisted flight. No records or progress.'];
+  invitation.destination='canyon';
+  if(complete)actions.push(['Explore',()=>s?leaveDrive('explore'):explore(),'go',undefined,
+    'Choose from seven circuits. Take flight, dive under the ice or race above Earth.']);
+  if(wingStudy&&story.completed&&!done)actions.push(invitation);
+  if(story.completed&&course!=='summit'){
+    add(done?'Return to Col du Vent':'Race at Col du Vent','summit','go',
+      'One lap against Marchi. Climb the switchbacks and race back down.');
+  }
+  add(s?'Race again':done?'Race at Col du Vent':'Race Marchi again',course,'retry',
+    s&&openRoad&&course==='summit'?'One more lap against Marchi. Try to beat your time.':
+    s?'Push through the left or set up the last right?':
+      course==='azur'?'Another run at the last three turns.':'Take on Marchi over a full mountain lap.');
+  if(course==='summit'&&(!openRoad||!s))add(openRoad?'Race at Port Azur':'Return to Port Azur','azur','race','Race Marchi through the harbour again.');
+  if(wingStudy&&done)actions.push(invitation);
+  // Reuse the replay row interaction. The arrows change the launch,
+  // the label starts it. Keep the choice local to this particular map.
+  let rolling=false;
+  const practice=['Free drive',()=>storyDrive(course,true,rolling),'gauge','Standing',
+    'Solo from rest. Use the arrows for a rolling start. No clock.'];
+  const standingNote=practice[4];
+  practice.destination=course;
+  practice.adjust=()=>{
+    rolling=!rolling;
+    practice[3]=rolling?'Rolling':'Standing';
+    practice[4]=rolling?'Solo in second gear. Press the throttle when ready. No clock.':standingNote;
+    buttonLabel(commands.children[selected],practice[0],practice[2],practice[3]);
+    el('note').textContent=practice[4];
+  };
+  actions.push(practice);
+  actions.push(['Main menu',()=>s?leaveDrive():home('Campaign'),'back',undefined,
+    story.notice||'Leave the campaign. Your standalone race stays selected.']);
+  const index=Math.max(0,actions.findIndex(item=>item[0]===highlight));
+  panel(s?'finish':'campaign',s?'At the flag':done?'Both races complete':'The next race',
+    s?venueName(course)+'   /   '+(complete?'Campaign complete':course==='azur'?'First drive':'Mountain duel'):'Campaign   /   Route map',
+    actions,'','',index);
+  chart=campaignChart(el('extra'),{
+    course,cleared:story.completed,focus:actions[index].destination,oneWay:complete&&!!s,
+    exhibition:wingStudy&&story.completed?courseCard('canyon'):null,
+    speaker:'Race control',status:[message,story.notice].filter(Boolean).join(' '),
+    message:complete?'All seven circuits are yours to explore.':done?'Both races finished. Choose a rematch.':'One race finished. Col du Vent is open.'
+  });
+  if(s)refreshCampaignResult(s);
+}
+function refreshCampaignResult(s){
+  const result=campaignResult(s),mountain=s.stage==='summitDuel',valid=campaignFinish(s);
+  const ranked=result==='win'||result==='loss';
+  el('heading').textContent=!valid?'No result':result==='win'?'You beat Marchi':
+    result==='loss'?'Marchi wins':result==='pending'?'At the flag':'You finished';
+  chart.rows.innerHTML=valid?finishRows(s,ranked,ranked?campaignMargin(s):''):'';
+  const signedOff=openRoad&&mountain&&ranked&&valid&&story.completed===2&&writing.index<0;
+  const reply=signedOff?{speaker:'Race control',message:'You’re ready to explore. Where to next?'}:
+    writing.reply(result,mountain,valid);
+  chart.update({...reply,status:story.notice});
+}
+const driveLinks=[
+  ['Choose circuit',()=>leaveDrive(true),'race',undefined,'Try Canyon Flight next. Your car grows wings.'],
+  ['Main menu',()=>leaveDrive(),'back']
+];
+function drivePause(index){
+  if(lesson.gearTest){
+    panel('pause','Gearbox test',g.track.name+'   /   '+(settings.manual?'Manual':'Automatic'),[
+      ['Resume',()=>drive(),'go'],
+      ['Restart',restartDrive,'retry'],
+      ['Swap & restart',()=>{testSetup.short=!testSetup.short;restartDrive()},'retry',undefined,
+        'Try the '+(testSetup.short?'standard':'short')+' ratios from the same spot.'],
+      ['Gearbox setup',()=>leaveDrive(false,false,true),'tune'],
+      ['Main menu',()=>leaveDrive(),'back']
+    ],row('Current set',session.launchTitle),'Solo test. No times or progress saved.',index);
+    return;
+  }
+  if(lesson.campaign){
+    const practice=lesson.practice,harbour=session.stage==='firstDrive';
+    const actions=[['Resume',()=>drive(),'go']];
+    if(harbour)actions.push(['Driving tips',()=>{lesson.hints=session.hints=!session.hints;drivePause(1)},'help',session.hints?'On':'Off']);
+    actions.push(['Restart',restartDrive,'retry']);
+    if(story.completed)actions.push(['Campaign map',()=>leaveDrive(false,true),'campaign']);
+    else actions.push(['Choose circuit',()=>leaveDrive(true),'race']);
+    actions.push(['Main menu',()=>leaveDrive(),'back']);
+    panel('pause',practice?'Free drive':harbour?'First drive':'Mountain duel',g.track.name+'   /   Automatic',
+      actions,'',practice?'No times, points or records. Explore at your own pace.':
+      'Finish to move on, even in second place. You can always try again.',index);
+    return;
+  }
+  panel('pause','First drive','Port Azur   /   Brake assist   /   Automatic',[
+    ['Resume',()=>drive(),'go'],
+    ['Driving tips',()=>{lesson.hints=session.hints=!session.hints;drivePause(1)},'help',session.hints?'On':'Off'],
+    ['Restart',restartDrive,'retry'],...driveLinks
+  ],'','Three turns to the flag. Race Marchi or take it at your own pace.',index);
+}
+function driveFinish(s){
+  if(lesson.campaign){
+    story.settle(s);
+    return storyMenu(s);
+  }
+  const fact=s.boosted?'Boost on the final straight':'930 m harbour sprint';
+  panel('finish',s.position===1?'You beat Marchi':'You made it',
+    'Port Azur   /   '+fact,[
+      driveLinks[0],['Race again',restartDrive,'retry',undefined,'Take another run at the last three turns.'],driveLinks[1]
+    ],finishRows(s),'Your usual driving settings return when you leave.');
+}
+
 function pauseMenu(index=0){
   g?.resetLook?.();
   g.track.setLights(0);
@@ -831,6 +1290,7 @@ function pauseMenu(index=0){
   session.player.reverseReady=session.player.reverseHeld=false;
   session.player.steerHold=0;
   prev='pause';
+  if(lesson)return drivePause(index);
   const s=session;
   const current=s.lapReason&&s.start!==null?s.lap+' · Invalid · '+s.lapReason:s.lap;
   const last=s.lastLapReason?'Invalid · '+s.lastLapReason:duration(s.laps.at(-1));
@@ -843,13 +1303,23 @@ function pauseMenu(index=0){
     exits.push(['Race weekend',()=>session.round!=null?championship.round(row):weekend(row),'race']);
     if(s.round!=null)exits.push(['Championship',()=>championship.hub(),'trophy']);
   }else if(s.stage==='cup')exits.push(['Riviera Cup',()=>cup(),'go']);
+  const qualifying=s.stage==='qualifying'&&s.start!==null&&s.player.invalidLap;
+  const trial=s.solo&&!s.stage&&s.round==null;
+  const retryLap=trial&&s.start!==null&&s.player.invalidLap;
+  const advice=qualifying?invalidReason(s.lapReason)+' Finish for P7 or restart to try again.':
+    retryLap?'Finish this lap on track, driving forward.':'';
   panel('pause','Paused',(s.round!=null?'Round '+(s.round+1)+'   /   ':'')+stageName()+(s.solo?'':'   /   P'+s.position)+'   /   '+(settings.manual?'Manual':'Automatic'),[
     ['Resume',()=>drive(),'go'],['Restart',()=>start(session.solo,true,session.stage,session.round),'retry'],
     ...lab.options(s),
     ...(s.pitsOpen&&!s.player.pitting?[['Pit strategy',()=>pitMenu(),'race']]:[]),
-    ...exits.map(exitChoice),
-    ...(recording.end>.3?[linkReplay()]:[]),linkSettings,linkHelp,exitChoice(s.stage==='world'?tourLink:linkHome)
-  ],stats,'',index);
+    ...exits.map(item=>exitChoice(item)),
+    ...(recording.end>.3?[linkReplay()]:[]),linkSettings,linkHelp,
+    ...(trial?trialExits(s.track.id):[exitChoice(s.stage==='world'?tourLink:linkHome)])
+  ],stats,advice,index);
+  if(trial){
+    el('panel').classList.add('trialPause');
+    el('note').classList.add('explain');
+  }
 }
 // Group conditions by circuit to avoid building each venue twice.
 function testMenu(index=lastTests){
@@ -870,14 +1340,22 @@ function testMenu(index=lastTests){
   panel('tests','Performance','Automatic driving   /   Esc cancels',options,info,'',index);
   ['22 s','~7 min','~3 min'].forEach((t,i)=>commands.children[i].querySelector('i').prepend(t));
 }
-let focusCourse=0;
+let focusCourse=0,focusedRun=null;
+function cancelTestLoad(){
+  const run=tour??focusedRun;
+  if(run)run.cancelled=true;
+}
 function focusedTests(index=0,message=''){
   const ids=courses.slice(venues.length),id=ids[focusCourse];
   const target=specialEvent(id),details=target.summary(id);
   const run=test=>{
     const row=selected;
     flight=target;
-    target.measure(id,test,error=>focusedTests(row,error));
+    focusedRun={};
+    target.measure(id,test,error=>{
+      focusedRun=null;
+      focusedTests(row,error);
+    });
   };
   panel('focusTest','Circuit test','Graphics   /   Performance',[
     ['Circuit',dir=>{focusCourse=(focusCourse+dir+ids.length)%ids.length;focusedTests()},null,courseCard(id).name],
@@ -923,10 +1401,17 @@ function nextTest(){
     testPerformance();
   });
 }
+// The road mixer survives scene replacement. Retire its loops before
+// the loading overlay, including on cancellation and resize.
+function stopBenchmark(){
+  if(!benchmark)return;
+  audio.fadeFinish();
+  benchmark.dispose();
+  benchmark=null;
+}
 function endTour(completed,message=''){
   const {original,results,seven,homeIndex}=tour;
-  benchmark?.dispose();
-  benchmark=null;
+  stopBenchmark();
   const restore=()=>{
     tour=null;
     g.updateSettings();
@@ -955,16 +1440,13 @@ function testPerformance(){
 }
 function report(){
   const stats=benchmark.result();
+  stopBenchmark();
   if(tour){
-    benchmark.dispose();
-    benchmark=null;
     tour.results.push({...tour.schedule[tour.results.length],stats});
     nextTest();
     return;
   }
   const {statsHtml,advice}=performanceReport(stats,settings,g.renderer.domElement,cameras[settings.view]);
-  benchmark.dispose();
-  benchmark=null;
   const csv=exportResults([{name:g.track.name,label:conditions(),stats}],settings,g.renderer.domElement,cameras[settings.view]);
   lastReport={statsHtml,advice,goal:settings.goal,csv,venue:settings.venue,weather:conditions(),view:settings.view};
   previousReport(0);
@@ -995,7 +1477,7 @@ function scoreSeason(s){
   s.scored=classify(season,s.round,s);
   if(s.scored)save();
 }
-function finishDecision(s){
+function finishDecision(s,ranked){
   const {player:p}=s;
   const raw=s.rawTime(p),penalty=s.finishPenalty(p);
   if(!penalty&&!p.warnings)return '';
@@ -1008,19 +1490,32 @@ function finishDecision(s){
   if(strikes)cause.push('Track limits · +'+3*strikes+' s applied');
   if(penalty>3*strikes)cause.push('Recovery · +'+(penalty-3*strikes)+' s');
   if(p.warnings%3)cause.push('Track limits · '+(p.warnings%3===2?'2/3 · next +3 s':'1/3'));
-  const times=penalty?'<div>Raw P'+place+' <b>'+duration(raw)+'</b> → Adjusted P'+s.position+' <b>'+duration(s.finishTime)+'</b></div>':'';
+  const times=penalty?'<div>Raw'+(ranked?' P'+place:'')+' <b>'+duration(raw)+'</b> → Adjusted'+
+    (ranked?' P'+s.position:'')+' <b>'+duration(s.finishTime)+'</b></div>':'';
   return '<aside class="decision" role="status">'+cause.join('　/　')+times+'</aside>';
 }
-function finishRows(s){
+function finishRows(s,ranked=true,margin=''){
   const missing=!s.lateWindow?'On track':s.pendingResults?'Timing…':'No time recorded';
-  return s.order.map((c,i)=>{
+  // Completed services are frozen when the player finishes. Any later
+  // adjudication supplies times and penalties from separate car copies.
+  const showStops=s.stage==='race'&&s.totalLaps===9;
+  const rows=s.order.map((c,i)=>{
     const t=s.results.get(c),penalty=s.finishPenalty(c);
-    return row(i+1+'　'+drivers[c.id]+(penalty?'  +'+penalty+'s':''),t!=null?duration(t):missing,!c.id);
-  }).join('')+finishDecision(s);
+    const driver=(ranked?i+1+'　':'')+drivers[c.id]+(penalty?'  +'+penalty+'s':'')+
+      (!i&&margin?'  ·  '+margin:'');
+    const time=t!=null?duration(t):missing;
+    if(!showStops)return row(driver,time,!c.id);
+    return '<tr'+(c.id?'':' class="me"')+'><th scope="row">'+driver+'</th><td>'+c.stops+'</td><td>'+time+'</td></tr>';
+  }).join('');
+  const board=showStops?'<table class="pitBoard" aria-label="Race results"><thead><tr>'+
+    '<th scope="col">Driver</th><th scope="col">Pit stops at your finish</th><th scope="col">Time</th>'+
+    '</tr></thead><tbody>'+rows+'</tbody></table>':rows;
+  return board+finishDecision(s,ranked);
 }
 function results(index=0){
   audio.fadeFinish();
   const s=session;
+  if(lesson)return driveFinish(s);
   if(s.stage==='qualifying'){qualifyingResults();return}
   scoreSeason(s);
   const finish=finishRows(s);
@@ -1029,7 +1524,7 @@ function results(index=0){
       [tourLink,linkReplay()],finish,s.tourReceipt,index);
     return;
   }
-  const title=s.round!=null?'Round '+(s.round+1)+'   /   '+g.track.name:s.stage==='cup'?'Riviera Cup':'Grand Prix';
+  const title=s.round!=null?'Round '+(s.round+1)+'   /   '+g.track.name:stageName();
   const earned=s.round==null?'':s.scored?'   /   +'+racePoints[s.position-1]+' pts':'   /   Round could not be recorded';
   panel('finish','P'+s.position+' / '+s.race.cars.length,'Chequered flag   /   '+title,[
     s.round!=null?['Championship',()=>championship.hub(),'trophy']:s.stage==='cup'?['Cup standings',()=>cup(),'go']:s.stage?['Race weekend',()=>weekend(2),'race']:['Race again',()=>start(false,true),'retry'],linkReplay(),linkHome
@@ -1056,12 +1551,16 @@ function back(){
   else if(mode==='wheel')settingsMenu(6);
   else if(mode==='calibrate')wheelUI.menu(1);
   else if(mode==='motor')wheelUI.menu(3);
-  else if(mode==='venues')circuitReady?pickerState(false,venueIndex):home(0);
+  else if(mode==='venues')circuitReady&&!directRace?pickerState(false,venueIndex):home('Race');
   else if(mode==='car')closeGarage();
   else if(mode==='championship')championship.back();
   else if(mode==='worldTour')series(2);
   else if(mode==='cup')series(0);
   else if(mode==='weekend')roadSetup(3);
+  else if(mode==='campaign')home('Campaign');
+  else if(mode==='wingInvite')list.at(-1)[1]();
+  else if(mode==='gearTest')home('Race');
+  else if(mode==='finish'&&lesson)leaveDrive();
   else if(mode==='finish'&&prev==='report')testMenu();
   else if(mode==='finish'&&session.stage==='world')returnToWorld();
   else if(mode==='finish'&&session.round!=null)session.stage==='qualifying'?championship.round(2):championship.hub();
@@ -1180,14 +1679,14 @@ function setup(id,index=0){
     change('Guidance','guidance',guidanceValues,guidanceOptions);
     const assisted=settings.guidance==='follow'?settings.assist:settings.guidance==='assisted';
     items[0][4]=settings.guidance==='follow'?'Follows braking & steering assist. Currently '+(assisted?'Assisted.':'Direct with manual approach.'):
-      assisted?'Guidance helps you steer and manage speed. Your road aids stay separate.':'You control pitch, direction and speed. Choose how much help to use on final approach.';
+      assisted?'Guidance helps you line up with the gates. Road aids stay separate.':'You control pitch, direction and speed. Choose how much help to use on final approach.';
     if(!assisted){
       change('Approach','approach',approachValues,approachValues.map(v=>approachLabels[v]));
       if(settings.guidance==='follow')items[1]=['Approach',dir=>{
         settings.guidance='direct';settings.approach=dir<0?'assist':'cues';
         driver.choose('guidance');save();setup(id,1);
       },null,'Manual'];
-      items[1][4]='Changing approach selects Direct. Cues adds prompts. Assist helps line up and has a separate record.';
+      items[1][4]='Changing this selects Direct. Manual leaves you in control. Cues adds prompts. Assist helps you line up.';
     }
     note='These preferences apply to all four circuits with a transformation.';
   }else if(id==='seating'){
@@ -1285,7 +1784,7 @@ function help(fromSettings){
     ['Shift down / up',key('KeyQ')+' / '+key('KeyE'),'B / A'],['Deploy energy',key('ShiftLeft'),'RB'],['Call / cancel pit',key('KeyX'),'D-pad right'],['Tear-off',key('KeyV'),'D-pad up'],['Skip intro','Enter / Space','A / X'],['HUD / telemetry',key('KeyH')+' / '+key('KeyT'),'D-pad left / down'],['Pause','Esc','Start'],['Navigate','Arrows','LS / D-pad'],['Confirm / Back','Enter / Esc','A / B']
   ];
   items.splice(8,0,['Climb / descend',key('KeyE')+' / '+key('KeyQ')+(pilots?' or ↑ / ↓':''),'Pull / push stick']);
-  if(prev==='pause'&&!session.solo&&!session.pitsOpen)items.splice(items.findIndex(([label])=>label==='Call / cancel pit'),1);
+  if(prev==='pause'&&!session.pitsOpen)items.splice(items.findIndex(([label])=>label==='Call / cancel pit'),1);
   if(prev==='skyPause'){
     const hidden=['Deploy energy','Call / cancel pit'];
     for(let i=items.length-1;i>=0;i--)if(hidden.includes(items[i][0]))items.splice(i,1);
@@ -1309,44 +1808,70 @@ function clearDriveCommands(){
   const grid=mode==='film'&&film.kind==='intro';
   stopRepeat();
   padRear=false;
+  downshiftPad=null;
   for(const key of keys){
     if(grid&&(key==='KeyW'||key==='ArrowUp'))continue;
     keys.delete(key);
   }
   shift=0;
 }
+function gridView(){
+  if(!lesson?.approach)return 0;
+  const weight=lesson.approach(session,settings,mode!=='drive'||reducedMotion()||lookingBack()||photo.active);
+  if(!weight)lesson.approach=null;
+  return weight;
+}
 function drive(){
   document.body.classList.remove('tuning');
   clearDriveCommands();mode='drive';acc=0;last=performance.now();
+  // Menus can miss a pedal press during a venue change. Arm only
+  // after the first fresh device poll on entry or resume.
+  if(session.waiting)session.lift=null;
   if(!benchmark&&!session.player.pitting)session.race.configureCar(session.player,controls());
   el('film').hidden=true;
   g.track.setLights(session.signal);
-  if(session.onGrid)g.draw(0,clock,session.race,session.lap,false,false,null,null,activeLine(session,settings.racingLine,benchmark));
-  hud(session,settings,padUsed,best,false,!!wheel.input);
+  if(session.onGrid)g.draw(0,clock,session.race,session.lap,false,false,null,null,activeLine(session,settings.racingLine,benchmark),gridView());
+  // Resume may follow a disconnect. Wait for a fresh poll to show the gauge.
+  const prompts=lesson&&drivePrompts(session,null,pad,padUsed,wheel.input);
+  hud(session,settings,prompts?.pad??padUsed,best,false,prompts?.rim??!!wheel.input);
   lab.hud(session);
   el('hud').hidden=!settings.hud&&!benchmark;el('panel').hidden=true;
   el('radio').hidden=true;
   el('grip').hidden=true;
   document.body.classList.add('driving');
-  audio.start();audio.setVolume(settings.volume/100);
+  audio.start();
+  // A restart can leave the previous car's sustained revs under the
+  // muted pause panel. Keep the grid quiet until a deliberate launch.
+  if(session.waiting)audio.fadeFinish();
+  else audio.setVolume(settings.volume/100);
+  if(el('loading').hidden)sampleGridControls();
 }
 function start(solo,short=false,stage,round=null,timing=false){
+  if(roadInterrupted())return;
   // The hidden buttons and their keyboard actions can capture the session
   // being restarted. The next panel rebuilds both lists.
   list=[];
   commands.replaceChildren();
   hud.reset();
   audio.releaseSession();
-  if(!timing&&round==null&&(!stage||stage==='race'))recent.remember(settings.venue,solo,stage==='race');
   const grid=round!=null?season.qualifying?.grid:qualifications[surface()]?.grid;
   if(stage==='world')best=null;
   const rivals=!timing&&!stage?settings.roadCars-1:6;
-  // Only standalone road Grands Prix time nearby finishers after the flag.
-  const lateWindow=!timing&&!solo&&!stage&&round==null?gridWindow:0;
-  session=stage==='world'?world.roadRace(g.track):
-    stage&&stage!=='cup'?new WeekendSession(g.track,settings.wet,stage,validGrid(grid)?grid:undefined,round!=null?season.distance:settings.distance,{dynamic:settings.dynamic&&round==null}):
+  // Keep scored series on their original timing and award the order once.
+  const lateWindow=!timing&&!solo&&round==null&&(!stage||stage==='race')?gridWindow:0;
+  session=lesson?.gearTest?gearPractice(g.track,testSetup.short):
+    lesson?.campaign?story.start(g.track,lesson.practice,lesson.rolling):
+    stage==='firstDrive'?new FirstDrive(g.track):
+    stage==='world'?world.roadRace(g.track):
+    stage&&stage!=='cup'?new WeekendSession(g.track,settings.wet,stage,validGrid(grid)?grid:undefined,round!=null?season.distance:settings.distance,{dynamic:settings.dynamic&&round==null,lateWindow}):
     new Session(g.track,solo,settings.wet,3,rivals,lateWindow);
   audio.setWet(settings.wet);
+  if(lesson){
+    session.hints=lesson.hints;
+    session.campaign=!!lesson.campaign;
+    lesson.approach=lesson.reveal?summitReveal(session):null;
+    lesson.reveal=false;
+  }
   if(timing)session.countdown=0;
   session.round=round;
   if(settings.golden)session.race.sunsetLaps=stage==='qualifying'?1:session.totalLaps;
@@ -1358,20 +1883,36 @@ function start(solo,short=false,stage,round=null,timing=false){
   if(stage==='race'||stage==='cup'||stage==='world')session.setCompound(settings.startingTyre);
   if(settings.damage&&!solo)session.race.enableDamage();
   if(!stage&&!timing&&!solo&&!session.race.damageEnabled)session.sprintStops=settings.sprintStops;
-  lab.start(timing?null:session);
+  lab.start(timing||lesson?.campaign?null:session);
   shift=0;
-  recording=timing?null:new Recorder(session.race);
+  recording=timing||lesson?null:new Recorder(session.race);
   g.track.setLights(0);
+  // A new road renderer can be cold even after the main menu. Use
+  // the chosen grid while the venue cover is still up, before the
+  // first visible camera or intro. Leave timing runs unchanged.
+  if(!timing&&!benchmark&&session.onGrid&&settings.view!==0&&!el('loading').hidden){
+    g.draw(0,clock,session.race,session.lap,false,false,{kind:'setup',view:0});
+    if(roadInterrupted())return;
+  }
+  const opening=session,request=sceneRequest;
   if(!solo&&!short&&settings.films){
     audio.start();
-    playFilm('intro');
+    playFilm('intro',stageName());
   }else drive();
+  // Both paths draw synchronously. Only the scene that opened owns the shortcut.
+  if(opening!==session||request!==sceneRequest||roadInterrupted())return;
+  if(!timing&&round==null&&(!stage||stage==='race')){
+    recent.remember(opening.track.id,solo,stage==='race');
+  }
+  // Focus can move while the track is loading, before pause has a
+  // session to stop. Lessons and timed tests have their own lifecycle.
+  if(!timing&&!benchmark&&!tour&&!lesson&&(document.hidden||!document.hasFocus()))pause();
 }
 function changeView(){
   settings.view=(settings.view+1)%cameras.length;
-  driver.choose('view');
+  if(!lesson)driver.choose('view');
   save();
-  session.notify(cameras[settings.view],1);
+  if(!session.waiting)session.notify(cameras[settings.view],1);
 }
 function toggleTelemetry(){
   settings.telemetry=!settings.hud||!settings.telemetry;
@@ -1380,11 +1921,15 @@ function toggleTelemetry(){
 }
 function press(code,fromPad=false){
   padBack=fromPad&&code==='Escape';
+  if(mode!=='sky')downshiftPad=null;
   cancelMenuPress();
   routeHover=null;
   scrollPixels=0;
   if(photo.active){photo.press(code);return}
-  if(mode==='loading')return;
+  if(mode==='loading'){
+    if(code==='Escape')cancelTestLoad();
+    return;
+  }
   if(mode==='capture'){if(code==='Escape'||code==='Enter')list[0][1]();return}
   if(mode==='sky'||mode==='skyReplay'){flight.press(mode,code,padUsed);return}
   if(mode==='film'){filmInput(code);return}
@@ -1392,7 +1937,7 @@ function press(code,fromPad=false){
   if(mode==='drive'){
     if(benchmark)return;
     if(code==='KeyC')changeView();
-    if(code==='KeyH'){
+    if(code==='KeyH'&&!session.waiting){
       settings.hud=!settings.hud;el('hud').hidden=!settings.hud;save();
     }
     if(code==='KeyT'){
@@ -1401,7 +1946,7 @@ function press(code,fromPad=false){
     }
     if(code==='KeyV'&&settings.view===0&&settings.quality>0){
       ++tear;
-      if(session.countdown<=0)session.notify('Visor cleared',.7);
+      if(session.countdown<=0&&!session.waiting)session.notify('Visor cleared',.7);
     }
     if(code==='KeyX'&&session.pitsOpen&&!session.player.pitting)session.requestPit();
     if(settings.manual&&!session.player.pitting&&session.countdown<=0){
@@ -1417,15 +1962,26 @@ function press(code,fromPad=false){
     }
     return;
   }
-  if(mode==='venues')pickerInput(code,{commands,circuitReady,browseIndex,rightColumn,selected,list,focus,garage});
+  if(mode==='venues')pickerInput(code,{commands,circuitReady,browseIndex,rightColumn,selected,list,focus,garage,direct:directRace});
   else menuInput(code,{panel:el('panel'),commands,list,selected,focus});
 }
 addEventListener('keydown',e=>{
   // Suppress native button activation even for held or modified keys.
   // The menu owns confirmation, including the numeric keypad.
-  const select=['Space','Enter','NumpadEnter'].includes(e.code);
+  const select=selectKey(e.code);
   if(select)e.preventDefault();
   if(e.altKey||e.metaKey||e.ctrlKey)return;
+  if(arrivalHold){
+    if(heldArrivalButton(navigator.getGamepads?.()||[])){
+      e.preventDefault();
+      return;
+    }
+    // Release and the first genuine key may both precede the next poll.
+    menuSelectPads.clear();
+    menuBackPads.clear();
+    menuPausePads.clear();
+    trackMenuPads(true);
+  }
   if(!e.repeat)stopRepeat();
   if(!e.repeat&&padUsed){padUsed=false;footer()}
   if(photo.active){e.preventDefault();photo.press(e.code,e.repeat);return}
@@ -1457,7 +2013,8 @@ addEventListener('keydown',e=>{
     if(held)return;
   }
   if(e.code==='Escape'||e.code==='KeyP'){
-    const held=menuBackKeys.size>0||padBack&&holdingPadBack();
+    const held=menuBackKeys.size>0||padBack&&holdingPadBack()||
+      mode==='skyResults'&&downshiftPad!==null;
     menuBackKeys.add(e.code);
     if(held)return;
   }
@@ -1476,12 +2033,17 @@ addEventListener('keydown',e=>{
 addEventListener('keyup',e=>{
   // A pad mapped to Enter or Escape can still be down even if a whole
   // key tap happened between two polls. Check its level on release.
-  if(menuSelectKeys.delete(e.code)||menuBackKeys.delete(e.code))trackMenuPads(true);
+  const skip=arrivalHold?.held.delete(e.code);
+  if(menuSelectKeys.delete(e.code)||menuBackKeys.delete(e.code)||skip)trackMenuPads(true);
   if(keyRepeat?.code===e.code)keyRepeat=null;
   keys.delete(keyboard.action(e.code));
 });
 let resamplePad=false;
 function lostFocus(){
+  arrivalHold=null;
+  if(lesson&&mode==='loading')lesson.paused=true;
+  // Let the in-flight load finish before restoring the original scene.
+  if(mode==='loading')cancelTestLoad();
   resamplePad=true;
   cancelMenuPress();
   stopRepeat();
@@ -1492,10 +2054,12 @@ function lostFocus(){
   menuBackPads.clear();
   menuPausePads.clear();
   padBack=false;
+  downshiftPad=null;
   wheel.stop(true);
   if(!photo.active)pause();
 }
 function regainFocus(){
+  if(intro)return;
   // Record levels now, so even a press before the next frame is fresh.
   if(resamplePad&&!document.hidden)readPad(performance.now());
 }
@@ -1518,7 +2082,7 @@ function resized(){
   // Avoid combining frame times at different render sizes in one report.
   if(tour&&flight.active){flight.exit();return}
   if(benchmark){
-    benchmark.dispose();
+    stopBenchmark();
     if(tour){tour.results=[];nextTest()}else testPerformance();
   }
 }
@@ -1547,14 +2111,21 @@ function padMenu(index=0){
 }
 function readPad(now){
   // The game window can stay visible while a different app has focus.
-  if(!document.hasFocus()){resamplePad=true;return}
+  if(!document.hasFocus()){downshiftPad=null;resamplePad=true;return}
   if(resamplePad){pads.resetEdges();resamplePad=false}
   const menu=!['drive','sky','film','skyReplay'].includes(mode);
   const manual=pads.manual;
-  const sample=pads.read(navigator.getGamepads?.()||[],menu,now,settings.nintendo);
+  const priorPad=pads.active;
+  const devices=navigator.getGamepads?.()||[];
+  heldArrivalButton(devices);
+  const sample=pads.read(devices,menu,now,settings.nintendo);
   const hadPad=!!pad;
   pad=sample.pad;
+  // A new device can appear while waiting on the line. Its first
+  // sample may be a held trigger even after a neutral keyboard tick.
+  if(pad&&(!hadPad||priorPad!==pads.active))resetLaunchInput();
   padState=sample.buttons;
+  if(downshiftPad&&(pads.active!==downshiftPad.key||!padState[downshiftPad.button]))downshiftPad=null;
   // Track the exact physical button across device and layout changes.
   // Releasing Start and pressing B can happen in a single poll.
   for(const holds of [menuSelectPads,menuBackPads,menuPausePads]){
@@ -1580,6 +2151,10 @@ function readPad(now){
     return;
   }
   if(!pad)return;
+  if(menu&&arrivalHold&&(arrivalHold.held.size||!arrivalHold.devices.has(pads.active))){
+    pads.suspendRepeat();
+    return;
+  }
   if(!padUsed&&sample.active){padUsed=true;footer()}
   const b=sample.edges;
   // A delayed copy must not skip the opening, shift on Resume or
@@ -1603,6 +2178,8 @@ function readPad(now){
   const map=mode==='film'||mode==='skyReplay'?{0:'Enter',1:'Escape',2:'Space',3:'KeyC',4:'KeyH',5:'KeyF',14:'ArrowLeft',15:'ArrowRight'}:{0:'KeyE',1:'KeyQ',2:'KeyR',3:'KeyC',12:'KeyV',13:'KeyT',14:'KeyH',15:'KeyX'};
   const sourceMode=mode;
   for(const [n,code] of Object.entries(map))if(b[n]){
+    // Do not consume Start or a genuine Escape while the car is moving.
+    if(mode==='sky'&&code==='KeyQ')downshiftPad={key:pads.active,button:settings.nintendo?0:1};
     if(code==='Escape')trackMenuPads();
     press(code,true);
     if(mode!==sourceMode)break;
@@ -1622,15 +2199,24 @@ function controls(arrowPitch=false){
   else if(rt>.08||lt>.08)digitalSteering=false;
   return {
     manual:settings.manual,setup:settings,shift,deploy:!!(keys.has('ShiftLeft')||keys.has('ShiftRight')||padState[5]),
-    wheel:!!analog && !kb && !axis,padSteer:!kb && !!axis,
+    wheel:!!analog && !kb && !axis,padSteer:!kb && !!axis,padAxis:axis,
     steer:kb||axis||analog?.steer||0,throttle:Math.max(analog?.throttle||0,throttle,rt),
     brake:Math.max(analog?.brake||0,brake,lt),
     digital:digitalSteering,assist:settings.assist,abs:settings.abs,tc:settings.tc
   };
 }
+function resetLaunchInput(){
+  if(session?.waiting)session.lift=null;
+  if(lesson?.exhibition&&flight.race?.waiting)flight.race.lift=null;
+}
 function pilotControls(){
   const arrowPitch=settings.pilotArrows&&flight.race.player.air;
-  return flightInput(controls(arrowPitch),pad,wheel.input,keys,settings.deadzone,arrowPitch);
+  const input=controls(arrowPitch);
+  if(flight.race.waiting){
+    input.pedal=wheel.input?.throttle||0;
+    input.trigger=pad?.buttons[7]?.value||0;
+  }
+  return flightInput(input,pad,wheel.input,keys,settings.deadzone,arrowPitch);
 }
 let recording,film;
 function linkReplay(){
@@ -1782,12 +2368,14 @@ function loop(now){
   // Consume a simultaneous paddle and pad skip together even if the pad
   // already switched to the grid on this frame.
   const skippable=opening||mode==='film'&&film.kind!=='replay';
+  const hadWheel=!!wheel.input;
   wheel.poll(skippable||mode==='sky'||mode==='drive'&&!benchmark,skippable?code=>{
     if(mode==='film'&&code==='KeyE')press('Enter');
   }:press,()=>{
     pause();
     el('note').textContent='Wheel disconnected. Motor off. Reconnect or resume with keyboard or gamepad.';
   });
+  if(!hadWheel&&wheel.input)resetLaunchInput();
   if(['wheel','calibrate','motor'].includes(mode))wheelUI.display();
   if(mode==='loading'){requestAnimationFrame(loop);return}
   // A button edge consumed on this animation frame already drew the
@@ -1824,7 +2412,10 @@ function loop(now){
   }
   // Use only the current race. A replay can finish the review off screen.
   if((mode==='finish'||mode==='film')&&session?.pendingResults){
-    if(session.advanceResults()&&mode==='finish')el('extra').innerHTML=finishRows(session);
+    if(session.advanceResults()&&mode==='finish'){
+      if(chart)refreshCampaignResult(session);
+      else el('extra').innerHTML=finishRows(session);
+    }
   }
   if(mode==='film'){
     drawFilm(dt);
@@ -1836,6 +2427,11 @@ function loop(now){
   const menu=menuScene(mode)||['weekend','cup','resetCup'].includes(mode)||(['settings','help','display','advanced','driving','pilot','garage','sound'].includes(mode)&&prev==='home');
   if(running){
     const input=controls();
+    const waiting=session.waiting;
+    if(waiting){
+      input.pedal=wheel.input?.throttle||0;
+      input.trigger=pad?.buttons[7]?.value||0;
+    }
     const laps=session.completedLaps;
     acc+=dt;
     while(acc>=step){
@@ -1845,12 +2441,13 @@ function loop(now){
       // A button edge is consumed by exactly one simulation step, even at
       // 144 Hz where some displayed frames have no new physics sample.
       shift=input.shift=0;
-      if(moving&&!benchmark)recording.record(session.race,session.finishTime!==null);
+      if(moving&&!benchmark&&recording)recording.record(session.race,session.finishTime!==null);
       acc-=step;
       if(session.finishTime!==null)break;
     }
+    if(waiting&&!session.waiting)audio.setVolume(settings.volume/100);
     if(session.stage==='world')best=session.bestLap;
-    else if(session.completedLaps>laps&&session.lapValid.at(-1)!==false&&!benchmark&&!session.weather){
+    else if(!lesson&&session.completedLaps>laps&&session.lapValid.at(-1)!==false&&!benchmark&&!session.weather){
       const lapTime=session.laps.at(-1);
       if(session.round!=null&&session.stage==='practice'&&practice(season,lapTime))save();
       if(!best||lapTime<best){
@@ -1858,15 +2455,19 @@ function loop(now){
         session.notify('Personal best   '+duration(best),2.3);
       }
     }
-    if(session.finishTime===null)audio.update(dt,session.player,session.race.cars,session,!benchmark&&settings.radio,settings.view);
+    if(session.finishTime===null&&!session.waiting)audio.update(dt,session.player,session.race.cars,session,!benchmark&&settings.radio,settings.view);
     const caption=settings.radio&&!benchmark?audio.caption:'';
     el('radio').hidden=!caption;
     if(caption&&el('transcript').textContent!==caption)el('transcript').textContent=caption;
-    hud(session,settings,padUsed,best,!benchmark&&lookingBack(),input.wheel);
+    // Read the current poll even on render frames between physics ticks.
+    const prompts=lesson&&drivePrompts(session,input,pad,padUsed,wheel.input);
+    const stick=prompts?.stick??null;
+    const rim=prompts?.rim??input.wheel;
+    hud(session,settings,prompts?.pad??padUsed,best,!benchmark&&lookingBack(),rim,stick);
     lab.hud(session);
     tyrePanel(session.player,settings.hud&&settings.telemetry&&!benchmark,now,session.race.surface,session.race);
-    wheel.updateForce(!benchmark && input.wheel && session.countdown<=0 && session.finishTime===null && document.hasFocus()?session.player:null,delta);
-    if(!benchmark)feedback.update(pad,session.player,now,settings.rumble);
+    wheel.updateForce(!benchmark && !session.waiting && input.wheel && session.countdown<=0 && session.finishTime===null && document.hasFocus()?session.player:null,delta);
+    if(!benchmark&&!session.waiting)feedback.update(pad,session.player,now,settings.rumble);
     if(benchmark){
       const done=benchmark.update(delta);
       el('toast').hidden=false;
@@ -1900,7 +2501,7 @@ function loop(now){
     // supplying the look stick or the racing line to the final frame.
     g.draw(dt,clock,session.race,session.lap,menu,running&&!benchmark&&lookingBack(),
       preview?{view,kind:'setup'}:null,mode==='drive'&&!benchmark?pad:null,
-      mode==='drive'&&!lookingBack()?activeLine(session,settings.racingLine,benchmark):'Off');
+      mode==='drive'&&!lookingBack()?activeLine(session,settings.racingLine,benchmark):'Off',gridView());
     benchmark?.endFrame();
     dirty=false;
   }
@@ -1911,6 +2512,8 @@ function loop(now){
 const graphicsLost=watchGraphics({
   nintendo:()=>settings.nintendo,
   stop(){
+    intro?.cancel();
+    intro=null;
     endOpening(film);
     mode='loading';
     el('signals').hidden=true;
@@ -1928,10 +2531,14 @@ const graphicsLost=watchGraphics({
     g?.stopGarage?.();
   }
 });
-const flightOptions={exitChoice,playFilm,settings,key,panel,keys,readInput:pilotControls,graphicsLost,showCourse,tyrePanel,toggleTelemetry,
+const flightOptions={exitChoice,trialExits,trialDestinations,playFilm,settings,key,panel,keys,readInput:pilotControls,graphicsLost,showCourse,tyrePanel,toggleTelemetry,
   groundForce:(car,dt)=>wheel.updateForce(document.hasFocus()?car:null,dt),
   saveDriver:save,tearOff:()=>++tear,openSettings(){prev='skyPause';settingsMenu()},
-  onStart:id=>recent.remember(id),
+  openControls(){prev='skyPause';help(false)},
+  onStart:(id,timed)=>{
+    raceFormat=formats[timed?1:0];
+    recent.remember(id,timed);
+  },
   home:(quick=false)=>paddock(quick?primary:setupRow),
   activate(id){
     clearDriveCommands();mode=id;dirty=true;
@@ -1941,10 +2548,13 @@ const flightOptions={exitChoice,playFilm,settings,key,panel,keys,readInput:pilot
     if(id==='sky'&&flight.onGrid){
       flight.frame(0,pilotControls(),padUsed,true);
     }
+    if(el('loading').hidden)sampleGridControls();
     last=performance.now();
   },
   swap(title,ready,failed,returning=false){
     if(graphicsLost())return;
+    const request=++sceneRequest;
+    const current=()=>request===sceneRequest&&!graphicsLost();
     g?.preview?.clear();
     mode='loading';
     el('film').hidden=true;
@@ -1953,7 +2563,7 @@ const flightOptions={exitChoice,playFilm,settings,key,panel,keys,readInput:pilot
     el('panel').hidden=el('hud').hidden=true;
     el('status').textContent=title;
     requestAnimationFrame(()=>requestAnimationFrame(async()=>{
-      if(graphicsLost())return;
+      if(!current())return;
       try{
         lab.start(null);
         audio.releaseSession();
@@ -1966,16 +2576,29 @@ const flightOptions={exitChoice,playFilm,settings,key,panel,keys,readInput:pilot
           pendingWeather=false;
           hud=createHud(g.track);
           await g.preview?.prepareReturn?.(flight.course,flight.summary(flight.course).lighting);
-          if(graphicsLost())return;
-          home();
+          if(!current())return;
+          // Rebuild the background before restoring the destination. Only
+          // an actual return Home dismisses the ready-to-start picker.
+          if(returning!=='trial')home(lastHome,true);
         }
-        await ready(canvas);
-        if(returning&&inPicker(mode)&&g.preview)drawPicker(0);
+        // A renderer can detect loss a frame before the browser delivers
+        // the event. Keep the loading screen up until recovery takes over.
+        const started=await ready(canvas,current);
+        if(!current())return;
+        if(!returning&&started===false){
+          // Activation may already have selected film or driving. The
+          // main loop can still run in this frame, before the loss event.
+          mode='loading';
+          return;
+        }
+        if(returning===true&&inPicker(mode)&&g.preview)drawPicker(0);
+        sampleGridControls();
         el('loading').hidden=true;
         last=performance.now();
-        if(document.hidden)pause();
+        if(document.hidden||!document.hasFocus()||tour?.cancelled||focusedRun?.cancelled||lesson?.exhibition&&lesson.paused)pause();
       }catch(error){
         console.error(error);
+        if(!current())return;
         if(failed)failed();
         else el('status').textContent='Unable to reload the circuit. Restart the game to reopen the paddock.';
       }
@@ -1986,22 +2609,85 @@ const airEvent=flightEvent(flightOptions);
 const orbitEvent=flightEvent({...flightOptions,orbital:true});
 const diveEvent=flightEvent({...flightOptions,dive:true});
 let flight=airEvent;
-function boot(){
+let intro=null;
+function enterHome(buttons){
+  if(intro){
+    // A mapped key can end the credit one poll before its controller
+    // reports the very same press. Preserve the hold until keyup.
+    arrivalHold=buttons;
+    arrivalUntil=performance.now()+repeatDelay;
+    for(const code of buttons.held){
+      if(selectKey(code))menuSelectKeys.add(code);
+      if(code==='Escape'||code==='KeyP')menuBackKeys.add(code);
+    }
+    intro=null;
+    resamplePad=true;
+    readPad(performance.now());
+    highlight(commands,selected);
+  }
+  el('loading').hidden=true;
+  last=performance.now();
+  requestAnimationFrame(loop);
+}
+async function openingFrame(){
+  await new Promise(requestAnimationFrame);
+  return !graphicsLost();
+}
+async function nextPass(draw){
+  if(await openingFrame())return draw();
+}
+async function boot(){
   try{
-    g=createGraphics(el('world'),settings);
+    if(graphicsLost())return;
+    if(intro?.leading())return requestAnimationFrame(boot);
+    // Poll the physical controls and present the credit between chunks
+    // of scene creation. A lost context belongs to the recovery dialog.
+    if(intro){
+      g=await createGraphics(el('world'),settings,openingFrame);
+      if(graphicsLost())return;
+    }else g=createGraphics(el('world'),settings);
     addEventListener('resize',resized);
     audio=new RaceAudio(g.track.length);
     hud=createHud(g.track);
     home();
     // Prewarm cockpit and track materials before the car is released from the grid.
-    g.draw(.016,0,session.race,1,false,false);
+    const cockpit={kind:'setup',view:0};
+    if(intro){
+      if(!await openingFrame())return;
+      const prepared=await g.prepareStart?.(openingFrame);
+      if(prepared===false||graphicsLost())return;
+      await g.draw(.016,0,session.race,1,false,false,cockpit,null,'Off',0,nextPass);
+      if(graphicsLost())return;
+    }else g.draw(.016,0,session.race,1,false,false,cockpit);
     g.draw(.016,0,session.race,1,true,false);
-    el('loading').hidden=true;
-    last=performance.now();
-    requestAnimationFrame(loop);
-  }catch(e){
-    console.error(e);
-    el('status').textContent='Game failed to load. Check your graphics driver and WebGL 2 support. '+e.message;
-  }
+    if(story&&comparison==='#gears')gearTest();
+    if(graphicsLost())return;
+    // Submit the Home frame under black before its composited fade starts.
+    if(intro)requestAnimationFrame(()=>requestAnimationFrame(()=>intro?.ready()));
+    else enterHome();
+  }catch(e){bootFailed(e)}
+}
+function bootFailed(e){
+  if(graphicsLost())return;
+  intro?.cancel();
+  intro=null;
+  // Home is built before the first draw. Don't route commands into a
+  // half-built race behind a graphics failure notice.
+  mode='loading';
+  el('panel').inert=true;
+  console.error(e);
+  el('status').textContent='Game failed to load. Check your graphics driver and WebGL 2 support. '+e.message;
+}
+if(openRoad){
+  if(reducedMotion()||comparison==='#gears')document.documentElement.removeAttribute('data-arrival');
+  else intro=arrival({wheel,reducedMotion,volume:settings.volume,complete:enterHome,
+    // Continue on the very same Home clock after the controls become live.
+    // No simulation ticks, menu input, race audio or second animation loop.
+    showCar(dt){
+      if(graphicsLost())return;
+      clock+=dt;
+      try{g.draw(dt,clock,session.race,1,true,false)}catch(e){bootFailed(e)}
+    }
+  });
 }
 document.fonts.ready.then(()=>requestAnimationFrame(boot));

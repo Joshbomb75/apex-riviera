@@ -155,12 +155,13 @@ function tyrePanel(){
   const wheels=Array.from({length:4},()=>({
     dataset:{},children:Array.from({length:5},()=>({dataset:{},style:{}}))
   }));
-  const panel={hidden:true,dataset:{},querySelectorAll:()=>wheels,
+  const discs=Array.from({length:4},()=>({style:{}}));
+  const panel={hidden:true,dataset:{},querySelectorAll:key=>key==='#rotors span'?discs:wheels,
     querySelector:id=>fields[id]={children:Array.from({length:10},()=>({}))}};
   const display=gripDisplay(panel);
   const car={...chassis(),temps:[72,83,87,94],skid:[0,0,0,0],spinSlip:[0,0,0,0],
     wear:[0,0,0,0],latG:0,longG:0,dirtyAir:0,downforce:0};
-  return {display,car,wheels,panel,fields};
+  return {display,car,wheels,panel,fields,discs};
 }
 
 test('tyre telemetry uses the fitted compound in changing weather and warns before a slide',()=>{
@@ -188,8 +189,25 @@ test('tyre telemetry uses the fitted compound in changing weather and warns befo
 });
 
 
+test('missing disc data clears the heat warning and fresh readings restore it per wheel',()=>{
+  const {display,car,discs}=tyrePanel();
+  car.bent=[0,0,0,0];
+  car.flat=[0,0,0,0];
+  car.brakeTemp=[990,980,970,960];
+  display(car,true,0);
+  assert.ok(discs.every(d=>d.style.color==='#ff945a'));
+  car.brakeTemp=[undefined,NaN,Infinity,330];
+  display(car,true,51);
+  assert.deepEqual(discs.map(d=>d.textContent),['—','—','—','330°']);
+  assert.ok(discs.every(d=>d.style.color===''));
+  car.brakeTemp=[891,890,331,335];
+  display(car,true,102);
+  assert.deepEqual(discs.map(d=>d.textContent),['891°','890°','331°','335°']);
+  assert.deepEqual(discs.map(d=>d.style.color),['#ff945a','','','']);
+});
+
 test('the contact handoff bypasses sampling and reads player water, setup and reverse thrust',()=>{
-  const {display,car,wheels,panel,fields}=tyrePanel();
+  const {display,car,wheels,panel,fields,discs}=tyrePanel();
   const race={course:'dive',road:{cars:[car]}};
   const pilot={id:0,air:false,depth:27,targetDepth:30,vertical:-1.21,vx:-3.8,vz:1.5,waterReverse:true};
   const otherCar={wet:true,waterAt:()=>1};
@@ -198,8 +216,9 @@ test('the contact handoff bypasses sampling and reads player water, setup and re
   const frame=now=>display(pilot,true,now,otherCar,race);
   frame(0);
   assert.equal(fields['#coldPressure'].textContent,'Cold 26 psi');
-  assert.equal(fields['#roadReadout'].textContent,'Water 25%');
-  assert.equal(fields['#rotors'].hidden,true);
+  assert.equal(fields['#roadReadout'].textContent,'Water 25%    Wake —');
+  assert.equal(fields['#rotors'].hidden,false);
+  assert.deepEqual(discs.map(w=>w.textContent),Array(4).fill('—'));
   pilot.air=true;
   frame(1);
   assert.equal(panel.dataset.mode,'dive');

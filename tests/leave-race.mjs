@@ -2,12 +2,18 @@
 // the 3D renderers and advances the game clock only when the test requests it.
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright-core';
+import {bindings as actions} from '../src/keyboard.js';
 import {hudGame} from './hud-browser.mjs';
+import {garageProbe,garageRecords} from './garage-records.mjs';
+import {qualifyingProbe,qualifyingJourney} from './qualifying-journey.mjs';
 import {createSeason,qualify} from '../src/championship.js';
 import {schedule,startTour,tourKey} from '../src/tour/series.js';
 import {qualifyingGrid} from '../src/weekend.js';
 
-const html=await hudGame(`
+const html=await hudGame(qualifyingProbe+garageProbe+`
+window.driveState=()=>({
+  track:g.track.id,settings:{...settings},best,records,qualifications,season,history,last:recent.last,storage:{...localStorage}
+});
 window.pausedState=()=>{
   const s=flight.active?flight.race:session;
   const r=flight.active?s:s.race;
@@ -140,6 +146,129 @@ try{
     console.log(name,nintendo?'Nintendo':'Xbox','hold, Stay, Back, wheel stop and resume');
   }
 
+  // Drive each standalone trial with the simulated wheel. Open each exit
+  // through real controls. A second click at the opener must not discard.
+  const destinations=['Garage','Choose circuit','Main menu'];
+  for(const [index,{type,name,course}] of schedule.entries()){
+    const road=type==='road',pause=road?'pause':'skyPause';
+    await load({settings:{wheelSource:'DirectInput',wheelProfile}});
+    await click('Settings');await click('Steering wheel');await click('Force feedback');
+    await click('Enable 2.5%');await ready('wheel');await back();await back();
+    await click('Race');await click(name);await click('Format');await click('Start Time trial');
+    await ready(road?'drive':'sky');await tick(5);
+    const moving=await state();
+    assert.ok(moving.time>0&&moving.cars[0][2]>0&&Math.abs(moving.last)>0,name);
+    await back();await check(pause,'Resume');
+    const frozen=await state();
+    assert.equal(frozen.last,null);assert.equal(frozen.music,'off');
+    const rows=await page.locator('#choices button').allTextContents();
+    assert.deepEqual(rows.slice(0,2),['Resume','Restart']);
+    assert.deepEqual(rows.slice(-3),destinations);
+    const store=()=>page.evaluate(()=>({...localStorage}));
+    const prior=await store();
+    assert.equal(JSON.parse(prior['riviera-last-race']).course,course);
+    for(const [width,height] of [[320,568],[960,540]]){
+      await page.setViewportSize({width,height});
+      for(const dest of destinations){
+        const button=page.locator('#choices button').filter({hasText:dest});
+        const point=await button.evaluate(b=>{
+          const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+          if(r.left<0||r.top<0||r.right>innerWidth+1||r.bottom>innerHeight+1||!b.contains(document.elementFromPoint(x,y)))
+            throw Error('Unreachable '+b.textContent+' on '+innerWidth);
+          return [x,y];
+        });
+        await page.mouse.dblclick(...point);
+        const warning=await prompt(dest,'time trial');
+        if(road)assert.match(warning,/current lap.*Only previously saved times and ghosts are kept\./);
+        const buttons=page.locator('#choices button');
+        for(const b of [buttons.first(),buttons.last()]){
+          assert.equal(await b.getAttribute('aria-describedby'),'heading subtitle extra');
+          assert.ok(await b.evaluate(b=>{
+            const r=b.getBoundingClientRect();
+            return r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1&&
+              b.scrollWidth<=b.clientWidth+1&&b.scrollHeight<=b.clientHeight+1;
+          }),name+' '+width+' '+dest);
+        }
+        await back();await check(pause,dest);
+        await pad(0);await prompt(dest,'time trial');
+        await key('ArrowRight');await tick(.5,{buttons:[0]});
+        await check('leaveRace','Leave for '+dest);
+        await tick();await key('ArrowLeft');await pad(0);await tick();
+        await check(pause,dest);
+        assert.deepEqual(await state(),frozen);
+        assert.deepEqual(await store(),prior);
+      }
+    }
+    await key('Enter');await prompt('Main menu','time trial');
+    if(index%2)await page.locator('#choices button').last().tap();
+    else await confirm('home');
+    await ready('home');
+    assert.equal(await page.locator('button.active:focus').getAttribute('tabindex'),'0');
+    assert.ok((await page.textContent('button.active:focus')).startsWith('Race'));
+    await tick(.2);
+    assert.equal((await state()).last,null);
+    assert.deepEqual(await store(),prior);
+    await key('Enter');await ready('venues');
+    assert.equal(await page.textContent('#survey strong'),name);
+    assert.equal(await page.locator('.launch').isDisabled(),true);
+    await key('Enter');
+    assert.match(await page.textContent('.launch'),/^Start Time trial/);
+    // Leave through the garage on the same course. Done returns to
+    // the launch controls. The old session cannot resume from here.
+    await click('Start Time trial');await ready(road?'drive':'sky');await tick(6);
+    await back();await click('Garage');
+    assert.match(await prompt('Garage','time trial'),/fresh attempt/i);
+    const entered=await store();
+    if(index%2)await confirm('car');
+    else{
+      await pad(15);await pad(0);await ready('car');
+      // Hold confirm through the venue swap. Sample the release in the
+      // new menu before using the pointer, just as in a live frame.
+      await tick(.15,{buttons:[0]});await tick();
+    }
+    await check('car','ChassisAX-27');
+    assert.equal((await state()).last,null);
+    assert.deepEqual(await store(),entered);
+    await key('ArrowDown');await key('ArrowDown');await check('car','Car setup');
+    assert.match(await page.textContent('#note'),/springs and tyre pressure/);
+    await key('Enter');await check('garage','Front wing5');
+    await key('ArrowRight');await check('garage','Front wing6');
+    await back();await ready('car');
+    await click('Done');await check('venues','Garage');
+    assert.equal(await page.textContent('#survey strong'),name);
+    assert.match(await page.textContent('.launch'),/^Start Time trial/);
+    assert.equal(await page.locator('.launch').isDisabled(),false);
+    await click('Start Time trial');await ready(road?'drive':'sky');
+    const restart=await state();
+    assert.equal(restart.lap,1);
+    assert.equal(restart.cars.length,1);
+    assert.ok(restart.time<moving.time);
+    assert.equal((await saved()).settings.frontWing,6);
+    await tick(6);
+    if(road){
+      // The first 85 metres precede timing. Use the wheel's throttle
+      // until we pass the beam, and check the actual session distance.
+      for(let n=0;n<24&&(await state()).cars[0][0]<86;n++)await tick(.25);
+      assert.ok((await state()).cars[0][0]>=86,name+' crossed the timing beam');
+    }
+    await key('r');await tick(.05);
+    await back();
+    assert.match(await page.textContent('#note'),road?/Finish this lap.*forward/:/Both flying laps can still count/);
+    for(const [width,height] of [[320,568],[640,540],[960,540],[1280,720],[1920,1080]]){
+      await page.setViewportSize({width,height});
+      const clear=await page.evaluate(()=>{
+        const note=document.getElementById('note'),footer=document.getElementById('footer').getBoundingClientRect();
+        return note.scrollWidth<=note.clientWidth+1&&note.scrollHeight<=note.clientHeight+1&&
+          note.getBoundingClientRect().bottom<=(footer.height?footer.top:innerHeight)+1;
+      });
+      assert.ok(clear,name+' recovery advice at '+width);
+    }
+    await page.setViewportSize({width:960,height:540});
+    await click('Main menu');await confirm('home');
+    console.log(name,'trial held, double click, Back, Stay, wheel stop, Home shortcut and garage return');
+  }
+  await page.setViewportSize({width:800,height:540});
+
   // A previous grid must survive a qualifying retry as well as a race exit.
   const season=createSeason();
   qualify(season,54.68);
@@ -191,6 +320,229 @@ try{
   assert.match(await prompt('Main menu','time trial'),/current lap.*ghost/);
   await confirm('home');
   console.log('Weekend and Championship grids, practice, qualifying retry, Cup and Time trial');
+
+  // Drive the tutorial through the real menu/input handlers. Its
+  // partial lap must never become an Azur record or a new shortcut.
+  const tutorialState=()=>page.evaluate(()=>window.driveState());
+  const cue=()=>page.locator('#coach b').textContent();
+  await load({settings:{venue:'summit',wet:true,assist:false,manual:true,hud:false,
+    view:2,livery:1,frontWing:8,telemetry:true,films:true},season,cup,qualifications,
+    records:{'azur-dry':61.5,'summit-wet':84.7}});
+  const bindings=Object.fromEntries(actions.map(([,code])=>[code,code]));
+  await page.evaluate(map=>{
+    localStorage.setItem('riviera-keys-10',JSON.stringify(map));
+    localStorage.setItem('riviera-last-race',JSON.stringify({course:'canyon',road:'summit',trial:true}));
+  },{...bindings,KeyW:'KeyI',KeyA:'KeyJ',KeyD:'KeyL',ShiftLeft:'Digit9'});
+  await page.reload();await ready('home');await tick();
+  const before=await tutorialState();
+  assert.equal(before.track,'summit');
+  assert.equal(before.last.course,'canyon');
+  // RT goes down between selecting the lesson and the next device poll.
+  // A stale neutral sample from Home must not arm the rolling start.
+  await page.evaluate(()=>{
+    [...document.querySelectorAll('#choices button')].find(b=>b.textContent.startsWith('First drive')).click();
+    if(window.currentMode()!=='loading')throw Error('expected venue change');
+    window.input={buttons:[7]};
+  });
+  await ready('drive');
+  await tick(.25,{buttons:[7]});
+  assert.equal((await state()).time,0,'held through loading');
+  assert.equal(await cue(),'Release RT');
+  await page.keyboard.down('i');await pad(7);await pad();
+  assert.equal((await state()).time,0);
+  assert.equal(await cue(),'Release throttle');
+  await page.keyboard.up('i');await pad();await key('h');
+  await tick(5);
+  assert.equal((await state()).time,0);
+  assert.equal(await cue(),'Hold I to go');
+  assert.equal(await page.locator('#position section').last().isVisible(),false);
+  assert.equal(await page.locator('#clock div').last().isVisible(),false);
+  await key('r');await tick();
+  assert.equal((await state()).time,0);
+  await key('c');await tick(1.5);
+  assert.ok(await page.locator('#coach').isVisible(),'a frozen camera notice must not conceal the start control');
+  assert.equal(await cue(),'Hold I to go');
+  await page.keyboard.down('i');await tick(.4);await page.keyboard.up('i');
+  assert.equal(await cue(),'Hold I');
+  assert.ok((await state()).time>0);
+  await key('c');await key('h');await key('t');await tick();
+  await page.evaluate(()=>window.dispatchEvent(new Event('blur')));
+  await check('pause','Resume');
+  const frozen=await state();
+  await tick(.5);
+  assert.equal((await state()).time,frozen.time);
+  await click('Driving tips');await click('Restart');await tick();
+  assert.equal(await cue(),'Hold I to go');
+  await page.keyboard.down('i');await tick(.3);await page.keyboard.up('i');
+  assert.ok(await page.locator('#coach').isHidden());
+  await back();await click('Main menu');await ready('home');await tick();
+  assert.deepEqual(await tutorialState(),before);
+
+  await click('First drive');await ready('drive');await tick();
+  const live=await page.evaluate(()=>{
+    // Press only bound keys, using the text the player can actually see.
+    const cues=new Set(),held=new Set(),delayed=Array(18).fill('');
+    function set(code,down){
+      if(held.has(code)===down)return;
+      if(down)held.add(code);else held.delete(code);
+      window.dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',{code}));
+    }
+    set('KeyI',true);
+    for(let i=0;i<1800&&window.currentMode()==='drive';i++){
+      const prompt=document.getElementById('coach');
+      const text=prompt.hidden?'':prompt.children[1].textContent;
+      if(text)cues.add(text);
+      const turn=!prompt.hidden&&prompt.children[0].textContent.startsWith('Steer now');
+      delayed.push(turn?text:'');
+      const steering=delayed.shift();
+      set('KeyL',steering.endsWith('L'));
+      set('KeyJ',steering.endsWith('J'));
+      if(text==='Hold I + 9')set('Digit9',true);
+      window.advance(1/60);
+    }
+    for(const code of held)set(code,false);
+    return [window.currentMode(),[...cues],window.roadFrame.time];
+  });
+  assert.equal(live[0],'finish',JSON.stringify(live));
+  for(const expected of ['Left · J','Right · L','Hold I + 9','Boost!'])assert.ok(live[1].includes(expected),JSON.stringify(live));
+  await tick(.5);
+  await check('finish','Choose circuit');
+  assert.match(await page.textContent('#extra'),/Marchi/);
+  assert.doesNotMatch(await page.textContent('#extra'),/Timing|On track/);
+  assert.deepEqual((await tutorialState()).storage,before.storage);
+  await click('Race again');await tick();
+  assert.equal((await state()).time,0);
+  await back();await click('Choose circuit');await ready('venues');
+  assert.match(await page.textContent('#survey strong'),/Canyon/);
+  assert.equal(await page.locator('.launch').isDisabled(),true);
+  await back();await ready('home');await tick();
+  assert.deepEqual(await tutorialState(),before);
+  console.log('First drive',live[1].join(', '),live[2],'s, prior wet road, saved grid, PB and Canyon restored');
+
+  // The existing trigger must be released before it can begin a new run.
+  await load({settings:{venue:'azur',wet:true,chassis:2}});
+  await pad(7);await click('First drive');await tick(.35,{buttons:[7]});
+  assert.equal((await state()).time,0);
+  assert.equal(await cue(),'Release RT');
+  assert.equal((await tutorialState()).settings.chassis,2);
+  await pad(7,3);await tick(2,{buttons:[7]});
+  assert.ok(await page.locator('#coach').isVisible());
+  assert.equal(await cue(),'Release RT');
+  await pad();assert.equal(await cue(),'Hold RT to go');
+  await pad(9);await pad(7);await pad(7,9);await pad(7);
+  assert.equal((await state()).time,0,'a held trigger on resume is not a new start');
+  assert.equal(await cue(),'Release RT');
+  await pad();await pad(7);assert.ok((await state()).time>0);
+  assert.equal(await cue(),'Hold RT');
+  assert.match(await page.textContent('#coach small'),/Half stick/);
+  const gauge=()=>page.evaluate(()=>{
+    const span=document.querySelector('#coach span');
+    if(span.hidden||span.parentElement.hidden)return null;
+    const css=getComputedStyle(span);
+    return [css.getPropertyValue('--aim'),css.getPropertyValue('--stick'),span.textContent];
+  });
+  assert.equal(await gauge(),null);
+  for(let n=0;n<90&&await cue()==='Hold RT';n++)await tick(.05,{buttons:[7]});
+  assert.equal(await cue(),'Ease right');
+  await tick(1/30,{buttons:[7],stick:1});
+  assert.deepEqual(await gauge(),['75%','100%','']);
+  const half=(1+(await tutorialState()).settings.deadzone)/2;
+  await tick(1/30,{buttons:[7],stick:half});
+  assert.deepEqual(await gauge(),['75%','75%','']);
+  await tick(1/30,{buttons:[7]});
+  assert.deepEqual(await gauge(),['75%','50%','']);
+  // A camera key should not steal the half-stick prompt, even though
+  // this input is below the gamepad menu's directional threshold.
+  await key('c');
+  await tick(.05,{buttons:[7],stick:half});
+  assert.equal(await gauge(),null,'camera notice has priority');
+  await tick(.965,{buttons:[7],stick:half});
+  assert.deepEqual(await gauge(),['75%','75%','']);
+  await tick(.003,{buttons:[7],stick:-half});
+  assert.deepEqual(await gauge(),['75%','25%','']);
+  await tick(.003,{buttons:[7],stick:half});
+  assert.deepEqual(await gauge(),['75%','75%','']);
+  await tick(1/60,{buttons:[7],stick:1});
+  await back();
+  await click('Resume');
+  assert.equal(await gauge(),null,'wait for fresh input on resume');
+  await tick(.003,{buttons:[7]});
+  assert.deepEqual(await gauge(),['75%','50%','']);
+  // Start the missed-turn scenario from the original rolling grid.
+  await back();await click('Restart');await ready('drive');await tick();
+  await pad();await pad(7);
+  // Miss the first turn by holding a full stick. Exercise real recovery
+  // from rest, not a teleport in a renderer stub.
+  for(let n=0;n<80&&!(await cue()).includes('Recover');n++)await tick(.25,{buttons:[7],stick:1});
+  assert.equal(await cue(),'Recover · X');
+  assert.match(await page.textContent('#coach small'),/Back on track.*\+5 s/);
+  assert.equal(await gauge(),null);
+  assert.ok(await page.locator('#coach').isVisible());
+  async function checkFirstDrivePanels(...extra){
+    const size=page.viewportSize();
+    for(const [width,height] of [[320,568],[320,320],[400,400],[440,600],[441,600],[441,320],[568,320],[640,360],[688,420],[689,420]]){
+      await page.setViewportSize({width,height});
+      // Measure the drawn map. Its wrapper adds a soft shadow beyond
+      // the canvas on all sides, which also expands scrollWidth.
+      const boxes=await page.evaluate(selectors=>selectors.map(selector=>{
+        const item=document.querySelector(selector);
+        const {left,top,right,bottom}=item.getBoundingClientRect();
+        return {selector,left,top,right,bottom,spill:item.scrollWidth-item.clientWidth};
+      }),['#position','#coach','#clock','#systems','#hud #map',...extra]);
+      for(const [i,a] of boxes.entries()){
+        assert.ok(a.right>a.left&&a.left>=0&&a.right<=width&&a.top>=0&&a.bottom<=height&&a.spill<=1,width+' '+a.selector);
+        for(const b of boxes.slice(0,i)){
+          assert.ok(a.left>=b.right||b.left>=a.right||a.top>=b.bottom||b.top>=a.bottom,
+            width+' '+a.selector+' overlaps '+b.selector);
+        }
+      }
+    }
+    await page.setViewportSize(size);
+  }
+  await checkFirstDrivePanels();
+  await tick(1.5,{buttons:[6],stick:1});
+  const stopped=await state();
+  assert.ok(stopped.cars[0][2]<.25);
+  await pad(2);await pad();
+  assert.match(await page.textContent('#officials'),/Recovery.*5 s/);
+  assert.ok(await page.locator('#coach').isVisible());
+  assert.doesNotMatch(await page.textContent('#coach small'),/\+5 s/);
+  assert.equal(await cue(),'Hold RT');
+  await tick(.5,{buttons:[7]});
+  assert.ok((await state()).cars[0][2]>1);
+  await tick(.25,{connected:false});
+  await check('pause','Resume');
+  await click('Main menu');await ready('home');
+  await click('Conditions');
+  assert.equal((await saved()).settings.wet,false);
+  assert.equal((await saved()).settings.view,0);
+  await click('Race');await click('Port Azur');await click('Start Grand Prix');await ready('drive');
+  await tick(5);
+  assert.ok(await page.locator('#position section').last().isVisible());
+  assert.ok(await page.locator('#clock div').last().isVisible());
+  await check('drive');
+
+  // A missed bend can leave the ruling, steering gauge and telemetry
+  // visible together. Drive into the warning, then recover on the pad.
+  await load({settings:{chassis:0}});
+  await click('First drive');await ready('drive');await tick();
+  await page.keyboard.down('w');
+  await page.evaluate(()=>{
+    for(let i=0;i<600&&document.getElementById('ruling').hidden;i++)window.advance(1/30);
+  });
+  await page.keyboard.up('w');
+  assert.equal(await cue(),'Recover · R');
+  assert.equal(await page.textContent('#decision'),'1/3');
+  await key('t');await pad(7);
+  assert.equal(await cue(),'Recover · X');
+  await checkFirstDrivePanels('#ruling','#grip','#dash','#pedals');
+  await pad(7,2);await pad(7);
+  assert.match(await page.textContent('#officials'),/Recovery.*5 s/);
+  assert.ok(await gauge());
+  await checkFirstDrivePanels('#ruling','#grip','#dash','#pedals');
+
+  await qualifyingJourney({page,load,ready,click,back,tick,key,saved,confirm});
+  await garageRecords({page,load,ready,click,back,tick,saved,confirm,prompt});
 
   const tour=startTour();
   for(const {course,type} of schedule){

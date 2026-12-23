@@ -225,6 +225,17 @@ function mergeConflict(c,race,z){
     // on track near 100 m and straightens by 121 m. Allow 12 m
     // extra for fast traffic, projecting 4 m/s² of acceleration.
     if(v>limit&&station+(v+2*first)*first<102&&station+(v+2*eta)*eta>100)return true
+    // Until the line our limiter stays on. A car accelerating through
+    // the lower gears can arrive before we straighten even from far back.
+    // Use current pedal demand to begin a yield. Once committed,
+    // allow a full pull again even across a brief lift or upshift.
+    if(v>2&&(q.throttle>0||c.pitWaiting)&&max(q.x,exitX)>=1.4&&station+(v+2*first)*first<102){
+      const horizon=max(eta,max(0,70-z)/limit+(sqrt(limit*limit+12*51)-limit)/6)
+      // Estimate 15 m/s² at full throttle, 18 with energy deployed.
+      // Allow 30 m before the 121 m mark for a fast closing car.
+      const pull=(q.deploying?18:15)*(c.pitWaiting?1:q.throttle)
+      if(station+(v+.5*pull*horizon)*horizon>91)return true
+    }
     if(max(q.x,exitX)<1.4)continue
     // A stopped car can block the beginning of the merge.
     const at=station+v*eta
@@ -301,17 +312,46 @@ function pitStep(s,c,dt,active){
     c.pitPhase=''
     c.lane=c.x
     c.tactic='line'
-    if(!c.id)s.notify('Pit exit   /   You have control',2.2)
+    if(!c.id){
+      // This notice hides the next corner and braking cues. Leave them
+      // room if the driver can reach Turn 1 within the usual 2.2 s.
+      // Allow the same 18 m/s² of acceleration as the merge check.
+      const full=2.2,turn=s.track.turns?.[0]?.start
+      const near=turn>z&&turn-z<=c.speed*full+9*full*full
+      // Bring the cue forward by a full second. At steady display rates
+      // this also keeps the later turn prompts on their usual frames.
+      s.notify('Pit exit   /   You have control',near?full-1:full)
+    }
     return
   }
 
   let distance=Infinity
   if(!c.pitServiced)distance=box-z
-  if(c.pitServiced&&z>=40&&(z<=70||c.pitWaiting)){
+  // The divider ends just ahead. Only add a hold while the car
+  // can still brake outside the racing surface. At station 85.5 the
+  // inside corner of a pit car remains behind the edge of the road.
+  const lastHold=85.5,hardStop=22
+  const stopping=z+c.speed*c.speed/(2*hardStop)
+  const turning=c.pitServiced&&z>=40&&(c.pitWaiting||stopping<=lastHold)&&race.cars.some(q=>{
+    if(q===c||q.pitting||!(q.escape||q.escapeCount))return false
+    // A car stranded on the opposite wall does not own this lane.
+    // Keep tracking a right-side driver through a swing past centre.
+    if(q.x<=0&&!(q.x> -3&&sin(q.yaw)>0))return false
+    // A blocked driver can be stopped in either gear. Leave an
+    // occupied path to the existing traffic check even in that case.
+    if(q.speed<.08&&!q.shiftTime){
+      if(q.gear>0&&q.escapeCount>=3)return false
+      // A wall strike can precede a renewed attempt by a single tick.
+      if(!q.escape?!q.wallTimer:q.escape.still>=.6&&!q.escape.clear)return false
+    }
+    const at=z+race.gap(c,q)
+    return at>=60&&at<=release+40
+  })
+  if(c.pitServiced&&z>=40&&(z<=70||c.pitWaiting||turning)){
     // A late conflict can appear too close to the line for an ordinary
     // stop. The remaining braking distance still fits on the pit side.
-    const wait=mergeConflict(c,race,z)
-    if(wait&&!c.pitWaiting)c.pitHold=max(70,z+c.speed*c.speed/18)
+    const wait=turning||mergeConflict(c,race,z)
+    if(wait&&!c.pitWaiting)c.pitHold=max(70,min(lastHold,z+c.speed*c.speed/18))
     c.pitWaiting=wait
     if(wait)distance=max(0,c.pitHold-z)
   }
@@ -332,7 +372,11 @@ function pitStep(s,c,dt,active){
   }
   const old=c.speed
   const approach=sqrt(limit*limit+2*c.pitDecel*max(0,-54-z))
-  const desired=min(z<70?approach:32,leaderSpeed,z< -52?Infinity:sqrt(2*9*distance))
+  // Use the ordinary pit braking ramp unless a newly seen manoeuvre
+  // needs a firmer stop just short of the edge.
+  const ramp=sqrt(18*distance)
+  const stopSpeed=c.pitWaiting&&c.pitHold===lastHold?max(old-hardStop*dt,ramp):ramp
+  const desired=min(z<70?approach:32,leaderSpeed,z< -52?Infinity:stopSpeed)
   let v=min(desired,old+dt*(z>=70?6:7.5))
   if(z>=-52&&z<70)v=min(v,limit)
   let next=min(z+distance,z+v*dt)
@@ -467,6 +511,13 @@ export function crossedAt(time,dt,before,after,line){
 // Only the optional tail can yield, always on the same isolated race.
 export function settlePenalties(s,dt){
   if(s.pendingResults!==undefined)return
+  // A trailing Weekend driver can still be taking service or approaching
+  // the final pit entry. The results copy cannot make new pit calls and
+  // ignores parked cars. Keep the original ruling on these grids.
+  if(s.stage==='race'&&s.lateWindow){
+    const finalStraight=(s.totalLaps-1)*s.track.length
+    if(s.round!=null||s.race.cars.some(c=>!s.results.has(c)&&(c.pitting||c.s<finalStraight)))s.lateWindow=0
+  }
   const review=finishReview(s,dt)
   if(!review.next().done)s.pendingResults=review
   else if(s.lateWindow)s.pendingResults=null

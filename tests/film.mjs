@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createTrack} from '../src/track.js';
 import {Session,step} from '../src/session.js';
 import {Recorder,shot,introLength,finishLength} from '../src/film.js';
+import {pits} from '../src/stewards.js';
 import {Benchmark} from '../src/benchmark.js';
 import {filmAudio} from '../src/audio.js';
 import {cueVolume} from '../src/music.js';
@@ -212,5 +213,80 @@ test('seeking back from reverse to a fast forward clip uses the recorded gear fo
     const c=rec.at(2*step).cars[0];
     assert.equal(c.gear,6);
     assert.ok(Math.abs(Math.sin(c.spin)-Math.sin(2*angle))<1e-6);
+  }
+});
+
+// Start just short of the box. Keep the real pit service and gear logic.
+function serviceReplay(track,RecorderCtor,offset,wing,rival,wrap=false){
+  const s=new Session(track,false,false,9,1),race=s.race;
+  const car=race.cars[rival?1:0],other=race.cars[rival?0:1];
+  race.time=55;
+  const base=4*track.length;
+  Object.assign(car,{s:base+19.9996,x:14.5,pitting:true,pitPhase:'lane',pitBase:base,
+    pitDecel:12,pitServiced:false,gear:1,speed:.02,compound:'Soft',replacement:'Hard',
+    wingChange:wing,wingDamage:wing?.5:0,wingLeft:wing?.75:0,wingRight:wing?.25:0});
+  other.s=360;other.speed=30;
+  car.wear.fill(.625);
+  const tape=new RecorderCtor(race);
+  function record(){
+    race.time+=step;
+    other.s+=.25;
+    tape.record(race);
+  }
+  const lead=4+offset+(wrap?3600:0);
+  for(let i=0;i<lead-1;i++)record();
+  const ticks=wing?792:312;
+  const rows=[];
+  function sample(){
+    rows.push({t:race.time,phase:car.pitPhase,left:car.serviceLeft,compound:car.compound,
+      wing:car.wingDamage,wear:car.wear[0],stops:car.stops,traffic:other.s});
+  }
+  sample();
+  for(let i=0;i<ticks+5;i++){
+    pits(s,step);
+    record();
+    sample();
+    if(i===119||i===ticks-2){
+      // Enter Instant replay before the crew has released the car.
+      tape.complete(race);
+      for(const j of [i+1,i-1,1,i+1]){
+        const shown=tape.at(rows[j].t).cars[car.id];
+        assert.equal(shown.pitPhase,'service');
+        assert.equal(shown.serviceLeft,rows[j].left);
+        assert.equal(shown.compound,'Soft');
+        assert.equal(shown.replacement,'Hard');
+        assert.equal(!!shown.wingChange,wing);
+        assert.equal(shown.stops,0);
+      }
+    }
+  }
+  tape.complete(race);
+  assert.equal(rows[1].phase,'service');
+  assert.equal(rows[ticks-1].phase,'service');
+  assert.equal(rows[ticks].phase,'exit');
+  assert.equal(rows[ticks].stops,1);
+  assert.equal(rows[ticks].compound,'Hard');
+  return {rows,tape,id:car.id,other:other.id};
+}
+
+test('each service follows the pit clock on entry, repair and exit, even on a reverse seek',()=>{
+  const track=createTrack();
+  for(const wing of [false,true])for(const rival of [false,true])for(let offset=0;offset<4;offset++){
+    const {rows,tape,id,other}=serviceReplay(track,Recorder,offset,wing,rival,offset===3);
+    for(let i=rows.length-2;i>=1;i--){
+      const actual=rows[i];
+      for(const skew of [-1e-9,0,1e-9]){
+        const expected=rows[i-Number(skew<0)];
+        const replay=tape.at(actual.t+skew);
+        const c=replay.cars[id];
+        assert.equal(c.pitPhase,expected.phase);
+        assert.equal(c.serviceLeft,expected.left);
+        assert.equal(c.compound,expected.compound);
+        assert.equal(c.stops,expected.stops);
+        assert.equal(c.wingDamage,expected.wing);
+        for(const w of c.wear)assert.ok(Math.abs(w-expected.wear)<1e-6);
+        assert.ok(Math.abs(replay.cars[other].s-actual.traffic)<1e-5);
+      }
+    }
   }
 });

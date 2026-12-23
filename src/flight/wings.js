@@ -672,7 +672,12 @@ function glow(){
  * travel (0..1 over 2.6 s), roll in radians, and elapsed seconds. Every
  * transform is evaluated from absolute inputs so playback can seek freely.
  */
-export function createWings(car,{color='#ff6108',number='27',model='AX-27',scale=1,body=null,palette}={}){
+// Rivals may fly a different chassis from the player. Take the markings
+// from the car that owns this wing. Garage paint can still supply its own.
+export function createWings(car,{
+  color='#ff6108',number=car.userData.registration?.number??'27',
+  model=car.userData.registration?.model??'AX-27',scale=1,body=null,palette
+}={}){
   const group=mount(car,'AX-27 flight kit');
   group.userData.glow=glow();
   const atlas={color:palette?null:color,number,model,scale};

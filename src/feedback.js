@@ -148,7 +148,10 @@ export function gripDisplay(root){
     const car=road?road.cars[player.id]:player;
     set(pressure,Number.isFinite(car.pressure)?'Cold '+car.pressure+' psi':'');
     const target=targetTemperature(car.compound);
-    rotors.hidden=!car.brakeTemp;
+    // Keep the driver's eye on the same column across every grid.
+    // Detached-course chassis have no disc model. Never retain a reading
+    // or a heat warning from the last car when the HUD changes hands.
+    rotors.hidden=false;
     wheels.forEach((wheel,i)=>{
       const load=car.loads[i]*.001;
       const state=car.skid[i]>.21?'lock':car.spinSlip[i]>.26?'spin':'';
@@ -159,10 +162,10 @@ export function gripDisplay(root){
       set(wheel.children[4],Math.round(car.wear[i]*100)+'%');
       set(wheel.children[1],load.toFixed(1));
       wheel.children[2].style.transform='scaleX('+Math.min(1,load/8)+')';
-      if(car.brakeTemp){
-        set(discs[i],Math.round(car.brakeTemp[i])+'°');
-        discs[i].style.color=car.brakeTemp[i]>890?'#ff945a':'';
-      }
+      const disc=car.brakeTemp?.[i];
+      const available=Number.isFinite(disc);
+      set(discs[i],available?Math.round(disc)+'°':'—');
+      discs[i].style.color=available&&disc>890?'#ff945a':'';
     });
     const reason=car.lockup>.25?'Wheel lock':car.wheelspin>.32?'Wheelspin':
       car.oversteer>.48&&car.oversteer>car.understeer?'Oversteer':car.understeer>.48?'Understeer':'';
@@ -178,7 +181,8 @@ export function gripDisplay(root){
     // driver's four contact patches, never the last car to visit it.
     const film=car.water?Math.round(25*car.water.reduce((a,b)=>a+b,0)):
       surface?.wet?Math.round(100*surface.waterAt(car.s,car.x)):0;
-    set(roadReadout,(film?'Water '+film+'%':'Dry')+(road?'':'    Wake '+Math.round(car.dirtyAir*100)+'%'));
+    const wake=road||!Number.isFinite(car.dirtyAir)?'—':Math.round(car.dirtyAir*100)+'%';
+    set(roadReadout,(film?'Water '+film+'%':'Dry')+'    Wake '+wake);
     const notes=[];
     if(car.brakeTemp){
       if(car.brakeFade>.07)notes.push('Fade '+Math.round(car.brakeFade*100)+'%');

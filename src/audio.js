@@ -11,7 +11,13 @@ const noise = () => Math.random() * 2 - 1
 // delay, pulse strength and reflected wave. Two seconds wraps on a full cycle.
 function motor(ctx, exhaust) {
   const b = ctx.createBuffer(1, 2 * hz, hz)
-  const out = b.getChannelData(0)
+  fillMotor(b.getChannelData(0), exhaust)
+  return b
+}
+
+// Let the trackside opening sample the very same two-second intake and
+// exhaust loops. Only the studio take fixes the performance between plays.
+export function fillMotor(out, exhaust, variation = noise) {
   const level = exhaust ? [1, .72, .92, .54, 1.16, .59] : [1, .35, .64, .44, 1.23, .36]
   const lag = [-.025, .024, .013, .06, -.048, .043]
   const period = hz / 450
@@ -26,9 +32,9 @@ function motor(ctx, exhaust) {
   for (let i = 0; i < 900; i++) {
     const c = i % 6
     const drift = .073 * Math.sin(TAU * i / 60) + .041 * Math.sin(TAU * i / 45)
-    const start = Math.round(period * (i + lag[c] + drift + noise() * .027))
-    const power = level[c] * (1 + noise() * (exhaust ? .19 : .26))
-    const echo = Math.round(period * ((exhaust ? .28 : .64) + noise() * .04))
+    const start = Math.round(period * (i + lag[c] + drift + variation() * .027))
+    const power = level[c] * (1 + variation() * (exhaust ? .19 : .26))
+    const echo = Math.round(period * ((exhaust ? .28 : .64) + variation() * .04))
     for (let j = 0; j < pulse.length; j++) {
       const pos = (start + j + out.length) % out.length
       const v = pulse[j] * power
@@ -49,7 +55,6 @@ function motor(ctx, exhaust) {
   mean /= out.length
   const gain = .25 / Math.sqrt(energy / out.length - mean * mean)
   for (let i = 0; i < out.length; i++) out[i] = (out[i] - mean) * gain
-  return b
 }
 
 function makeNoise(ctx) {
@@ -392,10 +397,21 @@ export class RaceAudio {
     this.activity?.setActive(this.volume > 0)
   }
 
-  dispose() {
-    this.releaseSession()
-    this.output?.disconnect()
-    this.activity?.close()
+  dispose(fade = false) {
+    const {output, activity} = this
+    const close = () => {
+      output?.disconnect()
+      activity?.close()
+    }
+    if (fade && this.ctx) {
+      // Benchmark swaps may leave at full throttle. Let the master decay
+      // for eight time constants before disconnecting just this graph.
+      this.fadeFinish()
+      setTimeout(close, 160)
+    } else {
+      this.releaseSession()
+      close()
+    }
   }
 
   fadeFinish() {

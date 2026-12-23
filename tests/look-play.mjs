@@ -34,17 +34,18 @@ const script=await gameScript({main,probe,road:probeRenderer,
   plugins:[{name:'observe-drive',setup(b){
     b.onLoad({filter:/[\\/]src[\\/]flight[\\/]event\.js$/},({path})=>{
       // Leave every argument intact for rendered shots, including traffic.
-      const event=read(path),prepare='await graphics.prepare?.('
+      const event=read(path),prepare='const prepared=await graphics.prepare?.('
+      const gated='const prepared=!window.captures||await graphics.prepare?.('
       assert.equal(event.split(prepare).length,2,'expected one event preparation call')
       const controls='sample?input:pilot.tick(input,air,race)'
       const tick=`(trial??race).tick(step,${controls});`
       assert.equal(event.split(tick).length-1,1,'expected exactly one flight physics tick for telemetry')
       // Capture the argument in place so receiver lookup still precedes pilot input.
-      const contents=event.replace(prepare,'if(window.captures)'+prepare)
+      const contents=event.replace(prepare,gated)
         .replace(tick,`let driveControls;
           (trial??race).tick(step,driveControls=${controls});
           sampleStep(race.player,driveControls);`)
-      assert.ok(contents.includes('if(window.captures)'+prepare),'capture preparation probe')
+      assert.ok(contents.includes(gated),'capture preparation probe')
       return {contents}
     })
     b.onLoad({filter:/[\\/]src[\\/](graphics|(?:flight|orbit|dive)[\\/]render)\.js$/},({path})=>({

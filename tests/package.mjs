@@ -51,7 +51,11 @@ try {
   const pe=execFileSync('objdump',['-p',helper],{encoding:'utf8'});
   for(const protection of ['HIGH_ENTROPY_VA','DYNAMIC_BASE','NX_COMPAT'])assert.ok(pe.includes(protection),protection);
   assert.doesNotMatch(pe,/DLL Name:\s*(dinput8|libssp[^.]*)\.dll/i);
-  assert.equal(readFileSync(join(root,'PLAY.txt'),'utf8'),readFileSync('PLAY.txt','utf8'));
+  const guide=readFileSync(join(root,'PLAY.txt'),'utf8');
+  assert.equal(guide,readFileSync('PLAY.txt','utf8'));
+  const lines=guide.split(/\r?\n/);
+  assert.equal(lines[1],'Windows x64 | '+version+' | Offline');
+  assert.deepEqual(lines.filter(l=>/^\s*Windows x64\s*\|/i.test(l)),[lines[1]]);
   console.log(version,'ZIP manifest, Electron flags, embedded integrity, ASAR files, wheel identity and PE protections passed.');
 }finally{
   rmSync(root,{recursive:true,force:true});

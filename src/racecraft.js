@@ -242,7 +242,21 @@ export function planOpponent(race,c,dt){
     }
   }
   if(stopped){
-    if((x>stopped.x&&stopped.x<edge-2.8)||stopped.x<2.8-edge)lo=max(lo,stopped.x+3.5)
+    // At speed, cutting across a parked car to claim the preferred lane
+    // can put the nose straight into it. Keep an established passing side
+    // if the verge and the other drivers still leave us a full lane.
+    const gap=x-stopped.x
+    const obstacle=1.75*abs(sin(stopped.yaw))
+    const turning=stopped.escape&&stopped.speed<.5
+    const keep=turning||c.roadSpec&&straight&&v>10&&stopped.speed<=.25&&abs(gap)>2.22+obstacle
+    // A few centimetres less than the preferred width does not mean
+    // the whole lane is blocked. Keep a margin over followingSpeed.
+    const safe=max(3.35,2.57+obstacle)
+    const room=turning?max(3.5,3.35+obstacle):safe
+    const right=stopped.x+safe<=hi, left=stopped.x-safe>=lo
+    if(keep&&right&&(gap>0||!left))lo=max(lo,min(hi,stopped.x+room))
+    else if(keep&&left)hi=min(hi,max(lo,stopped.x-room))
+    else if((x>stopped.x&&stopped.x<edge-2.8)||stopped.x<2.8-edge)lo=max(lo,stopped.x+3.5)
     else hi=min(hi,stopped.x-3.5)
   }
   lane=clamp(lane,-edge,edge)
@@ -252,7 +266,10 @@ export function planOpponent(race,c,dt){
   // Protect a claimed lane immediately. The car still has to turn on its
   // tyres and is subject to the same steering rate and force limits.
   if(lo<=hi)c.lane=clamp(c.lane,lo,hi)
-  const look=max(10,(slippery?.42:.38)*v)
+  // When pulling away from a multi-point turn, aim at the passing
+  // lane before the nose reaches the next stopped car. Restore the
+  // normal preview at road speed.
+  const look=max(c.escapeCount&&stopped?.escape?5:10,(slippery?.42:.38)*v)
   const turn=k(s+v*.105)
   const correction=2*(c.lane-x)/(look*look)-2.2*c.heading/look
   const command=turn/(1-x*turn)+correction

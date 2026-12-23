@@ -17,6 +17,20 @@ async function opening(page,course,format){
   assert.equal(await page.locator('#lamps i').count(),5);
 }
 
+// Only a successful standalone start replaces the last format.
+export async function roadGrid(page,click,trial){
+  const format=page.locator('#panel.venues #choices button.option:visible:enabled').filter({hasText:/^Format/});
+  const launch=page.locator('#panel.venues #choices .launch:visible:enabled');
+  if(trial){
+    assert.equal(await format.textContent(),'FormatTime trial');
+    assert.equal(await launch.textContent(),'Start Time trialUnlimited');
+    await click('Format');
+  }
+  assert.equal(await format.textContent(),'FormatGrand Prix');
+  assert.equal(await launch.textContent(),'Start Grand Prix3 laps');
+  await click('Race setup');
+}
+
 export async function canyonTrial(page,click,cars,lastCourse){
   const choices=()=>page.locator('#panel.hangar #choices button').allTextContents();
   const saved=()=>page.evaluate(()=>({
@@ -32,6 +46,24 @@ export async function canyonTrial(page,click,cars,lastCourse){
   assert.ok(setup.includes('Distance1 lap'));
   assert.ok(setup.includes(cars===2?'Field2 cars · 1 rival':'Field5 cars · 4 rivals'));
 
+  const road=lastCourse==='azur'?'azur':'dune';
+  const shortcut=trial=>JSON.stringify({course:trial?'canyon':lastCourse,trial,weekend:false,played:true,road});
+  assert.equal(before.last,shortcut(false));
+  const started={...before,last:shortcut(true)};
+  await click('Back');
+  await page.waitForSelector('#panel.venues');
+  await click('Format');
+  await click('Race setup');
+  await page.waitForSelector('#panel.trialSetup');
+  assert.deepEqual(await saved(),before);
+  await click('Back');
+  assert.deepEqual(await saved(),before);
+  await click('Format');
+  await click('Race setup');
+  await page.waitForSelector('#panel.hangar');
+  assert.deepEqual(await choices(),setup);
+  assert.deepEqual(await saved(),before);
+
   // Wall time includes the normal Enter skip and confirmation prompts.
   const start=performance.now();
   const elapsed=()=>Math.round(performance.now()-start);
@@ -41,17 +73,37 @@ export async function canyonTrial(page,click,cars,lastCourse){
   console.log('Canyon Time trial launch to visible HUD (ms)',elapsed());
   assert.equal(await page.textContent('#flightPlace'),'Canyon FlightOut lapFlight');
   assert.match(await page.textContent('#flightTime'),/^Practice/);
-  assert.deepEqual(await saved(),before);
+  assert.deepEqual(await saved(),started);
   await page.keyboard.press('Escape');
   await page.waitForSelector('#panel.skyPause');
   assert.match(await page.textContent('#subtitle'),/^Time trial\s*\/\s*Canyon Flight/);
-  await leaveFromPause(page,click,'Leave race');
+  const returning=elapsed();
+  await leaveFromPause(page,click,'Choose circuit');
+  await page.waitForSelector('#panel.venues[data-preview][data-course="canyon"][data-live^="canyon-"]');
+  console.log('Canyon trial paused exits through live Browse (ms)',elapsed()-returning);
+  assert.match(await page.textContent('#choices button.active:focus'),/^Canyon Flight/);
+  assert.equal(await page.locator('button.launch').isDisabled(),true);
+  assert.deepEqual(await saved(),started);
+  await click('Canyon Flight');
+  const format=page.locator('#choices button.option:visible:enabled').filter({hasText:/^Format/});
+  assert.equal(await format.textContent(),'FormatTime trial');
+  await click('Race setup');
+  await page.waitForSelector('#panel.trialSetup');
+  assert.equal(await page.textContent('#choices button.active:focus'),'Time trial');
+  assert.deepEqual(await saved(),started);
+  await click('Back');
+  await click('Format');
+  assert.equal(await format.textContent(),'FormatGrand Prix');
+  await click('Race setup');
   await page.waitForSelector('#panel.hangar');
-  console.log('Canyon Time trial launch through return to setup (ms)',elapsed());
+  console.log('Canyon launch through Browse, trial setup and explicit GP setup (ms)',elapsed());
+  assert.equal(await page.textContent('#choices button.active:focus'),'Start Grand Prix');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
   assert.equal(await page.locator('#choices button.active').textContent(),'Time trial');
   assert.equal(await page.locator('#flightHUD').isVisible(),false);
   assert.deepEqual(await choices(),setup);
-  assert.deepEqual(await saved(),before);
+  assert.deepEqual(await saved(),started);
 }
 
 async function offline(){

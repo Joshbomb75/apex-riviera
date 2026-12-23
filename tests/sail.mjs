@@ -8,8 +8,11 @@ import {siroccoDetail} from '../src/sirocco.js'
 // unavailable to isolate the race-day structures from hotels and palms.
 function venue(){
   const track=createTrack(null,'dune')
-  const faces=[],update=[]
-  const unlit={pole(){},quad(){}}
+  const faces=[],update=[],poles=[],lamps=[]
+  const unlit={
+    pole(a,b,r,color,sides=4){poles.push({a,b,sides})},
+    quad(a,b,c,d,color){lamps.push({a,b,c,d,color})}
+  }
   siroccoDetail({
     track,update,scene:{},free:()=>false,glow(){},luminous:unlit,
     canvasMap:()=>new Texture(),lit:opts=>new MeshLambertMaterial(opts),
@@ -18,7 +21,7 @@ function venue(){
       return {...unlit,tri,quad(a,b,c,d){tri(a,b,c);tri(a,c,d)}}
     }
   })
-  return {track,faces,advance:wet=>update.forEach(fn=>fn(0,wet))}
+  return {track,faces,poles,lamps,advance:wet=>update.forEach(fn=>fn(0,wet))}
 }
 
 const hit=new Vector3()
@@ -63,4 +66,26 @@ test('Sirocco wall inlay ends 194 m before Turn 4 and stays lit in rain',()=>{
   assert.ok(material.emissiveIntensity>dry)
   advance(false)
   assert.equal(material.emissiveIntensity,dry)
+})
+
+test('Sirocco has two low shade roofs clear of the Turn 11 approach',()=>{
+  const {track,faces,poles,lamps}=venue()
+  const east=({a})=>a.x>1000&&a.z>200
+  const roofs=faces.filter(east),supports=poles.filter(east),edges=lamps.filter(east)
+  // Cast through the interior of each span, well away from its trim.
+  for(const [x,z] of [[1190,334],[1135,348]]){
+    const ray=new Ray(new Vector3(x,120,z),new Vector3(0,-1,0))
+    assert.ok(cast(ray,roofs),'Missing shade over the dune at '+x)
+  }
+  const approach=[]
+  const turn=track.turns[10]
+  for(let s=track.turns[9].end;s<=turn.end;s+=5)approach.push(track.sample(s).pos)
+  const points=[...roofs,...supports,...edges].flatMap(({a,b,c,d})=>[a,b,c,d].filter(Boolean))
+  for(const {x,y,z} of points){
+    assert.ok(y<90,'Keep the roofline below the old tower')
+    assert.ok(approach.every(p=>(p.x-x)**2+(p.z-z)**2>35**2),'Keep the braking zone clear')
+  }
+  assert.ok(edges.length>0&&edges.every(({color})=>color.r>color.g&&color.g>color.b),'Warm lip lighting')
+  const triangles=roofs.length+edges.length*2+supports.reduce((sum,p)=>sum+2*p.sides,0)
+  assert.ok(triangles<=1731,'Stay inside the previous landmark triangle budget')
 })

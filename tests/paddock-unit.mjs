@@ -113,8 +113,12 @@ test('only starting a race updates the shortcut, and course-specific modes survi
   assert.deepEqual(load().last,{course:'dune',trial:true,weekend:false,played:true});
   recent.remember('azur',false,true);
   assert.equal(load().last.weekend,true);
+  for(const course of courses){
+    recent.remember(course,true);
+    assert.deepEqual(load().last,{course,trial:true,weekend:false,played:true});
+  }
   recent.remember('orbit',true,true);
-  assert.deepEqual(load().last,{course:'orbit',trial:false,weekend:false,played:true});
+  assert.deepEqual(load().last,{course:'orbit',trial:true,weekend:false,played:true});
   recent.remember('unknown');
   assert.equal(load().last.course,'orbit');
   slot='{"course":"unknown"}';

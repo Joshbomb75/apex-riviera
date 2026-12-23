@@ -1,6 +1,6 @@
 // Test the complete UI and real race loop with a simulated wheel. Replace only
 // the 3D renderer to keep the time-dependent control sequence independent of GPU speed.
-import {gameHtml} from './browser-renderer.mjs';
+import {gameHtml,checkDeviceLayout} from './browser-renderer.mjs';
 import {chromium} from 'playwright-core';
 import assert from 'node:assert/strict';
 const html=await gameHtml();
@@ -36,7 +36,9 @@ try{
   await click('Input source');
   await page.waitForFunction(()=>document.querySelector('#wheelName')?.textContent==='Rig <axis>');
   assert.equal(await page.locator('#wheelName axis').count(),0);
+  await checkDeviceLayout(page,'.wheelReadout');
   await click('Calibrate');
+  await checkDeviceLayout(page,'.wheelReadout');
   for(const [axes,buttons] of [[[0,1,1]],[[-1,1,1]],[[1,1,1]],[[0,-1,1]],[[0,1,-1]],[[0,1,1],[true,false]],[[0,1,1],[false,true]]]){
     await page.evaluate(([axes,buttons])=>Object.assign(window.sample,{axes,buttons:buttons||[false,false]}),[axes,buttons]);
     await page.waitForTimeout(80);
@@ -48,6 +50,7 @@ try{
   assert.equal(saved.records['azur-dry'],84.123);
   assert.equal(saved.settings.wheelProfile.downshift,1);
   await click('Force feedback');
+  await checkDeviceLayout(page,'.wheelReadout');
   await click('Cancel');
   assert.equal(await page.locator('#forceLevel').textContent(),'Off');
   await click('Force feedback');

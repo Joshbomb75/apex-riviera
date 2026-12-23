@@ -50,9 +50,9 @@ export function menuInput(code,{panel,commands,list,selected,focus}){
   }
 }
 
-export function pickerInput(code,{commands,circuitReady,browseIndex,rightColumn,selected,list,focus,garage}){
+export function pickerInput(code,{commands,circuitReady,browseIndex,rightColumn,selected,list,focus,garage,direct=false}){
   if(code==='KeyG'){garage(true);return}
-  const order=circuitReady?[primary,setupRow,formatRow,weatherRow,garageRow,backRow]:
+  const order=circuitReady?[...(direct?courses.keys():[]),primary,setupRow,formatRow,weatherRow,garageRow,backRow]:
     [...courses.keys(),garageRow,backRow];
   const rows=order.filter(i=>enabled(commands.children[i]));
   const circuits=rows.filter(i=>i<primary);
@@ -71,9 +71,20 @@ export function pickerInput(code,{commands,circuitReady,browseIndex,rightColumn,
     }
     return;
   }
+  // With a runnable race, the left column stays available. Directional
+  // navigation only moves focus. Confirming a circuit never starts a race.
+  if(direct){
+    if(selected<primary){
+      if(h>0)focus(primary);
+      else if(v)focus(step(circuits,selected,v));
+      return;
+    }
+    if(h<0&&(selected===primary||selected===garageRow))return focus(browseIndex);
+    if(v<0&&selected===primary)return focus(browseIndex);
+  }
   if(v){
     // Keep the column through the full-width Format and Conditions rows.
-    const column=rows.filter(i=>rightColumn?i!==primary&&i!==garageRow:i!==setupRow&&i!==backRow);
+    const column=rows.filter(i=>i>=primary&&(rightColumn?i!==primary&&i!==garageRow:i!==setupRow&&i!==backRow));
     focus(step(column,selected,v));
   }else if(h){
     if(list[selected][3]!==undefined)list[selected][1](h);

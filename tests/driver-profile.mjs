@@ -201,3 +201,29 @@ test('invalid, blocked or full storage never destroys the original slots',()=>{
   assert.deepEqual(damagedBackup.writes,[])
   assert.deepEqual(load({getItem(){throw Error('blocked')}}).driver.choices,[])
 })
+
+test('matching cockpit and effective help do not merge Follow road with explicit Direct',()=>{
+  const config={view:0,followRoad:false,assist:false,approach:'manual'}
+  for(const [i,guidance] of ['follow','direct','assisted'].entries()){
+    const storage=memory({
+      [road]:{settings:{view:0,manual:true,assist:false,abs:false,tc:false}},
+      [flight]:{config},[orbit]:{config},[dive]:{config:{...config,view:1,assist:true}}
+    })
+    const {driver,settings,save}=load(storage)
+    assert.deepEqual(driver.choices,[
+      {sources:['Road'],view:0,guidance:'follow',approach:'manual'},
+      {sources:['Flight','Earthrise'],view:0,guidance:'direct',approach:'manual'},
+      {sources:['Borealis'],view:1,guidance:'assisted',approach:'manual'}
+    ])
+    assert.equal(driver.choose(i),true)
+    assert.equal(settings.guidance,guidance)
+    assert.equal(syncDriver({},settings).assist,i===2)
+    settings.assist=true
+    saveRoad(storage,road,save)
+    const again=load(storage)
+    assert.deepEqual(again.driver.choices,[])
+    assert.deepEqual(syncDriver({},again.settings),{
+      view:+(i===2),assist:i!==1,followRoad:i===0,approach:'manual'
+    })
+  }
+})

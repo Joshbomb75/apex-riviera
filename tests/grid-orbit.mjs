@@ -1,12 +1,20 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Box3,Raycaster,Scene,Vector3} from 'three'
+import {Box3,Group,PerspectiveCamera,Raycaster,Scene,Vector3} from 'three'
 import {bank,dock,launch,length,ring,sample,touchdown,width,stationBends} from '../src/orbit/course.js'
 import * as course from '../src/orbit/course.js'
 import {coursePlot} from '../src/raceMap.js'
 import {courseCard} from '../src/courseCards.js'
 import {stationCue} from '../src/orbit/hud.js'
 import {brakeDistance} from '../src/orbit/guidance.js'
+import {createCar} from '../src/car.js'
+import {createOrbitalKit} from '../src/orbit/kit.js'
+import {createDiveKit} from '../src/dive/kit.js'
+import * as underwater from '../src/dive/course.js'
+import {DiveRace} from '../src/dive/race.js'
+import {eventCamera} from '../src/flight/camera.js'
+import {FlightReplay} from '../src/flight/replay.js'
+import {eventMirrors,roadMirrorClock} from '../src/graphics.js'
 import {OrbitRace} from '../src/orbit/race.js'
 import {createOrbitCar} from '../src/orbit/render.js'
 import {createStation} from '../src/orbit/station.js'
@@ -186,4 +194,159 @@ test('Earthrise tyres follow opposite slopes on both sides of each rolling bank,
         'Contact error '+(r-level[i])+' m at '+[s,x,heading,i]))
     }
   }
+})
+
+// Sample real glass in the installed pod. A centre point alone missed a
+// clipped corner, and the guides and gasket stay on the car with the kit open.
+test('both pressure cars keep the mirrors clear through the canopy cycle',t=>{
+  stubCanvas(t)
+  const ray=new Raycaster(),camera=new PerspectiveCamera(55,4/3,.065,4300)
+  const poses=[[-3,-4,false],[0,0,false],[3,-4,true],[3,6,true]]
+  for(const kind of ['orbit','dive'])for(const chassis of [0,1,2]){
+    const car=createCar(0xff851a,true,0,chassis,0,kind)
+    const orbital=kind==='orbit'
+    const cycle=(orbital?createOrbitalKit:createDiveKit)(car,0xff851a)
+    const p=new (orbital?OrbitRace:DiveRace)().player
+    const mirrors=[]
+    car.traverse(o=>{if(o.isMesh&&car.userData.mirrors.includes(o.material))mirrors.push(o)})
+    assert.equal(mirrors.length,2)
+    for(const stage of [0,.5,1]){
+      cycle({...p,canopy:stage,jets:stage,covers:stage,fins:stage},0)
+      car.updateMatrixWorld(true)
+      const rails=[]
+      car.traverseVisible(o=>{
+        if(!o.isMesh||o.material.transparent)return
+        for(let v=o.parent;v;v=v.parent)if(v.name==='Canopy guides'){rails.push(o);break}
+      })
+      assert.ok(rails.length>0)
+      for(const [seat,reach,helmet] of poses){
+        eventCamera(kind,orbital?course:underwater,camera,car,p,0,0,
+          {seat,reach,helmet,fov:55,motion:0},{turn(){}})
+        for(const pane of mirrors){
+          const {position,uv}=pane.geometry.attributes
+          let samples=0
+          for(let i=0;i<position.count;i++){
+            if(Math.abs(uv.getX(i)-.5)>.401||Math.abs(uv.getY(i)-.5)>.416)continue
+            const point=new Vector3().fromBufferAttribute(position,i).applyMatrix4(pane.matrixWorld)
+            const screen=point.clone().project(camera)
+            assert.ok(Math.abs(screen.x)<1&&Math.abs(screen.y)<1&&Math.abs(screen.z)<1,
+              [kind,chassis,stage,seat,reach,helmet,'clipped mirror'].join(' '))
+            if(samples++%8)continue
+            const delta=point.sub(camera.position)
+            ray.near=camera.near
+            ray.far=delta.length()-.0001
+            ray.set(camera.position,delta.normalize())
+            assert.equal(ray.intersectObjects(rails,false).length,0,
+              [kind,chassis,stage,seat,reach,helmet,'obstructed mirror'].join(' '))
+          }
+          assert.ok(samples>=85)
+        }
+      }
+    }
+  }
+})
+
+test('road glass is due on the first cockpit frame, on a cut and after leaving the menu',()=>{
+  const clock=roadMirrorClock()
+  const drive=(t,dt=0,replay=false)=>clock.due(true,false,dt,t,10,replay?{kind:'replay'}:null)
+  assert.ok(drive(1))
+  assert.ok(!drive(1))
+  assert.ok(!drive(1.01,.01))
+  assert.ok(!clock.due(false,false,0,1.01,10))
+  assert.ok(drive(1.01))
+  assert.ok(clock.due(false,true,0,1.01,10))
+  assert.ok(!clock.due(false,true,.1,1.11,10))
+  assert.ok(drive(1.11))
+  assert.ok(drive(1.12,0,true))
+  assert.ok(!drive(1.15,.015,true))
+  assert.ok(drive(1.25,.015,true))
+  assert.ok(drive(1.2,.015,true))
+  const end={kind:'replay',paused:true}
+  assert.ok(clock.due(true,false,.01,1.21,10,end))
+  assert.ok(!clock.due(true,false,0,1.21,10,end))
+  assert.ok(clock.due(true,false,0,1.22,10,end))
+  assert.ok(drive(1.22,.01,true))
+  assert.ok(clock.due(true,false,0,1.22,10,end))
+  clock.reset()
+  assert.ok(drive(1.2))
+  for(const hz of [10,20,40,50,60]){
+    clock.reset()
+    let draws=0
+    for(let i=0;i<120;i++){
+      if(clock.due(true,false,i===0?0:1/60,i/60,hz,false))draws++
+    }
+    assert.equal(draws,hz*2)
+  }
+})
+
+test('event mirrors refresh on first draw, return, seek, reset and resize within the rate budget',()=>{
+  const car=new Group(),scene=new Scene(),camera=new PerspectiveCamera()
+  const rear={camera,rt:{},vibrate(){}}
+  const race={cars:[{resets:0}]}
+  let target=null,frames=0
+  const renderer={
+    getRenderTarget:()=>target,
+    setRenderTarget(t){target=t},
+    render(s,c){
+      assert.equal(s,scene)
+      assert.equal(c,camera)
+      assert.equal(target,rear.rt)
+      assert.equal(car.visible,false)
+      frames++
+    }
+  }
+  const mirrors=eventMirrors(renderer,scene,car,rear,{mirror:10})
+  const draw=(cockpit,dt,time,expected)=>{
+    mirrors.draw(cockpit,dt,time,race,1)
+    assert.equal(frames,expected)
+    assert.equal(target,null)
+    assert.ok(car.visible)
+  }
+  draw(true,0,0,1)
+  draw(true,0,0,1)
+  draw(true,.02,.02,1)
+  draw(true,.02,.04,1)
+  draw(false,0,.04,1)
+  draw(true,0,.04,2)
+  race.cars[0].resets++
+  draw(true,0,.04,3)
+  Object.assign(race,{replay:true,cutTime:.04})
+  draw(true,0,3,4)
+  draw(true,0,3.01,5)
+  draw(true,.01,1,6)
+  draw(true,.01,1.01,6)
+  mirrors.reset()
+  draw(true,0,1.01,7)
+  // Playing at 2x can move the time by a few ulps beyond twice the frame step.
+  // These ordinary frames must not be mistaken for jumps on the replay bar.
+  for(const fps of [25,30,40,60,120]){
+    mirrors.reset()
+    const start=frames
+    let t=12
+    for(let i=0;i<10*fps;i++){
+      t+=2/fps
+      mirrors.draw(true,1/fps,t,race,1)
+    }
+    assert.equal(frames-start,100,`Low mirrors at ${fps} fps, double speed`)
+  }
+  for(const Simulation of [OrbitRace,DiveRace]){
+    const run=new Simulation({solo:true}),clip=new FlightReplay(),frame={}
+    for(let i=0;i<=120;i++){
+      run.time=i/120
+      clip.record(run)
+    }
+    mirrors.reset()
+    const clock=clip.playhead(),start=frames
+    for(const [advance,expected] of [[1-1/30,1],[3,2],[0,2],[-3,3]]){
+      clock.advance(advance)
+      clock.read(frame,{})
+      mirrors.draw(true,1/60,frame.time,frame,1)
+      assert.equal(frames-start,expected,'paused seek to the very last frame')
+    }
+  }
+  renderer.render=()=>{throw Error('failed rear pass')}
+  mirrors.reset()
+  assert.throws(()=>mirrors.draw(true,0,1.01,race,1),/failed rear pass/)
+  assert.ok(car.visible)
+  assert.equal(target,null)
 })

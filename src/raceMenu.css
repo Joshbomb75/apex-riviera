@@ -21,6 +21,21 @@
 #panel:is(.car,.garage)[data-course]:not([data-live]){
   background:linear-gradient(90deg,#040c16f7,#061421bc 31%,#03132709 62%),var(--scene) 56% center / cover no-repeat
 }
+#panel.wingInvite{
+  --edge:calc(6vw + min(74vw,29rem));
+  background:linear-gradient(90deg,#030c18f0,#051425c7 var(--edge),#03132710 calc(var(--edge) + 19vw)),
+    linear-gradient(0deg,#011127cf,transparent 18%),var(--scene) 56% center / cover no-repeat
+}
+#panel.wingInvite #note{
+  height:auto;font:500 max(12px,1.08rem)/1.38 var(--reg);color:#edf5ff;
+  text-transform:none;letter-spacing:.015em
+}
+#panel.wingInvite .sheet{width:min(85vw,29rem)}
+#panel.wingInvite #extra{font-size:max(12px,1.06rem);line-height:1.9}
+@media(max-height:450px){
+  #panel.wingInvite{--edge:calc(6vw + min(62vw,24rem))}
+  #panel.wingInvite #extra{margin-bottom:.8rem}
+}
 #panel.garage[data-live]{backdrop-filter:none;background:linear-gradient(90deg,#040c16f7,#061421bc 31%,#03132709 62%)}
 #panel:is(.venues,.raceSetup,.focusTest){backdrop-filter:none;padding-left:6.6%;isolation:isolate;background:#061320}
 #panel:is(.venues,.raceSetup,.focusTest)::before,#panel:is(.venues,.raceSetup,.focusTest)::after{
@@ -37,19 +52,19 @@
 }
 #panel:is(.venues,.series,.raceSetup,.focusTest) #footer{gap:1.45rem;pointer-events:none}
 #panel.venues{--card:min(48vw,42rem);--right:5%}
-#panel.venues .sheet{width:min(33vw,25rem);transform:none;position:static}
-#panel.venues h1{font:italic 700 3rem/1 var(--cond);margin:.34rem 0 1.25rem;letter-spacing:0}
-#panel.venues #subtitle,#panel.venues #survey header{display:flex;align-items:center;gap:.78rem;color:var(--a);font:700 .89rem/1.1 var(--reg);letter-spacing:.12em;text-transform:uppercase}
+#panel.venues .sheet{width:max(286px,min(33vw,25rem));transform:none;position:static}
+#panel.venues h1{font:italic 700 3rem/1.2 var(--cond);margin:.04rem 0 .95rem;letter-spacing:0}
+#panel.venues #subtitle,#panel.venues #survey header{display:flex;align-items:center;gap:.78rem;color:var(--a);font:700 max(10px,.89rem)/1.2 var(--reg);letter-spacing:.12em;text-transform:uppercase}
 #panel.venues #subtitle:before,#panel.venues #survey header:before{content:"";height:.16rem;width:2.5rem;background:currentColor}
 #panel.venues #survey header:before{width:1.48rem}
 #panel.venues #extra{margin:0}
 /* Reserve both option rows even when a circuit has no weather or format
    choice. Browsing across Earthrise mustn't move Back under the pointer. */
-#panel.venues #choices{grid-template-columns:1fr 1fr;grid-template-rows:repeat(7,auto) 2.1rem 2.1rem 2.53rem;gap:.3rem}
-#panel.venues :is(.route,.option){grid-column:1/-1;height:2.36rem;font:italic 700 1.28rem/1 var(--cond);text-transform:uppercase;letter-spacing:.04em}
-#panel.venues .option{height:2.1rem}
+#panel.venues #choices{grid-template-columns:1fr 1fr;grid-template-rows:repeat(7,auto) repeat(2,max(24px,2.1rem)) max(28px,2.53rem);gap:.3rem}
+#panel.venues :is(.route,.option){grid-column:1/-1;height:max(24px,2.36rem);font:italic 700 1.28rem/1 var(--cond);text-transform:uppercase;letter-spacing:.04em}
+#panel.venues .option{height:max(24px,2.1rem)}
 #panel.venues .option:last-child{grid-row:9}
-#panel.venues .route i,#panel.venues .option i{font:700 .78rem/1 var(--reg);letter-spacing:.075em;opacity:1;gap:.48rem}
+#panel.venues .route i,#panel.venues .option i{font:700 max(10px,.78rem)/1 var(--reg);letter-spacing:.075em;opacity:1;gap:.48rem}
 #panel.venues .route:not(.active) i{color:#b7c8d7}
 #panel.venues .route[data-preview]:not(.active){border-color:#89d4ff;color:#b8e6ff;background:#14354ce8}
 #panel.venues .route[aria-pressed=true]:not(.active){background:#103e43eb;color:var(--a);border-color:var(--a)}
@@ -60,30 +75,49 @@
 }
 #panel.venues .option:not(.active) i{color:var(--a)}
 #panel.venues .route:has(+ .launch){margin-bottom:.55rem}
-#panel.venues :is(.customize,.close){grid-row:10;font-size:1.14rem;gap:.56rem;height:2.15rem;padding:0 .85rem;margin-top:.38rem}
+#panel.venues :is(.customize,.close){grid-row:10;font-size:1.14rem;gap:.56rem;height:max(24px,2.15rem);padding:0 .85rem;margin-top:.38rem}
 #panel.venues :is(.customize,.close) i{display:none}
 #panel.venues #survey{
   position:absolute;top:6%;right:var(--right);width:var(--card);height:9.35rem;
-  padding:1rem 1.45rem;border-top:.16rem solid var(--a);color:white;background:linear-gradient(108deg,#051529f0,#09182da6);
+  padding:1rem 1.45rem;border-top:.16rem solid var(--a);color:white;background:linear-gradient(108deg,#051529f5,#09182de6);
   clip-path:polygon(0 0,100% 0,100% calc(100% - 1.2rem),calc(100% - 1.2rem) 100%,0 100%)
 }
-#panel.venues #survey header{font-size:min(1vw,.83rem);width:69%;white-space:nowrap}
+#panel.venues #survey header{font-size:max(10px,min(1vw,.83rem));width:69%;white-space:nowrap}
 #panel.venues #survey strong{display:block;text-transform:uppercase;width:69%;font:italic 700 min(3.1vw,2.68rem)/1 var(--cond);letter-spacing:.01em;margin:.4rem 0 .55rem}
-#panel.venues #survey div{width:69%;font:700 min(1.06vw,.87rem)/1.2 var(--reg);letter-spacing:.06em;text-transform:uppercase;color:#d7e5f5}
-#panel.venues #survey .personal{margin-top:.4rem;font-variant-numeric:tabular-nums;color:var(--a);font-size:.86rem}
+#panel.venues #survey div{width:69%;font:700 max(10px,min(1.06vw,.87rem))/1.2 var(--reg);letter-spacing:.06em;text-transform:uppercase;color:#d7e5f5}
+#panel.venues #survey .personal{margin-top:.4rem;font-variant-numeric:tabular-nums;color:var(--a);font-size:max(10px,.86rem)}
 #panel.venues #survey svg{display:block;position:absolute;right:1rem;top:.86rem;width:31%;height:7.5rem;background:none;color:var(--a);--ink:#89d4ff}
 #panel.venues :is(.launch,.configure){position:absolute;height:2.78rem;font-size:1.24rem;bottom:10%;gap:.7rem}
 #panel.venues .launch{width:calc(var(--card)*.6 - .27rem);right:calc(var(--right) + var(--card)*.4 + .27rem)}
-#panel.venues .launch i{font:700 .78rem/1 var(--reg);letter-spacing:.06em;gap:.55rem;opacity:1}
+#panel.venues .launch i{font:700 max(10px,.78rem)/1 var(--reg);letter-spacing:.06em;gap:.55rem;opacity:1}
 #panel.venues .configure{width:calc(var(--card)*.4 - .27rem);right:var(--right)}
-#panel.venues :is(.launch,.configure):not(.active){background:#12273de8}
+#panel.venues::after{
+  background:linear-gradient(90deg,#040d18f7,#061421cf 27%,#091928aa 40%,transparent 65%),
+    linear-gradient(0deg,#021021f2,transparent 26%,transparent 76%,#03121f80)
+}
+#panel.venues button:not(.active){background:#102336f2}
+#panel.venues :is(.launch,.configure):not(.active){background:#12273dfa}
+#panel.venues #footer{font-size:max(10px,.77rem)}
+#panel.venues kbd{font-size:max(10px,.75rem)}
+#panel.venues button.option i{letter-spacing:.02em}
 #panel #choices button.active{transform:none}
+/* The colour changes immediately. Slide the icon and label inside a
+   stationary target. Values, arrow hit areas and circuit tiles stay put. */
+:is(#choices,#still,#recovery) .menuLabel{display:inline-block;pointer-events:none}
+:root[data-menu-motion=full] :is(#choices,#still,#recovery) button:enabled:has(> .menuLabel) > :is(svg,.menuLabel){
+  transition:transform 85ms ease-out
+}
+:root[data-menu-motion=full] #choices > button.active:enabled:has(> .menuLabel) > :is(svg,.menuLabel),
+:root[data-menu-motion=full] :is(#still,#recovery) button:enabled:is(.picked,:hover,:focus-visible) > .menuLabel{
+  transform:translateX(min(.34rem,6px));
+  transition:transform 125ms cubic-bezier(.2,.72,.22,1)
+}
 #panel.venues button:disabled{cursor:default}
-#panel.venues button:disabled:not([aria-pressed=true]){opacity:.48;filter:saturate(.35)}
+#panel.venues button:disabled:not([aria-pressed=true]){opacity:.82;filter:saturate(.2);color:#d0dae4;border-color:#495868}
 :root[data-menu-motion=full] #panel.venues button{transition:opacity .18s cubic-bezier(.2,.7,.3,1),filter .18s ease-out}
 :root[data-menu-motion=full] #panel.venues .route[aria-pressed=true] i::after{animation:confirmRoute .18s ease-out}
 @keyframes confirmRoute{from{opacity:0;transform:translateY(-.1rem) rotate(-45deg) scale(.65)}}
-#panel.venues #note{min-height:4.2em;font-size:.95rem;color:#cfdfeb}
+#panel.venues #note{min-height:4.2em;font-size:max(10px,.95rem);color:#cfdfeb}
 #panel:is(.series,.raceSetup,.focusTest) .sheet{width:min(40vw,28rem)}
 #panel:is(.series,.raceSetup,.focusTest) h1{font:italic 700 3.5rem/1 var(--cond);letter-spacing:.005em}
 #panel.settings nav{gap:.3rem}
@@ -95,7 +129,6 @@
   #panel.home #footer{gap:.72rem}
   #panel.venues .configure i,#panel.venues .launch i svg{display:none}
   #panel.venues :is(.launch,.configure){font-size:1.15rem;padding:0 .85rem;gap:.5rem}
-  #panel.venues .launch i{font-size:.7rem}
 }
 @media(min-aspect-ratio:2/1){
   #panel.venues{--right:8%;--card:43rem}
@@ -122,9 +155,10 @@
 #panel:is(.display,.advanced,.car,.focusTest){--option-width:13rem}
 #panel.pilot .sheet{width:26rem}
 #panel:is(.driving,.garage,.sound,.strategy,.wheel){--option-width:10.8rem}
-#panel:is(.home,.venues){--option-width:11.75rem}
+#panel.home{--option-width:11.75rem}
+#panel.venues{--option-width:max(128px,11rem)}
 #panel .fieldSize i{--option-width:16.2rem;font-size:.91rem}
-#panel.lab button.option{--option-width:9.55rem;padding-left:.45rem}
+#panel.lab button.option{--option-width:9rem;padding-left:.45rem}
 #panel.lab .option i{font-size:.78rem}
 #panel:is(.pause,.finish) button.option i{--option-width:10.5rem}
 #panel:is(.pause,.finish) button.option{gap:.6rem}
@@ -154,7 +188,7 @@
 #panel.weekend h1{font:italic 700 3.25rem/1 var(--cond);letter-spacing:.01em;margin-bottom:1rem}
 #panel.weekend button{height:2.49rem}
 #panel.weekend nav{gap:.28rem}
-#panel.weekend #note{margin-top:.85rem}
+#panel.weekend #note{margin-top:.85rem;height:2lh}
 #panel.championship .weekendPlan{
   display:flex;align-items:center;justify-content:space-between;
   padding:.75rem 1rem;margin-bottom:.65rem;
@@ -191,12 +225,396 @@
   #panel.finish:not(.benchmark) .sheet{width:26rem}
   #panel:is(.pause,.finish) button.option i{--option-width:11.5rem}
   #panel.lab nav{grid-template-columns:repeat(3,minmax(0,1fr))}
-  #panel.lab button.option{--option-width:10.45rem}
+  #panel.lab button.option{--option-width:9rem}
 }
 
+/* Keep the whole circuit name between its arrows on narrow windows. */
+@media(max-width:680px){
+  #panel.focusTest .sheet{width:min(88vw,31rem);max-width:88vw}
+  #panel.focusTest button.option:not(.fieldSize) i{--option-width:15.5rem;max-width:65%}
+}
+/* Keep the controls available while scrolling through a full lap report. */
+@media(max-height:620px),(max-width:760px){
+  #panel.lab{padding:2vh 3%;align-items:center}
+  #panel.lab .sheet{max-height:96vh;margin:0;transform:none}
+  #panel.lab .sheet > :not(#extra){flex-shrink:0}
+  #panel.lab #extra{overflow-y:auto;min-height:0}
+  #panel.lab #note{height:auto}
+  #panel.lab #choices button.option i{--hit:max(24px,2.15rem)}
+  #panel.lab #footer{display:none}
+}
+@media(max-height:400px){
+  #panel.lab h1{font-size:2.1rem;margin-bottom:.5rem}
+  #labTracks{height:11rem}
+}
+/* A clean lap adds two more options. Keep the same targets before and after it. */
+@media(max-width:500px){
+  #panel.lab #choices{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #panel.lab #choices button:last-child{grid-column:1/-1}
+}
 /* The legend fits in the second reserved line of Driving aids help. */
 .lineLegend{display:flex;gap:1.6rem;font-weight:700}
 .lineLegend span{display:flex;align-items:center;gap:.44rem}
 .lineLegend span::before{content:"";width:1.2em;height:.86em;background:#ff6556;clip-path:polygon(0 0,100% 0,100% 34%,0 34%,0 66%,100% 66%,100% 100%,0 100%)}
 .lineLegend span:nth-child(2)::before{background:#ffbe48;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
 .lineLegend span:nth-child(3)::before{background:#40f4be;clip-path:polygon(50% 0,100% 60%,100% 100%,50% 48%,0 100%,0 60%)}
+
+@media(max-width:1040px),(max-height:560px){
+  #panel.venues #survey header{letter-spacing:.04em}
+  #panel.venues .configure i,#panel.venues .launch i svg{display:none}
+  #panel.venues :is(.launch,.configure){padding:0 .75rem;gap:.4rem}
+}
+/* Compact circuits. Keep the survey, actions and help in separate rows.
+   The map starts below the heading so a full weekend forecast fits. */
+@media(max-width:759px),(max-height:489px),(max-aspect-ratio:1/1){
+  #panel.venues{
+    --size:clamp(10px,min(3.54vw,1.84vh),18px);
+    font-size:var(--size);--row:2.4em;--space:.22em;
+    --card:100%;--right:0;
+    padding:0 3%;justify-content:center
+  }
+  #panel.venues::after{background:linear-gradient(#05131fe6 8%,transparent 22%,#05131f33 65%,#05131fda 84%)}
+  #panel.venues .sheet{
+    width:min(100%,36em);max-width:none;margin:0 0 3.95em;
+    display:grid;grid-template-columns:auto 1fr;align-items:center;gap:.34em
+  }
+  #panel.venues #subtitle{margin:0;font-size:var(--size);gap:.5em}
+  #panel.venues #subtitle:before{width:1.5em}
+  #panel.venues h1{margin:0;font-size:2.05em}
+  #panel.venues :is(#extra,#choices,#note){grid-column:1/-1}
+  #panel.venues #survey{
+    position:relative;top:auto;height:7.15em;padding:.55em .8em
+  }
+  #panel.venues #survey header{width:100%;font-size:var(--size);letter-spacing:.055em;gap:.55em}
+  #panel.venues #survey strong{width:76%;margin:.12em 0;font-size:1.95em}
+  #panel.venues #survey div{width:76%;font-size:var(--size);letter-spacing:.01em}
+  #panel.venues #survey .personal{margin-top:.22em}
+  #panel.venues #survey svg{width:23%;height:66%;top:26%;right:2%}
+  #panel.venues #choices{
+    grid-template-columns:1.85fr 1fr;grid-template-rows:repeat(11,var(--row));gap:var(--space)
+  }
+  #panel.venues #choices button{
+    height:100%;margin:0;padding:0 calc(.7 * var(--size));gap:calc(.4 * var(--size));
+    font-size:1.35em;letter-spacing:.025em
+  }
+  #panel.venues #choices :is(.launch,.configure){
+    position:static;width:auto;grid-row:8;font-size:1.13em;padding:0 .45em;gap:.24em
+  }
+  #panel.venues #choices :is(.launch,.configure)>svg{width:1em;height:1em}
+  #panel.venues #choices .launch i{padding-right:.48em}
+  #panel.venues #choices :is(.customize,.close){grid-row:11}
+  #panel.venues #choices i{font-size:var(--size);letter-spacing:.025em}
+  #panel.venues #choices .option{grid-row:9}
+  #panel.venues #choices .option:last-child{grid-row:10}
+  /* Keep both arrows clear of the value and the row centre. */
+  #panel.venues #choices .option i{
+    width:12.45em;max-width:calc(50% + .45em);margin-right:-.7em;--hit:var(--row);letter-spacing:0
+  }
+  #panel.venues #note{font-size:var(--size);line-height:1.2;margin:0;min-height:4em;color:white}
+  #panel.venues #footer{
+    inset:auto 3% max(3px,calc(50% - 23.8em));
+    flex-wrap:wrap;gap:.25em 1em;justify-content:center;
+    font-size:var(--size);letter-spacing:.035em
+  }
+  #panel.venues #footer div{gap:.23em}
+  #panel.venues kbd{padding:.12em .25em;font-size:1em;min-width:1.3em;margin:0}
+}
+/* Short landscape windows pair the seven-route list with the preview.
+   Keep Garage and Back under the list, and place session choices on the right. */
+@media(min-width:480px) and (max-height:489px),
+      (min-width:480px) and (max-width:759px) and (min-aspect-ratio:1/1){
+  #panel.venues{
+    --size:clamp(10px,min(2vw,3.68vh),15px);
+    --space:.25em
+  }
+  #panel.venues::after{background:linear-gradient(#05131fe6 30%,transparent 47%,transparent 53%,#05131fe6 70%)}
+  #panel.venues .sheet{
+    width:min(100%,52em);margin-bottom:2em;
+    grid-template-columns:auto 1fr 21% 36% 20%;grid-template-rows:repeat(9,var(--row));gap:var(--space)
+  }
+  #panel.venues h1{grid-column:2/4;font-size:1.72em}
+  #panel.venues #extra{grid-area:1/4/4/-1}
+  #panel.venues #choices{
+    grid-area:2/1/-1/-1;grid-template-columns:subgrid;grid-template-rows:subgrid;align-self:stretch
+  }
+  #panel.venues #choices .route{grid-column:1/4}
+  #panel.venues #choices .launch{grid-area:3/4}
+  #panel.venues #choices .configure{grid-area:3/5}
+  #panel.venues #choices .option{grid-area:4/4/5/-1}
+  #panel.venues #choices .option:last-child{grid-area:5/4/6/-1}
+  #panel.venues #choices .customize{grid-area:8/1/9/3}
+  #panel.venues #choices .close{grid-area:8/3}
+  #panel.venues #note{
+    grid-area:7/4/-1/-1;align-self:start;background:#05131fe8;padding:.35em .5em
+  }
+  #panel.venues #footer{bottom:max(2px,calc(50% - 13.1em))}
+}
+@media(max-width:479px) and (min-height:480px),(max-aspect-ratio:1/1) and (min-height:760px){
+  /* The car sits near the middle of the live camera. Leave any spare
+     height after the flight pair, before Zero-G and Dive. */
+  #panel.venues #choices{
+    grid-template-rows:repeat(4,var(--row)) max(var(--row),calc(94vh - 42.1em)) repeat(6,var(--row))
+  }
+  #panel.venues #choices .route:nth-child(5){height:calc(2.4 * var(--size));align-self:start}
+  #panel.venues #footer{bottom:1%}
+}
+
+/* Give the solo sheet room for the course name and the save notice. */
+#panel.trialSetup .sheet{width:min(88vw,28rem);max-width:none}
+#panel.trialSetup #note{font-size:max(11px,1rem);letter-spacing:.02em;text-transform:none;min-height:3lh}
+@media(max-width:600px){
+  #panel.trialSetup h1{font-size:min(9vw,3rem)}
+  #panel.trialSetup button{min-height:3.4rem}
+  #panel.trialSetup #footer{inset:auto 3% 3%;flex-wrap:wrap;gap:.5rem 1rem}
+}
+@media(max-width:600px) and (min-height:480px){
+  #panel:is(.raceSetup,.hangar) .sheet{width:88vw;max-width:29rem}
+  #panel:is(.raceSetup,.hangar) h1{font-size:2.8rem}
+  #panel:is(.raceSetup,.hangar) #footer{inset:auto 3% 2%;gap:.6rem 1rem}
+  #panel.hangar button,#panel.hangar.assisted nav::after{min-height:24px}
+}
+/* On short screens place session details beside the actions. The list
+   stays a single column so arrows and the pointer follow the same order. */
+@media(min-width:480px) and (max-height:450px){
+  #panel:is(.hangar,.raceSetup,.trialPause,.pause:has(nav button:nth-child(6))) .sheet{
+    display:grid;grid-template-columns:1fr min(49vw,29rem);grid-template-rows:auto auto auto 1fr;
+    width:min(92vw,58rem);max-width:none;column-gap:2vw;transform:none;margin-bottom:3rem
+  }
+  #panel:is(.hangar,.raceSetup,.trialPause,.pause:has(nav button:nth-child(6))) h1{font-size:min(4vw,3rem);margin-bottom:1rem}
+  #panel:is(.hangar,.raceSetup,.trialPause,.pause:has(nav button:nth-child(6))) nav{grid-area:1/2/5;gap:2px;align-self:center}
+  #panel:is(.hangar,.raceSetup,.trialPause,.pause:has(nav button:nth-child(6))) nav button,#panel.hangar.assisted nav::after{height:24px}
+  #panel:is(.hangar,.raceSetup,.trialPause,.pause:has(nav button:nth-child(6))) #note{grid-column:1;margin:0}
+  #panel:is(.trialPause,.pause:has(nav button:nth-child(6))){padding-inline:4vw}
+  #panel:is(.trialPause,.pause:has(nav button:nth-child(6))) #note{height:auto}
+  #panel.pause #choices button.option i{--hit:24px}
+  #panel.pause #choices button.option{padding-inline:.82rem;gap:.45rem}
+}
+
+/* Keep both timing selectors at native size. The displaced chevrons
+   on a scaled sheet can touch the lap number in a short window. */
+@media(min-width:480px) and (max-height:510px){
+  #panel.ridgeTrial{align-items:center;padding:0 3vw}
+  #panel.ridgeTrial .sheet{transform:none;width:min(94vw,73rem);margin-bottom:2.6rem}
+  #panel.ridgeTrial h1{font-size:2.3rem;margin-bottom:.45rem}
+  #panel.ridgeTrial .trialLine{margin-bottom:.36rem}
+  #panel.ridgeTrial .trialLine b{font-size:1.3rem}
+  #panel.ridgeTrial .trialReview{grid-template-columns:2fr 3fr;gap:.6rem}
+  #panel.ridgeTrial .sectorMap svg{height:7.2rem}
+  #panel.ridgeTrial .trialReview :is(th,td){padding:.48rem .45rem}
+  #panel.ridgeTrial #extra{margin-bottom:.56rem}
+  #panel.ridgeTrial #choices{grid-template-columns:1fr 1.15fr 1.15fr;gap:.35rem}
+  #panel.ridgeTrial button{height:26px;font-size:1.16rem;gap:.35rem;padding:0 .77rem}
+  #panel.ridgeTrial button.option{font-size:1rem}
+  #panel.ridgeTrial #choices button.option i{--hit:24px;--option-width:10.5rem;font-size:.8rem}
+  #panel.ridgeTrial #note{margin-top:.5rem}
+  #panel.ridgeTrial #footer{bottom:2%;gap:.84rem}
+}
+
+/* Give the longer trial destination room to wrap beside Stay. */
+@media(max-width:480px){
+  #panel.leaveRace.trialExit .sheet{max-width:94vw;padding-inline:1.4rem}
+}
+
+/* Long race results keep observed stops separate from official times. */
+.pitBoard{width:100%;font-size:max(11.5px,1rem);border-collapse:collapse;font-variant-numeric:tabular-nums}
+.pitBoard :is(th,td){padding:0;text-align:center}
+.pitBoard :is(th,td):first-child{text-align:left}
+.pitBoard :is(th,td):last-child{text-align:right;font-weight:700}
+.pitBoard thead{color:#bed5e3;font-size:max(9px,.8rem);letter-spacing:.025em;line-height:1.3;text-transform:uppercase;border-bottom:1px solid #61b5bb}
+.pitBoard thead th{padding-block:.24rem}
+.pitBoard tbody{white-space:nowrap}
+.pitBoard tbody tr{line-height:1.81;border-bottom:1px solid #fff2}
+.pitBoard tbody th{font-weight:500}
+.pitBoard tbody td:first-of-type{color:#ffd095;font-weight:700}
+.pitBoard .me,.pitBoard .me td:first-of-type{color:var(--a)}
+
+/* A qualifying ruling or a driving tip may need more than one line. */
+#panel:is(.pause,.finish) #note.explain{height:auto;font-size:max(11px,.96rem);line-height:1.27;margin-top:.85rem}
+#panel.finish:has(#note.explain) ~ #saveWarning{left:auto;right:3%}
+
+/* Put classification beside the actions on short screens so decisions and
+   save errors stay visible without reducing the size of the buttons. */
+#panel.finish:has(.pitBoard) .sheet{width:28rem;max-width:90vw;margin-bottom:3rem}
+#panel.finish:has(.pitBoard) #note{height:auto;font-size:max(10px,.8rem);letter-spacing:.035em}
+#panel.finish:has(.pitBoard) ~ #saveWarning{left:auto;right:3%}
+@media(max-width:620px){
+  /* Keep the buttons still when switching between short and wrapped hints. */
+  #panel.round #note{height:5lh}
+  #panel.finish:has(.pitBoard) #footer{bottom:2.9rem}
+  #panel.finish:has(.pitBoard) #heading{margin-bottom:1rem}
+}
+@media(min-width:460px) and (max-height:580px){
+  #panel.finish:has(.pitBoard) .sheet{
+    display:grid;grid-template-columns:2fr 3fr;column-gap:2vw;align-items:center;
+    width:min(90vw,58rem);max-width:none;transform:none;margin-bottom:3.6rem
+  }
+  #panel.finish:has(.pitBoard) #extra{
+    grid-area:1/2/5;align-self:center;margin:0;padding:.7rem .9rem;background:#061523ed
+  }
+  #panel.finish:has(.pitBoard) #note{margin-top:.8rem}
+  #panel.finish:has(.pitBoard) .decision{font-size:1.2rem}
+  .pitBoard tbody tr{line-height:1.55}
+  #panel.finish:has(.pitBoard) #footer{gap:.9rem}
+}
+
+/* Keep report tables and their actions within the same view. */
+.finish.benchmark .scores b{margin-top:.36rem}
+.finish.benchmark .timing{row-gap:.44rem}
+.finish.benchmark .timing b{margin-top:.28rem}
+@media(max-width:560px){
+  #panel.finish.benchmark{padding:0 3%}
+  #panel.finish.benchmark .sheet{width:94vw;max-width:94vw}
+  .finish.benchmark.single nav{grid-template-columns:repeat(2,1fr)}
+  .finish.benchmark.comparison nav{grid-template-columns:repeat(3,1fr)}
+  .finish.benchmark.comparison table{font:600 1.14rem/1.16 var(--cond);font-variant-numeric:tabular-nums}
+  .finish.benchmark.comparison :is(td,th){padding:.54rem .35rem}
+  .finish.benchmark.comparison th{font-size:.92rem;letter-spacing:.025em}
+  .finish.benchmark.comparison button{font-size:1rem;letter-spacing:.02em}
+  .finish.benchmark .scores{padding:.76rem .65rem}
+  .finish.benchmark #extra{column-gap:1rem}
+  .finish.benchmark #footer{left:3%;gap:1rem}
+  .finish.benchmark h1{font-size:2.5rem}
+}
+@media(max-height:540px),(max-width:560px){
+  .finish.benchmark .testmeta,.finish.benchmark .scores,.finish.benchmark.comparison table{margin-bottom:.8rem}
+  .finish.benchmark #extra{margin-bottom:.75rem}
+  .finish.benchmark #note{margin-top:.58rem;min-height:2.8em;line-height:1.25}
+  #panel.finish.benchmark .sheet{margin-bottom:2.6rem}
+}
+@media(max-height:510px) and (max-width:560px){
+  #panel.finish.benchmark{justify-content:flex-start}
+  /* The short sheet scales to 82% from its left edge. */
+  #panel.finish.benchmark .sheet{width:114vw;max-width:114vw;flex-shrink:0}
+}
+@media(max-height:510px) and (min-width:430px) and (max-width:560px){
+  .finish.benchmark.single nav{grid-template-columns:repeat(3,1fr)}
+}
+@media(max-height:380px){
+  #panel.tests #extra,#panel.tests .testSetup{margin-bottom:.65rem}
+  #panel.tests h1{margin-bottom:.75rem;font-size:2.65rem}
+  #panel.tests .testSetup{padding-block:.6rem}
+  #panel.tests #note{margin-top:.75rem}
+  #panel.tests .sheet{margin-bottom:2.25rem}
+  .finish.benchmark.comparison :is(td,th){padding-block:.44rem}
+  .finish.benchmark.single .testdetails{margin-top:.5rem;padding-top:.4rem}
+  .finish.benchmark.single .scores{padding-block:.6rem}
+  .finish.benchmark h1{font-size:2.4rem}
+}
+
+/* Keep the second instrument alongside or below the controls. */
+@media(max-height:510px),(max-width:600px){
+  #panel.calibrate{padding:0 4%}
+  #panel.calibrate .sheet{
+    width:92vw;max-width:92vw;transform:none;
+    display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+    grid-template-rows:auto auto auto 1fr;column-gap:1.4rem;margin-bottom:2.5rem
+  }
+  #panel.calibrate #extra{grid-area:1/2/5/3;margin:0}
+  #panel.calibrate #sheet.wheelReadout{position:static;transform:none;width:100%;padding:1.2rem}
+  #panel.calibrate #sheet.wheelReadout > span{min-height:0;margin-bottom:.8rem}
+  #panel.calibrate .signal{margin:.65rem 0}
+  #panel.calibrate #rawAxes{margin-top:.9rem}
+  #panel.calibrate h1{font-size:2.34rem;margin-bottom:1rem}
+  #panel.calibrate #note{margin-top:.65rem}
+}
+@media(max-width:640px){
+  #panel.strategy:has(.wingReport){padding:0 4%}
+  #panel.strategy:has(.wingReport) .sheet{width:92vw;max-width:none;margin-bottom:3rem;transform:none}
+  #panel.strategy:has(.wingReport) #heading{font-size:2.45rem;margin-bottom:.6rem}
+  #panel.strategy:has(.wingReport) #extra{margin-bottom:.58rem}
+  #panel.strategy:has(.wingReport) #extra .row{line-height:1.52}
+  #panel.strategy .wingReport{
+    position:static;transform:none;width:100%;padding:.58rem .82rem;margin-top:.5rem
+  }
+  #panel.strategy .wingReport svg{display:block;margin:.25rem 0;max-height:5rem}
+  #panel.strategy .wingReport text{font-size:16px}
+  #panel.strategy:has(.wingReport) #note{margin-top:.55rem;line-height:1.33}
+  #panel.strategy:has(.wingReport) #footer{left:4%;bottom:1.5%;gap:.65rem}
+}
+@media(min-width:376px) and (max-width:640px){
+  #panel.strategy:has(.wingReport) #extra{display:grid;grid-template-columns:1fr 1fr;column-gap:1.1rem}
+  #panel.strategy .wingReport{grid-area:1/2/8/3;margin-top:0}
+}
+/* Leave a full row for the two controls with arrow hit targets. */
+@media(min-width:376px) and (max-width:640px) and (max-height:385px){
+  #panel.strategy:has(.wingReport) .sheet{margin-bottom:2.55rem;transform:scale(.875);width:105vw;flex-shrink:0}
+  #panel.strategy:has(.wingReport) #heading{margin-bottom:.38rem;font-size:2.16rem}
+  #panel.strategy:has(.wingReport) #extra .row{line-height:1.32}
+  #panel.strategy .wingReport svg{max-height:4.05rem}
+  #panel.strategy:has(.wingReport) button:not(.option){height:2.46rem}
+  #panel.strategy:has(.wingReport) #note{min-height:2.66em}
+}
+@media(max-width:375px){
+  #panel.calibrate .sheet{display:flex;margin-bottom:3rem}
+  #panel.calibrate #extra{margin-bottom:.6rem}
+  #panel.calibrate #sheet.wheelReadout{padding:.72rem 1rem}
+}
+@media(max-width:375px) and (max-height:530px){
+  #panel.calibrate #sheet.wheelReadout strong{font-size:1.46rem}
+  #panel.calibrate #sheet.wheelReadout footer{margin-top:.72rem}
+  #panel.calibrate #choices button{height:2.75rem}
+  #panel.strategy:has(.wingReport) #extra .row{line-height:1.34}
+  #panel.strategy .wingReport svg{max-height:3.95rem}
+  #panel.strategy:has(.wingReport) button:not(.option){height:2.45rem}
+}
+@media(min-width:641px) and (max-height:370px){
+  #panel.strategy:has(.wingReport) #extra > .row{line-height:1.55}
+  #panel.strategy:has(.wingReport) #heading{margin-bottom:.8rem}
+}
+
+#panel:is(.wheel,.motor) #sheet.wheelReadout strong{display:block;overflow:visible;-webkit-line-clamp:unset;overflow-wrap:anywhere}
+#panel:is(.wheel,.motor) #sheet.wheelReadout footer{overflow:visible;white-space:normal;text-overflow:clip;overflow-wrap:anywhere}
+
+/* Keep compact controls and their live instrument in separate grid cells.
+   On a portrait-size screen use the whole available width for option values. */
+@media(max-height:510px),(max-width:600px){
+  #panel:is(.wheel,.motor,.gamepad){flex-direction:column;align-items:stretch;padding:1vh 4%;gap:.5rem;overflow:auto}
+  #panel:is(.wheel,.motor,.gamepad) > .sheet{width:min(92vw,68rem);max-width:none;flex:none;align-self:center;margin:auto 0;transform:none;display:grid;grid-template-columns:minmax(202px,1fr) minmax(0,1fr);grid-template-rows:min-content min-content min-content 1fr;align-items:start;column-gap:1.2rem}
+  #panel:is(.wheel,.motor,.gamepad) #subtitle{grid-area:1/1}
+  #panel:is(.wheel,.motor,.gamepad) #heading{grid-area:2/1;font-size:2.35rem;margin-bottom:.65rem}
+  #panel:is(.wheel,.motor,.gamepad) #extra{grid-area:1/2/5/3;min-width:0;margin:0}
+  #panel:is(.wheel,.motor,.gamepad) #choices{grid-area:3/1;grid-template-columns:minmax(0,1fr);gap:.25rem}
+  #panel:is(.wheel,.motor,.gamepad) #choices button{width:100%;min-width:0;height:max(26px,2.6rem);padding:0 1rem 0 .65rem;gap:.6rem}
+  #panel:is(.wheel,.gamepad) #choices button.option{font-size:max(11px,1.02rem);line-height:1.08}
+  #panel:is(.wheel,.gamepad) #choices button.option > .menuLabel{min-width:0;overflow-wrap:normal}
+  #panel:is(.wheel,.gamepad) #choices button.option i{--hit:24px;width:max(124px,12.4rem);max-width:none;margin-right:0;font-size:max(10px,.86rem);letter-spacing:.025em}
+  #panel:is(.wheel,.motor,.gamepad) #note{grid-area:4/1;height:auto;min-height:4lh;margin-top:.6rem;font-size:max(11px,1rem);line-height:1.3;overflow-wrap:anywhere}
+  #panel:is(.wheel,.motor,.gamepad) #footer{position:static;flex:none;gap:.45rem .85rem;flex-wrap:wrap;font-size:max(10px,.77rem)}
+  #panel:is(.wheel,.motor,.gamepad) #footer kbd{font-size:max(10px,.75rem)}
+
+  #panel:is(.wheel,.motor) #sheet.wheelReadout,
+  #panel.gamepad #padPanel{position:static;transform:none;width:100%;padding:.75rem .85rem}
+  #panel:is(.wheel,.motor) #sheet.wheelReadout small{font-size:max(10px,.76rem);line-height:1.2;letter-spacing:.1em;overflow-wrap:anywhere}
+  #panel:is(.wheel,.motor) #sheet.wheelReadout strong{font-size:max(12px,1.3rem);line-height:1.12;margin:.3rem 0}
+  #panel:is(.wheel,.motor) #sheet.wheelReadout > span{min-height:0;margin-bottom:.5rem;font-size:max(11px,.93rem);line-height:1.2;overflow-wrap:anywhere}
+  #panel:is(.wheel,.motor) .signal{font-size:max(11px,.96rem);margin:.55rem 0;gap:.3rem}
+  #panel:is(.wheel,.motor) #rawAxes{grid-template-columns:repeat(4,minmax(0,1fr));gap:.35rem .7rem;margin-top:.55rem;padding:0 .2rem .35rem}
+  #panel:is(.wheel,.motor) #rawAxes div{margin-top:.8rem;height:.9rem;font-size:max(8px,.7rem);text-indent:.05rem}
+  #panel:is(.wheel,.motor) #sheet.wheelReadout footer{margin-top:.5rem;font-size:max(10px,.83rem)}
+
+  #panel.gamepad #padPanel header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.15rem .45rem;font-size:max(10px,.83rem);line-height:1.2;letter-spacing:.08em}
+  #panel.gamepad #padPanel header b{float:none}
+  #panel.gamepad #padPanel strong{font-size:max(12px,1.3rem);line-height:1.15;margin-top:.35rem}
+  #panel.gamepad #padPanel .axes{grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem;margin:.6rem 0}
+  #panel.gamepad #padPanel .axes small{display:block;font-size:max(9px,.83rem);letter-spacing:.045em;line-height:1.3}
+  #panel.gamepad #padPanel .stick{width:min(4.8rem,100%);margin:.35rem auto}
+  #panel.gamepad #padPanel .trigger{margin-top:.25rem}
+  #panel.gamepad #padPanel .switches{grid-template-columns:repeat(4,minmax(0,1fr));gap:.25rem}
+  #panel.gamepad #padPanel em{font-size:max(9px,.89rem);padding:.25rem 0}
+}
+
+@media(max-width:375px){
+  #panel:is(.wheel,.motor,.gamepad) > .sheet{display:flex;align-items:stretch}
+  #panel:is(.wheel,.motor,.gamepad) #extra{margin-bottom:.45rem}
+  #panel:is(.wheel,.motor,.gamepad) #note{min-height:2.5lh}
+  #panel:is(.wheel,.motor,.gamepad) #footer{gap:.58rem;letter-spacing:.045em}
+  #panel:is(.wheel,.motor,.gamepad) #footer,#panel:is(.wheel,.motor,.gamepad) #footer kbd{font-size:.84rem}
+  #panel.gamepad #padPanel .stick{width:4.2rem}
+  #panel.gamepad #padPanel .axes{margin:.4rem 0}
+
+  #panel:is(.wheel,.motor) #sheet.wheelReadout{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:.65rem}
+  #panel:is(.wheel,.motor) .wheelReadout > :is(small,strong,span,#rawAxes,footer){grid-column:1/-1}
+  #panel:is(.wheel,.motor) .signal{margin:.35rem 0}
+  #panel:is(.wheel,.motor) #rawAxes{grid-template-columns:repeat(6,minmax(0,1fr))}
+  #panel.gamepad #padPanel .switches{grid-template-columns:repeat(8,minmax(0,1fr))}
+}

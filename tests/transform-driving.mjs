@@ -238,3 +238,85 @@ test('Borealis · taking Direct control clears only an uncommitted Assisted choi
     assert.equal(p.route,commit?2:1)
   }
 })
+
+for(const course of ['canyon','fjord'])for(const selected of [8,4]){
+  test(course+' manual touchdown from '+selected+' keeps a safe ratio or rematches an over-rev',()=>{
+    const r=new CanyonRace({course,solo:true,assist:true}),p=r.player,d=r.road.cars[0]
+    const tape=new FlightReplay(),history=[]
+    const safe=selected===8,expected=safe?8:course==='canyon'?6:7
+    const redline=safe?97:expected===6?82:89
+    let contact
+    for(let i=0;i<3800;i++){
+      const air=p.air
+      const shift=air?-1:contact?0:p.gear<selected&&p.rpm>.78&&!d.shiftTime?1:0
+      r.tick(dt,{manual:true,assist:true,throttle:air&&safe?.35:1,shift})
+      if(r.countdown)continue
+      tape.record(r)
+      if(p.air){
+        assert.equal(p.gear,selected)
+        continue
+      }
+      if(air){
+        assert.equal(p.contactTime,r.time)
+        assert.equal(p.resets,0)
+        assert.equal(p.gates,r.route.gates.length)
+        assert.ok(safe?p.speed<65:p.speed>65)
+        contact=i
+        history.push([r.time-dt,true,selected])
+        assert.equal(p.gear,expected,'contact at '+p.speed+' m/s from gear '+selected)
+        assert.ok(Math.abs(p.rpm-p.speed/redline)<1e-12)
+      }
+      if(!contact)continue
+      assert.ok(p.manual&&d.manual&&d.gear===expected&&p.gear===expected)
+      assert.ok(!d.cut&&!d.shiftTime&&!d.shiftDenied&&!d.reverseReady&&!d.stopReverse)
+      history.push([r.time,false,expected])
+      if(i===contact+2)break
+    }
+    assert.equal(history.length,4)
+    const change=safe?-1:1
+    r.tick(dt,{manual:true,assist:true,throttle:1,shift:change})
+    assert.equal(p.gear,expected+change)
+    assert.ok(d.cut>0&&d.shiftTime>0)
+    tape.record(r)
+    history.push([r.time,false,p.gear])
+    for(const [time,air,gear] of history){
+      const frame=tape.at(time).player
+      assert.ok(frame.manual&&frame.air===air&&frame.gear===gear)
+    }
+  })
+}
+
+test('fourth gear touchdown at and just above redline',()=>{
+  for(const speed of [65,65.000001]){
+    const r=new CanyonRace({solo:true}),p=r.player,d=r.road.cars[0]
+    Object.assign(p,{manual:true,air:true,gear:4,gates:r.route.gates.length,x:0,speed,
+      climb:0,bank:0,heading:0,vertical:0})
+    Object.assign(d,{manual:true,gear:4})
+    r.time=10
+    r.land(p)
+    assert.equal(p.contactTime,10)
+    assert.equal(p.gear,speed===65?4:5)
+  }
+})
+
+test('saved gate speed cannot preselect or reject the landing ratio',()=>{
+  // Construct the gate crossing and contact independently of the flight path.
+  for(const course of ['canyon','fjord'])for(const speed of [63,74,74.000001]){
+    const r=new CanyonRace({course,solo:true}),p=r.player,d=r.road.cars[0]
+    const gates=r.route.gates,g=gates.at(-1)
+    r.countdown=0
+    Object.assign(p,{gear:5,manual:true,speed:80})
+    Object.assign(d,{gear:5,manual:true})
+    r.takeoff(p)
+    Object.assign(p,{s:g.s-.01,x:g.x,y:g.y,gates:gates.length-1})
+    r.tick(dt,{manual:true,throttle:1})
+    assert.ok(p.gates===gates.length&&r.recover()&&p.air&&p.speed>74)
+    setDrivingMode(r,guided,manual)
+    Object.assign(p,{s:r.route.touchdown,x:0,y:0,heading:0,bank:0,vertical:0,climb:0,speed})
+    r.land(p)
+    assert.equal(p.contactTime,r.time)
+    assert.equal(p.gear,speed<=74?5:6)
+    assert.equal(d.gear,p.gear)
+    assert.ok(!p.limiter&&!d.cut&&!d.shiftTime)
+  }
+})

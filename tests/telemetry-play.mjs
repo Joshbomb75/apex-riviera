@@ -126,8 +126,9 @@ try{
         assert.deepEqual(s.heat,s.temps.map(t=>t+'°'),name+' tyre temperature')
         assert.deepEqual(s.used,s.wear.map(w=>w+'%'),name+' tyre wear')
         assert.ok(s.surface.startsWith(s.water?'Water '+s.water+'%':'Dry'),name+' tyre film')
-        assert.equal(s.rotors,road,name+' show only simulated discs')
-        if(road)assert.deepEqual(s.discs,s.brakes.map(n=>n+'°'))
+        assert.equal(s.rotors,true,name+' keep the disc column in place')
+        assert.deepEqual(s.discs,road?s.brakes.map(n=>n+'°'):Array(4).fill('—'))
+        assert.match(s.surface,road?/Wake \d+%$/:/Wake —$/)
       }
       return s
     }

@@ -1,4 +1,5 @@
 const paths={
+  campaign:'M3 19V5l6-2 6 2 6-2v14l-6 2-6-2-6 2Z M9 3v14 M15 5v14',
   garage:'M2 21V8L12 2L22 8V21H2 M6 21V10H18V21 M6 14H18 M6 17H18',
   trophy:'M6 3H18V8Q18 16 12 16Q6 16 6 8Z M6 5H2Q2 12 7 12 M18 5H22Q22 12 17 12 M12 16V21M7 21H17',
   audio:'M3 9H7L12 5V19L7 15H3Z M16 8Q20 12 16 16 M19 5Q26 12 19 19',
@@ -32,7 +33,11 @@ export function buttonLabel(button,name,art,value){
     arrows.append(value);
   }
   arrows.insertAdjacentHTML('beforeend',icon('next'));
-  button.append(name,arrows);
+  // Keep the same stationary target and moving label when regenerating a row.
+  const label=document.createElement('span');
+  label.className='menuLabel';
+  label.textContent=name;
+  button.append(label,arrows);
 }
 
 export function clickOption(item,target){

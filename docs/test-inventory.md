@@ -25,7 +25,7 @@ Every row runs in `npm test` locally and in the **regression** job of Security C
 | Conflicting bindings, diagonal jitter, repeated Select after reconnect or regaining focus or a menu showing the wrong event, field or weather | [controls](../tests/controls.mjs), [gamepads](../tests/gamepads.mjs), [paddock-unit](../tests/paddock-unit.mjs) |
 | A stale image, camera jump, second car or leaked Garage model during rapid changes | [menu-continuity](../tests/menu-continuity.mjs), [preview-images](../tests/preview-images.mjs), [preview-poses](../tests/preview-poses.mjs), [garage](../tests/garage.mjs) |
 | Late crossings change penalties, final order or the frozen race | [late-results](../tests/late-results.mjs) |
-| Banked flight loses pitch or yaw response, recovery or approach override | [banked-flight](../tests/banked-flight.mjs) |
+| Banked pitch or yaw, Canyon line sensitivity, gate recovery heading, pilot trim or approach override regresses | [banked-flight](../tests/banked-flight.mjs) |
 | Returning to circuit selection shows the wrong vehicle or folded wings | [preview-return](../tests/preview-return.mjs) |
 | Held arrows, remapped controls or shifts cross into a new role | [pilot-arrows](../tests/pilot-arrows.mjs) |
 | Display conversion changes a limit or alters speed and record data | [speed-units](../tests/speed-units.mjs) |
@@ -39,19 +39,24 @@ Every row runs in `npm test` locally and in the **regression** job of Security C
 | A held turn blocked by lane guidance, overbraking, barrier gains, bad glances, pair impulses, squeezes, pileups or unsafe recoveries | [handling](../tests/handling.mjs), [contact](../tests/contact.mjs), [sport10](../tests/sport10.mjs), [spin-recovery](../tests/spin-recovery.mjs) |
 | Draft, overtakes, DRS, hybrid energy, wing damage, traffic at pit entry, service, warnings and time penalties | [racecraft](../tests/racecraft.mjs), [damage](../tests/damage.mjs), [stewards](../tests/stewards.mjs) |
 | Practice and qualifying eligibility, wrong grid or season, interrupted Tour scoring and standings | [weekend](../tests/weekend.mjs), [championship](../tests/championship.mjs), [world-tour](../tests/world-tour.mjs) |
+| First Drive, mountain duel, legal losses, rematches, free driving and independent campaign saves | [campaign](../tests/campaign.mjs) |
+| Cockpit controls lose a glove, obscure the dial or move at the wrong time during launch, recovery, reverse, replay or reduced motion | [cockpit-transform](../tests/cockpit-transform.mjs) |
+| Side warning drops beside a rival, follows the wrong car or persists across a change of view, reversal or pit stop | [road proximity](../tests/road-proximity.mjs) |
+| Recovering rivals and control of the pit exit during service | [rival recovery](../tests/rival-recovery.mjs), [service bay](../tests/service-bay.mjs) |
 | Rear brake and rain lamps, loaded shifts and recorded exhaust timing on pavement and through transformations | [rear-signals](../tests/rear-signals.mjs) |
 | Racing line scope, tyre grip, legal entry and exit, braking cues, lap seam and record integrity | [practice-line](../tests/practice-line.mjs) |
-| Time trial sector totals, stale ghosts, setup changes on the crossing step, weather comparisons or unbounded history | [lab](../tests/lab.mjs) |
+| Time trial sector totals, sampled losses through the last 120 m, stale ghosts, setup changes on the crossing step, weather comparisons or unbounded history | [lab](../tests/lab.mjs) |
+| Venue timing, route eligibility and record separation | [trial-circuits](../tests/trial-circuits.mjs) |
 | Canyon flying laps, recovery, split rounding and assistance or storage isolation | [trial-pilot](../tests/trial-pilot.mjs) |
-| Gearbox, braking, tyre or steering choices change at launch or touchdown, a rejected shift disappears on replay, or pavement contact breaks on a special course | [transform-driving](../tests/transform-driving.mjs), [special-reverse](../tests/special-reverse.mjs), [pavement](../tests/pavement.mjs) |
+| A safe manual gear is lost or an unsafe ratio retained at contact speed after a clean flight or retry, braking, tyre or steering choices change at launch or touchdown, a rejected shift disappears on replay, or pavement contact breaks on a special course | [transform-driving](../tests/transform-driving.mjs), [special-reverse](../tests/special-reverse.mjs), [pavement](../tests/pavement.mjs) |
 | Ridge grades, field lines and two-wide passes, or a new Canyon time replaces an original result | [canyon-driving](../tests/canyon-driving.mjs), [canyon-records](../tests/canyon-records.mjs) |
-| A gate, landing mark, approach cue or retry on Canyon or Frostfjord is wrong, or a rival blocks recovery | [canyon](../tests/canyon.mjs), [aero15](../tests/aero15.mjs), [landing-guidance](../tests/landing-guidance.mjs), [flight-retry](../tests/flight-retry.mjs) |
+| A gate, landing mark, approach cue or retry on Canyon or Frostfjord is wrong, or a rival blocks recovery or Resume changes the selected gear after a saved gate | [canyon](../tests/canyon.mjs), [aero15](../tests/aero15.mjs), [landing-guidance](../tests/landing-guidance.mjs), [flight-retry](../tests/flight-retry.mjs) |
 | A ring or bank is out of place, a sign is hidden, or a new Earthrise finish overwrites an earlier time or Tour result | [orbit-geometry](../tests/orbit-geometry.mjs), [orbit-art](../tests/orbit-art.mjs), [orbit-records](../tests/orbit-records.mjs) |
-| Earthrise grid tilt, finish seam, coasting, drifting or unreachable rival pace | [grid-orbit](../tests/grid-orbit.mjs), [orbit-finish](../tests/orbit-finish.mjs), [orbit](../tests/orbit.mjs), [orbit-steering](../tests/orbit-steering.mjs), [orbit-pace](../tests/orbit-pace.mjs) |
+| Hidden cockpit mirrors, Earthrise grid tilt, finish seam, coasting, drifting or unreachable rival pace | [grid-orbit](../tests/grid-orbit.mjs), [orbit-finish](../tests/orbit-finish.mjs), [orbit](../tests/orbit.mjs), [orbit-steering](../tests/orbit-steering.mjs), [orbit-pace](../tests/orbit-pace.mjs) |
 | Wrong docking speed, retry, guidance or recovery in traffic | [orbit-guidance](../tests/orbit-guidance.mjs), [orbit-retry](../tests/orbit-retry.mjs) |
 | Narrows bends, channel gates, course maps, wheel cues, records and ghost timing | [dive-geometry](../tests/dive-geometry.mjs), [narrows-map](../tests/narrows-map.mjs), [sound](../tests/sound.mjs), [dive-records](../tests/dive-records.mjs) |
 | Borealis slipways, fork choice, jet thrust, hydrodynamics, recovery or reverse | [dive](../tests/dive.mjs), [dive-race](../tests/dive-race.mjs), [abyss](../tests/abyss.mjs), [dive-reverse](../tests/dive-reverse.mjs) |
-| Replay wrap, seek, teleport, gear, jet timing, moving parts or recorded result changes | [film](../tests/film.mjs), [flight-replay](../tests/flight-replay.mjs), [orbit-replay](../tests/orbit-replay.mjs), [dive-replay](../tests/dive-replay.mjs) |
+| Last airborne pose, landing, replay wrap, seek, teleport, gear, jet timing, moving parts or recorded result changes | [film](../tests/film.mjs), [flight-replay](../tests/flight-replay.mjs), [orbit-replay](../tests/orbit-replay.mjs), [dive-replay](../tests/dive-replay.mjs) |
 | Driving and replay cameras confused, look changes control, a cut obscures the car or photo focus drifts | [event-camera](../tests/event-camera.mjs), [free-look](../tests/free-look.mjs), [replay-camera](../tests/replay-camera.mjs), [photo](../tests/photo.mjs) |
 | Effects, radio, replay music, muted scenes or rumble behave at the wrong time | [audio](../tests/audio.mjs), [music](../tests/music.mjs), [tactile](../tests/tactile.mjs), [deployment](../tests/deployment.mjs) |
 | Wrong wheel units, car, service pose, linkage, glove or canopy position | [chassis](../tests/chassis.mjs), [mechanisms39](../tests/mechanisms39.mjs), [gloves](../tests/gloves.mjs), [canopy](../tests/canopy.mjs), [cabin](../tests/cabin.mjs), [pressure-shell](../tests/pressure-shell.mjs) |
@@ -59,6 +64,7 @@ Every row runs in `npm test` locally and in the **regression** job of Security C
 | Terrain interferes with a route, sky or foliage flickers, lighting or traffic fails to rewind | [terrain29](../tests/terrain29.mjs), [roadside](../tests/roadside.mjs), [coverage](../tests/coverage.mjs), [living](../tests/living.mjs), [materials22](../tests/materials22.mjs) |
 | Missing atlas, discontinuous eclipse, starfield, jets or orbital hardware | [orbit25](../tests/orbit25.mjs), [orbit29](../tests/orbit29.mjs) |
 | Shadow or optical resources grow across preset changes, reproject incorrectly or leak on exit | [cascades](../tests/cascades.mjs), [optics](../tests/optics.mjs) |
+| Benchmark voice retirement and public graphics tiers | [benchmark-audio](../tests/benchmark-audio.mjs), [neutral-presets](../tests/neutral-presets.mjs) |
 | A stalled performance test, timer leak, poor preset advice, incorrect CSV or lost race state | [lap-test](../tests/lap-test.mjs), [telemetry](../tests/telemetry.mjs), [alpha](../tests/alpha.mjs), [refinement](../tests/refinement.mjs) |
 | Wheel calibration, consent, focus, disconnect, helper identity and desktop navigation restrictions | [wheelInput](../tests/wheelInput.mjs), [driving-wheel](../tests/driving-wheel.mjs), [wheel-bridge](../tests/wheel-bridge.mjs), [desktop-policy](../tests/desktop-policy.mjs) |
 | Audit, CodeQL, release evidence or download verification accepts an incomplete or mismatched result | [security-automation](../tests/security-automation.mjs) |
@@ -85,8 +91,10 @@ These switches add cases that do **not** run in plain `npm test`. Set them only 
 | Risk | Local command | Where | Modules |
 | --- | --- | --- | --- |
 | Opening playback, skip, first frame, held input, series, offset grid, resize or context loss | `node tests/opening-browser.mjs` | Package | [opening-browser](../tests/opening-browser.mjs) |
+| Private comparison only. Two official results, standing and rolling practice, reconnect without a launch, session-only saves and returning drivers | `node tests/campaign-play.mjs` | Local sandboxed browser after `node build.mjs --first-five`. Simulated inputs and road renderer fixture. | [campaign-play](../tests/campaign-play.mjs) |
 | Grid prompt, lights, tones, sealed cabin levels, pause or restart diverge from the countdown clock | `node tests/countdown-play.mjs` | Package | [countdown-play](../tests/countdown-play.mjs) |
 | A held input abandons an unfinished race, Stay loses the paused selection, or cancelling changes time, wheel force, grid or points | `npm run test:menu` | Package runs `node tests/leave-race.mjs` | [leave-race](../tests/leave-race.mjs) |
+| Circuit labels, controls or hints clip or overlap when browsing and confirming at narrow sizes | `node tests/picker-trial-play.mjs` | Offline Chromium after build | [picker-trial-play](../tests/picker-trial-play.mjs) |
 | Clipped controls, moving arrow targets, preset cycles, applied and saved graphics, focus, held inputs, menu sound or unwanted motion | `npm run test:menu` | Package runs individual files. Gamepad runs through `bash scripts/cloud-setup.sh --check` | [menu-layout](../tests/menu-layout.mjs), [menu-pointer](../tests/menu-pointer.mjs), [gamepad-menu](../tests/gamepad-menu.mjs), [motion-preference](../tests/motion-preference.mjs) |
 | Shipped HTML fails to load, live grid stalls or weather and Garage changes never draw | `npm run test:menu` | Package runs `WIDTH=960 SCALE=.7 node tests/menu-live.mjs` | [menu-live](../tests/menu-live.mjs) |
 | Preview and grid differ, unused preview programs are freed too soon, stale scene retained or failed image displaces current selection | `npm run test:preview` | Package. Controlled grid starts plus real WebGL selector on Low and Ultra+ | [preview-grid](../tests/preview-grid.mjs), [preview-play](../tests/preview-play.mjs) |
@@ -102,12 +110,15 @@ These switches add cases that do **not** run in plain `npm test`. Set them only 
 | Missing rival times or stale results after film, replay or rematch | `npm run test:late-results` | Local browser | [late-results-play](../tests/late-results-play.mjs) |
 | Broken fields, standings, landings, map or rematches across 38 grids | `npm run test:field` | Package. Node and browser, `FIELD_REPORT=1` adds diagnostics | [field-race](../tests/field-race.mjs), [field-landings](../tests/field-landings.mjs), [field-play](../tests/field-play.mjs) |
 | Incorrect guidance, records, transitions, replays or manual gear return on four special courses | `npm run test:flight` | Package | [flight-play](../tests/flight-play.mjs) |
+| Seven Solo previews, both setup paths, pause Controls, return focus and held Select, quick launch, focus, last start and cold shared driver decisions via three race paths | `npm run test:trial-menu` | Local browser | [trial-menu-play](../tests/trial-menu-play.mjs) |
+| All transforming trials, setup, HUD, laps, replay, retry, Controls and direct results exits | `npm run test:trial-circuits` | Local browser | [trial-circuits-play](../tests/trial-circuits-play.mjs) |
 | Ridge trial navigation, records, split comparisons and road Inspect maps | `npm run test:trial-pilot` | Local | [trial-pilot-play](../tests/trial-pilot-play.mjs) |
 | Standalone road to Ridge trial, version and setup return | `npm run test:combined` | Local browser | [combined-play](../tests/combined-play.mjs) |
 | Calendar, scoring, restore or archive failures | `npm run test:season` | Package | [season-play](../tests/season-play.mjs) |
 | Lost Tour progress, wrong record or player settings | `npm run test:world` | Package | [world-tour-play](../tests/world-tour-play.mjs) |
 | Weekend weather, pit calls, tyre choice or repairs | `node tests/strategy-play.mjs` | Package | [strategy-play](../tests/strategy-play.mjs) |
 | Two timed laps compared against the wrong setup or ghost | `node tests/lab-play.mjs` | Package | [lab-play](../tests/lab-play.mjs) |
+| Sound during circuit loads, cancellation and repeat | `npm run test:benchmark-audio` | Local browser | [benchmark-audio-play](../tests/benchmark-audio-play.mjs) |
 | Performance test menus, CSV, preset and binding changes corrupt race settings | `node tests/tour.mjs` | Package | [tour](../tests/tour.mjs) |
 | Offline race, settings, replay and time trial | `npm run test:play` | Local | [play](../tests/play.mjs) |
 | Distribution loses car edits, pit request, weekend, time trial or Cup | `node tests/paddock.mjs` | Local | [paddock](../tests/paddock.mjs) |
@@ -160,8 +171,8 @@ For extended selector stress run `WIDTH=960 STRESS_WIDTH=384 CYCLES=50 node test
 
 | Risk | Local command | Where | Modules |
 | --- | --- | --- | --- |
-| Unexpected ZIP content, unsafe Electron settings, changed ASAR or wheel helper | `node tests/package.mjs` after `npm run package` | Package, with explicit ZIP path | [package](../tests/package.mjs) |
-| Wrong game, browser-only features, unreachable Garage, overlapping Enter and Space launching a race, broken Stay or Leave actions or lost settings in the actual Windows build | `node tests/windows.mjs` on Windows after extraction into `windows-check` | Windows | [windows](../tests/windows.mjs) |
+| Stale PLAY.txt edition, unexpected ZIP content, unsafe Electron settings, changed ASAR or wheel helper | `node tests/package.mjs` after `npm run package` | Package, with explicit ZIP path | [package](../tests/package.mjs) |
+| Wrong game or exact title version, browser-only features, unreachable Garage, overlapping Enter and Space launching a race, broken Stay or Leave actions or lost settings in the actual Windows build | `node tests/windows.mjs` on Windows after extraction into `windows-check` | Windows | [windows](../tests/windows.mjs) |
 | Linux Electron, fullscreen, start, skip or pause fails | `node tests/desktop.mjs` | Local with matching `runtime/linux/electron` and `dist/app.asar` | [desktop](../tests/desktop.mjs) |
 | Performance test cannot complete, display results or return Home | `node tests/benchmark.mjs` | Local, same Linux Electron prerequisites | [benchmark](../tests/benchmark.mjs) |
 
@@ -180,11 +191,14 @@ These helpers are imported by their callers. Running a helper alone does not exe
 
 ### Menu regression checks
 
+- The leave-race journey imports the [Garage records fixture](../tests/garage-records.mjs) and [qualifying fixture](../tests/qualifying-journey.mjs) to exercise real timing beams, ghosts and saved grids.
+
 - Run `node tests/menu-pointer.mjs` for stationary clicks on both preset arrows at 800 × 540, 1280 × 720, 1680 × 720 and 2560 × 1440. It also holds a press across a one-pixel resize, checks other changing labels and sweeps through the new Stay and Leave actions.
 - In the same pointer test, sweep each way 20 times. Direct movement between circuits must update every preview, even with one pixel of jitter. Diagonal moves from Col du Vent to Garage must preserve that circuit over 3, 4, 6, 8, 12 or 36 pointer steps. Ten presses held across Browse and Ready at each size must leave the new screen unchanged. Scroll past the last circuit with the mouse button held, release on that row and check that Garage still has focus. Scroll again in Ready and check that Start stays focused. Check Race again from results.
 - Run `node tests/menu-layout.mjs` and inspect Garage below Borealis Sound. The preview should keep the circuit name and conditions with no check mark. Press Up to return to that preview or Down again to wrap. The picker case in `npm run quick:menu` checks both arrow keys and W/S. In `npm run test:preview`, the grid test checks Garage changes in both phases, the next race and the shortcut on relaunch. The live selector includes the Garage stop and all seven circuit changes per cycle.
 - Hold Down past Borealis Sound. Focus should stop at Garage until a new press, even on the diagonal. Reconnect with A held, then release it. Check that it takes a new press to enter Garage. Hold A while confirming with Enter and reverse the order. Releasing only one control and clicking Start must leave you in Ready. Repeat once with Enter and Space. Try both controller layouts, two pads together, a disconnect, and focus loss with Select held. Test a click and a complete Enter tap between polls. Each must leave Start waiting for a fresh press. On both layouts in Manual, repeat the overlaps at Start and Resume. Check that the opening plays and first gear holds. Fresh A and B presses must still change gear. Release B and press Start between polls, then reverse the order. Leave replay with B held, open Camera & seat and press Escape twice to return to Pause.
-- Run `node tests/gamepad-menu.mjs` for simulated D-pad and stick input, keys, holds, reversal, diagonal motion, switching away and back with buttons held, restored focus and silent navigation. Compare the applied graphics budget and save during pause and after reloading, including an upgraded profile.
+- Run `node tests/gamepad-menu.mjs` for held input on connection, release and a fresh one-frame step, simulated D-pad and stick input, keys, holds, reversal, diagonal motion, switching away and back with buttons held, restored focus and silent navigation. Compare the applied graphics budget and save during pause and after reloading, including an upgraded profile.
+- The same gamepad journey also enables the private studio opening in a fresh profile. It checks both orders of a mirrored controller and key press, a held key through the natural ending and the next fresh Campaign launch.
 - Run `node tests/leave-race.mjs` for the two pause menus. Use `npm run test:season` and `npm run test:world` to check saved results and nested navigation between standings and individual rounds. Check completed results and benchmark cancellation return directly.
 
 ### Renderer checks

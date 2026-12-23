@@ -1,3 +1,4 @@
+import {roadGrid} from './combined-play.mjs';
 // Run from the repository root with CHROME pointing at a Chromium executable.
 // Replace only the two renderers and RAF scheduling. The original menus,
 // event, fixed-step physics, replay, controls and storage run in Chromium.
@@ -244,9 +245,9 @@ try{
     localStorage.clear();
     localStorage.setItem('riviera-08',JSON.stringify({settings:{wet:false,films:false,radio:true,volume:0}}));
   });
-  const setup=async()=>{
+  const setup=async(trial=false)=>{
     await page.reload();await mode('home');
-    await click('Race');await click('Port Azur');await click('Race setup');
+    await click('Race');await click('Port Azur');await roadGrid(page,click,trial);
   };
   await setup();
   assert.match(await text('#choices'),/Pit stopsOn/);
@@ -326,7 +327,8 @@ try{
   await click('Start race');await guide('azur','race',false,'Off',0);
   console.log('Checked racing line selection, solo grids, restart, replay, relaunch and championship');
   for(const qualifying of [false,true])for(const release of [false,true]){
-    await setup();
+    // Practice, qualifying and championship leave the standalone trial intact.
+    await setup(!qualifying&&!release);
     if(qualifying)await click('Sessions');
     await click(qualifying?'Qualifying':'Grand Prix');await mode('drive');
     const {settings}=await advance(.01);

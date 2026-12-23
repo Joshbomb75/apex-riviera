@@ -1,4 +1,5 @@
 import * as course from './course.js'
+import {guideStation} from '../flight/grid.js'
 import {pilotKeys} from '../keyboard.js'
 import {cabinState} from '../cabin.js'
 import {approachCue} from '../flight/approach.js'
@@ -13,9 +14,12 @@ const signed=n=>Math.abs(n)<.05?'0.0':(n>0?'+':'')+n.toFixed(1)
 
 export function diveHud(settings){
   const {start,showReplay,hide,cue,speed,views,detail:depth,hud}=eventHud('dive',settings,course)
+  const branch=document.createElement('strong')
+  cue.insertBefore(branch,cue.lastElementChild)
+  branch.hidden=true
   function drive(r,view,hidden,pad,key,camera,wheel){
     if(!start(r,view,hidden,pad,key,wheel))return
-    const p=r.player,s=distance(p.s),deep=(p.route||p.selection)===2
+    const p=r.player,s=guideStation(r,distance),deep=(p.route||p.selection)===2
     const seal=cabinState(p.canopy,s>=waterOut)
     depth.classList.toggle('locking',p.canopy>0&&p.canopy<.985)
     const inWater=s>=waterIn&&s<waterOut
@@ -31,7 +35,7 @@ export function diveHud(settings){
     const traffic=r.cars.filter(c=>c!==p&&c.air&&distance(c.s-p.s)>0&&distance(c.s-p.s)<105)
     const mode=p.air&&s<merge?(deep?'Current Channel':'Ice Slot'):assist
     hud.style.setProperty('--info',deep&&p.air?'#ffbb69':'#77ffed')
-    let label=mode,text='',warn=false
+    let label=mode,text='',choice='',warn=false
     const reverse=p.ghost>0&&r.message?null:waterReverseCue(p)??reverseCue(r)
     if(reverse){
       label=reverse.label;text=reverse.guide;warn=!!reverse.warn
@@ -61,7 +65,11 @@ export function diveHud(settings){
         warn=!!target.pitch
       }else if(!p.gates&&s<split){
         const blocked=traffic.some(c=>c.route===1)
-        label=blocked&&!deep?'Traffic in Ice Slot':'Split   /   '+m(split-s)
+        // Assisted requests persist after release. The last row always
+        // offers the other route until Gate 1 commits this one.
+        choice=mode
+        const state=blocked&&!deep?'Traffic in Ice Slot':p.selection?'Selected':'Default'
+        label=state+'   /   '+m(split-s)
         text=deep?up+'  for Ice Slot':down+'  for Current Channel'
       }else if(gate){
         const closing=gate.s===merge&&merge-s<125&&traffic.some(c=>c.route!==p.route&&distance(c.s-p.s)<22)
@@ -83,6 +91,8 @@ export function diveHud(settings){
     const final=!reverse&&approachCue(r,s,gates,landing,text)
     cue.classList.toggle('final',!!final)
     if(final){label=final.label;text=final.guide;warn=final.warn}
+    branch.hidden=!choice
+    put(branch,choice)
     put(cue.firstElementChild,label)
     put(cue.lastElementChild,text)
     cue.classList.toggle('warn',warn)

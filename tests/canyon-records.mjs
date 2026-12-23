@@ -14,6 +14,55 @@ const memory=()=>({getItem(k){return this[k]??null},setItem(k,v){this[k]=v}})
 const open=db=>eventSave(false,false,db)
 const timed={course:'canyon',wet:false,cars:5,assist:true,laps:1,approach:'manual'}
 
+test('standing starts keep separate bests on all four courses and preserve earlier results',()=>{
+  const db=memory()
+  for(const course of ['canyon','fjord','orbit','dive']){
+    const race={...timed,course}
+    const field=course==='orbit'?'earthrise':course==='dive'?'borealis':'flight'
+    const old=new Map()
+    for(const version of field==='flight'?[1,2,3]:[1]){
+      const layout=field+'-grid-'+version
+      const slot='riviera-'+layout
+      old.set(slot,JSON.stringify({layout,records:{[eventKey(race)]:45}}))
+      db.setItem(slot,old.get(slot))
+    }
+    const game=standing=>eventSave(course==='orbit',course==='dive',db,standing)
+    const previous=game(false)
+    assert.ok(previous.improve(race,48))
+    assert.ok(previous.save())
+    const grid=game(true)
+    assert.equal(grid.best(race),undefined)
+    assert.ok(grid.improve(race,51))
+    assert.ok(grid.save())
+    assert.equal(game(true).best(race),51)
+    assert.equal(game(false).best(race),48)
+    const stale=game(true),fast=game(true)
+    assert.ok(stale.improve(race,50))
+    assert.ok(fast.improve(race,49))
+    assert.ok(fast.save()&&stale.save())
+    assert.equal(game(true).best(race),49)
+    assert.equal(game(false).best(race),48)
+    for(const [slot,value] of old)assert.equal(db.getItem(slot),value)
+  }
+  const shared=eventSave(false,false,db,true)
+  assert.equal(shared.best(timed),49)
+  assert.equal(shared.best({...timed,course:'fjord'}),49)
+  assert.ok(shared.improve(timed,47))
+  assert.ok(shared.save())
+  assert.equal(eventSave(false,false,db,true).best({...timed,course:'fjord'}),49)
+  // Losing access to the new table cannot make an old time eligible.
+  const denied={getItem:key=>db.getItem(key),setItem(k,v){
+    if(k.includes('-grid-'))throw Error('Unavailable')
+    db.setItem(k,v)
+  }}
+  const local=eventSave(false,false,denied,true)
+  assert.ok(local.improve(timed,46))
+  assert.ok(local.save()&&local.pending)
+  assert.equal(local.best(timed),46)
+  assert.equal(eventSave(false,false,db,true).best(timed),47)
+  assert.equal(open(db).best(timed),48)
+})
+
 test('Each ridge field, distance, weather and guidance class gets a fresh best beside the original and Frostfjord',()=>{
   const db=memory(),classes=[],records={}
   for(const wet of [false,true])for(const cars of [1,2,3,4,5])for(const laps of [1,3])

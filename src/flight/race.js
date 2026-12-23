@@ -42,6 +42,7 @@ function car(id) {
     gear:1,exhaust:false,manual:false,shiftDenied:0,reverseReady:false,limiter:false,stopReverse:false, rpm:.26, ride:0, shock:0, slip:0, latG:0, longG:0, impact:0,impactSide:0,scrape:0,
     air:false, deploy:0, gates:0, stall:false, vertical:0, alpha:0,
     load:0,flex:0,flexRate:0,aileron:0,contactTime:-10,sink:0,
+    landingPitch:0,landingBank:0,landingAlpha:0,
     climb:0, ghost:0, wake:0, wind:0, resets:0, finishTime:null, lap:1, aided:false
   }
 }
@@ -252,6 +253,7 @@ export class CanyonRace {
     resetTyres(d)
     if(saved){
       resetTransmission(d)
+      d.manual=c.manual
       d.gear=c.gear
       d.rpm=c.rpm
       reason??=c.gates===gates.length?'Retrying landing':'Retrying gate '+(1+c.gates)
@@ -403,7 +405,9 @@ export class CanyonRace {
       return
     }
     clearGround(this,c)
+    if(c===this.player)this.manualLaunch=c.manual
     c.air = true
+    c.landingPitch=c.landingBank=c.landingAlpha=0
     c.y = lip(0)
     c.deploy = 1
     c.gates = 0
@@ -429,6 +433,10 @@ export class CanyonRace {
     c.y = 0
     const aft=clamp(c.pitch*7,-.3,.3)
     c.contactTime=this.time
+    // Visual attitude at the instant of contact, before the road solver takes over.
+    c.landingPitch=c.pitch
+    c.landingBank=c.bank
+    c.landingAlpha=c.alpha
     c.sink=max(0,-c.vertical)
     c.impact = clamp(-c.vertical/9)
     c.speed *= cos(c.climb)*(1-.065*c.impact*c.impact)
@@ -442,7 +450,7 @@ export class CanyonRace {
     clearGround(this,c)
     d.wall=wall(c,this.route.width)
     resetTyres(d)
-    engageGround(c,d)
+    engageGround(c,d,this.manualLaunch)
     prepareRide(d)
     // Wheel contact absorbs most of the sink speed. The remaining impulse
     // excites the four dampers, producing a compression and rebound.

@@ -18,6 +18,11 @@
 #diveClock b{font:700 1.68rem/1.29 var(--reg);font-variant-numeric:tabular-nums}
 #diveHUD #diveCue{left:50%;transform:translateX(-50%);width:fit-content;min-width:13rem;max-width:36vw;text-align:center;text-wrap:balance}
 #diveCue b{font-size:1.44rem;letter-spacing:.03em}
+#diveCue strong:not([hidden]){display:block;font-size:1.65rem;line-height:1.11;letter-spacing:.015em}
+#diveHUD #diveCue strong:not([hidden])+b{
+  display:block;margin-top:.23rem;color:#d0e5f6;
+  font:700 1rem/1.13 var(--reg);letter-spacing:.03em
+}
 #diveHUD #diveCue.warn{border-color:#ffad67}
 #diveHUD #diveCue.warn b{color:#ffc588}
 #diveDepth,#diveSpeed{bottom:5.8vh}

@@ -1,5 +1,6 @@
 // Real menus, input, clock, shared film dispatch, timing, HUD and audio.
 // HUD fixture replaces only 3D. Inspect the actual renders separately.
+import {roadGrid} from './combined-play.mjs';
 import {leaveFromPause} from './pause-exit.mjs';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright-core';
@@ -11,6 +12,25 @@ import {bindings} from '../src/keyboard.js';
 import {drivingView} from '../src/flight/camera.js';
 
 const html=await hudGame(`
+// Record hidden draws on the chosen road scene. A stale menu or a
+// temporary camera choice must never replace the player's grid view.
+let drawn;
+window.covered=[];
+Object.defineProperty(window,'drawnView',{get:()=>drawn,set(view){
+  drawn=view;
+  if(window.calls&&['film','drive','sky'].includes(mode))window.calls.push([mode,view]);
+  if(!el('loading').hidden&&session&&window.roadFrame===session.race)
+    window.covered.push([g.track.id,view,settings.view,session.race.time,window.drawnMenu]);
+}});
+window.launch=()=>[recent.last,session.track.id,session.stage,session.totalLaps];
+window.bankLap=()=>{
+  // Drive the normal clock and save paths with the existing benchmark inputs.
+  const bot=new Benchmark(),tick=session.tick;
+  session.tick=function(input,audio){tick.call(this,{...bot.control(this),setup:settings},audio)};
+  for(let i=0;i<900&&!session.completedLaps;i++)window.advance(.125);
+  session.tick=tick;
+  return session.lapValid;
+};
 window.readGrid=()=>{
   const r=flight.active?window.gridRace:session?.race;
   const {throttle,brake,shift:gearChange,wheel:usingWheel}=controls();
@@ -64,8 +84,11 @@ try{
   const tick=(frames=1,hz=60,watch=false)=>page.evaluate(args=>window.simulate(...args),[frames,hz,watch]);
   const pad=(...buttons)=>page.evaluate(b=>window.padButtons=b,buttons);
   const paddle=(...buttons)=>page.evaluate(b=>window.wheelButtons=b,buttons);
-  async function home(road){
+  const pauseLabel=async expected=>assert.ok(
+    (await page.textContent('#subtitle')).replace(/\s+/g,' ').startsWith(expected+' / '),expected);
+  async function home(road,label){
     await back();
+    if(label)await pauseLabel(label);
     if(road)await leaveFromPause(page,click,'Main menu');
     else{
       await leaveFromPause(page,click,'Leave race');await mode('hangar');
@@ -108,11 +131,14 @@ try{
         // Setup returns focus to its button. Move back to Start.
         await press('ArrowLeft');
       }
+      // Inspect each draw, including the outgoing cut and seated grid.
+      await page.evaluate(()=>{window.calls=[]});
       // The press that starts a race cannot also skip its film.
       await page.keyboard.down('Enter');
       await mode('film');
       const initial=await read();
       frozen(initial,road,name);
+      assert.match(initial.sub,/^Grand Prix\s+\//);
       assert.equal(initial.title,name);
       assert.equal(initial.drawn,-1);
       assert.equal(initial.ids.length,road?7:5);
@@ -133,6 +159,12 @@ try{
       assert.equal(states.at(-1).plates,0);
       assert.equal(states.at(-1).caption,0);
       playable(last,road);
+      const calls=await page.evaluate(()=>window.calls);
+      assert.deepEqual(calls[0],['film',-1]);
+      const seated=calls.findIndex(([,view])=>view!==-1);
+      assert.ok(seated>0&&seated<calls.length-1);
+      for(const [i,call] of calls.entries())
+        assert.deepEqual(call,[i===calls.length-1?live:'film',i<seated?-1:last.drawn],name);
       assert.deepEqual(last.grid,initial.grid);
       assert.equal(last.controls.throttle,1);
       const go=await tick((road?5:4)*hz,hz);
@@ -232,13 +264,14 @@ try{
     await seed({view},{},{[tourKey]:tour});
     await click('Series');await click('World Tour');await click('Start round');await mode('film');
     const start=await read();
-    frozen(start,road,name);assert.equal(start.title,name);assert.equal(start.ids.length,5);
+    frozen(start,road,name);assert.equal(start.title,name);
+    assert.match(start.sub,/^World Tour\s+\//);assert.equal(start.ids.length,5);
     const late=await tick(108,30);
     assert.equal(late.plates,1);
     assert.equal(late.drawn,road?view:drivingView(view));
     await press('Enter');
     playable(await read(),road);
-    await back();await leaveFromPause(page,click,'World Tour');await mode('worldTour');
+    await back();await pauseLabel('World Tour');await leaveFromPause(page,click,'World Tour');await mode('worldTour');
     const persisted=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).results,tourKey);
     assert.deepEqual(persisted,tour.results);
     tour.results.push({course,assist:road?null:true,order:[0,1,2,3,4],times:[109,110,111,112,113]});
@@ -246,29 +279,38 @@ try{
   console.log('All seven World Tour rounds, late skip during dissolve, exit with previous results intact');
   await seed();
   await click('Series');await click('Riviera Cup');await click('Race Port Azur');await mode('film');
-  frozen(await read(),true,'Riviera Cup');await press('Enter');playable(await read(),true);await home(true);
+  frozen(await read(),true,'Riviera Cup');
+  assert.match((await read()).sub,/^Riviera Cup\s+\//);
+  await press('Enter');playable(await read(),true);await home(true,'Riviera Cup');
   await click('Series');await click('Championship');await click('Start season');
   await click('Race weekend');await click('Start race');await mode('film');
-  frozen(await read(),true,'Championship');await press('Enter');playable(await read(),true);await home(true);
+  frozen(await read(),true,'Championship');
+  assert.match((await read()).sub,/^Championship\s+\//);
+  await press('Enter');playable(await read(),true);await home(true,'Round 1 / Championship');
 
   const time=54.68, {grid}=qualifyingGrid('azur',false,time);
   assert.equal(grid.indexOf(0),1);
   await seed({},{'azur-dry':{grid,time}});
   await setup(names[0]);await click('Race setup');await click('Time trial');await mode('drive');
   assert.equal((await read()).ids.length,1);
-  await home(true);await setup(names[0]);await click('Race setup');await click('Sessions');
+  await home(true);
+  await page.evaluate(observeStarts);
+  await setup(names[0]);await roadGrid(page,click,true);await click('Sessions');
   for(const stage of ['Practice','Qualifying']){
     await click(stage);await mode('drive');
     const state=await read();
     assert.equal(state.ids.length,1);
     if(stage==='Qualifying')assert.equal(state.countdown,0);
     await back();await leaveFromPause(page,click,'Race weekend');
+    assert.deepEqual(await page.evaluate(()=>writes),[]);
   }
   await click('Start race');await mode('film');
+  assert.match((await read()).sub,/^Race weekend\s+\//);
   assert.deepEqual((await read()).grid[0],[40,-2.5]);
   const front=await tick(240);
   playable(front,true);assert.deepEqual(front.grid[0],[40,-2.5]);
-  await home(true);
+  assert.deepEqual(await page.evaluate(()=>writes),[JSON.stringify({course:'azur',trial:false,weekend:true,played:true,road:'azur'})]);
+  await home(true,'Race weekend');
 
   // Physical Space is a menu and film button, independent of the driving
   // action assigned to it. An intentional remapped accelerator may carry.
@@ -295,6 +337,18 @@ try{
     await setup(names[i]);await press('Enter');await mode(i===0?'drive':'sky');
     playable(await read(),i===0);
   }
+  // A saved chase camera must still warm the cockpit before the cover
+  // opens. Loading another venue recreates the renderer and its programs.
+  await seed({films:false,view:3});
+  const boot=[['azur',0,3,0,false],['azur',3,3,0,true]];
+  assert.deepEqual(await page.evaluate(()=>window.covered),boot);
+  await setup(names[1]);await press('Enter');await mode('drive');
+  assert.deepEqual(await page.evaluate(()=>window.covered),[
+    ...boot,['summit',0,3,0,false],['summit',3,3,0,false]
+  ]);
+  const chase=await read();
+  playable(chase,true);
+  assert.equal(chase.view,3);
   // An overloaded device can reach the 125 ms frame clamp. Keep the
   // final view and leave the entire grid clock for the driver there too.
   for(const i of [2,5]){
@@ -313,4 +367,87 @@ try{
   assert.equal((await read()).plates,0);
   console.log('Cup, championship, flying start, trial, practice, P2 weekend, controls, remaps, resize, films off and graphics loss');
   assert.deepEqual(errors,[]);
+  await checkShortcut(browser);
 }finally{await browser.close()}
+
+// Use a separate page so expected renderer faults cannot mask other errors.
+function observeStarts(){
+  window.writes=[];
+  const set=Storage.prototype.setItem;
+  Storage.prototype.setItem=function(k,v){
+    if(k==='riviera-last-race')writes.push(v);
+    return set.call(this,k,v);
+  };
+}
+async function checkShortcut(browser){
+  const page=await browser.newPage({offline:true}),faults=[];
+  page.on('pageerror',e=>faults.push(e.message));
+  page.on('console',m=>{if(m.type()==='error')faults.push(m.text().split('\n')[0])});
+  await page.route('http://localhost/start',r=>r.fulfill({contentType:'text/html',body:html}));
+  await page.addInitScript(observeStarts);
+  const click=s=>page.evaluate(s=>{
+    const b=[...document.querySelectorAll('#choices button:enabled:not([hidden])')].find(b=>b.textContent.startsWith(s));
+    if(!b)throw Error('Missing '+s);
+    b.click();
+  },s);
+  const mode=m=>page.waitForFunction(m=>window.currentMode?.()===m,m);
+  const leave=async()=>{
+    await page.keyboard.press('Escape');await leaveFromPause(page,click,'Main menu');await mode('home');
+  };
+  const select=async name=>{await click('Race');await click(name)};
+  const saved=()=>page.evaluate(()=>({
+    shortcut:localStorage.getItem('riviera-last-race'),writes:[...writes],
+    records:JSON.parse(localStorage.getItem('riviera-08')).records,
+    ghosts:Object.entries(localStorage).filter(([k])=>k.startsWith('riviera-trial-14-'))
+  }));
+  await page.goto('http://localhost/start');await mode('home');
+  await select('Port Azur');await click('Race setup');await click('Conditions');await click('Time trial');await mode('drive');
+  assert.deepEqual(await page.evaluate(()=>bankLap()),[true]);
+  await leave();
+  const reference=await saved();
+  assert.equal(reference.ghosts.length,1);
+  assert.ok(reference.records['azur-dry']>0);
+  assert.deepEqual(reference.writes,[reference.shortcut]);
+
+  await select('Col du Vent');await click('Race setup');await click('Sessions');await mode('weekend');
+  await click('Race distance');await click('Start race');await mode('film');
+  await page.keyboard.press('Enter');await mode('drive');
+  const weekend=await page.evaluate(()=>launch());
+  assert.deepEqual(weekend,[{course:'summit',trial:false,weekend:true,played:true},'summit','race',9]);
+  await leave();
+  const good=await saved();
+  assert.deepEqual(good.writes,[reference.shortcut,good.shortcut]);
+  assert.deepEqual(good.ghosts,reference.ghosts);assert.deepEqual(good.records,reference.records);
+
+  for(const [course,button] of [['Port Azur','Grand Prix'],['Col du Vent','Time trial']]){
+    await select(course);
+    if(course==='Col du Vent')await click('Format'); // weekend → Grand Prix
+    await click('Race setup');
+    await page.evaluate(()=>{
+      Object.defineProperty(window,'drawnLine',{set(){
+        if(['film','drive'].includes(currentMode()))throw Error('Rejected first draw');
+      }});
+    });
+    await click(button);
+    const asyncLoad=course==='Port Azur';
+    if(asyncLoad)await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Unable'));
+    assert.deepEqual(faults.splice(0),[asyncLoad?'Error: Rejected first draw':'Rejected first draw']);
+    assert.deepEqual((await page.evaluate(()=>launch()))[0],weekend[0]);
+    assert.deepEqual(await saved(),good);
+    await page.reload();await mode('home');
+    assert.equal(await page.textContent('#choices button:first-child i'),'Col du Vent');
+    assert.deepEqual(await saved(),{...good,writes:[]});
+    await click('Race');await page.keyboard.press('Enter');
+    assert.match(await page.textContent('#choices button.active'),/^Start race/);
+    await page.keyboard.press('Enter');await mode('film');await page.keyboard.press('Enter');await mode('drive');
+    assert.deepEqual(await page.evaluate(()=>launch()),weekend);
+    await leave();
+    good.writes=[good.shortcut];
+    assert.deepEqual(await saved(),good);
+  }
+  await select('Port Azur');await click('Race setup');await click('Time trial');await mode('drive');
+  assert.deepEqual(await saved(),{...reference,writes:[good.shortcut,reference.shortcut]});
+  assert.deepEqual(faults,[]);
+  console.log('Failed GP and trial kept nine-lap shortcut, real best and ghost across reload and retry');
+  await page.close();
+}

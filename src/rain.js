@@ -115,11 +115,12 @@ function mistTexture(random){
 
 // Use each wheel's contact position, including the yaw of a sliding car.
 // The replay has its own surface snapshot and can be sampled identically.
-function patchWater(surface,c,side,front){
-  if(!surface)return 1;
+function patchWater(surface,c,side,front,loads){
+  const load=loads?.[c.id]?.[(front?0:2)+(side>0?1:0)]??1;
+  if(!surface)return load;
   const x=side*(front?.839:.801),z=front?-1.63:1.855;
   const cs=cos(c.yaw||0),sn=sin(c.yaw||0);
-  return surface.waterAt(c.s-z*cs-x*sn,c.x+x*cs-z*sn);
+  return load*surface.waterAt(c.s-z*cs-x*sn,c.x+x*cs-z*sn);
 }
 
 function spray(group,random) {
@@ -162,7 +163,7 @@ function spray(group,random) {
   const centre=stream('centre'), shape=stream('shape');
   const point = new T.Vector3();
   const jitter = Float32Array.from({length:3072},random);
-  return ({models,race,quality,camera,t,cockpit,behind})=>{
+  return ({models,race,quality,camera,t,cockpit,behind,tyreLoads})=>{
     let count=0;
     const jets=[6,8,15,19][quality], clouds=[10,16,27,35][quality];
     for(let i=0;i<models.length;i++){
@@ -191,7 +192,7 @@ function spray(group,random) {
           const n=diffuse?clouds:front?Math.ceil(jets*.6):jets;
           // The two tyres can straddle standing water and the drying line.
           // Sample the same per-wheel patch used by the handling model.
-          const water=patchWater(race.surface,c,side,front);
+          const water=patchWater(race.surface,c,side,front,tyreLoads);
           const density=water*(.62+.38*Math.sqrt(water));
           if(density<.02)continue;
           const phase=i*197+(side===1?93:0)+lane*37;
@@ -301,7 +302,7 @@ function flecks(group,random){
     return a;
   }
   const emitter=attribute('emitter'),rotation=attribute('rotation'),spray=attribute('spray'),slip=attribute('slip');
-  return ({models,race,quality,camera,t,cockpit,behind})=>{
+  return ({models,race,quality,camera,t,cockpit,behind,tyreLoads})=>{
     time.value=t;
     let n=0;
     if(quality>0)for(let i=0;i<models.length && n<maxCars;i++){
@@ -313,8 +314,8 @@ function flecks(group,random){
       const c=race.cars[i],surface=race.surface;
       slip.setXY(n,sin(c.beta||0),cos(c.beta||0));
       spray.setXYZW(n,
-        patchWater(surface,c,-1,true),patchWater(surface,c,1,true),
-        patchWater(surface,c,-1,false),patchWater(surface,c,1,false));
+        patchWater(surface,c,-1,true,tyreLoads),patchWater(surface,c,1,true,tyreLoads),
+        patchWater(surface,c,-1,false,tyreLoads),patchWater(surface,c,1,false,tyreLoads));
       n++;
     }
     mesh.visible=n!==0;

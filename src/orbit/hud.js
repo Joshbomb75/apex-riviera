@@ -1,4 +1,5 @@
 import {speedText,launchMessage} from '../speed.js'
+import {guideStation} from '../flight/grid.js'
 import * as course from './course.js'
 import {cabinState} from '../cabin.js'
 import {approachCue} from '../flight/approach.js'
@@ -111,7 +112,7 @@ export function orbitHud(settings){
   function drive(r,view,hidden,pad,key,camera,wheel){
     if(!start(r,view,hidden,pad,key,wheel))return
     const message=launchMessage(r.message,launchSpeed,settings)
-    const p=r.player,s=distance(p.s),f=sample(s)
+    const p=r.player,s=guideStation(r,distance),f=sample(s)
     const seal=cabinState(p.canopy,s>=dock)
     vector.classList.toggle('locking',p.canopy>0&&p.canopy<.985)
     const gate=gates[p.gates],air=p.air,approach=air&&!gate

@@ -74,7 +74,13 @@ export function lapLab({panel,settings,back}){
       items.push(['Section',dir=>{
         section=(section+dir+parts.length)%parts.length;
         open();
-      },null,part.name],['Inspect',dir=>move(cursor+10*dir),null,'±10 m']);
+      },null,part.name],['Inspect',dir=>{
+        move(cursor+10*dir);
+        // The scrubber and the four traces may be below the fold on a
+        // short display. Keep the controls fixed when using keys or a pad.
+        const graph=document.getElementById('labReadout').parentElement;
+        graph.scrollIntoView({block:'nearest',inline:'nearest'});
+      },null,'±10 m']);
     }
     switchItem('Ghost','ghost');
     switchItem('Live delta','delta');
@@ -86,6 +92,7 @@ export function lapLab({panel,settings,back}){
     if(pair.last?.mixed||pair.reference?.mixed)notes.push('Setup changed mid-lap. Showing starting values.');
     if(!notes.length&&pair.last)notes.push('Drag or use Inspect. Select a sector or turn with Section.');
     panel('lab','Lap analysis',sub,items,html,notes.join('  '),selected);
+    if(!keep)document.getElementById('extra').scrollTop=0;
     if(pair.last){
       const scrub=document.getElementById('labScrub');
       scrub.onpointerup=scrub.onchange=()=>document.getElementById('choices').children[1].focus({preventScroll:true});

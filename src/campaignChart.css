@@ -1,0 +1,172 @@
+/* Keep the race's own camera, typography, action rows and input footer.
+   The sheet never shifts when a different point on the map is selected. */
+#panel:has(.campaignChart){
+  display:grid;grid-template:1fr auto / 1fr;align-items:center;
+  padding:4.2vh 5% 4.2vh 6.6%;overflow:auto;
+  background:linear-gradient(90deg,#030f1cf7,#061422dd 29%,#0614224d 57%,#06142219),
+    linear-gradient(0deg,#03101ade,transparent 28%,transparent 76%,#04152366);
+  backdrop-filter:none
+}
+#panel:is(.finish,.campaign):has(.campaignChart) .sheet{
+  position:static;transform:none;width:min(35vw,32rem);margin:0
+}
+#panel:has(.campaignChart) #heading{
+  margin:.12rem 0 .86rem;font:italic 700 min(4.8vw,3.55rem)/1 var(--cond);letter-spacing:.01em
+}
+#panel:has(.campaignChart) #subtitle{
+  font:700 max(10px,.87rem)/1.26 var(--reg);letter-spacing:.1em
+}
+#panel:has(.campaignChart) #extra{margin:0;position:static}
+.chartTimes:not(:empty){margin-bottom:1.2rem;font-size:max(12px,1.05rem)}
+.chartTimes .row{line-height:1.95}
+#panel:has(.campaignChart) button{height:max(27px,2.9rem);font-size:max(14px,1.32rem)}
+#panel:has(.campaignChart) button.option{
+  font-family:var(--cond);font-weight:700;font-style:italic;text-transform:uppercase;letter-spacing:.05em
+}
+#panel:has(.campaignChart) button.option i{font-size:max(10px,.86rem);min-width:9em;justify-content:space-between}
+#panel:is(.finish,.campaign):has(.campaignChart) #note{
+  margin-top:.85rem;letter-spacing:.01em;text-transform:none;
+  font:500 max(11px,.98rem)/1.28 var(--reg);height:3lh;min-height:3lh;color:#dee9f2
+}
+#panel:has(.campaignChart) #footer{position:static;gap:1.2rem;pointer-events:none}
+
+.chartBook{
+  position:absolute;top:48%;right:5.5%;width:min(49vw,98vh);margin:0;
+  transform:translateY(-50%);filter:drop-shadow(.2rem .6rem 1.5rem #02111bb0);
+  pointer-events:none
+}
+.chartView{
+  position:relative;overflow:hidden;background:#0d2937;border-top:.16rem solid var(--a)
+}
+.chartGeography{display:block;width:100%;aspect-ratio:760/366;overflow:hidden}
+.chartCamera{transform-origin:50% 50%;transform-box:view-box}
+.campaignChart[data-focus="azur"] .chartCamera{transform:translate(30px,-9px) scale(1.09)}
+.campaignChart[data-focus="summit"] .chartCamera{transform:translate(-30px,8px) scale(1.09)}
+.campaignChart[data-focus="canyon"] .chartCamera{transform:translate(0,13px) scale(1.06)}
+.campaignChart[data-focus="azur"] .chartCamera:has(.chartDetour){transform:translate(13px,-4px) scale(1.045)}
+.campaignChart[data-focus="summit"] .chartCamera:has(.chartDetour){transform:translate(-13px,3px) scale(1.045)}
+:root[data-menu-motion="full"] .chartCamera{transition:transform .32s cubic-bezier(.24,.76,.25,1)}
+.chartPin{fill:#051729a8;stroke:#b4d6d881;stroke-width:1.7}
+.chartLoop{fill:none;stroke:var(--route-ink,#dcebee);stroke-width:9;stroke-linejoin:round}
+.chartGeography text{
+  fill:var(--route-ink,#f1f8fc);stroke:#061b2e;stroke-width:7;stroke-linejoin:round;paint-order:stroke;
+  text-anchor:middle;font:italic 700 34px var(--cond);letter-spacing:1.1px
+}
+.chartMark,.chartReturn{display:none}
+.chartMark{fill:none;stroke:#ffdb8f;stroke-width:3.4;stroke-linecap:round}
+.campaignChart[data-cleared="2"] .chartReturn,
+.campaignChart[data-focus="azur"] .chartPort .chartMark,
+.campaignChart[data-focus="canyon"] .chartCanyon .chartMark,
+.campaignChart[data-focus="summit"] .chartCol .chartMark{display:inline}
+.campaignChart[data-focus="azur"] .chartPort,
+.campaignChart[data-focus="canyon"] .chartCanyon,
+.campaignChart[data-focus="summit"] .chartCol{--route-ink:var(--a)}
+.chartCount{
+  position:absolute;bottom:0;right:0;padding:.43rem 1rem .43rem 1.7rem;
+  clip-path:polygon(.7rem 0,100% 0,100% 100%,0 100%);
+  background:#061729ed;color:white;text-transform:uppercase;letter-spacing:.085em;
+  font:700 max(10px,.84rem)/1.25 var(--reg);font-variant-numeric:tabular-nums
+}
+/* A graphite margin and pencil on the slip passed between drivers. */
+.chartNote{
+  display:flex;align-items:center;gap:1.1rem;padding:1rem 1.8rem 1.2rem 1.2rem;
+  color:#132c3c;background:repeating-linear-gradient(0deg,transparent 0 calc(1.48rem - 1px),#526c7d18 calc(1.48rem - 1px) 1.48rem),
+    linear-gradient(112deg,#e1dcc9,#fffaea 45%,#f3efde 83%,#e4dece);
+  clip-path:polygon(0 0,100% 0,100% calc(100% - 1.3rem),calc(100% - 1.3rem) 100%,0 100%);
+  font:500 max(13px,1.12rem)/1.28 var(--reg);overflow-wrap:anywhere
+}
+.chartNote:has(span:empty),.chartNote b:empty,.chartStatus:empty{display:none}
+.chartNote svg{width:2.1rem;flex:none;color:#37556a}
+.chartNote div{padding-left:1.05rem;border-left:1px solid #af584592}
+.chartNote b{
+  display:block;text-transform:uppercase;letter-spacing:.1em;font:700 max(10px,.83rem)/1.25 var(--reg);
+  color:#265266;margin-bottom:.23rem
+}
+.chartStatus{
+  background:#061729eb;padding:.5rem .86rem;margin-top:.36rem;overflow-wrap:anywhere;
+  font:700 max(11px,.98rem)/1.28 var(--reg);color:#ffdb8f
+}
+@media(max-width:830px),(max-height:510px){
+  #panel:has(.campaignChart){padding:3vh 3.5% 3.8vh 4%}
+  #panel:is(.finish,.campaign):has(.campaignChart) .sheet{width:40vw}
+  #panel:has(.campaignChart) #heading{font-size:min(4.65vw,3rem);margin:.2rem 0 .65rem}
+  .chartBook{right:3.5%;width:49vw}
+  .chartTimes:not(:empty){margin-bottom:.8rem}
+  .chartTimes .row{line-height:1.65}
+  #panel:has(.campaignChart) .decision{font-size:11.5px;line-height:1.22;margin-top:.4rem;padding:.4rem .5rem}
+}
+@media(max-height:460px){
+  #panel:has(.campaignChart){padding-block:2vh}
+  #panel:has(.campaignChart) #heading{font-size:min(4.8vw,6.8vh);margin:.12rem 0 .4rem}
+  #panel:has(.campaignChart) #choices{gap:2px}
+  #panel:has(.campaignChart) button{height:25px;font-size:14px;gap:.6rem;padding:0 .85rem}
+  #panel:is(.finish,.campaign):has(.campaignChart) #note{margin-top:.45rem}
+  .chartBook{width:min(49vw,96vh)}
+  .chartTimes:not(:empty){margin-bottom:.55rem;font-size:11px}
+  .chartTimes .row{line-height:1.44}
+  .chartNote{padding:.7rem 1.4rem .85rem .84rem;font-size:12px;gap:.7rem}
+  .chartNote svg{width:1.6rem}
+  .chartNote div{padding-left:.74rem}
+}
+/* On portrait screens keep the invitation in flow, with the same order
+   and focus targets. The route and its note are one noninteractive sheet. */
+@media(max-aspect-ratio:4/5),(max-width:390px),(max-width:550px) and (min-height:470px){
+  #panel:has(.campaignChart){padding:2vh 4% 3vh;justify-items:center}
+  #panel:is(.finish,.campaign):has(.campaignChart) .sheet{width:min(92vw,max(230px,52vh));max-width:none}
+  #panel:has(.campaignChart) #heading{font-size:min(7.3vw,5vh);margin:.16rem 0 .62rem}
+  .chartBook{position:static;transform:none;width:100%;margin:0 0 1rem;filter:none}
+  .chartNote{padding:.74rem 1.4rem .91rem .9rem;gap:.85rem}
+  .chartNote svg{width:1.7rem}
+  #panel:has(.campaignChart) button{height:max(29px,4.7vh);font-size:max(15px,1.4rem)}
+  #panel:has(.campaignChart) #footer{gap:1rem}
+}
+@media(max-aspect-ratio:4/5) and (max-height:650px),(max-width:390px) and (max-height:650px),(max-width:550px) and (min-height:470px) and (max-height:650px){
+  #panel:has(.campaignChart) #subtitle{margin:0}
+  #panel:has(.campaignChart) #heading{margin:.1rem 0 .3rem}
+  #panel:has(.campaignChart) #choices{gap:2px}
+  #panel:is(.finish,.campaign):has(.campaignChart) #note{margin-top:.43rem}
+  #panel:has(.campaignChart) .decision{font-size:11px;margin-top:.3rem;padding:.3rem .5rem}
+  .chartTimes:not(:empty){margin-bottom:.46rem;font-size:11px}
+  .chartTimes .row{line-height:1.42}
+  .chartBook{margin-bottom:.6rem}
+  .chartNote{font-size:12px;padding:.59rem 1.2rem .72rem .69rem}
+  .chartNote b{display:inline;margin-right:.6rem;letter-spacing:.045em}
+  .chartNote div{padding-left:.7rem}
+  .chartStatus{margin-top:.18rem;padding:.28rem .64rem}
+}
+/* Short, narrow windows need space for both Free drive arrows. Keep
+   the progress count below the map so it cannot cover a place name. */
+@media(min-width:391px) and (max-width:550px) and (max-height:469px){
+  #panel:is(.finish,.campaign):has(.campaignChart) .sheet{width:51vw}
+  #panel:has(.campaignChart) #choices button{gap:.42rem;padding:0 .72rem;letter-spacing:.02em}
+  #panel:has(.campaignChart) #choices button.option{gap:.32rem;padding-left:.54rem}
+  .chartBook{width:39vw}
+  .chartCount{display:block;position:static;text-align:center;padding:.42rem 0;clip-path:none}
+}
+@media(max-width:550px) and (min-height:470px) and (max-height:570px),(max-width:390px) and (max-height:469px){
+  #panel:has(.campaignChart) #choices button{height:26px;gap:.56rem;padding:0 .75rem}
+  #panel:has(.campaignChart) #footer{gap:.55rem}
+}
+@media(max-height:510px){
+  /* The chart sheet is at full scale, unlike the gearbox sheet. */
+  #panel:has(.campaignChart) #choices button.option i{
+    --hit:24px;--option-width:10.5rem;min-width:102px;letter-spacing:.015em
+  }
+  #panel.gearTest button.option{min-height:30px}
+}
+@media(max-height:469px) and (max-width:390px){
+  #panel:has(.campaignChart) #choices button{height:24px}
+  #panel:has(.campaignChart){padding-block:1vh}
+  #panel:has(.campaignChart) #heading{font-size:1.8rem}
+  .chartNote{padding:.36rem .82rem}
+}
+#panel:has(.campaignChart):has(~ #saveWarning:not([hidden])){padding-bottom:max(3.8vh,2.3rem)}
+#panel:has(.campaignChart) ~ #saveWarning{max-width:95vw}
+#panel.home #note{min-height:4lh}
+#panel.gearTest .sheet{width:min(31rem,88vw);max-width:none}
+#panel.gearTest button.option i{--option-width:15.5rem;max-width:65%}
+#panel.gearTest #note{text-transform:none;letter-spacing:.01em;font-size:1rem;height:3lh}
+.campaignHook{
+  display:block;color:#f8f0dc;margin-top:.22rem;text-transform:none;letter-spacing:.01em;
+  font:500 1rem/1.24 var(--reg);text-shadow:0 1px 3px #061522
+}

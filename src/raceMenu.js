@@ -13,7 +13,7 @@ export function raceMemory(venue,storage){
   let road=venues.includes(venue)?venue:venues[0];
   let last={course:road,trial:false,weekend:false,played:false};
   const race=(course,trial,weekend)=>({
-    course,trial:venues.includes(course)&&trial===true,
+    course,trial:trial===true,
     weekend:venues.includes(course)&&trial!==true&&weekend===true,played:true
   });
   try{
@@ -59,7 +59,7 @@ export function roadDetails(format,settings){
 
 export function describeCircuit(index,details,preview=false){
   const id=courses[index],card=courseCard(id);
-  const format=venues.includes(id)?details.format:formats[0];
+  const format=details.trial?formats[1]:venues.includes(id)?details.format:formats[0];
   const label=(card.length/1000).toFixed(2)+' km   ·   '+card.feature+'   /   '+details.field;
   return '<aside id="survey"><header>'+(preview?'Preview':format)+'　 /　 '+
     (details.lighting==='changing'?'Sun → Rain → Sun':details.conditions)+'</header>'+

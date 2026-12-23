@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {Engineer} from '../src/engineer.js'
 import {Session,step} from '../src/session.js'
 import {createTrack} from '../src/track.js'
+import {nextCorner} from '../src/coach.js'
 import {resetTyres} from '../src/tyres.js'
 import {xs,zs} from '../src/suspension.js'
 import {WeekendSession} from '../src/weekend.js'
@@ -157,6 +158,109 @@ test('a long GP lets opponents choose stops and queue for the occupied box',()=>
   assert.equal(q.compound,'Medium')
   assert.ok(queued>1)
   assert.ok(!q.pitting)
+})
+
+// A passing car can overlap between simulation ticks even
+// if the final contact solver leaves them apart. Check both poses and
+// the path between them in the common tangent plane.
+function separatingGap(r,a,b){
+  const {sin,cos,abs,max}=Math
+  const d=r.gap(a,b),k=r.track.curvature(a.s+.5*d)
+  const ds=d*(1-k*(a.x+b.x)/2),dx=b.x-a.x
+  const x=a.yaw-k*d/2,y=b.yaw+k*d/2
+  function extent(yaw,t){return 2.71*abs(cos(yaw-t))+1.015*abs(sin(yaw-t))}
+  return max(...[x,y,x+Math.PI/2,y+Math.PI/2].map(t=>abs(ds*cos(t)+dx*sin(t))-extent(x,t)-extent(y,t)))
+}
+
+function pitReturn({wet=false,x=5,launch=28,start=-30,gas=1,deploy=false,change}={}){
+  const s=rolling(new Session(azur,false,wet,3,1))
+  s.start=1
+  s.race.time=65
+  const r=s.race,[p,c]=r.cars,L=azur.length
+  approach(s,c)
+  c.wear.fill(.68)
+  Object.assign(p,{s:L+start,x,lane:x,speed:0,gear:1})
+  let go=0,service=0,handback=0,closest=Infinity,corrections=0,waited=false
+  const contact=r.contact
+  r.contact=function(a,b){
+    const {x,s}=a,otherX=b.x,station=b.s
+    const result=contact.call(this,a,b)
+    if(x!==a.x||s!==a.s||otherX!==b.x||station!==b.s)corrections++
+    return result
+  }
+  const pose=a=>({x:a.x,s:a.s,yaw:a.yaw})
+  const mid=(a,b)=>({x:(a.x+b.x)/2,s:(a.s+b.s)/2,yaw:(a.yaw+b.yaw)/2})
+  for(let k=1;k<=3100;k++){
+    const a=pose(p),b=pose(c)
+    if(!go&&c.s>=L+launch)go=k
+    const throttle=!go?0:change?change((k-go)/120,c.s-L):gas
+    s.tick({throttle,brake:0,steer:0,assist:false,deploy})
+    if(c.pitPhase==='service')service++
+    if(!c.stops)continue
+    if(c.pitWaiting)waited=true
+    if(!c.pitting&&!handback)handback=k
+    closest=Math.min(closest,separatingGap(r,p,c),separatingGap(r,mid(a,p),mid(b,c)))
+    if(handback&&c.s>L+180&&p.s>L+170){
+      assert.equal(c.stops,1)
+      assert.equal(service,311)
+      assert.ok(closest>0,'minimum gap '+closest)
+      assert.equal(corrections,0,'collision after release')
+      return {waited,handback}
+    }
+  }
+  assert.fail('approach did not clear')
+}
+
+test('an accelerating follower clears the end of the pit lane before release',()=>{
+  for(const opts of [{},{wet:true,x:3.5,launch:27},{deploy:true,launch:31}])
+    assert.ok(pitReturn(opts).waited)
+})
+
+test('a brief lift followed by power is not permission to merge',()=>{
+  const opts={start:4,launch:34,x:4.25}
+  for(const low of [0,.23,.36])
+    pitReturn({...opts,change:t=>t<1.85?.78:t<2.5?low:1})
+  pitReturn({start:-15,deploy:true,change:(t,z)=>z<70?.7:1})
+})
+
+test('a clear far lane and a slower departure still allow a prompt merge',()=>{
+  const clear=pitReturn({x:0,launch:32})
+  assert.equal(clear.waited,false)
+  for(const gas of [.5,.501])
+    assert.equal(pitReturn({gas,start:-5}).handback,clear.handback)
+})
+
+test('the pit handover clears in time to see the first right at Port Azur',()=>{
+  for(const id of ['azur','summit','dune']){
+    const track=id==='azur'?azur:createTrack(null,id)
+    const s=new Session(track,false,false,3,1)
+    const [p,q]=s.race.cars
+    s.countdown=0
+    s.start=1
+    s.race.time=65
+    Object.assign(p,{s:track.length-165.1,x:0,lane:0,speed:60,gear:4})
+    Object.assign(q,{s:track.length-886,speed:60,gear:4})
+    assert.ok(s.requestPit())
+    const push={...input,throttle:1}
+    for(let n=0;n<30/step&&(!p.stops||p.pitting);n++)s.tick(push)
+    assert.equal(p.stops,1)
+    assert.ok(!p.pitting)
+    assert.match(s.message,/You have control/)
+    const expiry=s.messageTime
+    const visible=expiry-s.race.time
+    if(id!=='azur'){
+      assert.ok(visible>2.18&&visible<=2.2)
+      continue
+    }
+    assert.ok(visible>1.18&&visible<1.21)
+    for(let n=0;n<150&&s.race.time<expiry;n++)s.tick(push)
+    assert.ok(s.race.time>=expiry)
+    const guide=nextCorner(track,s.race,p)
+    assert.equal(guide.number,1)
+    assert.equal(guide.side,'Right')
+    assert.match(guide.range,/ m$/)
+    assert.ok(p.s-track.length<track.turns[0].start-40)
+  }
 })
 
 test('pit exit waits behind the divider until the merge is clear',()=>{

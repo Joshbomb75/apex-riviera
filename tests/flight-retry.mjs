@@ -4,6 +4,8 @@ import {CanyonRace,minimumFlightSpeed} from '../src/flight/race.js'
 import {flightInput} from '../src/flight/event.js'
 import {flightCourse} from '../src/flight/course.js'
 import {FlightReplay} from '../src/flight/replay.js'
+import {setDrivingMode} from '../src/flight/ground.js'
+import {PilotInput} from '../src/flight/pilotInput.js'
 import {step} from '../src/session.js'
 
 const full={throttle:1}
@@ -121,6 +123,81 @@ for(const course of ['canyon','fjord']){
       until(r,c=>!c.air||c.resets>1)
       assert.equal(p.resets,1,r.message)
       assert.ok(p.s>=route.landing)
+    }
+  })
+
+  test(course+' preserves the selected ratio across a scored retry and unchanged Resume',()=>{
+    for(const run of ['retry','before','after','held','miss','wet field','lap two','Direct',
+      'automatic','to manual','to auto','round trip','no gate']){
+      const wet=run==='wet field',lap=run==='lap two'?2:1
+      const r=new CanyonRace({course,wet,solo:!wet,laps:lap===2?3:1,assist:run!=='Direct'}),p=r.player,d=r.road.cars[0]
+      let manual=run!=='automatic'&&run!=='to manual'
+      const profile=()=>({manual,assist:true,abs:true,tc:true})
+      const resume=()=>setDrivingMode(r,{assist:run!=='Direct',approach:'manual'},profile())
+      const count=run==='no gate'?0:gates.length
+      for(let i=0;i<120/step&&!(p.air&&p.lap===lap&&p.gates===count);i++){
+        const shift=!p.air&&p.gear<8&&p.rpm>.78&&!d.shiftTime?1:0
+        const input={...profile(),shift,throttle:p.air?.35:1}
+        if(p.air&&!r.assist){
+          const aim=route.reference(p.s+.5*p.speed)
+          input.steer=2*(aim.x-p.x)/19
+          input.pitch=(2*(aim.y-p.y)+1.6)/14
+        }
+        r.tick(step,input)
+      }
+      assert.ok(p.air&&p.lap===lap&&p.gates===count&&!p.resets,run)
+      if(manual)assert.equal(p.gear,8)
+      if(wet)assert.equal(r.cars.length,5)
+      if(run==='before')resume()
+      if(run==='round trip'){manual=false;resume();manual=true;resume()}
+      if(run==='miss'){
+        for(let i=0;i<10/step&&!p.resets;i++)r.tick(step,{...profile(),throttle:.35,pitch:1})
+        assert.match(r.message,/Missed runway/)
+      }else assert.ok(r.recover())
+      if(!count){
+        assert.ok(!p.air&&p.gear===1&&p.manual&&d.manual)
+        continue
+      }
+      retry(p,route,count)
+      if(run==='to manual'||run==='to auto')manual=!manual
+      if(['after','Direct','to manual','to auto','round trip'].includes(run))resume()
+      const tape=new FlightReplay(),pilot=new PilotInput()
+      const keys=new Set()
+      for(let i=0;i<10/step&&p.air&&p.resets===1;i++){
+        tape.record(r)
+        const t=Math.max(.25,((lap-1)*length+touchdown-p.s)/p.speed)
+        const steer=(-p.x/Math.max(.9,t-.7)-.24*p.speed*Math.sin(p.heading))/19
+        const pitch=p.y<2?0:(1.6-p.y/t)/14
+        const input={...profile(),throttle:.35,...(r.assist?{}:{steer,pitch})}
+        if(run==='held'&&p.y<.1){
+          if(!keys.size){keys.add('KeyQ');pilot.press('KeyQ',r)}
+          r.tick(step,pilot.tick(flightInput(input,null,null,keys,.08),true,r))
+        }else r.tick(step,input)
+      }
+      assert.ok(!p.air&&p.contactTime===r.time&&p.resets===1,run)
+      const rematch=['automatic','to manual','to auto','round trip'].includes(run)
+      const gear=rematch?4:8
+      if(rematch)assert.ok(p.speed>55&&p.speed<65)
+      assert.equal(p.gear,gear,run)
+      near(p.rpm,p.speed/(rematch?65:97))
+      if(run==='held')assert.ok(keys.has('KeyQ'))
+      pilot.reset(keys)
+      const drive=()=>r.tick(step,pilot.tick(flightInput({...profile(),throttle:1},null,null,keys,.08),false,r))
+      for(let i=0;i<=2;i++){
+        if(i)drive()
+        assert.deepEqual([p.manual,d.manual,p.gear,d.gear],[manual,manual,gear,gear],run)
+        assert.ok(!d.cut&&!d.shiftTime&&!p.shiftDenied&&!p.limiter&&!p.stopReverse)
+        if(i)assert.ok(d.power>0&&d.throttle>0)
+        tape.record(r)
+        const f=tape.at(r.time).player
+        assert.ok(!f.air&&f.gear===gear&&f.manual===manual&&!f.limiter)
+      }
+      if(!rematch){
+        keys.add('KeyQ')
+        pilot.press('KeyQ',r)
+        drive()
+        assert.ok(p.gear===7&&d.cut>0&&d.shiftTime>0)
+      }
     }
   })
 

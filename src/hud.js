@@ -1,3 +1,5 @@
+import {roadProximity} from './roadProximity.js';
+import {driveCue} from './firstDrive.js';
 import {speedUnit,speedValue,speedText,pitControl,pitLimit} from './speed.js';
 import {showSignals} from './countdown.js';
 import {raceMap} from './raceMap.js';
@@ -11,7 +13,17 @@ function print(id,msg){
 }
 function bar(id,f){el(id).style.width=Math.max(0,Math.min(100,100*f))+'%'}
 
+// Limit ends at the yellow exit line. The game still steers the car
+// until the release notice, including a wait for traffic at the merge.
+function pitStatus(p,settings){
+  if(p.pitPhase==='service')return 'Service  '+p.serviceLeft.toFixed(1)+' s';
+  if(p.pitPhase==='queue')return p.pitServiced?'Pit exit   /   Wait':'Pit lane   /   Wait';
+  if(p.pitPhase==='merge')return 'Pit exit   /   Auto merge';
+  return 'Pit lane   /   '+pitLimit(settings);
+}
+
 export function createHud(track){
+  const proximity=roadProximity();
   const drawMap=raceMap(el('hud'),el('map'));
   let drawReplay;
   let projectedOrders,lastOrder,guideTime=-1,guideUnits;
@@ -33,6 +45,21 @@ export function createHud(track){
       'Shift down for R  ·  '+(pad?'B':settings.key('KeyQ'));
     if(p.reverseReady)return 'Brake again for R';
     return p.reverseHeld?'Release brake, then brake again for R':'Brake twice for R';
+  }
+  function teach(s,settings,pad,wheel,stick){
+    const cue=el('toast').hidden&&driveCue(s,settings,pad,wheel&&stick==null);
+    coach.hidden=!cue;
+    const gauge=coach.lastElementChild;
+    gauge.hidden=!cue||cue[2]==null||!Number.isFinite(stick);
+    if(!cue)return;
+    if(cue[3])cue[0]+='  /  '+cue[3];
+    coach.classList.remove('braking');
+    if(!gauge.hidden){
+      if(gauge.textContent)gauge.textContent='';
+      gauge.style.setProperty('--aim',50+50*cue[2]+'%');
+      gauge.style.setProperty('--stick',Math.round(50+50*Math.max(-1,Math.min(1,stick)))+'%');
+    }
+    for(let i=0;i<2;i++)if(coach.children[i].textContent!==cue[i])coach.children[i].textContent=cue[i];
   }
   function guide(s,settings){
     const p=s.player;
@@ -71,8 +98,9 @@ export function createHud(track){
     const rank=standings(rounds,rounds.length).findIndex(r=>r.id===0)+1;
     print('liveRank','P'+rank+'  /  +'+racePoints[order.indexOf(0)]+' pts');
   }
-  function display(s,settings,pad,best,behind=false,wheel=false){
+  function display(s,settings,pad,best,behind=false,wheel=false,stick=null){
     const {player:p,race,solo}=s;
+    el('clock').hidden=s.stage==='freeDrive';
     el('field').hidden=solo;
     print('rankLabel',solo?'Session':'Position');
     el('laps').hidden=solo;
@@ -91,7 +119,7 @@ export function createHud(track){
     bar('charge',p.energy??1);
     el('charge').className=p.deploying?'active':'';
     print('battery',(p.deploying?'Boost  ':'ERS  ')+Math.round(100*(p.energy??1))+'%');
-    print('stint',p.pitting?(p.pitPhase==='service'?'Service  '+p.serviceLeft.toFixed(1)+' s':'Pit lane   /   '+pitLimit(settings)):
+    print('stint',p.pitting?pitStatus(p,settings):
       s.pitsOpen&&p.pitRequested?'Box   /   '+s.nextCompound:(s.stage==='qualifying'?'Quali':s.stage==='practice'?'Practice':p.compound||'')+'   /   '+Math.round(100*Math.max(...p.wear))+'% wear');
     el('wingHealth').hidden=!p.wingDamage;
     if(p.wingDamage){
@@ -103,7 +131,7 @@ export function createHud(track){
     // Retain the invalidation reason over the line for either session.
     const previous=race.time<s.lastLapUntil&&s.lastLapReason?'Last lap · '+s.lastLapReason:'';
     const recovered=race.time-race.recoveryTime<4;
-    const notice=solo?(p.invalidLap&&s.start!==null?'Lap invalid · '+s.lapReason:previous):
+    const notice=s.stage==='freeDrive'?'':solo?(p.invalidLap&&s.start!==null?'Lap invalid · '+s.lapReason:previous):
       [recovered?'Recovery +5 s':previous,p.warnings?'Limits '+p.warnings%3+'/3':'',
         p.penalty&&(!recovered||p.penalty>5)?'+'+p.penalty+' s total':''].filter(Boolean).join(' · ');
     const ruled=race.time<s.rulingUntil;
@@ -112,7 +140,7 @@ export function createHud(track){
     el('officials').hidden=!notice;
     print('officials',notice);
     championship(s);
-    print('rank',solo?'Solo':'P'+s.position); print('lap',s.lap);
+    print('rank',s.stage==='freeDrive'?'Free':solo?'Solo':'P'+s.position); print('lap',s.lap);
     print('time',duration(s.elapsed));print('best',duration(best));
     el('dash').hidden=settings.view===0&&!behind;
     print('speedUnit',speedUnit(settings).toUpperCase());
@@ -121,7 +149,10 @@ export function createHud(track){
     showSignals(s.onGrid?s.signal:'',pad,settings.key,wheel);
     const active=race.time<s.messageTime;
     if(s.countdown>0)driven=false;
-    const reverse=reverseHint(s,settings,pad);
+    const lesson=s.stage==='firstDrive'||(s.stage==='freeDrive'&&s.waiting);
+    // After a stationary recovery, teach acceleration before reverse.
+    const help=lesson&&(s.stuck>.9||s.hints&&p.gear>0&&p.speed<4);
+    const reverse=help?'':reverseHint(s,settings,pad);
     const brake=brakeWarning(p,settings.assist);
     const shift=p.shiftDenied>0?(p.gear<0?'Stop to shift':'Downshift blocked'):
       p.limiter&&p.gear>0&&p.gear<8?(pad?'Shift up  ·  A':'Shift up  ·  '+settings.key('KeyE')):'';
@@ -130,28 +161,27 @@ export function createHud(track){
     el('toast').hidden=s.countdown>0||!message;
     el('toast').style.color=active||reverse?'':'#ff795e';
     print('toast',message);
-    let left=false,right=false;
-    for(const car of race.cars){
-      if(car===p)continue;
-      const gap=race.gap(p,car);
-      if(gap<3 && gap>-6 && Math.abs(car.x-p.x)<5){
-        if(car.x<p.x)left=true;else right=true;
-      }
-    }
-    el('left').hidden=!left;el('right').hidden=!right;
-    guide(s,settings);
+    const visible=!behind&&settings.hud!==false&&!document.hidden&&!el('hud').hidden&&s.countdown<=0&&!s.waiting;
+    const sides=proximity(race,p,visible);
+    el('left').hidden=!(sides&1);el('right').hidden=!(sides&2);
+    coach.classList.toggle('lesson',lesson);
+    if(lesson)teach(s,settings,pad,wheel,stick);
+    else guide(s,settings);
     drawMap(track,race);
   }
   // Keep the review map inside the film overlay. H, photo mode and menu
   // transitions then hide it together with the other replay controls.
   display.replay=race=>{
+    proximity.reset();
     drawReplay??=raceMap(el('film'));
     drawReplay(track,race);
   };
   display.reset=()=>{
+    proximity.reset();
     projectedOrders=lastOrder=null;
     guideTime=-1;
     driven=false;
+    coach.classList.remove('lesson');
     coach.hidden=true;
   };
   return display;

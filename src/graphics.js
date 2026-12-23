@@ -23,8 +23,9 @@ import {roadReplayCamera} from './replayCamera.js';
 import * as T from 'three';
 import { createCar, createHelmet } from './car.js';
 import { createWheel } from './wheel.js';
-import { createTrack } from './track.js';
-import { buildScenery } from './scenery.js';
+import { prepareTrack } from './track.js';
+import { prepareScenery } from './scenery.js';
+import {loadNow,loadBetweenFrames,waitForPrograms} from './loadingSteps.js';
 
 const V=T.Vector3, Y=new V(0,1,0);
 // Keep the sun bearing consistent with the baked terrain shadows. The
@@ -346,7 +347,71 @@ export function rearView(car){
   return {rt,camera,vibrate,bind};
 }
 
-export function createGraphics(canvas,settings){
+// The transforming cars can return from a look-back or a replay seek for just
+// one draw. Fill the glass before the cockpit samples it. Keep the main
+// shadow pass for the full car, including the driver.
+export function eventMirrors(renderer,scene,car,rear,budget){
+  const aim=new T.Vector3();
+  let until=0,lastTime,lastCut;
+  function reset(){until=0;lastTime=undefined}
+  function draw(cockpit,dt,t,race,motion){
+    if(!cockpit){reset();return}
+    const p=race.cars[0],cut=race.cutTime??p.resets;
+    if(cut!==lastCut||t<lastTime||(!dt&&t!==lastTime)||
+        (race.replayEnd&&t!==lastTime)||
+        (race.replay&&Math.abs(t-lastTime)>Math.max(2*dt,1/20)+1e-9))until=0;
+    lastTime=t;lastCut=cut;
+    rear.vibrate(t,p,motion);
+    until-=dt;
+    if(until>0)return;
+    until=Math.max(0,until+1/budget.mirror);
+    const camera=rear.camera,visible=car.visible,target=renderer.getRenderTarget();
+    camera.position.set(0,1.12,.11).applyQuaternion(car.quaternion).add(car.position);
+    camera.up.set(0,1,0).applyQuaternion(car.quaternion);
+    camera.lookAt(aim.set(0,.86,5).applyQuaternion(car.quaternion).add(car.position));
+    car.visible=false;
+    try{
+      renderer.setRenderTarget(rear.rt);
+      renderer.render(scene,camera);
+    }finally{
+      car.visible=visible;
+      renderer.setRenderTarget(target);
+    }
+  }
+  return {draw,reset};
+}
+
+// Keep the fractional remainder between frames. Returning to cockpit,
+// stepping paused footage or seeking must show the current rear field.
+export function roadMirrorClock(){
+  let until=0,mode='',last=-1;
+  function reset(){until=0;mode='';last=-1}
+  function due(cockpit,menu,dt,t,hz,film){
+    const replay=film?.kind==='replay';
+    // The final replay draw may carry the last nonzero advance into pause.
+    const paused=cockpit&&replay&&film.paused;
+    if(paused)dt=0;
+    const next=paused?'paused':cockpit?'drive':menu?'menu':'';
+    if(!next){reset();return false}
+    const delta=t-last;
+    if(mode!==next||delta<0||(cockpit&&!dt&&delta!==0)||
+        (cockpit&&replay&&delta>Math.max(2*dt,1/20)+1e-9))until=0;
+    last=t;
+    mode=next;
+    until-=dt;
+    if(until>1e-9)return false;
+    until=menu?1:Math.max(0,until+1/hz);
+    return true;
+  }
+  return {due,reset};
+}
+
+export function createGraphics(canvas,settings,nextFrame){
+  const steps=prepareGraphics(canvas,settings);
+  return nextFrame?loadBetweenFrames(steps,nextFrame):loadNow(steps);
+}
+
+function* prepareGraphics(canvas,settings){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false});
   renderer.toneMapping=T.ACESFilmicToneMapping;
   renderer.toneMappingExposure=1.08;
@@ -356,8 +421,11 @@ export function createGraphics(canvas,settings){
   const camera=new T.PerspectiveCamera(63,1,.064,MAX_DIST);
   const sky=atmosphere(scene,renderer,settings.venue);
   const {light:sun,lightCar,switchSky,changingSky,goldenSky,wind,direction}=sky;
-  const track=createTrack(scene,settings.venue);
-  const waves=buildScenery(scene,track);
+  yield;
+  const track=yield* prepareTrack(scene,settings.venue);
+  yield;
+  const waves=yield* prepareScenery(scene,track);
+  yield;
   // Static world geometry is baked in world space. Avoid recursively
   // rebuilding its matrices for every reflection, shadow and mirror pass.
   scene.updateMatrixWorld(true);
@@ -389,16 +457,23 @@ export function createGraphics(canvas,settings){
   const celebration=createCelebration(scene);
   const ghost=createGhost(scene,track);
   const line=linePaint(scene,track);
+  yield;
   const garage=garageCars(settings);
-  let car=garage.update();
-  const models=colors.map((color,i)=>i?createCar(color,false,i):car);
+  let car=yield* garage.first();
+  const models=[car];
+  for(let i=1;i<colors.length;i++){
+    if(i%2===1)yield;
+    models.push(createCar(colors[i],false,i));
+  }
   scene.add(...models,garage.cache);
+  yield;
   const wheel=createWheel(settings.livery,undefined,channels);
   const dress=paintwork(wheel,settings.livery);
   car.add(wheel);
   const rear=rearView(car);
   const axis=new T.Matrix4(), pos=new V(), look=new V(), target=new V();
-  let wasMenu=false,mirrorTime=0,headRoll=0,longG=0,latG=0,camAngle=0,signal=0;
+  const glass=roadMirrorClock();
+  let wasMenu=false,headRoll=0,longG=0,latG=0,camAngle=0,signal=0;
   // A helmet is only visible when looking at the car from outside.
   const helmet=createHelmet(settings.livery,false,channels);
   const repaint=paintwork(helmet,settings.livery);
@@ -416,7 +491,7 @@ export function createGraphics(canvas,settings){
       switchSky(wet,golden);
       track.setWet(wet);
       models.forEach(c=>c.userData.setWet(wet));
-      mirrorTime=0;
+      glass.reset();
     }
     const {quality}=settings;
     profile=graphicsBudget(settings);
@@ -443,12 +518,34 @@ export function createGraphics(canvas,settings){
       quality===3&&settings.preset===8);
     const mirrorWidth=profile.mirrorWidth;
     rear.rt.setSize(mirrorWidth,mirrorWidth/5);
-    mirrorTime=0;
+    glass.reset();
   };
+  yield;
   updateSettings();
   addEventListener('resize',updateSettings);
   let lastRecovery=-1,lastFrameTime=-1,pendingCar=false;
-  function draw(dt,t,race,lap,menu,behind,film=null,pad=null,racingLine='Off'){
+  // The first forward frame must sample this view's traffic. Don't
+  // consume the main shadow update while hiding the player's own car.
+  function refreshGlass(world){
+    const previous=renderer.getRenderTarget(),shown=car.visible;
+    const shadow=renderer.shadowMap.needsUpdate;
+    world(rear.camera.position,0,1.06,.1);
+    rear.camera.up.copy(camera.up);
+    rear.camera.lookAt(world(look,0,.86,5));
+    try{
+      renderer.shadowMap.needsUpdate=false;
+      car.visible=false;
+      renderer.setRenderTarget(rear.rt);
+      limitDistance(rear.camera.position,profile.mirrorWidth>960?275:175);
+      renderer.render(scene,rear.camera);
+    }finally{
+      restoreDistance();
+      renderer.shadowMap.needsUpdate=shadow;
+      car.visible=shown;
+      renderer.setRenderTarget(previous);
+    }
+  }
+  function draw(dt,t,race,lap,menu,behind,film=null,pad=null,racingLine='Off',reveal=0,pause=null){
     if(pendingCar)replaceCar(!menu||preview.returning||reducedMotion());
     if(!menu)garage.pause();
     if(menu)t=menuTime(t);
@@ -468,12 +565,11 @@ export function createGraphics(canvas,settings){
     glance.update(photo.active||film||menu||behind?null:pad,dt,settings.deadzone,race);
     const {quality}=settings;
     track.updateLimit(settings);
-    track.updatePit?.(race.cars,t);
     const p=race.cars[0],speed=p.speed;
     const recovery=race.recoveryTime??-1;
     if(lastRace!==race||lastRecovery!==recovery||t<lastFrameTime||t-lastFrameTime>.2){
       line.reset();
-      driver.reset();mirrorTime=latG=longG=camAngle=headRoll=signal=0;lastRace=race;
+      driver.reset();glass.reset();latG=longG=camAngle=headRoll=signal=0;lastRace=race;
     }
     lastRecovery=recovery;lastFrameTime=t;
     rear.vibrate(t,p,settings.motion);
@@ -489,8 +585,9 @@ export function createGraphics(canvas,settings){
       m.rotateY(-c.yaw);
       m.rotateX(c.pitch);
       m.rotateZ(c.roll);
-      m.userData.update(c.steer,c.spin,t,c,c.travel,quality>0&&!photo.active?settings.blur:0);
+      m.userData.update(c.steer,c.spin,t,c,c.travel,quality>0&&!photo.active?settings.blur:0,!!weather);
     });
+    track.updatePit?.(race.cars,models);
     const cockpit=!menu&&view===0&&!behind;
     wheel.visible=cockpit;
     helmet.visible=!cockpit;
@@ -571,9 +668,13 @@ export function createGraphics(canvas,settings){
         const load=latG*settings.motion;
         const fore=longG*settings.motion;
         // Chase view lags behind the turn without swinging into the barriers.
-        const gap=low?4.67+speed*.003+.09*fore:6.5+.005*speed;
-        world(camera.position,clamp(-load*.19+2*kick,-.72,.72),low?1.42+.055*fore+2*bob:2.12+.08*fore+2*bob,gap);
-        world(look,0,low?.77:.79,low?-.55:-3.7);
+        // Start just off the rear wing with the ridge above both cars.
+        // Ease back into the ordinary high chase lens before the lights.
+        const drift=low?0:reveal;
+        const gap=low?4.67+speed*.003+.09*fore:6.5+.005*speed+drift;
+        world(camera.position,clamp(-load*.19+2*kick,-.72,.72)-.85*drift,
+          low?1.42+.055*fore+2*bob:2.12+.08*fore+2*bob-.81*drift,gap);
+        world(look,-.76*drift,low?.77:.79+1.72*drift,low?-.55:-3.7+1.5*drift);
         const distance=glance.orbit(car.position,camera.position,look,camera.up,gap);
         const ref=track.sample(p.s-distance);
         const offset=ref.right.dot(pos.subVectors(camera.position,ref.pos));
@@ -581,7 +682,7 @@ export function createGraphics(canvas,settings){
         glance.clear(car.position,camera.position,look,camera.up,gap);
         camera.lookAt(look);
         camera.rotateZ(-.006*load);
-        fov((low?54:57)+zoom*1.6);
+        fov((low?54:57)+zoom*1.6+3*drift);
       } else {
         world(camera.position,kick,1.50+bob,.77);
         camera.quaternion.copy(car.quaternion);
@@ -602,46 +703,40 @@ export function createGraphics(canvas,settings){
     wasMenu=menu;
     camera.updateMatrixWorld();
     const frame={dt,t,camera,models,race,quality,golden,cockpit,menu,behind,post:!!optics&&quality>0};
-    // Only allow refraction when looking down a long dry straight.
-    if(!wet&&quality>=2&&track.id==='dune'&&!menu&&!behind&&!movingCam&&view!==4){
-      const bend=Math.max(...[0,45,90].map(d=>Math.abs(track.curvature(p.s+d))));
-      frame.heat=clamp((.004-bend)*320,0,1)*(1-(weather?.cloud||0))*(1-scene.userData.solar.gold.value);
+    if(wet)lightCar(p,track);
+    const refresh=glass.due(cockpit,menu,dt,t,profile.mirror,film);
+    if(cockpit&&refresh)refreshGlass(world);
+    // Only the first hidden cockpit draw supplies a pause. Restore any
+    // offscreen target before yielding to the next input sample.
+    return pause?pause(afterMirrors):afterMirrors();
+    function afterMirrors(){
+      // Only allow refraction when looking down a long dry straight.
+      if(!wet&&quality>=2&&track.id==='dune'&&!menu&&!behind&&!movingCam&&view!==4){
+        const bend=Math.max(...[0,45,90].map(d=>Math.abs(track.curvature(p.s+d))));
+        frame.heat=clamp((.004-bend)*320,0,1)*(1-(weather?.cloud||0))*(1-scene.userData.solar.gold.value);
+      }
+      if(wet||weather&&(weather.rain>0||weather.damp>.001)){
+        rain.visible=false;
+        if(profile.reflection>0)limitDistance(camera.position,profile.reflection>.6?370:240);
+        if(profile.reflection>0&&(wet||weather.damp>.01))reflect.render(camera,p.s,quality);
+        restoreDistance();
+        rain.update(frame);
+        rain.visible=true;
+      }
+      return pause?pause(forward):forward();
     }
-    if(wet||weather&&(weather.rain>0||weather.damp>.001)){
-      if(wet)lightCar(p,track);
+    function forward(){
+      // Only the main forward pass gets the lesson. Keep the decal out of
+      // the reflection, rear camera, mirrors, previews, replay and photos.
+      const guided=!menu&&!behind&&!film&&(racingLine==='Full lap'||racingLine==='Corners');
+      if(guided)line.show(racingLine,race.wet,p,race);
+      else line.reset();
+      const tag=menu?'home':behind?'rear':(film?.kind||'drive')+view+(helmetCam?'helmet':'')+'/'+recovery+(guided?racingLine:'');
+      renderFrame(renderer,scene,camera,quality>0?optics:null,dt,settings,tag,cockpit?2.4:view===3?5.9:4.4,frame);
+      if(guided)line.hide();
       rain.visible=false;
-      if(profile.reflection>0)limitDistance(camera.position,profile.reflection>.6?370:240);
-      if(profile.reflection>0&&(wet||weather.damp>.01))reflect.render(camera,p.s,quality);
-      restoreDistance();
-      rain.update(frame);
-      rain.visible=true;
-    }
-    // Only the main forward pass gets the lesson. Keep the decal out of
-    // the reflection, rear camera, mirrors, previews, replay and photos.
-    const guided=!menu&&!behind&&!film&&(racingLine==='Full lap'||racingLine==='Corners');
-    if(guided)line.show(racingLine,race.wet,p);
-    else line.reset();
-    const tag=menu?'home':behind?'rear':(film?.kind||'drive')+view+(helmetCam?'helmet':'')+'/'+recovery+(guided?racingLine:'');
-    renderFrame(renderer,scene,camera,quality>0?optics:null,dt,settings,tag,cockpit?2.4:view===3?5.9:4.4,frame);
-    if(guided)line.hide();
-    rain.visible=false;
-    track.setReflection(null);
-    // Refresh after the main pass so the moving player always casts a shadow.
-    mirrorTime-=dt;
-    if((cockpit||menu)&&mirrorTime<=0){
-      // Carry the sub-frame remainder, so 40 Hz mirrors on a 60 Hz display
-      // alternate one and two frames rather than being rounded down to 30 Hz.
-      mirrorTime=menu?1:Math.max(0,mirrorTime+1/profile.mirror);
-      car.visible=false;
-      world(rear.camera.position,0,1.06,.1);
-      rear.camera.up.copy(camera.up);
-      rear.camera.lookAt(world(look,0,.86,5));
-      renderer.setRenderTarget(rear.rt);
-      limitDistance(rear.camera.position,profile.mirrorWidth>960?275:175);
-      renderer.render(scene,rear.camera);
-      restoreDistance();
-      renderer.setRenderTarget(null);
-      car.visible=true;
+      track.setReflection(null);
+      if(menu&&refresh)refreshGlass(world);
     }
   }
   function warmGarage(){
@@ -661,6 +756,7 @@ export function createGraphics(canvas,settings){
     car=models[0]=next;
     car.add(wheel,helmet);
     rear.bind(car);
+    glass.reset();
     scene.add(car);
     car.userData.setWet(wet);
     // Mirror target, sky and lens all outlive a change of body.
@@ -681,5 +777,18 @@ export function createGraphics(canvas,settings){
     cascades.dispose();
     sky.dispose();
   });
-  return {renderer,track,draw,resetLook:()=>glance.reset(),updateSettings,scene,camera,changeCar,warmGarage,stopGarage,preview,dispose};
+  // Compile for the scene's linear target, with the real shadow lights.
+  // The first cockpit frame still prepares mirrors, rain and post effects.
+  function prepareStart(nextFrame){
+    if(!renderer.extensions.has('KHR_parallel_shader_compile'))return;
+    cascades.update(profile,camera);
+    scene.updateMatrixWorld(true);
+    const previous=renderer.getRenderTarget();
+    try{
+      if(optics&&settings.quality>0)renderer.setRenderTarget(optics.hdr);
+      renderer.compile(scene,camera);
+    }finally{renderer.setRenderTarget(previous)}
+    return waitForPrograms(renderer,nextFrame);
+  }
+  return {renderer,track,draw,prepareStart,resetLook:()=>glance.reset(),updateSettings,scene,camera,changeCar,warmGarage,stopGarage,preview,dispose};
 }

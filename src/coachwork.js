@@ -195,12 +195,12 @@ function pickup(){
 export function tyreSurface(tread,index){
   const mat=tread.material.clone();
   const axis=new T.Vector2();
-  const state=new T.Vector4();
+  const state=new T.Vector4(),removed={value:0};
   mat.customProgramCacheKey=()=> 'ax-tyre';
   mat.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,{
       rubberGrain:{value:pickup()},wheelUp:{value:axis},rubberState:{value:state},
-      tyreSeed:{value:index*.283}
+      tyreSeed:{value:index*.283},rubberRemoved:removed
     });
     shader.vertexShader='uniform vec2 wheelUp; uniform vec4 rubberState;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>',`
@@ -212,7 +212,7 @@ export function tyreSurface(tread,index){
     `);
     shader.fragmentShader=`
       uniform vec4 rubberState;
-      uniform float tyreSeed;
+      uniform float tyreSeed,rubberRemoved;
       uniform sampler2D rubberGrain;
     `+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
@@ -234,11 +234,18 @@ export function tyreSurface(tread,index){
       roughnessFactor+=.07*face*shoulder;
       diffuseColor.rgb*=1.+abrasion*(.11+.74*buff+.48*grain);
       diffuseColor.rgb+=vec3(.055,.046,.037)*pickup*(.51*marks.g+speck);
+      // Reuse the grain texture for the shoulder bands on a removed slick.
+      if(rubberRemoved>0.){
+        float band=abs(vMapUv.y-.5)+.022*grain+.035*buff;
+        float scuff=rubberRemoved*smoothstep(.12,.23,band)*(1.-smoothstep(.33,.415,band));
+        diffuseColor.rgb+=vec3(.148,.139,.122)*scuff*max(0.,.47+.72*grain+.84*buff+.63*speck);
+        roughnessFactor+=.12*scuff;
+      }
       roughnessFactor=clamp(roughnessFactor+abrasion*(.16*buff-.085)+.2*speck*pickup,.20,1.);
     `);
   };
   tread.material=mat;
-  return (base,rotation,car,speed,compression)=>{
+  return (base,rotation,car,speed,compression,pull=0)=>{
     if(mat.map!==base.map){
       mat.map=base.map;
       mat.normalMap=base.normalMap;
@@ -246,6 +253,7 @@ export function tyreSurface(tread,index){
     }
     mat.roughness=base.roughness;
     const wear=car?.wear?.[index]??0;
+    removed.value=pull>0?T.MathUtils.smoothstep(pull,.04,.75)*T.MathUtils.smoothstep(wear,.08,.46):0;
     const dust=Math.min(1,wear*3.4+.37*(car?.curb??0));
     axis.set(Math.cos(rotation),-Math.sin(rotation));
     state.set(compression,Math.min(1,Math.sqrt(wear*3)),dust,

@@ -29,7 +29,7 @@ export function preview(id){
     '<strong>'+name+'</strong>'+outline+
     '<svg viewBox="0 0 380 49" aria-label="Elevation profile"><polygon points="0,49 '+profile+' 380,49" fill="var(--ink)" opacity=".17"/><polyline points="'+profile+'" stroke="var(--ink)" stroke-width="1.35" fill="none"/></svg>'+
     '<footer><span>'+(length/1000).toFixed(2)+' km</span><span>'+turns.length+' turns</span><span>'+Math.round(top-low)+' m relief</span></footer></aside>';
-  const survey={text,outline,length,feature:turns.length+' turns',description:descriptions[number]};
+  const survey={text,outline,mapD:'M'+line.join(' ')+' Z',length,feature:turns.length+' turns',description:descriptions[number]};
   surveys.set(id,survey);
   return survey;
 }

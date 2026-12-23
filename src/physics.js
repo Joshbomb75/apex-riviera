@@ -129,6 +129,141 @@ export function collisionImpulse(c, ds, dx, turn) {
   if (turn) c.yawRate = clamp(c.yawRate + turn, min(c.yawRate,-2.2), max(c.yawRate,2.2))
 }
 
+// A front wheel braced into the wall can hold a rival indefinitely, even
+// with full opposite lock. Use the same footprint and load as integrate().
+function pinned(race, c) {
+  return c.gear === 1 && !c.shiftTime && c.speed < .08 &&
+    abs(c.x) >= (c.wall ?? race.wall) - wallClearance(c) - .001 &&
+    sign(c.x)*sin(c.yaw) > 0 && barrierDrag(c) > 0
+}
+
+// At 5.5 m/s allow a further two metres to brake. Add the two car
+// half-diagonals and room for the shorter inside radius on bends.
+const backLimit = 11
+const sharedLimit = 9
+const stopMargin = 2
+const clearStation = 24
+const queueApproach = 24
+
+function reverseLock(a) {
+  const limit = min(1, 2*(Math.PI-abs(a)))
+  return clamp(3*a,-limit,limit)
+}
+
+// Check the projected reverse arc and its stopping margin against a
+// stationary footprint. Use the rear axle path and the local road radius.
+// Repeat from the actual pose each tick, including while waiting in R.
+function blockedArc(race, c, q, exit) {
+  let s = c.s, x = c.x, a = wrap(c.yaw)
+  const remaining = (c.escape?.limit ?? sharedLimit) - (c.escape?.distance ?? 0)
+  const left = exit ? (q.escape ? 8 : 11) : remaining + stopMargin
+  const other = c.s + race.gap(c,q)
+  const step = .3
+  for (let travel=0; travel<=left; travel+=step) {
+    const d = other-s, k = race.track.curvature(s+d*.5)
+    const ds = d*(1-k*(q.x+x)*.5), dx = q.x-x
+    const yaw = a-.5*k*d, otherYaw = q.yaw+.5*k*d
+    // Allow for steering lag and the interval between the samples.
+    // The axes of either rectangle can provide a separating direction.
+    let gap = -Infinity
+    for (let i=0;i<4;i++) {
+      const axis = (i<2 ? yaw : otherYaw) + i%2*Math.PI*.5
+      const u = cos(axis), v = sin(axis)
+      gap = max(gap,abs(ds*u+dx*v)-extent(yaw,u,v)-extent(otherYaw,u,v))
+    }
+    if (gap < .6) return true
+    const turn = (exit ? -sign(a) : reverseLock(a))*race.tyres.steeringLock(5)
+    const heading = a + atan(rearArm*turn)
+    const move = exit ? step : -step
+    const advance = move*cos(heading)/(1-k*x)
+    x += move*sin(heading)
+    s += advance
+    a = wrap(a + turn*move - k*advance)
+  }
+  return false
+}
+
+// Exclude classified cars in the result review from both the choice
+// of arc and the traffic check. Retain real traffic at the pit merge.
+function inCorridor(race, c, q) {
+  // A pit car held wholly on the apron must leave the turn free.
+  // Once it moves out, check its real position as for all merge traffic.
+  if (q.pitting && q.pitWaiting && q.x > race.wall + 2.5) return false
+  return q !== c && !(q.pitting && (!q.pitPhase || q.x > race.wall + 3))
+}
+
+function recoveryClear(race, c, exit) {
+  for (const q of race.cars) {
+    if (!inCorridor(race,c,q)) continue
+    const d = race.gap(c,q)
+    // A rival parked in reverse with a blocked exit must let its
+    // neighbour move first if the other arc is free.
+    const waiting = q.gear<0 && q.escape?.stop && q.speed<.08 && !q.escape.clear
+    if (abs(d)<clearStation+queueApproach && q.escape && q.gear<0 && !waiting && c.gear>0) return false
+    const closing = -sign(d)*q.speed*cos(q.heading)
+    // A moving car or a rival about to launch gets the whole corridor.
+    // Allow room to accelerate from rest as well as the closing speed.
+    if (abs(d) > clearStation + 2.5*max(0,closing) + (d<0 ? queueApproach : 0)) continue
+    if (q.speed > .25 || (q.id && !q.pitting && !waiting && !pinned(race,q))) return false
+    // For two stalled rivals, check the actual stopped pose. One moves
+    // first. An approaching car in reverse can gain or lose station.
+    if (abs(d)>=clearStation) continue
+    // At close range let the driver who can back away move first.
+    // Otherwise move the lead car clear of the following driver's exit.
+    if (q.id && !q.pitting && !waiting && c.x*q.x>0 && c.gear>0) {
+      if (abs(d)<11 && cos(c.yaw)*cos(q.yaw)>0) {
+        if (d*cos(c.yaw)<0) return false
+      } else if (d>0 && !blockedArc(race,q,c,false)) return false
+    }
+    if (blockedArc(race,c,q,exit)) return false
+  }
+  return true
+}
+
+function freeOpponent(race, c, dt) {
+  const backing = c.gear < 0
+  if (!backing && !pinned(race,c)) {
+    if (c.escape) c.escape = null
+    if (c.escapeCount && c.speed > 10) c.escapeCount = 0
+    return false
+  }
+  // Keep this on the car so the isolated finish review advances its own
+  // copy of an in-progress recovery, including the traffic hold.
+  const e = c.escape ??= {still:0, clear:0, distance:0, time:0, stop:false}
+  if (!backing) {
+    e.still = min(.6,e.still + dt)
+    if (e.still < .6 || c.escapeCount >= 3) return false
+    // A shorter leg leaves the opposite rail free. Freeze this choice
+    // on engagement so the distance driven matches the arc we checked.
+    const close = race.cars.some(q => inCorridor(race,c,q) && abs(race.gap(c,q))<clearStation)
+    e.limit = close ? sharedLimit : backLimit
+  }
+  const a = wrap(c.yaw)
+  if (backing) e.distance += c.speed*dt
+  const aligned = e.distance > .6 && (abs(a) < .25 || c.x*sign(a) < 1)
+  // Opening a gap may take more than straightening the nose. Continue
+  // only while the reverse corridor is free, with hard travel limits.
+  if (e.distance >= e.limit || e.time >= 4 || aligned && recoveryClear(race,c,true)) e.stop = true
+  e.clear = recoveryClear(race,c,e.stop) ? min(.15,e.clear + dt) : 0
+  const ready = e.clear >= .15
+  if (!backing && !ready) return false
+  const shift = !backing ? -1 : ready && e.stop && c.speed <= .25 && !c.shiftTime ? 1 : 0
+  c.passing = null
+  c.defendUntil = 0
+  const drive = ready && !e.stop
+  if (drive) e.time += dt
+  const cmd = {manual:true, shift, steer:reverseLock(a),
+    brake:drive ? 0 : 1, throttle:drive ? clamp(5.5-c.speed) : 0}
+  const handled = race.reverseControls(c,dt,cmd)
+  if (c.gear > 0) {
+    // Bound multi-point turns until the car is moving freely again.
+    c.escapeCount = (c.escapeCount ?? 0) + 1
+    c.lane = c.x
+    c.escape = null
+  }
+  return handled
+}
+
 export class Race {
   // Transformation events reuse the road integrator with their own
   // wheel and aero specifications for each takeoff and landing.
@@ -318,6 +453,7 @@ export class Race {
     const bot = car.id !== 0
     this.configureCar(car,input)
     if (!bot && car.roadSpec && this.reverseControls(car, dt, input)) return .32
+    if (bot && car.roadSpec && freeOpponent(this, car, dt)) return .32
     detect(this, car, dt)
     let throttle = bot ? 1 : clamp(input.throttle)
     let brake = bot ? 0 : clamp(input.brake)

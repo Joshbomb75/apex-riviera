@@ -34,10 +34,45 @@ export function replaceWing(c) {
 // replay views. Carry the damaged wing forwards, then fit a fresh one.
 export function wingService(remaining) {
   const t = (remaining - tyreTime) / wingTime
-  if (t <= 0 || t > 1) return null
+  if (!(t > 0 && t <= 1)) return null
   const phase = 1 - abs(2 * t - 1)
   const smooth = x => (x = max(0, min(1, x)), x*x*(3-2*x))
-  const away = smooth((phase - .16) / .84)
-  return {fresh:t <= .5, reach:smooth(phase / .17), lift:smooth((phase-.17)/.45),
-    z: -1.65 * away}
+  // Reverse the path for the incoming part. The cassette can
+  // change only when the old wing is completely below a closed cover.
+  const ease=(a,b)=>smooth((phase-a)/(b-a))
+  const drop=ease(.727,.89)
+  const door=ease(.54,.605)*(1-ease(.895,.97))
+  const pickup=.51*ease(.37,.605)+.56*ease(.605,.685)
+  return {fresh:t<=.5, reach:ease(0,.145)*(1-ease(.685,.765)),
+    lift:ease(.20,.385), z:-2.34*ease(.145,.605),
+    door, drop:1.07*drop, tray:pickup-1.07*drop}
+}
+
+// Floor lifts bring the replacement up at the nose end and take the
+// used set down at the other end. The final 2.6 seconds always belong to
+// the tyre crew, even when a wing was serviced first.
+export function tyreService(remaining) {
+  if (!(remaining > 0 && remaining <= tyreTime)) return null
+  const t = tyreTime - remaining
+  function ease(a,b) {
+    const u = max(0,min(1,(t-a)/(b-a)))
+    return u*u*(3-2*u)
+  }
+  // Both doors clear the tyre before its platform moves. Empty trays
+  // are level throughout the exchange, then disappear under the covers.
+  const incoming=ease(.175,.68), outgoing=1-ease(1.92,2.425)
+  return {
+    fresh:incoming, used:outgoing,
+    freshDoor:ease(.025,.175)*(1-ease(2.345,2.495)),
+    usedDoor:ease(.105,.255)*(1-ease(2.425,2.575)),
+    freshTray:incoming*(1-ease(1.84,2.345)),
+    usedTray:ease(.255,.76)*outgoing,
+
+    remove:ease(.36,.78), install:1-ease(1.72,2.24),
+    roll:ease(.78,1.72),
+    kneel:ease(0,.28)*(1-ease(2.32,2.6)),
+    tool:ease(0,.16)*(1-ease(.23,.42)) + ease(2.18,2.37)*(1-ease(2.44,2.6)),
+    guide:ease(.43,.77)*(1-ease(1.74,2.16)),
+    jack:ease(0,.4)*(1-ease(2.2,2.6))
+  }
 }

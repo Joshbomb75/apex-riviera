@@ -12,6 +12,10 @@ export function checkEvidence(record,version,sha256){
   assert.match(version,/^\d+\.\d+\.\d+$/)
   assert.match(sha256,/^[a-f0-9]{64}$/)
   assert.equal(record.schema,1)
+  if(version==='4.16.6'){
+    assert.equal(record.sourceAnalysis,'skipped')
+    assert.equal(record.securityScope,'dependency advisories and desktop policy tests')
+  }
   assert.equal(record.version,version)
   assert.equal(record.archive,archive(version))
   assert.equal(record.sha256,sha256)
@@ -31,6 +35,10 @@ export function evidence(version,sha256,needs,env){
   const checks=Object.fromEntries(jobs.map(name=>[name,needs[name]?.result]))
   const record={schema:1,version,archive:archive(version),sha256,commit:env.GITHUB_SHA,
     run:env.GITHUB_RUN_ID,tested:new Date().toISOString(),checks,runner,launcher,helper,hardware:'pending'}
+  if(version==='4.16.6'){
+    record.sourceAnalysis='skipped'
+    record.securityScope='dependency advisories and desktop policy tests'
+  }
   checkEvidence(record,version,sha256)
   return record
 }
@@ -39,6 +47,30 @@ export function playerReport(record){
   const {version,archive,sha256,commit,run,tested}=record
   checkEvidence(record,version,sha256)
   const release=repo+'/releases'
+  if(version==='4.16.6')return `# APEX Riviera ${version} · Security checks
+
+[GitHub Actions](${repo}/actions/runs/${run}) tested **${archive}** on ${tested.slice(0,10)} UTC.
+
+Both the game and the wheel helper are unsigned. Windows can show an unknown publisher warning.
+
+| Check | Result for this build |
+| --- | --- |
+| Download | The Windows runner verified the [SHA-256](${release}/download/v${version}/${archive}.sha256) and launched the extracted game. |
+| Opening and Campaign | The game reached Home automatically and started the Port Azur lesson against Marchi. |
+| Package and wheel | Archive integrity, desktop permissions and the wheel helper self-test passed. |
+| Dependencies | The locked dependencies and Electron passed advisory checks. |
+| Source analysis | Skipped for this release. Earlier JavaScript and C++ scans do not cover 4.16.6. |
+
+These checks did not include a physical wheel or a long session on gaming hardware.
+
+[Release](${release}/tag/v${version}) · [Source](${repo}/commit/${commit}) · [Check record](${release}/download/v${version}/${archive}.checks.json)
+
+This SHA-256 identifies the tested ZIP. It does not establish publisher identity.
+
+\`\`\`text
+${sha256}
+\`\`\`
+`
   return `# APEX Riviera ${version} · Security checks
 
 [GitHub Actions](${repo}/actions/runs/${run}) tested **${archive}** on ${tested.slice(0,10)} UTC.

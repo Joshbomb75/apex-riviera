@@ -1,5 +1,5 @@
 #panel:is(.hangar,.guidance,.flightHelp){
-  background:linear-gradient(90deg,#06101cfc 0%,#081729ef var(--sheet-shade,24%),#07132220 57%,transparent 83%),
+  background:linear-gradient(90deg,#06101cfc 0%,#081729ef var(--sheet-shade,24%),#07132220 var(--sheet-edge,57%),transparent var(--sheet-end,83%)),
     linear-gradient(0deg,#05111fdd,transparent 24%),
     var(--scene) right center / 80% auto no-repeat,#0a1825;
   background-size:cover,cover,max(90vw,177.78vh) auto,cover;
@@ -9,6 +9,13 @@
 #panel.flightHelp{--sheet-shade:min(42%,calc(6.6vw + 27rem))}
 #panel.flightHelp .sheet{width:28rem}
 #panel:is(.hangar,.guidance,.flightHelp) #subtitle{color:#ffba7b}
+/* Keep the bright scene outside the right-aligned setup values. Anchor
+   the fade to the sheet, which can fill most of a narrow display. */
+#panel.hangar{
+  --sheet-shade:min(91%,calc(7% + 27rem));
+  --sheet-edge:max(57%,calc(var(--sheet-shade) + 20%));
+  --sheet-end:max(83%,calc(var(--sheet-edge) + 12%));
+}
 #panel.hangar h1{font-size:3.75rem;white-space:nowrap}
 #panel.flightHelp h1{font-size:3.5rem;margin-bottom:1.25rem;white-space:nowrap}
 #panel.guidance h1{font-size:3.2rem}
@@ -104,7 +111,7 @@
 /* Keep the same moving car visible from Choose circuit through setup. */
 #panel:is(.hangar,.guidance,.flightHelp)[data-live]{
   backdrop-filter:none;
-  background:linear-gradient(90deg,#06101cfa,#081729eb var(--sheet-shade,24%),#07132224 58%,transparent 83%),
+  background:linear-gradient(90deg,#06101cfa,#081729eb var(--sheet-shade,24%),#07132224 var(--sheet-edge,58%),transparent var(--sheet-end,83%)),
     linear-gradient(0deg,#05111fdd,transparent 24%)
 }
 #panel.hangar #subtitle{letter-spacing:.09em}
@@ -112,6 +119,15 @@
 #panel:is(.guidance,.tourProfile) p{font:500 1.06rem/1.45 var(--reg);color:#eef6ff}
 #panel:is(.guidance,.tourProfile) button{font-size:1.18rem}
 #panel:is(.skyPause,.skyResults) .sheet{width:27rem}
+/* Keep the extra channel and timing rows above the footer even when
+   Instant replay adds an eighth action. Match the road pause buttons. */
+#panel.trialPause .sheet{margin-bottom:3rem}
+#panel.trialPause h1{margin-bottom:.75rem}
+#panel.trialPause #extra{margin-bottom:.65rem}
+#panel.trialPause .row{line-height:1.46}
+#panel.trialPause nav{gap:.26rem}
+#panel.trialPause button{height:2.69rem}
+#panel.trialPause #note{margin-top:.65rem}
 #panel.skyResults h1{font-size:3.5rem}
 #panel.pilot #note{min-height:4.2em}
 
@@ -147,7 +163,20 @@
 }
 
 /* Keep the Approach placeholder and the full-size button targets. */
-#panel.hangar[data-course=canyon] h1{margin-bottom:.85rem}
-#panel.hangar[data-course=canyon] #extra{margin-bottom:.75rem}
-#panel.hangar[data-course=canyon] nav{gap:.22rem}
-#panel.hangar[data-course=canyon] #note{margin-top:.75rem}
+#panel.hangar[data-course] h1{margin-bottom:.85rem}
+#panel.hangar[data-course] #extra{margin-bottom:.75rem}
+#panel.hangar[data-course] nav{gap:.22rem}
+#panel.hangar[data-course] #note{margin-top:.75rem}
+
+/* On portrait trials, reserve a second row for the lights or next cue. */
+@media(max-width:560px){
+  #signals:has(~.trialTiming){top:calc(4.6vh + 5.6rem)}
+  #signals:not([hidden])~.trialTiming #grip{top:calc(var(--top) + 12.9rem)}
+  :is(#flightHUD,#orbitHUD,#diveHUD).trialTiming :is(#flightCue,#orbitCue,#diveCue){
+    top:calc(var(--top) + 5.6rem);left:var(--off);max-width:90vw
+  }
+  .trialTiming:has(#grip:not([hidden])) :is(#flightCue,#orbitCue,#diveCue){
+    min-width:0;max-width:calc(92vw - var(--panel))
+  }
+  :is(#flightHUD,#orbitHUD,#diveHUD).trialTiming .raceMap{width:min(18.75rem,93vw - 195px)}
+}

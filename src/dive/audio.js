@@ -348,10 +348,11 @@ export class DiveAudio{
     this.mix.setVolume(0)
   }
 
-  dispose(){
+  dispose(fade=false){
     if(!this.mix)return
-    this.mute()
-    this.mix.dispose()
+    if(fade)this.tails.clear()
+    else this.mute()
+    this.mix.dispose(fade)
     this.mix=this.cabin=this.race=null
   }
 }

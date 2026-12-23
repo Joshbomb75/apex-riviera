@@ -35,6 +35,26 @@ test('The tighter Ice Slot wins in clear water while the current pays off behind
   assert.ok(blocked-passing>.25)
 })
 
+test('Assisted route requests survive release, change before Gate 1 and lock at crossing',()=>{
+  const r=new DiveRace({solo:true,assist:true}),p=r.player
+  for(let i=0;i<30/dt&&!p.air;i++)r.tick(dt,full)
+  assert.ok(p.air&&p.s<split)
+  assert.equal(p.selection,0)
+  r.tick(dt,lower)
+  for(let i=0;i<60;i++)r.tick(dt,full)
+  assert.equal(p.selection,2)
+  r.tick(dt,{throttle:1,pitch:1})
+  for(let i=0;i<60;i++)r.tick(dt,full)
+  assert.equal(p.selection,1)
+  assert.equal(p.route,0)
+  for(let i=0;i<10/dt&&!p.gates;i++)r.tick(dt,full)
+  assert.equal(p.gates,1)
+  assert.equal(p.route,1)
+  r.tick(dt,lower)
+  assert.equal(p.route,1)
+  assert.equal(p.resets,0)
+})
+
 test('A late correction cue cannot accidentally request the deep fork',()=>{
   const r=new DiveRace({solo:true,assist:false}),p=r.player,queue=[]
   let input=full

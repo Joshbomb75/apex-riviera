@@ -7,7 +7,7 @@ export const colour=value=>value==null?'':value<-.0005?'faster':value>=.0005?'sl
 export function sectionsFor(trial){
   const {length,line}=trial;
   const parts=[{name:'Full lap',start:0,end:length}];
-  for(let i=0;i<3;i++)parts.push({name:'Sector '+(i+1),start:length*i/3,end:length*(i+1)/3});
+  for(let i=0;i<3;i++)parts.push({name:'Sector '+(i+1),start:length*i/3,end:i===2?length:length*(i+1)/3});
   for(const [i,t] of trial.session.track.turns.entries()){
     const entry=t.start-line,exit=t.end-line;
     parts.push({name:'T'+(i+1)+(t.dir>0?' right':' left'),entry,exit,
@@ -137,12 +137,15 @@ function guidance(pair,part,settings){
   }
   const lapDelta=s=>last.atDistance(s).time-reference.atDistance(s).time;
   let d=start,loss=-Infinity;
-  for(let i=start;i<=end-120;i+=10){
-    const change=lapDelta(i+120)-lapDelta(i);
-    if(change>loss){loss=change;d=i}
+  function compare(from,to){
+    const change=lapDelta(to)-lapDelta(from);
+    if(change>loss){loss=change;d=from}
   }
+  // Reserve the last full window for the exact boundary, even on a stride.
+  for(let i=start;i+120<end;i+=10)compare(i,i+120);
+  if(end-start>=120)compare(end-120,end);
   if(loss<.005)return {at:(start+end)/2,title:'Steady pace',tip:'No loss of 0.005 s or more over any sampled 120 m stretch.'};
-  return {at:d+60,title:'Largest loss  /  '+signed(loss)+' s',
+  return {at:d+60,title:'Largest sampled loss  /  '+signed(loss)+' s',
     tip:'Review '+Math.round(d)+'–'+Math.round(d+120)+' m. Compare brake release and the return to throttle.'};
 }
 

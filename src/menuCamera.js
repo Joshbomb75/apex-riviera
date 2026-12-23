@@ -35,6 +35,14 @@ function syncMotion(){
   if(still){
     // A sheet fade started before a live preference change uses Web Animations.
     for(const effect of doc?.querySelector('#panel .sheet')?.getAnimations()??[])effect.cancel();
+    // Returning labels may already target their rest position. Cancel
+    // the in-flight transform too, including on the previous selection.
+    for(const selector of ['#choices','#still','#recovery']){
+      const controls=doc?.querySelector(selector);
+      for(const move of controls?.getAnimations({subtree:true})??[]){
+        if(move.transitionProperty==='transform'&&move.effect?.target?.matches('button:has(> .menuLabel) > :is(svg,.menuLabel)'))move.cancel();
+      }
+    }
   }
   for(const notify of listeners)notify(still);
 }

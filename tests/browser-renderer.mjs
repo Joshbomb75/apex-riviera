@@ -50,3 +50,32 @@ export async function gameHtml(options){
   return readFileSync('dist/index.html','utf8').replace(/<meta http-equiv=.*?>/,'')
     .replace(/<script>[\s\S]*<\/script>/,()=>'<script>'+script+'</script>')
 }
+
+// A transform on the short menu used to place the readout on top of
+// Capture or Cancel. Check compact layouts before continuing with input.
+export async function checkDeviceLayout(page,selector){
+  const original=page.viewportSize()
+  try{
+    for(const [width,height] of [[320,480],[400,400],[568,320],[800,450]]){
+      await page.setViewportSize({width,height})
+      const problem=await page.evaluate(async selector=>{
+        await document.fonts.ready
+        const instrument=document.querySelector(selector).getBoundingClientRect()
+        const actions=document.querySelector('#choices').getBoundingClientRect()
+        for(const r of [instrument,actions]){
+          if(!r.width||!r.height||r.left<0||r.right>innerWidth+.5||
+              r.top<0||r.bottom>innerHeight+.5)return 'missing or out of view'
+        }
+        if(instrument.left<actions.right&&instrument.right>actions.left&&
+          instrument.top<actions.bottom&&instrument.bottom>actions.top)return 'overlap'
+        for(const button of document.querySelectorAll('#choices button:enabled')){
+          const b=button.getBoundingClientRect()
+          if(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)?.closest('button')!==button)
+            return 'blocked '+button.textContent
+        }
+        return null
+      },selector)
+      assert.equal(problem,null,selector+' '+width+'x'+height+' '+problem)
+    }
+  }finally{await page.setViewportSize(original)}
+}

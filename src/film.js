@@ -13,9 +13,12 @@ const fields=['s','x','speed','spin','steer','yaw','rpm','latG','longG',
   'omegaFL','omegaFR','omegaRL','omegaRR','spinFL','spinFR','spinRL','spinRR',
   'lockup','wheelspin','understeer','oversteer','beta','yawRate','downforce',
   'absActive','tcActive','ride','roll','pitch','shock','dirtyAir','manual','shiftDenied','limiter','engineBrake','bottoming','energy','drs','eligible',
-  'deploying','pitting','pitRequested','serviceLeft','wingChange','wingLeft','wingRight','wingDamage','brakeFade','tyreWarning','slipFront','slipRear','stops','tyreCode','replacementCode','pitCode'];
+  'deploying','pitting','pitRequested','wingChange','wingLeft','wingRight','wingDamage','brakeFade','tyreWarning','slipFront','slipRear','stops','tyreCode','replacementCode','pitCode'];
 const tyreNames=['','Soft','Medium','Hard','Wet'];
 const pitPhases=['','entry','lane','service','exit','merge','queue'];
+const pitIndex=fields.indexOf('pitCode'),serviceCode=pitPhases.indexOf('service');
+const refit=new Set(['pitCode','stops','wingChange','wingLeft','wingRight','wingDamage',
+  'replacementCode','tyreCode','temps','wear','flat','thump','toe','bent']);
 const channels=['loads','travel','temps','wear','skid','spinSlip','brakeTemp','flat','thump','deflection','toe','bent','utilisation'];
 const discrete=new Set(['absActive','tcActive','manual','limiter','drs','eligible','deploying','pitting','pitRequested','wingChange','wingLeft','wingRight','wingDamage','stops','tyreCode','replacementCode','pitCode']);
 const circle=2*Math.PI;
@@ -33,6 +36,9 @@ export class Recorder {
     this.tickTimes=new Float64Array(capacity*stride);
     this.contacts=new Float64Array(this.tickTimes.length*measured.length*race.cars.length);
     this.controls=new Float32Array(this.tickTimes.length*controls.length*race.cars.length);
+    // A service clock counts down from a full job on the first stopped
+    // tick. Blending from zero would play part of the exchange backwards.
+    this.service=new Float64Array(this.tickTimes.length*race.cars.length);
     this.cuts=new Float64Array(capacity);
     this.length=this.tick=0;
     this.surfaces=[];
@@ -47,9 +53,11 @@ export class Recorder {
   contact(race){
     const index=(this.tick-1)%this.tickTimes.length;
     this.tickTimes[index]=race.time;
+    let work=index*race.cars.length;
     let j=index*controls.length*race.cars.length;
     let i=index*measured.length*race.cars.length;
     for(const c of race.cars){
+      this.service[work++]=c.pitPhase==='service'?(c.serviceLeft??0):-1;
       for(const k of controls)this.controls[j++]=c[k]??0;
       for(const k of measured)this.contacts[i++]=c[k];
     }
@@ -111,6 +119,7 @@ export class Recorder {
     const n=this.tickTimes.length;
     let tick=this.poseTicks[a%capacity];
     while(tick+1<this.tick&&this.tickTimes[(tick+1)%n]<=t)tick++;
+    let work=tick%n*this.replay.cars.length;
     let control=tick%n*controls.length*this.replay.cars.length;
     let sample=tick%n*measured.length*this.replay.cars.length;
     a%=capacity;
@@ -123,14 +132,23 @@ export class Recorder {
     for(const c of this.replay.cars){
       for(const k of controls)c[k]=this.controls[control++];
       c.exhaust=!!c.exhaust;
+      const clock=this.service[work++];
+      c.serviceLeft=Math.max(0,clock);
+      // Only the fitted parts change in one tick. Preserve the continuous
+      // position, spin and suspension through the approach and departure.
+      const was=this.frames[i+pitIndex]===serviceCode;
+      const now=this.frames[j+pitIndex]===serviceCode;
       const jump=snap&&c.id===0;
       const mix=jump?Number(t>=cut):blend;
+      const swap=!jump&&was!==now;
+      const fitted=Number(now===(clock>=0));
       for(const key of fields){
         const x=this.frames[i++],y=this.frames[j++];
         let diff=y-x;
         // Keep the wheel speed recorded at each corner, including full
         // revolutions, a stopped front wheel and a spinning driven tyre.
         if(jump){c[key]=mix?y:x;continue}
+        if(swap&&refit.has(key)){c[key]=fitted?y:x;continue}
         if(key==='heading'||key==='beta')diff-=Math.round(diff/circle)*circle;
         if(key.startsWith('spin')){
           const omega=key==='spin'?(c.gear<0?-1:1)*c.speed/.36:c['omega'+key.slice(4)];
@@ -144,7 +162,7 @@ export class Recorder {
       c.replacement=tyreNames[c.replacementCode]||'';
       for(const k of channels)for(let wheel=0;wheel<4;wheel++){
         const x=this.frames[i++],y=this.frames[j++];
-        c[k][wheel]=x+(y-x)*mix;
+        c[k][wheel]=swap&&refit.has(k)?(fitted?y:x):x+(y-x)*mix;
       }
     }
     this.replay.time=t;

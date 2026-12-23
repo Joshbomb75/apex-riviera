@@ -50,6 +50,8 @@ export function setDrivingMode(race,config,settings){
 export function drivingInput(race,controls){
   const p=race.player
   p.manual=!!controls.manual
+  // A gate retry restores the pose, not a manual choice abandoned in flight.
+  if(p.air&&race.manualLaunch&&!p.manual)race.manualLaunch=false
   return {
     steer:clamp(controls.steer,-1),pitch:clamp(controls.pitch,-1),
     throttle:clamp(controls.throttle),brake:clamp(controls.brake),
@@ -113,11 +115,11 @@ export function assistedTurn(d,request){
   return clamp(request-hit*14*correction,-1)
 }
 
-// Wheel speed can differ radically from the launch speed. Match a safe
-// ratio once, including after a change in the air, then give shifts back
-// to the driver. Do not apply a pitch command on the contact tick.
-export function engageGround(c,d){
-  resetTransmission(d,true)
+// Only a clean flight landing stamps contactTime. A gearbox change
+// aloft can leave the pilot and detached chassis in different gears.
+export function engageGround(c,d,manualLaunch=true){
+  const retain=manualLaunch&&c.id===0&&c.contactTime>0&&c.manual&&d.manual&&c.gear===d.gear
+  resetTransmission(d,true,retain?c.gear:0)
   d.manual=!!c.manual
   for(const key of gearFields)c[key]=d[key]
 }

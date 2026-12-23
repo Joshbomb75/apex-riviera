@@ -38,7 +38,8 @@ const markup=`
       background:#071523db;color:white;font:inherit;border:0;padding:.8em 1em;
       cursor:pointer;letter-spacing:.04em;line-height:1.2;white-space:nowrap}
     #still button:hover{color:var(--a);background:#123241}
-    #still button:focus-visible{outline:.12em solid var(--a)}
+    #still button:focus-visible{outline:.12em solid white;outline-offset:-.2em}
+    #still button[data-action=Enter]{width:8.5em;flex:none}
     #still header{position:absolute;top:4.5%;left:4%;right:4%;display:flex;gap:.4em;align-items:center}
     #still strong{font:900 italic 2.3em/1 var(--cond);text-transform:uppercase;
       letter-spacing:-.025em;border-left:.2em solid var(--a);padding-left:.42em;margin-right:auto}
@@ -48,7 +49,7 @@ const markup=`
     #still output:empty{display:none}
     #still footer{position:absolute;bottom:4%;left:4%;right:4%}
     #still section{display:flex;align-items:stretch;justify-content:center;gap:2px}
-    #still section button{flex:1 1 auto;padding:.56em .22em;font-size:.94em}
+    #still section button{flex:1 1 0;padding:.56em .22em;font-size:.94em}
     #still section button[data-action]{font-size:1.65em;flex:0 0 1.6em}
     #still small{display:block;text-transform:uppercase;letter-spacing:.14em;font-size:.84em}
     #still b{display:block;font-variant-numeric:tabular-nums;font-size:1.4em}
@@ -60,19 +61,33 @@ const markup=`
     #still aside:after{inset:0 -100%;border-inline:0}
     #still.clean{cursor:none}
     #still.clean>*:not(style),#still.clean:before{display:none}
-    @media(max-width:720px){#still header{font-size:.83em}#still strong{font-size:1.65em}
-      #still section{font-size:.8em}#still button{padding:.75em .55em}}
+    @media(max-width:720px){#still header{font-size:.94em}#still strong{font-size:1.65em}
+      #still section{font-size:.94em}#still button{padding:.75em .65em}
+      #still small{letter-spacing:.045em;font-size:.95em}#still b{font-size:1.18em}}
+    @media(max-width:560px){
+      #still header{flex-wrap:wrap;gap:.25em;top:3%}
+      #still strong{flex-basis:100%;margin-bottom:.32em}
+      #still header button{flex:1 1 auto;padding:.72em .42em}
+      #still header button[data-action=Enter]{width:7.6em;flex:none}
+      #still output{top:calc(3% + 6.4em);max-width:92%}
+      #still section{display:grid;grid-template-columns:2.55em repeat(3,1fr) 2.55em}
+      #still section button[data-action]{grid-row:1/3;padding:0}
+      #still section button[data-action=Equal]{grid-column:5}
+      #still p{font-size:.91em;line-height:1.25}
+    }
   </style>
   <aside hidden></aside>
   <header><strong>Photo mode</strong>
-    <button data-action="KeyG">Grid</button><button data-action="KeyR">Reset</button>
-    <button data-action="KeyH">Hide</button><button data-action="Escape">Back</button>
-    <button data-action="Enter">Save PNG</button>
+    <button data-action="KeyG"><span class="menuLabel">Grid</span></button>
+    <button data-action="KeyR"><span class="menuLabel">Reset</span></button>
+    <button data-action="KeyH"><span class="menuLabel">Hide</span></button>
+    <button data-action="Escape"><span class="menuLabel">Back</span></button>
+    <button data-action="Enter"><span class="menuLabel">Save PNG</span></button>
   </header>
   <output aria-live="polite"></output>
   <footer><section>
     <button data-action="Minus" aria-label="Decrease">−</button>
-    ${settings.map(([,name],i)=>'<button data-row="'+i+'"><small>'+name+'</small><b></b></button>').join('')}
+    ${settings.map(([,name],i)=>'<button data-row="'+i+'"><small class="menuLabel">'+name+'</small><b></b></button>').join('')}
     <button data-action="Equal" aria-label="Increase">+</button>
   </section><p></p></footer>`
 
@@ -120,7 +135,11 @@ export function createPhoto(){
       'Drag or arrows  Orbit     WASD  Pan     Q / E  Select     − / +  Adjust     H  Hide     Enter  Save     Esc  Back'
     dirty=true
   }
-  function select(delta){ index=(index+settings.length+delta)%settings.length;paint() }
+  function select(delta){
+    index=(index+settings.length+delta)%settings.length
+    paint()
+    rows[index].focus({preventScroll:true})
+  }
   function adjust(i,delta){
     const [key,,min,max,step]=settings[i]
     const low=key==='distance'?Math.min(initial.distance,min+span*2.5):
@@ -153,7 +172,7 @@ export function createPhoto(){
     if(!ui)return
     const button=ui.querySelector('button[data-action="Enter"]')
     button.disabled=!!saving
-    button.textContent=saving?'Saving…':'Save PNG'
+    button.firstElementChild.textContent=saving?'Saving…':'Save PNG'
   }
   function capture(){
     if(saving)return
@@ -224,9 +243,9 @@ export function createPhoto(){
     ui.onlostpointercapture=()=>{drag=null;ui?.classList.remove('grab')}
     ui.onwheel=e=>{
       e.preventDefault()
-      index=e.target.closest('button[data-row]')?.dataset.row??0
-      index=+index
+      index=Number(e.target.closest('button[data-row]')?.dataset.row??0)
       adjust(index,-Math.sign(e.deltaY))
+      rows[index].focus({preventScroll:true})
     }
     root.classList.add('photoMode')
     root.append(ui)

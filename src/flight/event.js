@@ -1,7 +1,9 @@
 import {trialBook} from './trial.js';
+import {standingRace,gridRecords} from './grid.js';
 import {sectorMap} from '../lab/sectorMap.js';
 import {speedText} from '../speed.js';
 import {gridSignal,showSignals} from '../countdown.js';
+import {awaitingThrottle} from '../firstDrive.js';
 import {photo} from '../photo.js';
 import {mechanismFraming} from '../photoLens.js';
 import {EventRumble} from './rumble.js';
@@ -94,10 +96,10 @@ export function restoreEvent(slot,orbital,dive,storage){
 
 // Keep shared settings and the original times where earlier games expect
 // them. A new table in that same slot would be lost on downgrade.
-export function eventSave(orbital,dive,storage){
+export function eventSave(orbital,dive,storage,standing=false){
   const slot=dive?'riviera-borealis-19':orbital?'riviera-earthrise-16':'riviera-flight-11';
   const {config,records}=restoreEvent(slot,orbital,dive,storage);
-  const layout=dive?layouts.dive:orbital?layouts.orbit:layouts.canyon;
+  const layout=standing?gridRecords(orbital,dive):dive?layouts.dive:orbital?layouts.orbit:layouts.canyon;
   const revised={};
   let pending=false;
   function mergeLayout(data){
@@ -110,8 +112,8 @@ export function eventSave(orbital,dive,storage){
     catch{} // A failed read must never fall back to the original times.
   }
   refresh();
-  // Frostfjord shares Canyon's settings and still uses its original table.
-  const table=options=>dive||orbital||options.course==='canyon'?revised:records;
+  // Frostfjord shares Canyon's settings. Only its old start uses that table.
+  const table=options=>standing||dive||orbital||options.course==='canyon'?revised:records;
   const best=options=>table(options)[eventKey(options)];
   function improve(options,time){
     const id=eventKey(options),times=table(options);
@@ -145,8 +147,9 @@ export function eventSave(orbital,dive,storage){
   return {config,best,improve,save,get pending(){return pending}};
 }
 
-export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings,key,panel,home,onStart,swap,activate,keys,readInput,showCourse,openSettings,saveDriver,tearOff,groundForce,tyrePanel,toggleTelemetry,orbital=false,dive=false}){
-  const progress=eventSave(orbital,dive);
+export function flightEvent({exitChoice,trialExits,trialDestinations,playFilm,graphicsLost=()=>false,settings,key,panel,home,onStart,swap,activate,keys,readInput,showCourse,openSettings,openControls,saveDriver,tearOff,groundForce,tyrePanel,toggleTelemetry,orbital=false,dive=false}){
+  const standing=typeof RIVIERA_OPENING!=='undefined'&&RIVIERA_OPENING;
+  const progress=eventSave(orbital,dive,undefined,standing);
   const {config}=progress;
   if(dive){
     config.course='dive';
@@ -156,13 +159,21 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
   const rumble=new EventRumble();
   const sound=dive?new DiveAudio():orbital?new OrbitAudio():new FlightAudio();
   const Race=dive?DiveRace:orbital?OrbitRace:CanyonRace;
+  const newRace=options=>standing?standingRace(Race,options):new Race(options);
   const create=dive?createDiveGraphics:orbital?createOrbitGraphics:createFlightGraphics;
   const indicator=document.getElementById('flightSample');
   const thrust={steer:0,pitch:0,throttle:1,brake:0,digital:true};
   let sample=null,survey=null;
   const pilot=new PilotInput();
   let live;
+  const kind=dive?'dive':orbital?'orbit':'flight';
+  const instrumentsPanel=document.getElementById(kind+'HUD');
+  const books=new Map();
   let book,trial,attempt,section,submitting;
+  const channelName=id=>id===2?'Current Channel':id===1?'Ice Slot':'No channel';
+  function lockManager(){
+    try{return navigator.locks}catch{return null}
+  }
   let race,graphics,clip,replay,acc=0,hidden=false,saved=true,record=false;
   const route=()=>dive?{...strait,name:'Borealis Sound'}:orbital?station:flightCourse(config.course);
   const fjord=()=>config.course==='fjord';
@@ -175,17 +186,33 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
     return label+(aids?' · road aids':'');
   };
   const projected=options=>settings.assist?{...options,assist:true}:options;
+  // Only Grand Prix pools Manual and Cues. World Tour saves the
+  // individual choice and Time trial reports each flying lap.
+  function recordClass(driven){
+    if(race.assistHistory.roadOnly)return 'Assisted · road aids';
+    if(!round&&!driven.assist&&driven.approach!=='assist')return 'Direct · Manual/Cues';
+    return drivingMode(driven);
+  }
   const conditions=()=>dive?(config.wet?'Aurora':'Polar day'):orbital?'Orbital station':config.wet?'Night rain':'Sunny day';
   const finalName=dive?'slipway':orbital?'dock':'runway';
   const landingAssist=()=>!config.assist&&config.approach==='assist';
   const finalHint=()=>config.approach==='assist'?
-    'After the last gate, centre the stick to line up with the '+finalName+'. Push firmly to override. Separate best time.':
-    config.approach==='cues'&&config.course==='canyon'?'Prompts only. Share Manual times in Grand Prix. Separate best in Time trial.':
-    config.approach==='cues'?'Final approach prompts only. You control the car and keep your Manual record.':
+    'After the last gate, centre to line up with the '+finalName+'. Move the stick firmly to take over each axis.':
+    config.approach==='cues'?'Prompts only. Share Manual times in Grand Prix. Separate best in Time trial.':
     dive?'Control the fins yourself. Choose Cues for alerts or Assist for steering and pitch correction.':
     orbital?'Line up over the deck at racing speed. Keep the nose straight and cancel sideways drift.':
-    'Fly the approach yourself. The distance counts down to the end of the landing zone.';
-  let round=null,trace=null;
+    'You line up for landing. Centre the stick to level the wings and glide. Wind can still push you off course.';
+  let round=null,trace=null,outing=null;
+  // The optional Campaign exhibition uses a real race, with no entry
+  // in the Grand Prix book, remembered starts, Tour or timed trials.
+  function exhibition(restore,done){
+    if(!standing||orbital||dive||round||survey||focused||outing||graphics)
+      throw Error('Canyon exhibition unavailable');
+    outing={original:{...config},restore,done};
+    Object.assign(config,field(2),{course:'canyon',laps:1,wet:false});
+    syncDriver(config,settings);
+    start(false);
+  }
   function startRound(request,award,done){
     // Temporary tour settings must never replace the standalone event.
     const {followProfile,...options}=request;
@@ -207,7 +234,7 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
     done(rows,message);
   }
   function save(){
-    if(round||survey||focused)return;
+    if(round||survey||focused||outing)return;
     syncDriver(config,settings);
     saved=progress.save();
   }
@@ -219,9 +246,24 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
     return gearbox()+' gears on road'+shift+' · '+drivingMode(options)+'. '+
       pilotSummary(settings,dive?'dive':orbital?'orbit':'air');
   }
-  function summary(id){
+  function trialFor(id){
+    if(!books.has(id))books.set(id,trialBook(undefined,id));
+    return books.get(id);
+  }
+  function trialNote(options){
+    const scores=trialFor(options.course);
+    const best=path=>duration(scores.best(options,settings,path)?.time);
+    const prior=dive?'Ice '+best(1)+' · Current '+best(2):'Flying best '+best();
+    const saveNote=!lockManager()?.request?'No save lock · session only.':
+      scores.pending?'Local save unavailable.':'Finish both to save.';
+    return 'Solo · 1 out lap, then 2 flying laps. '+saveNote+' '+prior;
+  }
+  function summary(id,timed=false){
     const preview={...config,course:courseId(id)};
     syncDriver(preview,settings);
+    if(timed)return {conditions:conditions(),lighting:lighting(),trial:true,format:'Time trial',
+      field:'Solo',distance:'1 out + 2 flying',controls:'Solo · 1 out lap, then 2 flying laps.',
+      trialNote:trialNote(preview)};
     return {conditions:conditions(),lighting:lighting(),best:personal(projected(preview)),field:fieldLabel(config.cars),
       controls:brief(preview),format:'Grand Prix',distance:config.laps===1?'1 lap':'3 laps'};
   }
@@ -230,10 +272,10 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
     config.wet=!config.wet;
     save();
   }
-  function selectCourse(id,launch=false){
+  function selectCourse(id,launch=false,timed=false){
     config.course=courseId(id);
     syncDriver(config,settings);
-    if(launch)start(false);
+    if(launch)start(false,timed);
     else menu();
   }
   // A targeted run borrows the same camera and weather as that event.
@@ -263,13 +305,16 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
       Object.assign(config,field(cars));
       save();menu(1);
     }));
+    if(index==='trial')index=items.length;
+    items.push(['Time trial',()=>start(false,true),'time',undefined,trialNote(config)]);
     items.push(['Distance',change('laps',[1,3]),null,config.laps===1?'1 lap':'3 laps',dive?'Each lap combines a dive, the wet hairpin and a run along the seawall.':'Each lap combines one flight with a road section.']);
     if(!orbital)items.push(['Conditions',change('wet'),null,conditions(),dive?'Drive in polar daylight or follow the station lights under the aurora.':'Night rain reduces grip on the road and strengthens crosswinds.']);
     const guidanceRow=items.length,choice=guidanceIndex(config);
     const scope='Flight, orbit and dive. ';
     const guideHelp=config.followRoad?'Road assist on gives Assisted. Off gives Direct + Manual.':
-      config.assist?'Assisted guides steering and speed regardless of your road setting.':
-      'Steer and control pitch yourself. Approach sets help for the final section.';
+      config.assist?(dive||orbital?'Guidance helps you line up with the gates. Your road aids stay separate.':
+        'With wings, guidance steers and adjusts pitch. You control throttle and brake.'):
+      'You steer and control pitch. Approach sets how much help you get after the last gate.';
     items.push(['Guidance',dir=>{
       settings.guidance=guidanceValues[(choice+dir+guidanceValues.length)%guidanceValues.length];
       saveDriver();
@@ -280,24 +325,16 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
     items.push(['Camera',change('view',[0,1,2,3]),null,views[config.view],dive?'Watch the pressure canopy from inside or see the waterjets and fins unfold in chase view.':orbital?'See the canopy seal from the cockpit or watch the jets swing out in chase view.':'Chase shows the wing deployment. You can change views throughout the race.']);
     const controls=dive?'Dive controls':'Flight controls';
     items.push([controls,help,'help',undefined,'Review the controls and guidance for '+name+'.']);
-    if(config.course==='canyon'){
-      book??=trialBook();
-      const best=book.best(config,settings);
-      if(index==='trial')index=items.length;
-      items.push(['Time trial',()=>start(false,true),'gauge',undefined,
-        'Ridge solo · 1 out lap, then 2 flying laps. '+(book.pending?'Session only.':'Finish both to save.')+
-        (best?' Flying best '+duration(best.time)+'.':'')]);
-    }
     items.push(['Back',()=>home(),'back',undefined,'Return to circuit selection.']);
-    panel('hangar',name,'Race setup   /   Grand Prix'+'   /   '+(length/1000).toFixed(2)+' km   /   '+gates.length+' gates',items,row('Gearbox',gearbox())+row('Guidance',drivingMode(config))+row(bestLabel(settings.assist&&!config.assist),personal(projected(config))),'',index);
+    panel('hangar',name,'Race setup   /   '+(length/1000).toFixed(2)+' km   /   '+gates.length+' gates',items,row('Gearbox',gearbox())+row('Guidance',drivingMode(config))+row(bestLabel(settings.assist&&!config.assist),personal(projected(config))),'',index);
     decorate();
     document.getElementById('panel').classList.toggle('assisted',config.assist);
-    const pending=layouts[config.course]?progress.pending:!saved;
+    const pending=standing||layouts[config.course]?progress.pending:!saved;
     if(pending||!saved)document.getElementById('note').textContent=!saved&&pending?
       'Storage unavailable. Choices and times last only for this session.':
-      pending?'Your '+layouts[config.course].name+' best lasts only for this session.':'Race settings could not be saved.';
+      pending?'Your '+(layouts[config.course]?.name??name)+' best lasts only for this session.':'Race settings could not be saved.';
   }
-  function briefing(){menu((orbital?5:6)+Number(!config.assist))}
+  function briefing(){menu((orbital?6:7)+Number(!config.assist))}
   function help(){
     const {throttle,brake}=pilotKeys(settings);
     const arrows=settings.pilotArrows;
@@ -320,7 +357,9 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
     panel('flightHelp',dive?'Dive controls':'Flight controls',route().name+(dive?'   /   Briefing':'   /   Pilot briefing'),[
       ['Back',briefing,'back']
     ],lines.map(([l,r])=>row(l,r)).join('')+
-      (dive?'<p>Enter Gate 1 at 18 m. Turn early for Ice Slot. For Current Channel, tap Dive before the gate in Assisted or dive at the gate in Direct. Sweep right at 50 m. Rise to 18 m for the merge.</p>'+
+      (dive?(config.assist?
+      '<p>Ice Slot is the default each lap. When the route appears, tap Dive before Gate 1 for Current Channel. Your choice holds after release. Tap Rise to switch back. Gate 1 locks your route.</p>':
+      '<p>In Direct, enter Gate 1 at 18 m. Turn early for Ice Slot. For Current Channel, dive at the gate. Sweep right at 50 m. Rise to 18 m for the merge.</p>')+
       '<p>To reverse underwater, stop, release the brake and brake again. Use throttle to go forward. '+finalInstructions+' Brake before the wet hairpin.</p>':
       orbital?'<p>Launch at '+launch+' or more. The jets extend automatically. The white chevron marks your nose. The mint circle shows where you’re going.</p>'+
       '<p>In Direct, steer to fire the side jets, even while coasting. Climb into the bend. Descend through the last ring. '+finalInstructions+' Brake for the left, then turn right through the station.</p>':
@@ -334,19 +373,24 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
   }
   function start(test,timed=false){
     sound.start();
-    swap('Preparing '+route().name,async canvas=>{
+    if(timed)book=trialFor(config.course);
+    swap('Preparing '+(timed?'Time trial · ':'')+route().name,async (canvas,current)=>{
       live={...settings,golden:false,course:config.course,wet:config.wet,view:config.view,tear:settings.tear};
-      graphics=create(canvas,live);
-      await graphics.prepare?.({traffic:!!test||(!timed&&!config.solo)});
-      if(graphicsLost())return;
+      // Look up the current tape lazily. Restart replaces it without
+      // rebuilding the cockpit. Benchmarks keep the standard controls.
+      graphics=create(canvas,live,test?null:()=>clip);
+      const playable=()=>current()&&!graphics.renderer?.getContext?.()?.isContextLost();
+      const prepared=await graphics.prepare?.({current,traffic:!!test||(!timed&&!config.solo)});
+      if(prepared===false||!playable())return false;
       if(test){
         runTest(test);
         graphics.draw(0,race,drivingView(config.view));
       }else restart(settings.films,timed);
       // A failed shader warmup or first draw must keep the last playable race.
-      if(!test&&!round&&!timed){
-        save();
-        onStart?.(config.course);
+      if(!playable())return false;
+      if(!test&&!round&&!outing){
+        if(!timed)save();
+        onStart?.(config.course,timed);
       }
     },failed);
   }
@@ -363,7 +407,7 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
     sample.kind=test;
     sample.width=renderer.domElement.width;
     sample.height=renderer.domElement.height;
-    race=new Race({...config,...fullGrid,assist:true,laps:1});
+    race=newRace({...config,...fullGrid,assist:true,laps:1});
     race.countdown=0;
     clip=null;
     hidden=false;
@@ -402,17 +446,23 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
     refreshDriver();
     // Only this race receives the out lap and empty grid. Never borrow
     // the persisted field, distance or recent Grand Prix for practice.
-    race=new Race(timed?{...config,...field(1),laps:3}:config);
+    race=newRace(timed?{...config,...field(1),laps:3}:config);
+    if(outing){
+      race.waiting=true;
+      outing.landed=false;
+    }
     trial=timed?book.start(race,settings):null;
+    if(trial)instrumentsPanel.classList.add('trialTiming');
     race.assistHistory=new AssistHistory();
     race.tourRound=!!round;
-    trace=dive?new DiveGhost(race,!!round):null;
+    trace=dive&&!trial?new DiveGhost(race,!!round):null;
     clip=new FlightReplay();
     record=false;
     resume(intro===true);
     clip.record(race);
   }
   function resume(intro=false){
+    if(race.waiting)race.lift=null;
     pilot.reset(keys,false,race);
     if(!sample){
       refreshDriver();
@@ -423,7 +473,7 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
     disarmReverse(race);
     replay=null;acc=0;
     sound.start();
-    if(intro===true)playFilm('intro',trial?'Time trial':undefined);
+    if(intro===true)playFilm('intro',trial?'Time trial':round?'World Tour':undefined);
     else activate('sky');
   }
   function frameOpening(film,advance){
@@ -434,25 +484,39 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
   function clearTrial(){
     if(submitting)indicator.hidden=true;
     submitting=null;
+    if(trial)instrumentsPanel.classList.remove('trialTiming');
     trial?.cancel();
     trial=null;
   }
   function leave(){
     clearTrial();
     photo.close();
+    const testing=!!sample;
     stopTest();
     hud.hide();
-    rumble.stop();sound.dispose();
+    rumble.stop();sound.dispose(testing);
     graphics?.dispose();
     if(trace)document.getElementById('diveDelta')?.remove();
     live=graphics=clip=race=replay=trace=null;
   }
   function failed(){returnToMenu('Unable to load this course. Try a lower graphics preset.')}
-  function exit(){returnToMenu('')}
+  function exit(){
+    if(submitting)return;
+    if(trial&&race?.finishTime!=null)return trialDestinations(config.course,leave).browse();
+    returnToMenu('');
+  }
   function returnToMenu(message){
     if(survey){completeSurvey(null,message);return}
     const opener=trial&&!message?'trial':0;
     leave();
+    if(outing){
+      const {original,restore,done}=outing;
+      outing=null;
+      Object.assign(config,original);
+      restore();
+      swap('Returning to Campaign',()=>done(message),null,true);
+      return;
+    }
     if(focused){
       const {original,done}=focused;
       focused=null;
@@ -462,7 +526,18 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
     }
     const event=round;
     if(event){Object.assign(config,event.original);round=null}
-    swap('Returning to the paddock',()=>event?event.done(message):menu(opener,message),null,true);
+    swap(event?'Returning to World Tour':'Returning to the paddock',
+      ()=>event?event.done(message):menu(opener,message),null,true);
+  }
+  function trialAdvice(best){
+    const {lap,invalid}=trial.current;
+    if(!invalid)return 'Finish both flying laps. Recovery voids one lap, powered reverse voids the run.';
+    if(invalid==='Reverse')return 'Reverse voids both flying laps. Restart to set a time.';
+    if(lap===1)return 'Practice only. Both flying laps can still count.';
+    if(lap===2)return invalid+' · Your second flying lap can still count.';
+    if(best)return invalid+' · Finish to try to save your first flying lap.';
+    return trial.laps[1]?.invalid?'Both flying laps invalid. Restart to set a time.':
+      invalid+' · Your first flying lap still counts.';
   }
   function pause(index=replay?.opener??0){
     if(submitting)return;
@@ -474,29 +549,53 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
     if(race.finishTime!==null){results(index);return}
     hud.hide();rumble.stop();sound.mute();keys.clear();
     refreshDriver();
+    // A manual recovery takes effect before the next recorded tick.
+    // Keep the landing frame and say where this replay actually ends.
+    const replayChoice=clip.end-clip.start>.25?[[
+      clip.recordedResets===race.player.resets?'Instant replay':'Replay before reset',
+      ()=>watch(2),'film'
+    ]]:[];
+    if(outing){
+      panel('skyPause','Paused','Canyon Flight   /   Exhibition',[
+        ['Resume',resume,'go'],['Restart',restart,'retry'],
+        ...replayChoice,
+        exitChoice(['Campaign',exit,'back'])
+      ],row('Flight','Assisted')+row('Camera',views[config.view])+row('Time',duration(race.time)),
+      'One lap with Marchi. No records or campaign progress.',index);
+      return;
+    }
     if(round)round.signature=pilotSettings();
+    // The completed flyer owns its class and channel even if lap three
+    // has different settings or a recovery. Reverse voids both flyers.
+    const flyer=trial?.laps[1];
+    const best=flyer?.record&&!race.reversed?
+      duration(flyer.time)+(dive?' · '+channelName(flyer.channel):''):'';
+    const retry=['Restart',restart,'retry'];
     panel('skyPause','Paused',(trial?'Time trial':round?'World Tour':'Grand Prix')+'   /   '+route().name,[
-      ['Resume',resume,'go'],['Restart',restart,'retry'],
-      ...(clip.end-clip.start>.25?[['Instant replay',()=>watch(2),'film']]:[]),
+      ['Resume',resume,'go'],best?exitChoice(retry,{best,restart:true}):retry,
+      ...replayChoice,
       ['Settings',openSettings,'tune',undefined,'Change gearbox, guidance, camera or controls without leaving this race.'],
-      exitChoice([round?'World Tour':'Leave race',exit,'back'])
+      ...(trial?[['Controls',openControls,'help']]:[]),
+      ...(trial?trialExits(config.course,leave,best):[exitChoice([round?'World Tour':'Leave race',exit,'back'])])
     ],row('Gearbox',gearbox())+row('Guidance',drivingMode(config))+row('Camera',views[config.view])+
       (trial?row('Lap',race.lap===1?'Out lap · Practice':'Flying '+(race.lap-1)+' / 2')+
-        row('Lap time',duration(trial.current.time))+row('Flying best',duration(trial.best?.time)):
+        (dive?row('Channel',channelName(trial.current.channel)):'')+
+        row('Lap time',duration(trial.current.time))+
+        (best?row('Unsaved best',best):row('Flying best',duration(trial.best?.time))):
       row('Lap',race.lap+' / '+race.totalLaps)+row('Time',duration(race.time))+
-      (round?'':row('Record',race.player.resets?'Ineligible after recovery':race.reversed?'Ineligible after reverse':drivingMode(race.assistHistory.classify(projected(config)))))),trial?
-        (trial.current.invalid||'Finish both flying laps. Recovery voids one lap, powered reverse voids the run.'):brief(config),index);
+      (round?'':row('Record',race.player.resets?'Ineligible after recovery':race.reversed?'Ineligible after reverse':recordClass(race.assistHistory.classify(projected(config)))))),trial?
+        trialAdvice(best):brief(config),index);
+    if(trial)document.getElementById('panel').classList.add('trialPause');
   }
   function finish(){
     hud.hide();rumble.stop();keys.clear();
+    if(outing)return results();
     if(trial){
       // Keep the finish frame while the local record lock is queued.
       // A disposed run must never reopen the results over a newer race.
       const completed=submitting=trial;
       indicator.textContent='Checking flying laps';
       indicator.hidden=false;
-      let locks;
-      try{locks=navigator.locks}catch{}
       completed.submit(()=>{
         if(trial!==completed)return;
         submitting=null;
@@ -504,7 +603,7 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
         attempt=trial.laps[2].invalid&&!trial.laps[1].invalid?1:2;
         section=0;
         results();
-      },locks);
+      },lockManager());
       return;
     }
     trace?.save();
@@ -527,7 +626,9 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
   function trialResults(index){
     const lap=trial.laps[attempt],m=lap.mode;
     const parts=[{name:'Full lap',start:0,end:route().length},...trial.sections];
-    const part=parts[section],map=sectorMap(route(),part);
+    const part=parts[section],map=sectorMap(route(),part,0,lap.channel);
+    const layout=layouts[config.course]?.name;
+    const course=route().name+(layout?' · '+layout:'');
     const legs=parts.map(({name},i)=>{
       const value=i?lap.splits[i-1]:lap.time;
       const ref=i?lap.best?.splits[i-1]:lap.best?.time;
@@ -539,14 +640,18 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
     const status=lap.invalid?'Invalid · '+lap.invalid:lap.record?'New best':'Clean lap';
     const setup=drivingMode(m)+' · Road '+(m.road?'on':'off')+' · ABS '+(m.abs?'on':'off')+
       ' · TC '+(m.tc?'on':'off')+' · '+(m.manual?'Manual':'Auto');
-    const note=book.pending?'Storage unavailable. Check times before leaving.':
-      'Flight to north bend · Descent to bridge · Return to line. Compare with your prior best on the same aids.';
-    panel('skyResults','Time trial',route().name+' · Ridge   /   '+conditions()+'   /   Out lap unscored',[
+    const note=!lockManager()?.request?'No save lock. Times last only for this session.':
+      book.pending?'Local save unavailable. Check times before leaving.':
+      dive?'Depth profile from entry to exit. Compare only the same channel and aids.':
+      orbital?'Ascent to ring two · Docking to station bends · Station to line.':
+      fjord()?'Flight to north bend · Coast to south bend · Return to line.':
+      'Flight to north bend · Descent to bridge · Return to line.';
+    panel('skyResults','Time trial',course+'   /   '+conditions()+'   /   Out lap unscored',[
       ['Retry',()=>restart(),'retry'],
       ['Lap',()=>{attempt=3-attempt;results(1)},null,'Flying '+attempt+' / 2'],
       ['Section',dir=>{section=(section+dir+parts.length)%parts.length;results(2)},null,part.name],
-      ['Watch replay',()=>watch(3),'film'],['Leave race',exit,'back']
-    ],'<div class="trialLine"><b>Flying '+attempt+' · '+status+'</b><span>'+setup+'</span></div>'+
+      ['Watch replay',()=>watch(3),'film'],...trialDestinations(config.course,leave).choices
+    ],'<div class="trialLine"><b>Flying '+attempt+' · '+(dive?channelName(lap.channel)+' · ':'')+status+'</b><span>'+setup+'</span></div>'+
       '<div class="trialReview">'+map.html+'<table><thead><tr><th>Section</th><th>Lap '+attempt+
       '</th><th>Prior best</th><th>Delta (s)</th></tr></thead><tbody>'+legs.join('')+'</tbody></table></div>',note,index);
     document.getElementById('panel').classList.add('ridgeTrial');
@@ -555,21 +660,28 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
   function results(index=0){
     hud.hide();rumble.stop();sound.fadeFinish();keys.clear();
     if(trial)return trialResults(index);
+    if(outing){
+      panel('skyResults','P'+race.position+'  /  2','Canyon Flight   /   Exhibition',[
+        ['Campaign map',exit,'campaign'],['Watch replay',()=>watch(1),'film'],['Fly again',restart,'retry']
+      ],row('Lap time',duration(race.finishTime))+row('Recoveries',race.player.resets),
+      (outing.landed?'Both rings and touchdown. ':'')+'No records or campaign progress.',index);
+      return;
+    }
     const headline=race.cars.length===1?'Solo complete':'P'+race.position+'  /  '+race.cars.length;
     const reason=race.player.resets?'Recovered '+race.player.resets+(race.player.resets===1?' time':' times')+'. Complete a clean race to set a record.':
       race.reversed?'Reversing rules out a personal best for this race.':'';
-    const pending=layouts[config.course]?progress.pending:!saved;
+    const pending=standing||layouts[config.course]?progress.pending:!saved;
     // Preserve the storage warning on ineligible runs. A new layout best
     // can still reach its own slot when only the settings write fails.
     const status=pending||(!saved&&!record)?'Storage unavailable. '+(reason||(record?'This time is kept in memory.':'Personal best unchanged.')):
       (!saved?'Race settings could not be saved. ':'')+
-      (reason||(record?'New personal best for this field, distance, weather and guidance level.':'All gates cleared on every lap.'));
+      (reason||(record?'New personal best for this field, distance, weather and record class.':'All gates cleared on every lap.'));
     const replayButton=['Watch replay',()=>watch(round?1:0),'film'];
     const buttons=round?[['World Tour',exit,'trophy'],replayButton]:
       [replayButton,['Race again',restart,'retry'],['Leave race',exit,'back']];
     const driven=race.assistHistory.classify(config);
     panel('skyResults',headline,(round?'World Tour':'Grand Prix')+'   /   '+route().name+'   /   '+conditions(),buttons,
-      row('Race time',duration(race.finishTime))+row('Guidance',drivingMode(driven))+(round?'':row(bestLabel(),personal(driven)))+
+      row('Race time',duration(race.finishTime))+row(round?'Tour class':'Record class',recordClass(driven))+(round?'':row(bestLabel(),personal(driven)))+
       race.laps.map((t,i)=>row('Lap '+(i+1)+' · '+drivingMode(race.assistHistory.classify(config,i+1)),duration(t))).join('')+(trace?.report(row)??''),
       round?.receipt??status,index);
   }
@@ -659,11 +771,22 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
       }
       input=thrust;
     }
+    if(outing&&race.waiting&&(!dt||awaitingThrottle(race,input))){
+      graphics.draw(dt,race,view);
+      showSignals('SET',padUsed,key,input.wheel);
+      if(race.lift)document.getElementById('hint').textContent='Release '+race.release;
+      return;
+    }
     acc+=dt;
     while(acc+stepTolerance>=step&&race.finishTime===null){
       race.assistHistory?.tick(race,input);
       const {air,resets}=race.player;
       (trial??race).tick(step,sample?input:pilot.tick(input,air,race));
+      // A missed ring also changes air to road. Report touchdown only
+      // when the live race stamps contact at the end of this exact tick.
+      if(outing&&air&&!race.player.air&&resets===race.player.resets&&
+        race.player.gates===race.route.gates.length&&race.player.contactTime===race.time)
+        outing.landed=true;
       if(!sample&&(air!==race.player.air||resets!==race.player.resets)){
         // A single display frame can straddle a launch, touchdown or
         // automatic retry. Refresh before the first step in the new role.
@@ -694,10 +817,21 @@ export function flightEvent({exitChoice,playFilm,graphicsLost=()=>false,settings
     // Looking aft hides the steering wheel and its instruments. Use the
     // full HUD until the driver releases the button, without changing view.
     if(!sample)showSignals(gridSignal(race),padUsed,key,input.wheel);
-    hud.drive(race,rear?'rear':view,hidden,padUsed,key,rear?null:graphics.camera,input.wheel,trial);
+    hud.drive(race,rear?'rear':view,hidden,padUsed,key,rear?null:graphics.camera,input.wheel);
+    if(trial&&!hidden){
+      const place=document.getElementById(kind+'Place');
+      const clock=document.getElementById(kind+(kind==='flight'?'Time':'Clock'));
+      const lap=trial.current;
+      place.children[1].textContent=lap.lap===1?'Out lap':'Fly '+(lap.lap-1)+'/2';
+      place.children[2].textContent=trial.sections[lap.splits.length]?.name??'Finish';
+      // Powered reverse withdraws the whole run, even during practice.
+      clock.children[0].textContent=lap.invalid==='Reverse'?'Run invalid':
+        lap.lap===1?'Practice':lap.invalid?'Invalid':'Flying lap';
+      clock.children[1].textContent=duration(lap.time);
+    }
     tyrePanel(race.player,settings.telemetry&&!hidden&&!sample,performance.now(),race.road.surface,race);
     trace?.show(race);
     if(!sample&&race.finishTime!==null)finish();
   }
-  return {interrupt(){clearTrial();stopTest();rumble.stop();sound.dispose()},menu,selectCourse,cycleWeather,measure,summary,briefing,surveyLap,startRound,home,press,exit,pause,resume,frame,failed,frameFilm,frameOpening,results,conditions,get race(){return race},get onGrid(){return !sample&&!!gridSignal(race)},get course(){return config.course},get active(){return !!graphics},get replayRunning(){return !!replay&&!replay.paused}};
+  return {interrupt(){clearTrial();stopTest();rumble.stop();sound.dispose()},menu,selectCourse,cycleWeather,measure,summary,briefing,surveyLap,startRound,exhibition,home,press,exit,pause,resume,frame,failed,frameFilm,frameOpening,results,conditions,get race(){return race},get onGrid(){return !sample&&!!gridSignal(race)},get course(){return config.course},get active(){return !!graphics},get replayRunning(){return !!replay&&!replay.paused}};
 }

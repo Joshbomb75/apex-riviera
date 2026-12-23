@@ -57,6 +57,29 @@
 #signals:not([hidden])~:is(#flightHUD,#orbitHUD,#diveHUD) .raceCue,
 #signals:not([hidden])~#hud :is(#toast,#coach){display:none}
 
+/* The harbour sprint is a partial lap. Keep position and elapsed time,
+   hide lap records and pit information that do not apply here. */
+#hud:has(#coach.lesson) :is(#position section+section,#clock div+div,#stint,#flap){display:none}
+#hud:has(#coach.lesson) #position{width:max-content}
+#hud #coach.lesson b{font-size:1.78rem}
+/* The ring marks the requested travel. The dot is the driver's live input.
+   Keep both positions absolute and instantaneous, including on release. */
+#hud #coach.lesson:has(span:not([hidden])){width:min(16rem,26vw)}
+#hud #coach.lesson span:not([hidden]){
+  position:relative;display:block;height:1rem;margin:.4rem .48rem .05rem;
+  background:linear-gradient(#b0c8df,#b0c8df) center/2px .65rem no-repeat,
+    linear-gradient(#8199b4,#8199b4) center/100% 2px no-repeat
+}
+#coach.lesson span::before,#coach.lesson span::after{
+  content:"";position:absolute;top:50%;transform:translate(-50%,-50%)
+}
+#coach.lesson span::before{
+  left:var(--aim);width:1.24rem;height:1.24rem;border:.15rem solid var(--a);border-radius:50%;background:#071729
+}
+#coach.lesson span::after{
+  left:var(--stick);width:.68rem;height:.68rem;border-radius:50%;background:white;box-shadow:0 0 0 .105rem #05142a
+}
+
 /* A single priority notice. Keep the approach, recovery and braking states
    distinct from the cyan status instruments and the secondary radio text. */
 :is(#hud,#flightHUD,#orbitHUD,#diveHUD) :is(#coach,#toast,.raceCue){
@@ -91,11 +114,11 @@
 #hud #systems :is(#stint,#projection,#wingHealth){font-size:max(9px,.74rem)}
 #hud #stint{letter-spacing:.04em}
 
-/* Keep each wheel on one line. Only the road circuits simulate discs,
-   so the other contact readings share that column's space elsewhere. */
+/* Preserve wheel and disc column positions on every grid. */
 :is(#hud,#flightHUD,#orbitHUD,#diveHUD) #grip{
   position:absolute;right:var(--off);padding:.58rem .75rem .72rem;
   border:0;border-top:.16rem solid var(--a);color:#d5e3f3;
+  text-align:left;text-transform:uppercase;letter-spacing:normal;
   font:700 max(9px,.8rem)/1.35 var(--reg);font-variant-numeric:tabular-nums
 }
 :is(#hud,#diveHUD):has(:is(#labDelta,#diveDelta):not([hidden])) #grip{top:calc(var(--top) + 10.3rem)}
@@ -111,7 +134,7 @@
 }
 #rubber{flex:1}
 #rubber :is(header,div){display:grid;grid-template-columns:1.36rem 1fr 1fr 1.1fr;align-items:center}
-#grip .gripTable small{margin:0;font:700 max(9px,.75rem)/1 var(--reg);letter-spacing:0;color:#bdd1e5}
+#grip .gripTable small{display:block;margin:0;font:700 max(9px,.75rem)/1 var(--reg);letter-spacing:0;color:#bdd1e5}
 #grip #rubber header small:nth-child(2),#loadAero{text-transform:none}
 #grip #rubber small:first-child{text-align:left;color:white}
 #rubber header,#grip #rotors small{height:var(--legend);line-height:var(--legend)}
@@ -225,3 +248,41 @@
 #hud #ruling small{display:block;color:#ffca84;font:700 max(10px,.85rem)/1.15 var(--reg);letter-spacing:.06em}
 #hud #decision{display:block;margin-top:.38rem;font:italic 700 1.85rem/1.05 var(--cond)}
 #hud #officials{font-size:max(10px,.85rem);letter-spacing:.03em;text-wrap:balance}
+
+/* Stable columns on a narrow harbour grid. Keep the time above
+   the telemetry and let a two-line instruction set the next row. */
+@media(max-width:688px){
+  #hud:has(#coach.lesson){
+    display:grid;align-content:start;align-items:start;
+    grid-template-columns:6.5rem minmax(0,1fr) 8.5rem;
+    padding:var(--top) var(--off);gap:.54rem .65rem
+  }
+  #hud:has(#coach.lesson) :is(#position,#coach,#toast,#clock,#systems,#grip,#ruling){
+    position:static
+  }
+  #hud:has(#coach.lesson) #position{grid-area:1/1;width:100%}
+  #hud:has(#coach.lesson) :is(#coach,#toast){grid-area:1/2;width:100%;min-width:0;max-width:23rem}
+  #hud:has(#coach.lesson) #clock{grid-area:1/3;width:100%;padding-inline:.68rem}
+  #hud:has(#coach.lesson) #clock div{flex-direction:column;align-items:end;font-size:1.6rem}
+  #hud:has(#coach.lesson) #systems{grid-area:2/1/3/3}
+  #hud:has(#coach.lesson) #grip{grid-area:2/2/4/4;justify-self:end}
+  #hud:has(#coach.lesson) .raceMap{max-width:calc(100vw - 2 * var(--off) - var(--panel))}
+  #hud:has(#coach.lesson) #ruling{grid-area:3/1/4/3;width:var(--panel);text-align:left;text-wrap:balance}
+}
+/* A fourth column keeps track limits alongside the instruction. */
+@media(440px < width <= 688px){
+  #hud:has(#coach.lesson){grid-template-columns:6.5rem minmax(0,1fr) minmax(0,1fr) 8.5rem}
+  #hud:has(#coach.lesson) #clock{grid-area:1/4}
+  #hud:has(#coach.lesson) #ruling{grid-area:1/3;width:100%;text-align:right}
+  #hud:has(#coach.lesson) #grip{grid-area:2/3/3/5}
+}
+@media(max-height:368px){
+  #hud:has(#coach.lesson){--top:3vh}
+  #hud:has(#coach.lesson) #grip{padding-block:.28rem;line-height:1.05}
+  #hud:has(#coach.lesson) .gripTable{--reading:1.2rem;--legend:1.1rem;margin-block:.2rem;padding-bottom:0}
+  #hud:has(#coach.lesson) #roadReadout{margin-top:.12rem;padding-top:.12rem}
+}
+@media(max-height:368px) and (max-width:440px){
+  #hud:has(#coach.lesson) .raceMap{max-width:min(14.5rem,42vw)}
+}
+#hud:has(#coach.lesson) #officials{text-wrap:pretty}

@@ -113,6 +113,33 @@ test('All 24 body and paint pairs keep geometry, material and texture identity a
   assert.ok([...counts.values()].every(count=>count===1))
 })
 
+test('A staged first chassis matches direct construction and never starts idle work',t=>{
+  const {queue}=fixture(t)
+  const settings={chassis:1,livery:5}
+  const cancelled=garageCars(settings)
+  const steps=cancelled.first(0)
+  assert.equal(steps.next().done,false)
+  steps.return()
+  cancelled.stop()
+  assert.equal(cancelled.cache.children.length,0)
+  assert.equal(steps.next().done,true)
+  const bank=garageCars(settings)
+  const build=bank.first(0)
+  let result=build.next(),count=0
+  while(!result.done){
+    assert.ok(++count<200)
+    assert.equal(bank.pending,true)
+    assert.equal(bank.cache.children.length,0)
+    result=build.next()
+  }
+  assert.ok(count>0)
+  assert.equal(bank.update(),result.value)
+  assert.equal(bank.pending,false)
+  samePaint(result.value,createCar(0,true,0,1,5),'opening chassis')
+  assert.equal(queue.size,0)
+  bank.stop()
+})
+
 test('Prepared shells cannot win a reversal, forget edits during preparation or outlive the renderer',t=>{
   const {idle,queue}=fixture(t)
   const s={chassis:0,livery:1},bank=garageCars(s)

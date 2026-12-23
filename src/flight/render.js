@@ -1,3 +1,4 @@
+import {transformingControls} from './transform.js';
 import {openingCamera} from '../opening.js';
 import {finishCamera} from '../finishCamera.js';
 import {photo} from '../photo.js';
@@ -10,26 +11,24 @@ import * as T from 'three';
 import {cockpitAppearance,eventCamera,replayOnly} from './camera.js';
 import {createCar,createHelmet} from '../car.js';
 import {createWheel} from '../wheel.js';
-import {getChassis,getLivery} from '../constructor.js';
+import {getLivery} from '../constructor.js';
 import {configureAir} from '../daylight.js';
-import {atmosphere,rearView} from '../graphics.js';
+import {atmosphere,rearView,eventMirrors} from '../graphics.js';
 import {graphicsBudget,pixelRatio} from '../profile.js';
 import {createOptics} from '../optics.js';
 import {createRain} from '../rain.js';
 import {createReflection} from '../reflection.js';
 import {flightCourse} from './course.js';
-import {groundAngles} from './ground.js';
 import {createFjord} from './fjord.js';
 import {createWings} from './wings.js';
 import {createCanyon} from './canyon.js';
 import {buildCircuit} from './road.js';
 import {cloudBank} from './clouds.js';
-import {contactEffects} from './contact.js';
+import {contactEffects,landingPose,deckSupport} from './contact.js';
 
-const {sin,cos,abs,max}=Math;
-const {clamp,smoothstep}=T.MathUtils;
+const {sin,cos,abs}=Math;
+const {smoothstep}=T.MathUtils;
 const V=(...p)=>new T.Vector3(...p);
-const up=V(0,1,0);
 const colors=[0xff5d0a,0x0fe2c7,0xffb815,0x2a75f0,0xfafcfc];
 
 function makeCar(scene,id,settings,route){
@@ -39,33 +38,41 @@ function makeCar(scene,id,settings,route){
   model.userData.setWet(settings.wet);
   const pose=createWings(model,{body:model,
     color:'#'+new T.Color(primary).getHexString(),
-    number:model.name.split('#').pop(),model:getChassis(settings.chassis).code,
     scale:player&&settings.quality>1?1:player?.5:.25
   });
   const helmet=player?createHelmet(settings.livery):model.userData.driver;
   if(player)model.add(helmet);
   const contacts=[];
   model.traverse(o=>{if(o.renderOrder===-1)contacts.push(o)});
-  const travel=[0,0,0,0],rolling={};
+  const travel=[0,0,0,0],rolling={},arrival={};
   let open=false;
-  function update(c,dt,t,cockpit){
+  function update(state,dt,t,cockpit,clock){
+    const c=landingPose(state,clock,arrival,route);
+    const lift=deckSupport(route,c,travel);
     const {x,z,yaw}=sample(c.s);
-    model.position.set(x+c.x*cos(yaw),c.y+c.ride+.011,z-c.x*sin(yaw));
+    model.position.set(x+c.x*cos(yaw),c.y+c.ride+.011+lift,z-c.x*sin(yaw));
     model.rotation.set(c.pitch,yaw-c.heading,c.bank,'YXZ');
     const spin=(c.gear===-1?-1:1)*c.speed/.36;
     rolling.omegaFL=rolling.omegaFR=rolling.omegaRL=rolling.omegaRR=spin;
     rolling.brake=c.air?0:(c.brakeLamp??c.brake);
     rolling.exhaust=c.air?0:c.exhaust;
-    // Keep tyre contact planted through suspension dive, roll and touchdown.
-    const grade=groundAngles(route,c);
-    for(let j=0;j<4;j++)travel[j]=c.air?-.03:clamp(
-      -c.ride+(j<2?-1.63:1.855)*(c.pitch-grade.pitch)+(j%2?-.815:.815)*(c.bank-grade.bank),-.062,.062);
     model.userData.update(c.steer,c.spin,t,rolling,travel,settings.quality&&!photo.active?settings.blur:0);
-    for(const o of contacts)o.visible=!c.air;
+    for(const o of contacts){
+      o.visible=!c.air;
+      // Keep the contact shadows on the runway as the car rocks above it.
+      if(c.settling){
+        o.rotation.set(state.pitch-c.pitch,0,state.bank-c.bank,'ZXY');
+        o.position.set(0,-lift,0).applyQuaternion(o.quaternion);
+      }else if(o.rotation.x||o.rotation.z||o.position.y){
+        o.rotation.set(0,0,0);
+        o.position.set(0,0,0);
+      }
+    }
     if(c.deploy||open)pose(c.deploy,c.bank,t,c);
     open=c.deploy>0;
     helmet.visible=!cockpit;
     helmet.userData.update(c,dt);
+    return c;
   }
   scene.add(model);
   return {model,update};
@@ -131,7 +138,7 @@ function wingVapour(scene,wet){
   return {add,update};
 }
 
-export function createFlightGraphics(canvas,settings){
+export function createFlightGraphics(canvas,settings,recording){
   const route=flightCourse(settings.course),{distance,launch,landing}=route,fjord=route.id==='fjord';
   const {wet,quality}=settings,budget=graphicsBudget(settings);
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(53,1,.065,4300);
@@ -182,12 +189,13 @@ export function createFlightGraphics(canvas,settings){
     contrails?.add(entry.model);
   }
   appendCar();
-  const car=models[0],wheel=createWheel(settings.livery),rear=rearView(car);
+  const rig=transformingControls('flight',settings.motion,recording);
+  const car=models[0],wheel=createWheel(settings.livery,undefined,undefined,rig),rear=rearView(car);
   car.add(wheel);
   rear.rt.setSize(budget.mirrorWidth,budget.mirrorWidth/5);
   const glance=new FreeLook();
-  let mirror=0,lastView,lastCut;
-  const shadow=V(),aim=V(),inverse=new T.Quaternion();
+  const mirrors=eventMirrors(renderer,scene,car,rear,budget);
+  const shadow=V(),inverse=new T.Quaternion();
   const frame={camera,models,quality,menu:false,behind:false,post:!!optics};
   const emitters=[],airborne={visible:false};
   function resize(){
@@ -196,7 +204,7 @@ export function createFlightGraphics(canvas,settings){
     renderer.setSize(innerWidth,innerHeight,false);
     optics?.resize(quality,canvas.width,canvas.height,settings.profile5060||settings.preset===6);
     reflection?.resize(budget.reflection,canvas.width,canvas.height);
-    mirror=0;
+    mirrors.reset();
   }
   resize();
   addEventListener('resize',resize);
@@ -206,12 +214,14 @@ export function createFlightGraphics(canvas,settings){
     if(photo.active){dt=0;view=1}
     const p=race.cars[0],t=race.time-(race.countdown||0),cockpit=view===0&&!behind;
     renderer.info.reset();
+    let driver=p;
     while(models.length<race.cars.length)appendCar();
     for(let i=0;i<models.length;i++){
       const c=race.cars[i],entry=entries[i];
       entry.model.visible=!!c;
       if(!c)continue;
-      entry.update(c,dt,t,cockpit&&!i);
+      const pose=entry.update(c,dt,t,cockpit&&!i,race.sampleTime??race.time);
+      if(!i)driver=pose;
       if(i){
         const d=entry.model.position.distanceToSquared(car.position);
         entry.model.visible=c.finishTime==null&&d<490*490&&!(d<33&&(c.ghost||p.ghost));
@@ -222,18 +232,18 @@ export function createFlightGraphics(canvas,settings){
     terrain(t);track.setTime(t);track.gates(t);
     wheel.visible=cockpit;
     cockpitAppearance(canvas,car,cockpit,settings);
-    if(cockpit)wheel.userData.update(p.steer,p.speed,p.gear,p.rpm,race.lap,p,t,wet,route.gates.length,settings.motion,settings);
+    if(cockpit)wheel.userData.update(p.steer,p.speed,p.gear,p.rpm,race.lap,p,t,wet,route.gates.length,settings.motion,settings,race.replay?race:null);
     if(photo.active||view===4)frameCamera(camera,models,p,'flight',race.cars.length);
     else if(cutscene?.kind==='intro')openingCamera(camera,car,route.id,cutscene);
     else if(cutscene?.kind==='finish')finishCamera(camera,route,race,cutscene);
-    else eventCamera('flight',route,camera,car,p,view,t,settings,glance,behind);
+    else eventCamera('flight',route,camera,car,driver,view,t,settings,glance,behind);
     clouds(t,car);
     if(terrain.mist){
       const cover=terrain.mist(camera.position);
       scene.fog.density=haze*(1+.46*cover);
       light.intensity*=1-.134*cover;
     }
-    touchdown(race,camera);
+    const tyreLoads=touchdown(race,camera);
     if(budget.shadow){
       const grid=budget.shadow/(2*radius),q=light.shadow.camera.quaternion;
       shadow.set(0,0,behind||replayOnly(view)||photo.active?0:-radius*.39).applyQuaternion(car.quaternion).add(car.position);
@@ -249,38 +259,25 @@ export function createFlightGraphics(canvas,settings){
       // Taper the last light pool before takeoff and the first on return.
       const overhead=1-smoothstep(s,launch-177,launch-140)+smoothstep(s,landing+126,landing+163);
       for(const lamp of lamps)lamp.intensity*=overhead;
-      if(!p.air||s>landing-42)reflection?.render(camera,p.s,quality);
+      rain.visible=false;
+    }
+    cascades.update(budget,camera);
+    mirrors.draw(cockpit,dt,t,race,settings.motion);
+    if(wet){
+      if(!p.air||distance(p.s)>landing-42)reflection?.render(camera,p.s,quality);
       // Tyre plumes stop over open air. Rain still responds to the moving
       // camera and the visor still collects drops across the whole gorge.
       emitters.length=race.cars.length;
       for(let i=0;i<race.cars.length;i++)emitters[i]=race.cars[i].air?airborne:models[i];
-      rain.update({...frame,models:emitters});
+      rain.update({...frame,models:emitters,tyreLoads});
       rain.visible=true;
     }
-    cascades.update(budget,camera);
     renderer.shadowMap.needsUpdate=true;
     // Never blend the frame before a recovery with the new gate position.
     const cut=race.cutTime??p.resets;
     renderFrame(renderer,scene,camera,optics,dt,settings,route.id+'-'+(cutscene?.kind??(behind?'rear':view))+'-'+cut,0,frame);
     track.setReflection(null);
     if(rain)rain.visible=false;
-    if(cockpit){
-      if(view!==lastView||cut!==lastCut)mirror=0;
-      rear.vibrate(t,p,settings.motion);
-      mirror-=dt;
-      if(mirror<=0){
-        mirror=max(0,mirror+1/budget.mirror);
-        car.visible=false;
-        rear.camera.position.set(0,1.12,.11).applyQuaternion(car.quaternion).add(car.position);
-        rear.camera.up.copy(up).applyQuaternion(car.quaternion);
-        rear.camera.lookAt(aim.set(0,.86,5).applyQuaternion(car.quaternion).add(car.position));
-        renderer.setRenderTarget(rear.rt);
-        renderer.render(scene,rear.camera);
-        renderer.setRenderTarget(null);
-        car.visible=true;
-      }
-    }
-    lastView=behind?null:view;lastCut=cut;
   }
   const dispose=rendererDisposer(renderer,scene,resize,()=>{
     rear.rt.dispose();
@@ -289,5 +286,6 @@ export function createFlightGraphics(canvas,settings){
     cascades.dispose();
     sky.dispose();
   });
-  return {draw,resetLook:()=>glance.reset(),resize,dispose,renderer,scene,camera,prepare:()=>prepareCar(renderer,scene,camera,car,sky)};
+  return {draw,resetLook:()=>glance.reset(),resize,dispose,renderer,scene,camera,
+    prepare:({current}={})=>prepareCar(renderer,scene,camera,car,sky,{current})};
 }

@@ -5,6 +5,10 @@ import {drivers,duration} from './session.js';
 import {preview,venueName} from './paddock.js';
 import {circuits} from './circuits.js';
 
+// A completed invalid lap replaces a grid. Leaving before the flag does not.
+export const qualifyingBrief='One flying lap. Finishing replaces your grid. An invalid lap puts you last.';
+export const qualifyingTime=q=>!q?'No time':q.time===null?'Invalid':duration(q.time);
+
 const pad=n=>String(n).padStart(2,'0');
 const weather=wet=>wet?'Night rain':'Sunny day';
 const tone=id=>circuits.find(c=>c.id===id).accent;
@@ -118,11 +122,11 @@ export function seasonMenus({panel,icon,row,home,returnToSeries=home,current,beg
     const s=current(),next=eventFor(s);
     if(!next)return hub();
     const q=s.qualifying,grid=q?q.grid.indexOf(0)+1:7;
-    const info=row('Practice best',duration(s.practice))+row('Qualifying',q?q.time?duration(q.time):'Invalid':'No time')+
+    const info=row('Practice best',duration(s.practice))+row('Qualifying',qualifyingTime(q))+
       row('Starting position','P'+grid,true);
     const items=[
       ['Practice',()=>launch('practice'),'go',undefined,'Clean best saves at the line. Pause to leave or set Racing line in Settings → Driving aids.'],
-      ['Qualifying',()=>launch('qualifying'),'time',undefined,'One flying lap. A retry replaces your time and grid position, even if invalid.'],
+      ['Qualifying',()=>launch('qualifying'),'time',undefined,qualifyingBrief],
       ['Start race',()=>launch('race'),'race',undefined,'Start from P'+grid+' on '+(next.wet?'Wet':tyre())+' tyres. Press '+pitKey()+' or D-pad right to request a stop.']
     ];
     if(!next.wet)items.push(['Start tyres',d=>{cycleTyre(d);round(3)},null,tyre(),'Soft has the most grip. Hard lasts longer in a nine-lap race.']);

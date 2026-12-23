@@ -4,7 +4,8 @@ import {Session,step} from '../src/session.js'
 import {createTrack} from '../src/track.js'
 import {resetTyres} from '../src/tyres.js'
 import {settlePenalties,trackLimits,pits} from '../src/stewards.js'
-import {createWeather} from '../src/weather.js'
+import {createWeather,weatherAt} from '../src/weather.js'
+import {WeekendSession} from '../src/weekend.js'
 import {pitSpeed} from '../src/speed.js'
 
 const track=createTrack(null,'azur')
@@ -323,4 +324,146 @@ test('real service, queue and limiter survive removal of classified copies',()=>
   assert.ok(waited&&limited)
   assert.ok(s.rawTime(b)>s.rawTime(a)&&s.rawTime(a)>171)
   assert.ok(b.s>=s.finish)
+})
+
+// These sessions never change the time or position already awarded to the driver.
+test('standalone Weekend finishes cover laps, changing surfaces and an independent crossing clock',()=>{
+  for(const total of [3,9])for(const condition of ['dry','wet','changing']){
+    const dynamic=condition==='changing'
+    const s=new WeekendSession(track,condition==='wet','race',undefined,total,{dynamic,lateWindow:15})
+    const r=s.race
+    assert.equal(s.lateWindow,15)
+    const t=dynamic?s.weather.duration*.24-.6:total*57
+    r.time=t
+    r.surface.time=t
+    if(dynamic)weatherAt(s.weather,t)
+    Object.assign(s,{countdown:0,start:t-51,lap:total,completedLaps:total-1,laps:Array(total-1).fill(55)})
+    for(const c of r.cars){
+      Object.assign(c,{s:s.finish-[.1,25,8,95,155,219,track.length+.1][c.id],speed:41,gear:4,x:0})
+      resetTyres(c)
+    }
+    r.cars[2].penalty=3
+    s.tick(coast)
+    assert.ok(s.pendingResults)
+    const snapshot=()=>structuredClone([r.time,r.cars,r.surface,r.touches,s.laps,s.weather,s.previousS])
+    const frozen=snapshot()
+    close(s)
+    assert.deepEqual(snapshot(),frozen)
+    assert.equal(s.results.size,6)
+    assert.equal(s.rawTime(r.cars[6]),null)
+    assert.ok(s.rawTime(r.cars[2])<s.rawTime(r.cars[1]))
+    assert.ok(s.order.indexOf(r.cars[1])<s.order.indexOf(r.cars[2]))
+    assert.equal(s.position,1)
+    if(dynamic)assert.equal(s.weather.rain,0)
+    const park=c=>Object.assign(c,{pitting:true,speed:0,pitPhase:''})
+    const pending=new Set(r.cars.slice(1))
+    park(s.player)
+    const officials={race:r,track,results:new Map(),solo:false}
+    // Only still-racing cars use the lane. Parked replay copies have no
+    // physical position in it or service state for the live pit routine.
+    const lane=Object.create(s)
+    lane.race=Object.create(r)
+    for(let n=0;n<1800;n++){
+      const before=r.cars.map(c=>c.s),start=r.time
+      lane.race.cars=[...pending]
+      pits(lane,step)
+      r.step(step,{})
+      r.surface.step(r.cars,step)
+      trackLimits(officials,step)
+      for(const c of pending)if(c.s>=s.finish){
+        const raw=start+step*(s.finish-before[c.id])/(c.s-before[c.id])
+        assert.ok(Math.abs(s.rawTime(c)-raw)<1e-9)
+        assert.equal(s.finishPenalty(c),c.penalty)
+        pending.delete(c)
+        park(c)
+      }
+      if(pending.size===1&&r.time>t+3)break
+    }
+    assert.deepEqual([...pending].map(c=>c.id),[6])
+    if(dynamic)assert.ok(r.surface.weather.rain>0)
+  }
+})
+
+test('Weekends preserve original timing around active pit traffic, outstanding approaches and scored rounds',()=>{
+  const run=(type,window)=>{
+    const s=new WeekendSession(track,true,'race',undefined,9,{lateWindow:window})
+    s.race.time=171
+    const [p,q,b,...rest]=s.race.cars
+    for(const c of rest){c.s=s.finish+120;s.classify(c,169)}
+    p.s=s.finish+.2
+    s.classify(p,171,3)
+    const lane={x:12,pitting:true,pitPhase:'merge',pitServiced:true,pitBase:s.finish-85,pitDecel:9}
+    Object.assign(q,{s:s.finish-13,speed:16})
+    Object.assign(b,{s:s.finish-215,speed:41})
+    if(type==='merge'){
+      Object.assign(p,lane,{speed:0})
+      Object.assign(q,lane)
+    }else if(type==='entry'){
+      b.s=(s.totalLaps-1)*track.length-166
+      b.pitRequested=true
+    }else s.round=0
+    const cars=structuredClone(s.race.cars)
+    settlePenalties(s,step)
+    assert.equal(s.lateWindow,0)
+    assert.ok(!s.pendingResults)
+    assert.deepEqual(s.race.cars,cars)
+    if(type==='merge')assert.equal(s.rawTime(q),null)
+    return [s.position,s.order.map(c=>[c.id,s.rawTime(c),s.finishPenalty(c)])]
+  }
+  for(const type of ['merge','entry','championship'])assert.deepEqual(run(type,15),run(type,0))
+  for(const stage of ['qualifying','practice']){
+    const s=new WeekendSession(track,false,stage,undefined,3,{lateWindow:15})
+    assert.equal(s.lateWindow,0)
+  }
+  assert.equal(new WeekendSession(track,false,'race').lateWindow,0)
+})
+
+test('a standalone Weekend preserves the compulsory penalty review before any extra arrival',()=>{
+  for(const total of [3,9])for(const dynamic of [false,true]){
+    const atFlag=lateWindow=>{
+      const s=new WeekendSession(track,false,'race',undefined,total,{dynamic,lateWindow})
+      const r=s.race,p=s.player
+      const t=total*58
+      Object.assign(s,{countdown:0,start:t-54,lap:total,completedLaps:total-1,laps:Array(total-1).fill(55)})
+      r.time=r.surface.time=t
+      if(dynamic)weatherAt(s.weather,t)
+      const hold=(x,n)=>{p.x=x;while(n--)trackLimits(s,step)}
+      for(let i=0;i<2;i++){hold(7.99,10);hold(0,31)}
+      for(const c of r.cars){
+        Object.assign(c,{s:s.finish-[.1,25,8,95,155,219,315][c.id],speed:41,gear:4,x:0})
+        resetTyres(c)
+      }
+      r.cars[2].penalty=3
+      hold(7.99,9)
+      s.tick(coast)
+      assert.equal(s.finishPenalty(p),3)
+      assert.ok(s.results.size>2&&s.results.size<r.cars.length)
+      const mandatory=structuredClone([s.position,s.finishTime,r.cars.map(c=>[s.rawTime(c),s.finishPenalty(c)])])
+      const frozen=()=>structuredClone([r.time,r.cars,r.surface,r.touches,s.weather,s.laps,s.previousS])
+      const before=frozen()
+      assert.equal(!!s.pendingResults,!!lateWindow)
+      close(s)
+      assert.deepEqual(frozen(),before)
+      if(lateWindow)assert.equal(s.results.size,7)
+      return mandatory
+    }
+    assert.deepEqual(atFlag(15),atFlag(0))
+  }
+})
+
+test('Weekend timing holds for a trailer before the final pit straight',()=>{
+  for(const offset of [-.1,0,.1]){
+    const s=new WeekendSession(track,false,'race',undefined,3,{lateWindow:15})
+    const [p,q,trailer,...others]=s.race.cars
+    s.race.time=171
+    for(const c of [p,...others]){c.s=s.finish+300;s.classify(c,171)}
+    Object.assign(q,{s:s.finish-25,speed:41,gear:4,x:0})
+    resetTyres(q)
+    trailer.s=2*track.length+offset
+    settlePenalties(s,step)
+    assert.equal(!!s.pendingResults,offset>=0)
+    close(s)
+    assert.equal(s.rawTime(trailer),null)
+    assert.equal(s.rawTime(q)!==null,offset>=0)
+  }
 })

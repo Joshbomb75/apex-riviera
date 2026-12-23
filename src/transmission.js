@@ -2,16 +2,32 @@ import {wrap} from './tyres.js'
 
 // Speed at 15,000 rpm in each ratio (m/s). Torque cuts and rev matching
 // operate on the physics clock, independent of display and audio frame rate.
-const atRedline = [0, 31, 44, 55, 65, 74, 82, 89, 97]
+const original = [0, 31, 44, 55, 65, 74, 82, 89, 97]
+const shorter = [0, 22, 32, 45, 57, 68, 78, 88, 97]
+// Only the dedicated solo comparison can opt in at rest. Never put the
+// ratio choice on a save, cloned car, general setup or subsequent race.
+const testCars=new WeakSet()
+const ratios=c=>testCars.has(c)?shorter:original
+export function fitTestRatios(session){
+  const c=session.player
+  if(!session.solo||session.stage!=='freeDrive'||session.race.cars.length!==1||
+     c!==session.race.cars[0]||c.speed!==0||session.race.time!==0)
+    throw RangeError('Fit test ratios to a fresh solo car')
+  testCars.add(c)
+}
 export const reverseLimit = 8
 const {abs, cos, max, min, exp, sign} = Math
 
-export function resetTransmission(c, rolling = false) {
+export function resetTransmission(c, rolling = false, selected = 0) {
+  const atRedline = ratios(c)
   c.gear = 1
   c.rpm = max(.26, c.speed / atRedline[1])
   // A flying start can already be above the top gear's redline.
   if (rolling) {
     while (c.gear < 8 && c.speed > atRedline[c.gear]) c.gear++
+    // At touchdown resetTyres has synchronised the wheels to road speed.
+    if (Number.isInteger(selected) && selected >= 1 && selected < atRedline.length &&
+        c.speed > .25 && c.speed <= atRedline[selected]) c.gear = selected
     c.rpm = min(1, max(.26, c.speed / atRedline[c.gear]))
   }
   c.cut = c.shiftTime = c.shiftDirection = c.shiftDenied = c.engineBrake = 0
@@ -24,7 +40,7 @@ export function resetTransmission(c, rolling = false) {
 export function changeGearbox(c, manual) {
   if (manual === c.manual) return
   if (c.gear < 0) c.stopReverse = true
-  else if (!manual || c.speed <= .25 || c.speed > atRedline[c.gear]) resetTransmission(c,true)
+  else if (!manual || c.speed <= .25 || c.speed > ratios(c)[c.gear]) resetTransmission(c,true)
   c.manual = manual
   c.reverseReady = c.reverseHeld = false
 }
@@ -69,6 +85,7 @@ export function selectDirection(c, input) {
 }
 
 export function transmission(c, dt, manual, shift) {
+  const atRedline = ratios(c)
   c.manual = manual
   c.cut = max(0, c.cut - dt)
   c.shiftTime = max(0, c.shiftTime - dt)

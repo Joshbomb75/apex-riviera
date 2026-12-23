@@ -85,6 +85,8 @@ function prepare(){
     const trace=id==='dive'?new Test.DiveGhost(race):null
     const clip=event?new Test.FlightReplay():new Test.Recorder(race)
     const p=race.cars[0],input={assist:true,throttle:1,steer:0,brake:0,digital:true},sound={beep(){}}
+    // Match the live menu-to-grid handoff before comparing cold pressures.
+    if(session)race.configureCar(p,input)
     const plot=Test.coursePlot(route)
     const card=Test.courseCard(id)
     insist(card.outline.includes('M'+plot.line.join(' ')+' Z'),'picker and map outlines differ')
@@ -99,12 +101,15 @@ function prepare(){
       const [r,g,b,a]=map.getContext('2d').getImageData(Math.round(x*2),Math.round(y*2),1,1).data
       insist(a===255&&r<85&&g>228&&b>180,'player off line at '+p.s+' '+[r,g,b,a])
     }
+    let tapped=false
     function tick(){
       if(session){
         session.tick(input,sound)
         lab.tick(session)
       }else{
-        input.pitch=deep&&p.air&&p.s<route.split?-1:0
+        // One input tick selects the channel. Keep driving after release.
+        input.pitch=deep&&p.air&&!tapped&&p.s<route.split?-1:0
+        if(input.pitch)tapped=true
         race.tick(Test.step,input)
         trace?.tick(race)
       }
@@ -130,7 +135,15 @@ function prepare(){
     live()
     layout(root)
     insist(visible(by('rubber'))&&!visible(by('offGround')),'missing grid tyre data')
-    insist(visible(by('rotors'))===!!session,'unexpected brake simulation')
+    insist(visible(by('rotors')),'tyre columns shifted on '+id)
+    const discs=[...by('rotors').querySelectorAll('span')]
+    insist(discs.length===4&&discs.every(el=>session?/^\d+°$/.test(el.textContent):el.textContent==='—'&&!el.style.color),'incorrect brake telemetry')
+    const layoutKey=[innerWidth,innerHeight].join('x')
+    const spans=['#grip','#rubber','#rotors','#coldPressure','#rubber b','#rubber em','#rubber i','#roadReadout']
+      .map(k=>{const {x,width,y}=document.querySelector(k).getBoundingClientRect();return [x,width,y]})
+    window.groundPanels??={}
+    const expected=window.groundPanels[layoutKey]??=spans
+    insist(spans.every((rect,i)=>rect.every((n,j)=>Math.abs(n-expected[i][j])<.1)),'tyre geometry differs on '+id+' '+JSON.stringify({spans,expected}))
     const gridPixels=context.getImageData(0,0,map.width,map.height).data
     let rivals=false
     for(let j=0;j<gridPixels.length;j+=4){
@@ -139,7 +152,27 @@ function prepare(){
     insist(rivals===!solo,'incorrect rival markers')
     const goal=session?Math.max(150,route.turns[0].start-82):route.gates[id==='dive'?1:0].s-162
     let i=0
-    while(p.s<goal&&++i<5600)tick()
+    let fork=0
+    while(p.s<goal&&++i<5600){
+      tick()
+      if(trace&&fork<3&&p.air){
+        const cue=by('diveCue'),branch=cue.querySelector('strong')
+        if(fork===0||fork===1&&p.s>=610){
+          live()
+          const chosen=fork===1&&deep
+          if(chosen)insist(input.pitch===0,'request still held')
+          insist(visible(branch)&&branch.textContent===(chosen?'Current Channel':'Ice Slot'),'pre-gate route')
+          insist(p.selection===(chosen?2:0)&&!p.gates,'unexpected split request')
+          fork++
+        }else if(fork===2&&p.gates){
+          live()
+          insist(p.route===(deep?2:1)&&!visible(branch)&&!branch.textContent,'route did not commit')
+          insist(cue.textContent.includes('Gate 02'),'missing next gate')
+          fork++
+        }
+      }
+    }
+    if(trace)insist(fork===3,'missed a fork phase')
     insist(i<5600,'failed to launch '+id)
     updates=0
     for(let i=0;i<120;i++){
@@ -164,6 +197,50 @@ function prepare(){
       insist(visible(by('diveDelta')),'missing ghost split')
     }
     window.check=()=>{
+      if(kind==='flight'){
+        // Fixed approach speed. Probe just outside and inside the first
+        // braking call on the second lap, with each pair of driving aids.
+        const probe=new Test.CanyonRace({course:id,solo:true,wet:!solo,laps:3})
+        const cue=by('flightCue')
+        const range=id==='fjord'?(solo?79:168):(solo?121:222)
+        probe.countdown=0
+        for(const pilot of [false,true])for(const assist of [false,true]){
+          probe.assist=pilot
+          probe.road.cars[0].stability=assist
+          for(const d of [range+1,range]){
+            Object.assign(probe.player,{s:route.length+route.north-d,lap:2,
+              gear:8,speed:88,air:false,gates:route.gates.length})
+            event.drive(probe,1,false,false,settings.key)
+            const brake=!assist&&d===range
+            insist(visible(cue)&&cue.classList.contains('warn')===brake,'first hairpin '+id+' at '+d)
+            insist(cue.children[1].textContent===(brake?'Brake':'Approach'),'hairpin advice')
+            layout(root)
+          }
+        }
+        // The retry reason belongs to the previous approach. Do not
+        // repeat a stale pitch command beside the live one.
+        probe.assist=false
+        probe.approach='manual'
+        const recovery=by('flightRecovery')
+        Object.assign(probe.player,{s:route.gates.at(-1).s+12,lap:1,air:true,ghost:1,
+          gates:route.gates.length,stall:false,x:0,y:14,vertical:0})
+        for(const [reason,prior,vertical,liveCue] of [
+          ['Short landing','Raise the nose',0,'Descend'],
+          ['Missed runway','Descend sooner',-8,'Raise nose'],
+          ['Descending too fast','Flare sooner',0,'Descend']
+        ]){
+          probe.player.vertical=vertical
+          probe.message=reason+'  /  '+prior
+          event.drive(probe,1,false,false,settings.key)
+          insist(visible(recovery)&&recovery.textContent==='Last try · '+reason,'retry cause')
+          insist(cue.children[1].textContent===liveCue&&!cue.textContent.includes(prior),'conflicting flight advice')
+          layout(root)
+        }
+        probe.player.ghost=0
+        event.drive(probe,1,false,false,settings.key)
+        insist(!visible(recovery)&&!recovery.textContent,'stale retry')
+        live()
+      }
       if(trace){
         // Inspect cues without advancing or changing the recorded race.
         const cue=by('diveCue'),speed=by('diveSpeed').lastElementChild
@@ -192,12 +269,56 @@ function prepare(){
           race.message='Missed gate 02'
           insist(show().includes('Recovery')&&cue.textContent.includes(arrow)&&cue.textContent.includes(race.message),'recovery direction')
         }
+        // Before the split the most prominent route is the current
+        // selection. Changing devices must only change the switch hint.
+        Object.assign(p,copy,{s:route.split-130,air:true,aided:true,gates:0,route:0,ghost:0,selection:0})
+        race.assist=true
+        const branch=cue.querySelector('strong'),swap=cue.lastElementChild
+        const oldKey=settings.key,oldArrows=settings.pilotArrows
+        for(const selection of [0,2,1]){
+          p.selection=selection
+          const deep=selection===2
+          for(const [pad,wheel,remap,up,down] of [
+            [false,false,false,'E','Q'],[false,false,true,'Numpad9','Numpad7'],
+            [false,false,'arrows','↑','↓'],[true,false,false,'Stick ↓','Stick ↑'],[false,true,false,'Paddle +','Paddle −']
+          ]){
+            settings.pilotArrows=remap==='arrows'
+            settings.key=remap?k=>({KeyE:'Numpad9',KeyQ:'Numpad7'}[k]??oldKey(k)):oldKey
+            event.drive(race,1,false,pad,settings.key,null,wheel)
+            layout(root)
+            insist(visible(branch)&&branch.textContent===(deep?'Current Channel':'Ice Slot'),'wrong chosen route')
+            const label=cue.firstElementChild.textContent
+            insist(label.endsWith('130 m')&&(label.startsWith(selection?'Selected':'Default')||
+              !deep&&label.startsWith('Traffic in Ice Slot')),'stale selection or distance')
+            insist(swap.textContent===(deep?up+'  for Ice Slot':down+'  for Current Channel'),'wrong route switch')
+            insist(parseFloat(getComputedStyle(branch).fontSize)>parseFloat(getComputedStyle(swap).fontSize),'route lost priority')
+          }
+        }
+        settings.pilotArrows=oldArrows
+        settings.key=oldKey
+        if(!solo){
+          const car=race.cars[1],save={...car}
+          Object.assign(car,{s:p.s+21,air:true,route:1})
+          insist(show().includes('Traffic in Ice Slot')&&branch.textContent==='Ice Slot','traffic masked the choice')
+          p.selection=2
+          insist(!show().includes('Traffic in Ice Slot')&&branch.textContent==='Current Channel','stale traffic')
+          Object.assign(car,save)
+        }
+        p.waterReverse=true
+        insist(show().includes('Waterjet reverse')&&!visible(branch)&&!branch.textContent,'stale choice in reverse')
+        p.waterReverse=false
+        race.assist=false
+        p.aided=false
+        show()
+        insist(!visible(branch)&&!branch.textContent,'Direct shows automatic choice')
+        Object.assign(p,{ghost:1})
         // On a fork retry the driver has only 92 m for a fresh choice.
         Object.assign(p,{s:route.split-92,x:0,y:-17,route:0,gates:0,retryFork:true,selection:0})
         race.message='Missed gate 2   /   Retry'
         for(const assist of [true,false]){
           race.assist=assist
           insist(show().includes('for deep')&&cue.textContent.includes(race.message),'fork retry lost choice or reason')
+          insist(!visible(branch)&&!branch.textContent,'stale choice on retry')
         }
         if(!solo){
           Object.assign(p,copy,{s:route.merge-90,route:2,gates:2,ghost:0})
@@ -205,6 +326,7 @@ function prepare(){
           const other=race.cars[1],saved={...other}
           Object.assign(other,{s:p.s+route.length+9,air:true,route:1})
           insist(show().includes('Merge traffic'),'lapped driver on the other route')
+          insist(!visible(branch)&&!branch.textContent,'stale choice on merge')
           other.s=p.s+route.length-9
           insist(!show().includes('Merge traffic'),'lapped driver behind')
           Object.assign(other,saved)
@@ -371,6 +493,12 @@ try{
   page.on('pageerror',e=>errors.push(e.message))
   await page.setContent(html)
   await page.addScriptTag({content:outputFiles[0].text})
+  // Load even the faces used only by later venues. Otherwise opening a
+  // single course first can measure the system fallback mid-layout.
+  await page.evaluate(async()=>{
+    await Promise.all([...document.fonts].map(face=>face.load()))
+    await document.fonts.ready
+  })
   await page.evaluate(prepare)
   for(const [i,id] of courses.entries()){
     const img=['port-azur','col-du-vent','sirocco-park','canyon','frostfjord','earthrise','borealis'][i]

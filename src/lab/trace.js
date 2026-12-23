@@ -78,12 +78,20 @@ export class Trace {
 // slow event is capped at 36 kB of binary data per lap before base64.
 function pack(trace){
   if(!trace)return null;
-  const {samples,setup,splits,time,mixed}=trace;
+  const {samples,setup,splits,time,length,mixed}=trace;
   const bytes=new Uint8Array(samples.length*frameBytes),data=new DataView(bytes.buffer);
+  // Intermediate samples must precede the exact finish on reload.
+  // If rounding alone crosses it, step one positive Float32 back.
+  function writeSample(offset,value,end,interior){
+    data.setFloat32(offset,value);
+    if(interior&&value>0&&value<end&&data.getFloat32(offset)>=end){
+      data.setUint32(offset,data.getUint32(offset)-1);
+    }
+  }
   samples.forEach((p,i)=>{
-    const j=i*frameBytes;
-    data.setFloat32(j,p.time);
-    data.setFloat32(j+4,p.s);
+    const j=i*frameBytes,interior=i>0&&i<samples.length-1;
+    writeSample(j,p.time,time,interior);
+    writeSample(j+4,p.s,length,interior);
     data.setInt16(j+8,Math.round(p.x*1000));
     data.setInt16(j+10,Math.round(p.yaw*3000));
     data.setInt16(j+12,Math.round(p.steer*10000));

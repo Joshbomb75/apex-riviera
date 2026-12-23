@@ -245,10 +245,11 @@ export class FlightAudio {
     this.tones.clear()
   }
 
-  dispose() {
+  dispose(fade=false) {
     if (!this.mix) return
-    this.mute()
-    this.mix.dispose()
+    if (fade) this.tones.clear()
+    else this.mute()
+    this.mix.dispose(fade)
     this.mix=this.driver=this.race=this.rivals=null
     this.ground=this.servo=this.drive=this.wingPan=this.airflow=this.vortex=this.shudder=null
   }

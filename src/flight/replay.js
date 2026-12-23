@@ -2,7 +2,9 @@ import {ImpactHistory} from '../impact.js'
 
 // Sample in simulation time. A spare slot tracks the current 120 Hz tick,
 // so pausing or finishing between two 30 Hz samples keeps the exact pose.
-const rate = 30, duration = 300, capacity = rate*duration+2
+// A full wing field can also touch down once per car on each of three
+// laps. Reserve both sides of each contact without shortening history.
+const rate = 30, duration = 300, capacity = rate*duration+2+2*5*3
 // Resolve the live tick first. A long race can accumulate enough rounding
 // error to put an exact boundary in the previous four-tick group.
 const tickIndex = (t,offset) => Math.round((t-offset)*120)
@@ -23,6 +25,7 @@ function format(orbit,dive=false) {
   const flags = dive ? [...commonFlags,'reverseHeld'] : commonFlags
   const motion = orbit ? [...common,'canopy','thrust','reverse','jetX','jetY',
     'drift','targetSpeed','vx','vz'] : [...common,'wind','wake','load','flex','flexRate','aileron','contactTime','sink']
+  if(!orbit&&!dive)motion.push('landingPitch','landingBank','landingAlpha')
   const transitions = orbit ? ['air','gates','lap','capture'] : ['air','gates','lap']
   if (dive) {
     motion.push('jets','depth','wetTyres','covers','fins','current','targetDepth','wheelOmega','impeller')
@@ -37,7 +40,10 @@ function format(orbit,dive=false) {
     speed:motion.indexOf('speed'),
     height:motion.indexOf('y'),deploy:motion.indexOf('deploy'),omega:motion.indexOf('wheelOmega')}
 }
+const rpmIndex = common.indexOf('rpm')
 const wing = format(false), orbit = format(true), dive = format(true,true)
+const arrival = [['pitch','landingPitch'],['bank','landingBank'],['alpha','landingAlpha']]
+  .map(([key,end])=>({key,start:wing.motion.indexOf(key),end:wing.motion.indexOf(end)}))
 
 // A 3 → 2 touchdown and a loaded 2 → 3 upshift can both occur between
 // poses. Keep four ticks instead of one transition timestamp. Ratios
@@ -56,6 +62,9 @@ export class FlightReplay {
   }
 
   get end() { return this.length ? this.times[(this.length-1)%capacity] : 0 }
+  get recordedResets() {
+    return this.length ? this.resets[((this.length-1)%capacity)*this.count] : 0
+  }
   get start() {
     const oldest = this.times[Math.max(0,this.length-capacity)%capacity]
     const limit = this.end-duration
@@ -80,6 +89,8 @@ export class FlightReplay {
         Object.assign(frame,recorded)
         frame.sampleTime=recorded.time
         frame.time=this.presentationTime
+        // A paused seek can clamp just short of one mirror refresh interval.
+        frame.replayEnd=this.time===clip.end
       },
       reset() {
         elapsed=error=0
@@ -151,6 +162,7 @@ export class FlightReplay {
     if (tick<1 || tick>3) return
     const frame = previous*3+tick-1
     this.tickTimes[frame] = race.time
+    if (this.dial) this.dial[frame] = Math.round(race.cars[0].rpm*100)
     for (let n=0;n<this.count;n++) {
       const i = (previous*this.count+n)*4
       this.controls.fill(driveByte(race.cars[n]),i+tick,i+4)
@@ -221,6 +233,7 @@ export class FlightReplay {
       // between absolute ticks. On a rewind the new clip sets its own.
       this.offset = t-Math.round(t*120)/120
       this.count = race.cars.length
+      this.gridStart = race.gridStart
       this.course = race.course
       this.route = race.route
       this.wet = race.wet
@@ -236,6 +249,9 @@ export class FlightReplay {
       this.controls = new Uint8Array(capacity*this.count*4)
       this.resets = new Uint32Array(capacity*this.count)
       const samples = 3*capacity
+      // Only the player's wing cockpit needs the intermediate dial steps.
+      // The continuous RPM channel still drives sound and camera motion.
+      this.dial = this.format===wing ? new Uint8Array(samples) : null
       this.burn = this.format===wing ? null : new Float32Array(samples*this.format.commands)
       this.rivalBurn = this.format===wing ? null : new Uint8Array(samples*(this.count-1)*this.format.commands)
       this.driver = this.format===wing ? null : new Float64Array(samples*this.format.velocities)
@@ -253,9 +269,14 @@ export class FlightReplay {
     // The last slot is provisional until the first tick of a new 30 Hz bucket.
     const elapsed = t-this.end
     const last = (this.length-1)%capacity
-    if (!this.length || (this.fixed && elapsed>0)) this.length++
+    const landing = this.format===wing && race.cars.some(c=>c.contactTime===t)
+    // The wings level on contact. Keep the final airborne tick too, or
+    // the replay camera will start to level while the car is still flying.
+    if (landing && last>=0 && !this.fixed && elapsed>0)
+      this.tickTimes.fill(NaN,last*3,last*3+3)
+    if (!this.length || ((this.fixed||landing) && elapsed>0)) this.length++
     const slot = (this.length-1)%capacity
-    this.fixed = this.length===1 ||
+    this.fixed = this.length===1 || landing ||
       bucket(t,this.offset)>bucket(this.times[(this.length-2)%capacity],this.offset)
     this.impacts.record(race,tickIndex(t,this.offset))
     this.recordTick(race,slot)
@@ -319,6 +340,26 @@ export class FlightReplay {
     return lo
   }
 
+  // Only the cockpit reads this. Like at(), use the actual 120 Hz state
+  // change, including one between two retained 30 Hz poses. A replay cut,
+  // a fresh grid or a recovery before its next recorded tick has no moving
+  // handoff. There is no new clock or extra channel on the tape.
+  handoffAge(time,player) {
+    const first=this.times[Math.max(0,this.length-capacity)%capacity]
+    if(!this.length||time>this.end||time<first)return Infinity
+    const {changed,cut}=this.format
+    const lo=time===this.end?this.length-1:this.poseAt(time)
+    const next=Math.min(lo+1,this.length-1)%capacity
+    const following=next*this.width
+    const slot=this.frames[following+changed]<=time&&this.frames[following+cut]<=time?next:lo%capacity
+    const offset=slot*this.width
+    const at=this.frames[offset+changed] // air is the first discrete transition
+    const jump=this.frames[offset+cut]
+    if(at<=jump||(this.length<=capacity&&at<=first)||
+        this.resets[slot*this.count]!==player.resets)return Infinity
+    return time-at
+  }
+
   at(seconds) {
     if (!this.length) return null
     const time = Math.max(this.start,Math.min(seconds,this.end))
@@ -329,11 +370,13 @@ export class FlightReplay {
     const data = this.frames, cars = []
     const {motion,flags,transitions,speed,cut,changed,height,deploy,omega,stride} = this.format
     // Never anticipate a command, even one representable value before
-    // a sample. Missing ticks retain interpolation between known poses.
+    // a sample. A short interval can end at a wing touchdown just after
+    // its nominal tick. Estimate missing ticks only inside that interval.
+    const next = this.format===wing ? Math.round(span*120) : 4
     let ticks = 0
     for (let i=1;a!==b&&i<=3;i++) {
       const t = this.tickTimes[a*3+i-1]
-      if (time>=(Number.isFinite(t)?t:this.times[a]+i/120)) ticks=i
+      if (Number.isFinite(t) ? time>=t : i<next && time>=this.times[a]+i/120) ticks=i
     }
     for (let n=0;n<this.count;n++) {
       const from = a*this.width+n*stride, to = b*this.width+n*stride
@@ -350,9 +393,10 @@ export class FlightReplay {
       const contact = data[to+changed]
       for (let j=0;j<motion.length;j++) {
         const key = motion[j], x = data[from+j], y = data[to+j]
-        // The sink speed and contact timestamp latch together on the
-        // same tick as the air-to-deck transition, even between samples.
-        if (key==='sink'||key==='contactTime') {
+        // Contact time, sink and arrival attitude are discrete. A second
+        // launch clears the attitude exactly when the wheels leave the deck.
+        if (key==='sink'||key==='contactTime'||key==='landingPitch'||
+            key==='landingBank'||key==='landingAlpha') {
           c[key]=jump>this.times[a] ? (f ? y : x) : time<contact ? x : y
           continue
         }
@@ -406,6 +450,13 @@ export class FlightReplay {
         const folded = time>contact ? (time-contact)/(this.times[b]-contact) : 0
         c.y = data[from+height]*descent
         c.deploy = 1+(data[to+deploy]-1)*folded
+        if (this.format===wing && c.air) {
+          // On a fractional seek the last sliver of flight ends at the
+          // arrival attitude, not the level road pose of the next tick.
+          for(const {key,start,end} of arrival){
+            c[key]=data[from+start]*descent+data[to+end]*(1-descent)
+          }
+        }
         if (this.format===orbit) {
           // Magnetic capture holds forward speed until tyre contact.
           c.vz = c.air ? data[from+motion.indexOf('vz')] : 0
@@ -435,7 +486,16 @@ export class FlightReplay {
     // invalidates the chase camera, not a recovery elsewhere in the field.
     const jump = data[b*this.width+cut]
     const cutTime = jump<=time ? jump : data[a*this.width+cut]
-    return {replay:true,cutTime,course:this.course,route:this.route,assist:this.assist,
+    // The numeric dial follows the last recorded tick, even when the
+    // sound and camera are between poses. Never borrow a later reading
+    // to fill a missing step or the short slot before a rival lands.
+    let dialStep
+    if (this.dial && !player.air && mix>0) {
+      let seen = ticks
+      while (seen && !Number.isFinite(this.tickTimes[a*3+seen-1])) seen--
+      dialStep = seen ? this.dial[a*3+seen-1] : Math.round(data[a*this.width+rpmIndex]*100)
+    }
+    return {replay:true,cutTime,dialStep,course:this.course,route:this.route,assist:this.assist,gridStart:this.gridStart,
       cars,player,time,countdown:0,wet:this.wet,totalLaps:this.totalLaps,
       lap:player.lap,position:this.positions[mix<.5?a:b],finishTime:player.finishTime}
   }

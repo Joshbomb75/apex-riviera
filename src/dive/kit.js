@@ -619,4 +619,4 @@ export function divePage(ctx,c,speed,lap,settings){
   return true;
 }
 
-export function createDiveWheel(livery){return createWheel(livery,divePage)}
+export function createDiveWheel(livery,mechanism){return createWheel(livery,divePage,undefined,mechanism)}

@@ -82,7 +82,8 @@ export function eventHud(kind,settings,course,reticles='',readSpeed=p=>p.speed){
     const reason=r.player.resets?'Recovery':r.reversed?'Reverse':''
     set(timer.firstElementChild,reason&&!r.tourRound?'No record · '+reason:'Race time')
     set(timer.lastElementChild,duration(r.time))
-    progress.lastElementChild.style.left=100*route.distance(r.player.s)/route.length+'%'
+    const progressMetres=r.gridStart<0&&r.player.s<0?0:route.distance(r.player.s)
+    progress.lastElementChild.style.left=100*progressMetres/route.length+'%'
     drawMap(route,r)
     return true
   }

@@ -82,6 +82,38 @@ test('Independent road assistance counts on pavement, while gearbox, ABS and TC 
   assert.equal(history.classify(setup).assist,true)
 })
 
+test('A road-only Assisted record never implies that pilot guidance was selected',()=>{
+  const history=new AssistHistory()
+  const race={...setup,lap:1,player:{air:false},countdown:step,assist:true}
+  history.tick(race,{assist:true})
+  assert.equal(history.roadOnly,false)
+  race.countdown=0
+  race.assist=false
+  race.player.air=true
+  history.tick(race,{assist:true})
+  assert.equal(history.roadOnly,false)
+  race.player.air=false
+  history.tick(race,{assist:true})
+  assert.equal(history.roadOnly,true)
+  race.lap=2
+  race.player.air=true
+  race.approach='assist'
+  history.tick(race,{assist:false})
+  assert.equal(history.roadOnly,true)
+  assert.equal(eventKey(history.classify(setup)),'fjord-1113')
+  assert.equal(eventKey(history.classify(setup,2)),'fjord-1013-land')
+  race.assist=true
+  race.finishTime=120
+  history.tick(race)
+  assert.equal(history.roadOnly,true)
+  race.finishTime=null
+  history.tick(race)
+  race.assist=false
+  history.tick(race)
+  assert.equal(history.roadOnly,false)
+  assert.equal(eventKey(history.classify(setup)),'fjord-1113')
+})
+
 const memory=()=>({getItem(k){return this[k]},setItem(k,v){this[k]=v}})
 function dive(storage,assist=false){
   const race=new DiveRace({solo:true,assist,laps:3})

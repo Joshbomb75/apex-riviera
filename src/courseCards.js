@@ -37,6 +37,10 @@ export function courseCard(id){
     (lower?'<polyline points="'+bottom+'" stroke="#ff9a45" stroke-width="1.4" fill="none"/>':'')+'</svg>'+
     '<footer><span>'+(length/1000).toFixed(2)+' km</span><span>'+gates.length+' gates</span><span>'+((landing-launch)/1000).toFixed(2)+' km '+discipline+'</span></footer></aside>';
   const card={name,text,outline,description,length,feature:gates.length+' gates'};
+  if(id==='canyon'){
+    card.mapD='M'+line.join(' ')+' Z';
+    card.rings=marks;
+  }
   cache.set(id,card);
   return card;
 }

@@ -1,8 +1,10 @@
 import {speedUnit,speedValue,pitSpeed} from './speed.js'
+import {loadNow} from './loadingSteps.js'
 import * as THREE from 'three'
 import { rainSurface, drySurface, lampBloom, mistBanks, wetEnamel, signFinish } from './wetroad.js'
 
-import {tyreTime,wingService} from './damage.js'
+import {apronStrip,serviceDeck} from './service-bay.js'
+import {buildCrew} from './pit-crew.js'
 import {circuits, elevation} from './circuits.js'
 
 const {sin, cos, abs, floor, ceil, PI, max, min} = Math
@@ -12,7 +14,11 @@ const clamp = (x,a=0,b=1) => max(a,min(b,x))
 const smooth = x => (x = clamp(x), x*x*(3-2*x))
 const wrap = (s,length) => s - length*floor(s/length)
 
-export function createTrack(scene,id='azur') {
+export function createTrack(scene,id) {
+  return loadNow(prepareTrack(scene,id))
+}
+
+export function* prepareTrack(scene,id='azur') {
   const circuit=circuits.find(c=>c.id===id) ?? circuits[0]
   const {layout,name}=circuit
   id=circuit.id
@@ -94,14 +100,18 @@ export function createTrack(scene,id='azur') {
   const lampOffset = surveySpacing*.19
   const lampSpacing = length/Math.round(originalBanks/2)
   const track = {id,name,circuit,elevation:height,bounds,length,width:14,paintEdge:7.14,curvature,sample,turns,lampSpacing,lampOffset}
-  if (scene) buildCircuit(scene,track,surveySpacing)
+  if (scene) yield* buildCircuit(scene,track,surveySpacing)
   return track
 }
 function texture(w,h,paint,aniso=8) {
+  return loadNow(prepareTexture(w,h,paint,aniso))
+}
+function* prepareTexture(w,h,paint,aniso) {
   const c = document.createElement('canvas')
   c.width=w
   c.height=h
-  paint(c.getContext('2d'),w,h)
+  const steps=paint(c.getContext('2d'),w,h)
+  if(steps?.next)yield* steps
   const t = new THREE.CanvasTexture(c)
   t.colorSpace = THREE.SRGBColorSpace
   t.wrapS = t.wrapT = THREE.RepeatWrapping
@@ -112,7 +122,7 @@ function texture(w,h,paint,aniso=8) {
 // A single tile covers the full road width. Embed bits of loose rubber along
 // both edges, longitudinal streaking and smaller flecks of bright aggregate.
 function asphaltTexture(rand,detail) {
-  return texture(2048,2048,(c,w,h) => {
+  return prepareTexture(2048,2048,function*(c,w,h) {
     const f = c.createImageData(w,h)
     const d = f.data
     const field = n => {
@@ -125,7 +135,10 @@ function asphaltTexture(rand,detail) {
     }
     const base=field(8), mid=field(64), grain=field(512)
     const streak = Array.from({length:w},()=>rand()*3)
+    // Give the opening a chance to read a short button press between
+    // strips. Keep a single image and the same sequence of random samples.
     for (let y=0;y<h;y++) {
+      if(y&&y%512===0)yield
       for (let x=0;x<w;x++) {
         const b = 82+base(x,y)*11+mid(x,y)*13+grain(x,y)*23+streak[x]+(rand()+rand()-1)*57
         const k=(y*w+x)*4
@@ -646,14 +659,16 @@ export function pitDividers(scene,track,material){
   }
 }
 
-function buildCircuit(scene,track,surveySpacing) {
+function* buildCircuit(scene,track,surveySpacing) {
   let seed=371983
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
   const opts={side:THREE.DoubleSide,vertexColors:true}
   const plain = new THREE.MeshLambertMaterial(opts)
   let noiseSeed=103
   const detail=()=>((noiseSeed=Math.imul(noiseSeed,16807)>>>0)/4294967296)
-  const asphalt = asphaltTexture(rand,detail)
+  yield
+  const asphalt = yield* asphaltTexture(rand,detail)
+  yield
   const wetMat=rainSurface(track,asphalt)
   const roadMat=drySurface(asphalt,wetMat)
   track.road = new THREE.Group()
@@ -661,12 +676,14 @@ function buildCircuit(scene,track,surveySpacing) {
   scene.add(track.road)
   const pavement=[]
   const {circuit}=track
+  yield
   const atlas=billboardAtlas(detail,circuit)
   const edges=wetEnamel(new THREE.MeshLambertMaterial({...opts,map:edgeAtlas(detail)}),wetMat)
   const concreteMat=new THREE.MeshLambertMaterial({...opts,map:wallTexture(detail)})
   const signMat = signFinish(new THREE.MeshLambertMaterial({
     ...opts,map:atlas,emissiveMap:atlas,emissiveIntensity:0,emissive:0xffffff
   }),wetMat)
+  yield
   const wireMat = new THREE.MeshLambertMaterial({...opts,map:wireMesh(),transparent:true,opacity:.68,depthWrite:false,forceSinglePass:true})
   const {length,sample,curvature,turns}=track
   const paintMat=wetEnamel(new THREE.MeshLambertMaterial({
@@ -704,8 +721,7 @@ function buildCircuit(scene,track,surveySpacing) {
   const yellow=0xffcc26
   const pitP=(x,h,s)=>new V(x,4+h,-s)
   for(let s=-106;s<128;s+=2) {
-    apron.quad(pitP(9,0,s),pitP(16.55,0,s),pitP(16.55,0,s+2),pitP(9,0,s+2),
-      0xbfc7ce,1,s/18,1+7.55/18,(s+2)/18)
+    apronStrip(apron,pitP,s)
     pitWall.quad(pitP(16.5,-.8,s),pitP(16.5,-.8,s+2),pitP(16.5,.46,s+2),pitP(16.5,.46,s),0xd9dadc)
     pitWall.quad(pitP(16.5,.46,s),pitP(16.5,.46,s+2),pitP(16.85,.46,s+2),pitP(16.85,.46,s),0x999c9e)
     if(s%4===0 && (s<12 || s>25)) rect(12.45,s,.11,2.3)
@@ -726,12 +742,20 @@ function buildCircuit(scene,track,surveySpacing) {
   rect(12.95,-52,6.78,.23,yellow)
   rect(12.95,70,6.78,.23,yellow)
   for(const side of [-1,1]){
-    rect(14.5+side*1.75,20,.14,6,yellow)
-    rect(14.5,20+side*3,3.64,.14,yellow)
-    rect(14.5,20+side*3.27,.48,.34)
+    rect(14.5+side*1.75,20,.14,6.8,yellow)
+    rect(14.5,20+side*3.48,3.64,.14,yellow)
+    rect(14.5,20+side*3.75,.48,.34)
     for(const axle of [21.63,18.145]){
+      const x=14.5+side*(axle>20?1.299:1.261)
       rect(14.5+side*.82,axle,.42,.94,0x282a2e)
-      rect(14.5+side*1.35,axle,.61,.12)
+      // Flush lifts bracket an unobstructed metre of roll on each side.
+      rect(14.5+side*1.35,axle,.56,.12)
+      for(const end of [-1,1]){
+        for(const edge of [-1,1]){
+          rect(x+edge*.241,axle+end,.027,.82,steel)
+          rect(x,axle+end+edge*.434,.5,.046,end===1?0x37e8be:0xff9433)
+        }
+      }
     }
   }
   // The painted edge remains visible to traffic on the straight while
@@ -812,6 +836,7 @@ function buildCircuit(scene,track,surveySpacing) {
     slices.push({frame,row})
   }
   const ads=[0,3,2,1,0,4,5,2,3,1,4,0]
+  yield
   // Split by sector for shadow and frustum culling.
   const chunk=176
   for(let from=0;from<n;from+=chunk) {
@@ -965,6 +990,7 @@ function buildCircuit(scene,track,surveySpacing) {
       target.quad(start.clone().add(x),end.clone().add(x),end.clone().add(y),start.clone().add(y),col)
     }
   }
+  yield
   // Secondary bridges sit halfway between the original poles.
   const bridge=t=>track.lampOffset+(Math.floor((length*t-track.lampOffset)/surveySpacing)+.5)*surveySpacing
   const gates=track.id==='azur'?[[85,7],[632,0],[1335,1],[2064,3]]:
@@ -1001,7 +1027,17 @@ function buildCircuit(scene,track,surveySpacing) {
     c.font='bold 34px Arial';c.fillText(speedUnit(settings).toUpperCase(),128,197)
     c.fillStyle='#fff';c.font='bold 48px Arial';c.fillText('PIT LANE',128,325)
   }
-  const sign=texture(256,384,paintLimit)
+  // Both ends share one draw. Only the entry carries the limit.
+  const sign=texture(512,384,c=>{
+    paintLimit(c,256,384)
+    c.fillStyle='#0f202d';c.fillRect(256,0,256,384)
+    c.strokeStyle='#32f7ce';c.lineWidth=26
+    for(const y of [40,116]){
+      c.beginPath();c.moveTo(302,y+67);c.lineTo(384,y);c.lineTo(466,y+67);c.stroke()
+    }
+    c.textAlign='center';c.fillStyle='#fff';c.font='bold 58px Arial'
+    c.fillText('AUTO',384,272);c.fillText('MERGE',384,343)
+  })
   let units=speedUnit()
   track.updateLimit=settings=>{
     if(units===speedUnit(settings))return
@@ -1012,14 +1048,18 @@ function buildCircuit(scene,track,surveySpacing) {
   const limitSign=batch(scene,new THREE.MeshLambertMaterial({...opts,map:sign}),'Pit lane speed limit')
   for (const s of [-52,70]){
     arm(sample(s),[9.35,.18,0],[9.35,2.95,0],.046)
-    limitSign.quad(pitP(9,1.36,s-.07),pitP(10,1.36,s-.07),pitP(10,2.86,s-.07),pitP(9,2.86,s-.07))
+    const u=s<0?0:.5
+    limitSign.quad(pitP(9,1.36,s-.07),pitP(10,1.36,s-.07),pitP(10,2.86,s-.07),pitP(9,2.86,s-.07),
+      0xffffff,u+.001,0,u+.499,1)
   }
   signFinish(limitSign.finish().material,wetMat)
   const dividers=pitDividers(scene,track,plain)
   const crew=buildCrew(scene)
-  track.updatePit=cars=>{
+  const deck=serviceDeck(track.road,plain)
+  track.updatePit=(cars,models)=>{
     dividers(cars)
-    crew(cars)
+    crew(cars,models)
+    deck(cars)
   }
   track.updatePit([])
   // Front-facing braking distance boards sit on the outside of each bend.
@@ -1121,6 +1161,7 @@ function buildCircuit(scene,track,surveySpacing) {
   beams.finish()
   signs.finish()
 
+  yield
   // Cantilevered light banks above the road. Four draws for all brackets,
   // LED panels, halos, and the suspended rain illuminated below them.
   const floodlights = new THREE.Group()
@@ -1167,115 +1208,4 @@ function buildCircuit(scene,track,surveySpacing) {
     if(!wet) track.setReflection(null)
   }
   track.setWet(false)
-}
-
-// Two instanced draws cover four wheel-gun operators and two jack operators.
-// The pose depends only on the recorded pit state, including in slow motion.
-function buildCrew(scene) {
-  const suit=0xe95713, seam=0xf3ede0, black=0x11202e,
-    rubber=0x151719, visor=0x243958, metal=0x99aabb
-  const material=new THREE.MeshStandardMaterial({roughness:.56,metalness:.13})
-  function pool(geometry,name){
-    const mesh=new THREE.InstancedMesh(geometry,material,144)
-    mesh.name=name
-    mesh.castShadow=mesh.receiveShadow=true
-    mesh.position.set(14.5,4.01,-20)
-    mesh.boundingSphere=new THREE.Sphere(new V(0,1,0),7)
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
-    scene.add(mesh)
-    return mesh
-  }
-  const shapes=pool(new THREE.SphereGeometry(1,12,8),'Pit crew')
-  const rods=pool(new THREE.CylinderGeometry(1,1,1,12),'Crew equipment')
-  const matrix=new THREE.Matrix4(), q=new THREE.Quaternion()
-  const pos=new V(),dir=new V(),size=new V(),up=new V(0,1,0)
-  const tint=new THREE.Color()
-  function put(mesh,c){
-    matrix.compose(pos,q,size)
-    mesh.setMatrixAt(mesh.count,matrix)
-    mesh.setColorAt(mesh.count++,tint.setHex(c))
-  }
-  function oval(p,rx,ry,rz,c){
-    pos.copy(p); q.identity()
-    size.set(rx,ry,rz)
-    put(shapes,c)
-  }
-  function rod(a,b,r,c){
-    dir.subVectors(b,a)
-    size.set(r,dir.length(),r)
-    q.setFromUnitVectors(up,dir.normalize())
-    pos.lerpVectors(a,b,.5)
-    put(rods,c)
-  }
-  // Local coordinates are depth toward the vehicle, height and shoulder
-  // offset. The wheel crews kneel while the jack operators lean forward.
-  function mechanic(x,z,dx,dz,crouch,reach,jack,wing){
-    const at=(d,h,w=0)=>new V(x+d*dx-w*dz,h,z+d*dz+w*dx)
-    const hip=.88-.42*crouch, shoulder=hip+.47-.09*crouch
-    const lean=.06+.18*crouch
-    rod(at(0,hip),at(lean,shoulder),.164,black)
-    rod(at(lean*.67,hip+.27),at(lean,shoulder),.171,suit)
-    rod(at(lean*.5,hip+.22),at(lean*.53,hip+.26),.17,seam)
-    const head=shoulder+.20
-    oval(at(lean+.045,head),.157,.166,.157,black)
-    oval(at(lean+.045,head+.045),.161,.136,.161,suit)
-    oval(at(lean+.111,head-.005),.128,.068,.128,visor)
-    oval(at(lean+.123,head+.049),.118,.013,.118,seam)
-    const lift=wing?.78-.51*reach+.27*wing.lift:jack?.70-.26*reach:.77-.395*crouch
-    const push=jack?.51+.07*reach:.44+.21*crouch+.08*reach
-    for(const side of [-1,1]){
-      const leg=.124*side
-      const knee=at(.115+.205*crouch,.466-.34*crouch,leg)
-      rod(at(0,hip,leg),knee,.094,black)
-      rod(knee,at(-.10,.099,leg),.08,black)
-      oval(at(-.03,.068,leg),.126,.067,.12,rubber)
-      const clavicle=at(lean,shoulder-.01,.178*side)
-      const elbow=at(lean+.034,.5*(shoulder+lift),.228*side)
-      const hand=at(push,lift,.09*side)
-      oval(clavicle,.095,.09,.09,suit)
-      rod(clavicle,elbow,.076,suit)
-      rod(elbow,hand,.065,black)
-      oval(hand,.079,.078,.079,seam)
-    }
-    if(wing)return
-    if(jack){
-      rod(at(push,lift,-.2),at(push,lift,.2),.026,black)
-      rod(at(push,lift),at(.8,.06),.033,metal)
-      rod(at(.76,.061),at(1.04,.062),.057,black)
-      rod(at(.77,.067,-.19),at(.77,.067,.19),.059,rubber)
-    }else{
-      rod(at(push-.1,lift),at(push+.13,lift),.083,rubber)
-      rod(at(push+.13,lift),at(push+.205,lift),.041,metal)
-      rod(at(push,lift),at(push-.05,lift-.136),.036,black)
-    }
-  }
-  let last
-  return cars=>{
-    const car=cars.find(c=>c.pitPhase==='service')
-    const frame=car?Math.round(car.serviceLeft*60)+(car.wingChange?500:0): -1
-    if(frame===last)return
-    last=frame
-    shapes.count=rods.count=0
-    const wing=car?.wingChange?wingService(car.serviceLeft):null
-    const elapsed=car?tyreTime-car.serviceLeft:0
-    const reach=smooth(elapsed/.33)*smooth((2.6-elapsed)/.35)
-    const pull=smooth((elapsed-.6)/.48)*smooth((2.08-elapsed)/.55)
-    const bend=reach*(1-.22*pull)
-    for(const side of [-1,1]){
-      for(const axle of [-1.63,1.855]){
-        const x=side*(1.51-.24*reach+.19*pull)
-        mechanic(x,axle,-side,0,bend,reach,false)
-      }
-      if(wing) {
-        const crouch=wing.reach*(1-.47*wing.lift)
-        mechanic(side*(1.02-.34*wing.reach),-3.22+wing.z,0,1,crouch,wing.reach,false,wing)
-      }
-      // Jack operators clear the release path before service ends.
-      mechanic(1.48*(1-reach),side*3.43,0,-side,reach*.76,reach,true)
-    }
-    for(const mesh of [rods,shapes]){
-      mesh.instanceMatrix.needsUpdate=true
-      mesh.instanceColor.needsUpdate=true
-    }
-  }
 }

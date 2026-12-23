@@ -70,8 +70,9 @@ function clearRing(course,p,eye,origin,gap){
 // Use the same seat, helmet and chase selection throughout a lap. The arm
 // extends with actual deployment and the aim follows each course's pitch.
 export function eventCamera(kind,course,camera,car,p,view,t,s,glance,behind=false){
+  const settling=kind==='flight'?(p.settling??0):0;
   if(behind){
-    rearCamera(camera,car,p.air?p.bank:0);
+    rearCamera(camera,car,p.air||settling?p.bank:0);
     camera.updateMatrixWorld();
     return;
   }
@@ -105,6 +106,7 @@ export function eventCamera(kind,course,camera,car,p,view,t,s,glance,behind=fals
     const deck=dive?pitch:ridge?groundAngles(course,p).pitch:0;
     let correction=.37*(p.pitch-deck);
     if(p.air)correction=flight ? .55*p.alpha : orbit ? .32*(p.pitch-p.climb) : .18*p.pitch;
+    else if(settling)correction+=settling*(.55*p.landingAlpha-.37*p.landingPitch);
     camera.rotateX((cockpit?-.065-.66*seat+.17*reach:flight?-.129:-.156)
       +.005*p.longG*motion-correction);
     camera.rotateZ(-p.bank*(cockpit ? .57 : .25)+.005*p.latG*motion);
@@ -113,14 +115,17 @@ export function eventCamera(kind,course,camera,car,p,view,t,s,glance,behind=fals
   }else{
     const director=view===3,high=view===highChase;
     const open=smoothstep(flight?p.deploy:p.jets,.17,.99);
-    const heading=yaw-clamp(p.heading,-.34,.34)*(director ? .28 : p.air ? .85 : .64);
+    const heading=yaw-clamp(p.heading,-.34,.34)*(director ? .28 : p.air ? .85 : .64+.21*settling);
     const forward=new Vector3(-sin(heading),0,-cos(heading));
     let height,gap,lead;
     camera.position.copy(car.position);
     if(director){
       // Keep the same forward clearance on both sides. Double the time
       // for a sweep at speed and narrow the arc around the nose.
-      const angle=t*.24+.63,hold=speedHold(p.speed);
+      // Hold the fast rail over the threshold. The abrupt speed loss at
+      // touchdown must not throw the lens sideways on a hard landing.
+      const landing=flight?open*smoothstep(course.distance(p.s)-course.landing,-210,-10):0;
+      const angle=t*.24+.63,hold=lerp(speedHold(p.speed),1,landing);
       const pan=lerp(sin(angle),.45*sin(angle*.5),hold);
       const lateral=pan*(6.15+(flight?3:1.2)*open);
       camera.position.addScaledVector(new Vector3(cos(heading),0,-sin(heading)),lateral);

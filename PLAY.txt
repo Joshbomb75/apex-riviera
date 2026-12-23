@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 4.16.2 | Offline
+Windows x64 | 4.16.6 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -7,7 +7,19 @@ the extracted folder. Keep the other files beside the executable.
 No installation or internet connection is needed. This build has no
 publisher signature. Only run a download from a source you trust.
 
-For a first race, choose Race > Port Azur > Start Grand Prix with
+The opening starts automatically and uses your game volume. Press once
+to show the skip hint, release, then press again to skip. Reduced
+motion takes you straight to Home.
+
+Choose Campaign on Home. Catch Marchi through the last three turns
+at Port Azur in the rain. Hold W or RT when ready. Follow the prompts
+and try half a stick for turns. Finish in either place to unlock a
+full lap at Col du Vent in golden hour. After the second flag choose
+Explore to see all seven circuits. Campaign starts in high chase view
+with automatic gears and driving assists. Pause to restart or leave.
+Your usual race settings return when you leave.
+
+For a full race, choose Race, select Port Azur and Start Grand Prix with
 Enter or A. You'll start seventh on a new save. Press Enter or A again
 to skip the flyover. Hold W or RT to launch. On the grid you'll see SET,
 then five lights with 3 and 2 in red, 1 in yellow and GO in green.
@@ -29,9 +41,8 @@ On the Keyboard screen, use all four arrows to move between bindings.
 Back returns to the row that opened the screen. Esc cancels a reset
 without losing keys or wheel calibration.
 
+Campaign   Race Marchi at Port Azur and Col du Vent or try Free drive.
 Race       Choose a circuit, start driving or change the race setup.
-Conditions Change road lighting and weather on the live grid. This row
-           appears when the quick start points to a road race.
 Series     Open Riviera Cup, Championship or World Tour. Highlight Series
            to see the next championship round during an active season.
 Garage     Select a chassis and livery or tune the car.
@@ -52,48 +63,51 @@ connecting a pad or switching back from another window, release held
 buttons and centre the stick before selecting.
 
 RACE
-All seven circuits offer Grand Prix. Road, Flight, Zero-G and Dive tell
-you what to expect on each lap. Choose Race and use Up / Down or hover
-to preview a circuit. Click or press Enter / A to confirm. A green check
-marks your choice. Release Select before pressing again to drive.
-Move Right from Start to Race setup. Up and Down move through the
-available choices. Left and Right change a value. Esc, B or Back
-returns to the chosen circuit. Press Back again to go Home.
+Choose Race on Home to return to your last circuit. From Start, press
+Left or Up for the circuit list. Use Up / Down or hover to preview.
+Click a circuit or press Enter / A to select it. A green check marks
+your choice. Release Select before pressing again to drive.
 
-Before confirming, press Down past Borealis Sound to reach Garage.
-Holding Down stops there. Right moves to Back. Up from either button
-returns to your preview. A fresh Down wraps to Port Azur. You can also
-scroll with the mouse wheel while browsing. It stops at each end.
+Move Right from Start to Race setup. On roads, use Conditions to choose
+the lighting and weather. Up and Down move through the available choices.
+Left and Right change a value. G or Y opens Garage from a preview.
+Back from setup returns to the circuit. Back from Race takes you Home.
 
-G or Y opens Garage directly from any preview. Change your paint,
-chassis or setup and return to the same circuit. If you selected
-the Garage button, you return to that button. After confirmation,
-both routes return to Garage and Down moves to Start.
+Explore opens the circuit list for browsing. Select a circuit before
+starting. All seven circuits offer Grand Prix and Time trial.
 
-On roads, Format switches between Grand Prix and Time trial. Choose
-Race setup > Sessions for one weekend, or Series > Championship on
-the main menu for a season of weekends. Use Conditions to preview the
-weather. Changing shows dry qualifying before the shower in the race.
-Earthrise uses orbital lighting.
+Change Format to Time trial for a solo run on any circuit. Choose
+Start Time trial to drive now. To choose a camera first, open Race
+setup, adjust Camera, then select Time trial. Back takes you to the
+circuit choices. You can also start a trial directly below Field in
+Grand Prix setup.
 
-Each new race, including a Series round, opens with a four-second view
-of the circuit and your grid. The picture settles into your chosen
-camera before the countdown starts. Skip with Enter, Space, A, X or
-the upshift paddle. Release before using the same button to drive.
-You can hold the accelerator through the end of the flyover. Esc or
-Start pauses the race. Resume takes you straight to the grid.
+On roads, set Format to Grand Prix and open Race setup > Sessions
+for a standalone weekend. Only here does Changing give dry qualifying
+and a race shower. For a season, choose Series > Championship.
+Set Weather to Mixed, Sunny day or Night rain. For standalone races,
+use Conditions in Race setup. Earthrise uses orbital lighting.
+
+With Race cinematics on, a new race opens with a four-second view of
+the circuit and grid. The picture settles into your chosen camera
+before the countdown. Skip with Enter, Space, A, X or the upshift
+paddle. Release before using the same button to drive. You can hold the
+accelerator through the end of the flyover. Esc or Start pauses the
+race. Resume takes you straight to the grid.
 
 On roads, SET gives you a moment to get ready. Flight, Zero-G and Dive
 begin at 3. Watch for GO even if you hide the HUD or turn sound off.
-Restart and Race again skip the flyover. Practice, qualifying, time
-trials and performance tests go straight to the track.
+Restart and Race again skip the flyover. So do practice, qualifying,
+road time trials and performance tests. With cinematics on, trials at
+Canyon Flight, Frostfjord, Earthrise and Borealis Sound open with a
+flyover. You can skip it just like the start of a race.
 
 After visiting Sessions or returning to your last weekend race,
 Start race repeats the race with its weekend grid. On Format, press
 Right for Grand Prix or Left for Time trial. To reopen the weekend,
 go to Race setup > Sessions.
 
-In Race setup, change Field with Left / Right, the D-pad, the left
+In Grand Prix setup, change Field with Left / Right, the D-pad, the left
 stick or the arrows beside the value. Your car counts. A two-car
 race has one rival. Roads offer two to seven cars. Flight, Zero-G
 and Dive offer Solo or two to five. New saves start with full grids.
@@ -108,17 +122,15 @@ Frostfjord        4.72 km    3 gates   Glacier, crosswinds and viaduct
 Earthrise         6.79 km    3 gates   Arc, magnetic dock and banked turns
 Borealis Sound    4.47 km    3 gates   Narrows under the ice
 
-The red mark is the start line. Colour marks DRS zones on road circuits
-and the gate sector on the other four. Check the card for conditions,
-field and best time.
+On the circuit card, look for the start line, DRS zones on the three
+roads and the gate sector on the other four circuits. Check conditions
+before you start.
 
-Race highlights your last standalone circuit. Confirm and choose Start
-to run it again. On roads, it remembers Grand Prix, Time trial or the
-race itself from a Race weekend. Choose a different road circuit for a
-three-lap Grand Prix with your chosen field. Practice, qualifying,
-series and performance tests leave the shortcut alone. After a flight,
-dive or orbital race, Last race on Home identifies the repeat shortcut.
-The banner identifies the road you see.
+Race highlights your last successful standalone start. Confirm the
+circuit to repeat its format. A road weekend repeats the race itself.
+Browsing, practice, qualifying, series and performance tests leave this
+shortcut alone. The banner shows the road behind the menu. Last race
+can point to a different circuit.
 
 GARAGE
 Open Garage from Home or Choose circuit. Use Chassis and
@@ -130,14 +142,14 @@ midway or start straight away. The last selection goes to the grid.
 The AX-27 is balanced. The VX-12 Kestrel trades downforce for straight-line
 speed. The RX-8 Manta has more downforce and more drag. All eight paint
 schemes work on all three cars. The cars share road circuit best laps and
-qualifying grids. Time trial ghosts are specific to your chassis.
+qualifying grids. Road Time trial ghosts are specific to your chassis.
 
 ROAD RACE SETUP
-Choose a road circuit in Race, then open Race setup. Grand Prix starts a
-three-lap sprint from the back of your chosen field. Time trial gives
-you the whole road for as many laps as you want. Sessions opens a single
-weekend with practice, qualifying and a choice of race distance, tyres,
-weather and damage. Only the sprint uses your Grand Prix field.
+For a sprint, select Grand Prix as the format and open Race setup.
+Start from the back of your chosen field for three laps. Time trial
+gives you the whole road for as many laps as you want. Sessions opens
+a weekend with practice, qualifying and a choice of race distance,
+tyres, weather and damage. Only the sprint uses your Grand Prix field.
 
 To try a sprint without service, leave collision damage off and choose
 Race setup > Pit stops > Off. You and every rival stay out on the same
@@ -181,7 +193,7 @@ where the channels overlap. Maps follow the recorded cars in replay.
 Hide the overlay with H or use Photo mode for a clean picture.
 
 DRIVING CONTROLS
-Open Settings > Controls from Home or Pause for a quick reference.
+Open Settings > Controls from Home for a quick reference.
 Settings > Keyboard lets you change 14 driving keys. Select an action and
 press a free key. Esc cancels. The table shows the default keyboard
 and Xbox controls.
@@ -199,8 +211,8 @@ Piloting   After launch, Up climbs or rises. Down descends or dives.
            and braking. You can still use Q / E or their replacements.
 
 Release and press again when a key changes jobs, including takeoff,
-touchdown, recovery or a pause. Check your keys in Race setup >
-Flight controls or Dive controls. Reset keys restores the original
+touchdown, recovery or a pause. In Grand Prix setup, check your keys
+under Flight controls or Dive controls. Reset keys restores the original
 bindings and Driving arrows. Menus and replay keep their controls.
 
 CORNER GUIDE
@@ -259,7 +271,7 @@ On pavement, Q / E and wheel paddles shift in Manual. In flight, orbit
 and water they control pitch or depth. Energy and pit requests are for
 road races.
 
-Start in the cockpit. Press C once for low chase, then again for T-cam,
+Outside Campaign the default is cockpit. Press C for low chase, then T-cam,
 high chase, and back to the cockpit. Adjust Settings > Camera & seat for
 a live preview. The seat controls always show the cockpit. Select Cockpit
 on the Camera row to drive from it. Settings > Race cinematics lets you
@@ -270,39 +282,79 @@ in orbit or underwater. With the HUD on, speed and road gear stay
 visible when the wheel is out of sight. Release to return to your saved
 camera. Use the right stick to look around. The left stick still steers
 and controls pitch or depth. In replay, Space toggles playback and LB
-toggles the HUD.
+toggles the HUD. In the Earthrise and Borealis Sound cockpits, the
+mirrors sit above the canopy rails.
 
 When you pause, recover or reconnect a controller, centre the sticks.
 Release LB, held keys, triggers, pedals and paddles before using them again.
 
 LEAVING A RACE
-Pause with Esc or Start. Open Settings to change an aid. Back out to
-the paused menu and choose Resume to continue from the same spot.
+Pause with Esc or Start. Choose Resume to continue from the same spot.
+In a standalone race, open Settings to change an aid. In Campaign you
+can restart or leave. Port Azur also offers a Driving tips switch.
+Choose Controls to check your keys or buttons in any Time trial.
 
-If you choose Main menu, Leave race or a series destination during
-an unfinished session, check where you will go and what you will lose.
-Stay is selected first. Press Enter or A to stay, or cancel with Esc
-or B. The clock stays stopped. To leave, move Right and select the
-destination. You keep completed rounds and your saved qualifying grid.
-You will restart an unfinished race from the grid. Leaving completed
-results needs no confirmation.
+In a standalone Time trial, pause and select Choose circuit to try
+another track with Time trial selected. Main menu takes you Home.
+Restart begins a new attempt. Check for Unsaved best before leaving.
 
-LAP ANALYSIS
-In Time trial, cross the line and complete a clean lap to record a ghost.
-Press Esc > Lap analysis. Section selects the full lap, sectors or turns.
-Drag the graph or use Inspect to step in 10 m increments. Mint shows your
-last clean lap and amber shows your prior best. Times, ghost and setup
-data are local to this circuit, chassis and weather. Ghost and Live delta
-can be switched off separately. Invalid laps leave the reference intact.
+Choose Garage to end the attempt and change your car or setup.
+Done returns to the same circuit. Start Time trial for a fresh run.
+Saved laps stay on file. A first flying lap marked Unsaved best is
+lost if you leave before finishing the second.
+
+At a confirmation, Stay is selected first. Press Enter or A to stay,
+or cancel with Esc or B. The clock stays stopped. You return to the
+same menu row. Move to Resume to keep driving. To leave instead,
+move Right at the confirmation and select your destination.
+
+In a weekend or series, check what you will lose before leaving.
+You keep completed rounds and your saved qualifying grid. An
+unfinished race restarts from the grid. Leaving completed results
+needs no confirmation.
+
+TIME TRIAL
+Restart is available on all seven circuits. Pit service is closed.
+
+Port Azur, Col du Vent and Sirocco Park
+Cross the line and drive a clean lap. Keep driving for another try.
+Press Esc > Lap analysis. Section selects the full lap, sectors or
+turns. Drag the graph or use Inspect to step in 10 m increments. The
+arrow follows your selection. Mint shows your last clean lap and amber
+shows your prior best. A highlighted loss is an estimate across a
+stretch of road. Ghosts depend on circuit, chassis and weather. You
+can turn off Ghost and Live delta separately. An invalid lap leaves
+the reference intact.
+
+Canyon Flight, Frostfjord, Earthrise and Borealis Sound
+Learn the route on the out lap. It does not count. Finish both flying
+laps to give a clean time a chance to save. An improved first lap is
+still provisional. If you see Unsaved best, choose Stay, then Resume.
+Restart takes you back to the out lap. A recovery voids the lap you
+are on. Powered reverse rules out the whole run, even after a clean lap.
+Watch for a storage warning before relying on a result. These four
+trials use splits instead of a ghost.
+
+At the finish choose Lap to switch flying laps and Section to compare
+a stretch against your prior best. Match the conditions and driving
+aids. The arrow marks the start of your selection. At Borealis Sound
+compare the same channel. The depth profile is a course guide. Neither
+the arrow nor the profile shows your driven path or where you lost
+time. Check the table for measured splits. Choose Watch replay to see
+your run again or Retry for a new attempt. Choose circuit takes you
+to the track list. Main menu takes you Home. Esc or B from the results
+returns to the track list without a second confirmation.
 
 RACE WEEKEND
 Choose a road in Race, then Race setup > Sessions. Practice runs
 until you confirm leaving for Race weekend. A flying qualifying lap
 starts at 160 km/h (99 mph).
 Accelerate to the timing line and drive one clean flying lap against six
-reference times. The grid saves locally by venue and conditions. An invalid
-qualifying lap puts you at the back. You can repeat qualifying. Practice
-and qualifying are optional. The weekend race always has seven cars.
+reference times. Finishing replaces your grid for that venue and weather,
+even after a faster attempt. An invalid lap puts you seventh. Recovery
+resets your car, so using it during the timed lap invalidates that lap.
+Pause and restart or leave before the flag to keep your previous grid.
+Practice and qualifying are optional. The race always has seven cars.
 
 Set Race distance to 3 or 9 laps. In the dry, use Start tyres to choose
 Soft for grip, Hard for endurance or Medium for balance. Night rain gives
@@ -330,8 +382,9 @@ If traffic closes the gap on entry, a rival may stay out. Pit control
 can slow or wait for an opening before merging back onto the track.
 
 On a road circuit, you can brush the wall and still set a best lap.
-Contact costs speed and can cause damage. The red arrows warn about
-nearby cars. Neither cue is a ruling.
+Contact costs speed and can cause damage. A red arrow marks a nearby
+car on that side. It can stay on as you pass. Check the space before
+moving back across. Neither the arrow nor a scrape decides track limits.
 
 Track limits apply when all four wheel centres stay beyond the outside
 edge of the white line for about 0.08 seconds. The line itself counts
@@ -376,9 +429,10 @@ circuits. Use Settings from Home or Pause. Changes apply on resume.
 Choose Driving aids > Flight & dive for guidance on all four circuits
 where the car transforms. Performance tests leave your choices intact.
 
-If an older save has conflicting cameras or guidance, One driver asks
-which combination to keep. Check the source and active aids below each
-choice. Back leaves the decision open. Your best times carry over.
+If old saves disagree, One driver asks which camera and guidance to
+use everywhere. In Race this can appear when you start or open Race
+setup. Check the sources and active aids below each choice. Back
+leaves the decision open. Your best times carry over.
 
 DRIVING AIDS
 Shifting defaults to automatic. Braking & steering assist, anti-lock
@@ -458,7 +512,7 @@ reverse thrust underwater, see Borealis Sound.
 
 CAR SETUP
 Open Garage > Car setup to tune the wings, front brake bias, springs
-and cold tyre pressure. During a race use Pause > Settings >
+and cold tyre pressure. In a standalone race use Pause > Settings >
 Car setup. Changes take effect when driving resumes. Try a little more
 rear wing in the wet. If you bottom out at speed, try stiffer springs.
 Use Standard setup to reset the five adjustments. Performance tests use
@@ -518,9 +572,9 @@ which to keep on the Guidance row before starting.
 
 FLIGHT, ORBIT AND DIVE SETUP
 Choose Canyon Flight, Frostfjord, Earthrise or Borealis Sound in Race.
-Open Race setup to check your gearbox, guidance and controls. Start
-Grand Prix uses these settings. Confirm Pause > Leave race to return
-to setup.
+For the options below, set Format to Grand Prix and open Race setup.
+Start Grand Prix uses these settings. Confirm Pause > Leave race to
+return to setup. For a timed solo run, see TIME TRIAL.
 
 Field       Choose Solo or two to five cars. Best times stay separate
             by field, circuit, conditions, distance and guidance class.
@@ -537,10 +591,13 @@ Once airborne or underwater, push the left stick to descend or pull to
 climb. Q or the downshift paddle lowers the nose. E or the upshift
 paddle raises it. Rebinding shift keys changes pitch and depth too.
 Release and press again after a transition. Gears resume on pavement.
+At Canyon Flight and Frostfjord, stay in Manual throughout the flight
+to keep your launch gear if it is safe at touchdown. A different
+landing speed can make a different gear necessary.
 
 For an assisted lap, use Automatic, turn on Braking & steering assist
 and choose Follow road. Hold W or RT. With Manual you still shift on
-tarmac. Open Flight controls or Dive controls in Race setup for a
+tarmac. Open Flight controls or Dive controls in Grand Prix setup for a
 briefing. Optional wheel feedback works on the road and stops during
 flight, diving, landing assistance and recovery.
 
@@ -550,12 +607,12 @@ move in reverse under power rules out a personal best for the whole Grand Prix
 on these circuits. This includes reverse thrust underwater. Selecting R
 at rest is safe. You can still finish and score World Tour points.
 
-Records depend on circuit, field, distance, conditions and the strongest
-help you used. Braking & steering assist on pavement or Assisted
-guidance puts you in Assisted, even if you switch to Direct later.
-Automatic gears, ABS and traction control do not change this category.
-Check Record in Pause during a standalone race. At the finish you can
-see the category for each lap.
+A Grand Prix record depends on the circuit, field, distance,
+conditions and strongest help you used. Braking & steering assist on
+pavement or Assisted guidance puts you in Assisted even if you switch
+to Direct later. Automatic gears, ABS and traction control do not
+change this category. Check Record in Pause during a standalone Grand
+Prix. At the finish you can see the category for each lap.
 
 In Canyon Flight, Frostfjord and Earthrise, a missed landing or a reset
 in the air takes you back to the last ring you cleared this lap. Before
@@ -569,8 +626,10 @@ Keep throttle on and ease the stick towards centre. Push firmly on
 either axis to override that axis. Amber marks the handoff. Red warns
 of an unsafe approach. This works for both airstrips, Earthrise and
 both channels at Borealis Sound. It cannot rescue a missed gate.
-Manual and Cues share records. Assist has its own times. Changing
-Approach selects Direct across all four circuits.
+In Grand Prix, Manual and Cues share records. Assist has its own.
+In Time trial, match the conditions, guidance, approach, road assist,
+ABS, traction control and gearbox. At Borealis Sound, match the
+channel too. Changing Approach selects Direct on all four circuits.
 
 CANYON FLIGHT AND FROSTFJORD
 Select either circuit directly in Race. Chase shows the wings extending
@@ -678,11 +737,13 @@ Reverse thrust is unavailable once the car locks onto the return ramp.
 Press R or X to retry from a safe checkpoint. The clock keeps running.
 Crossing a gate backwards gives no extra credit.
 
-A clean dive creates a ghost from the slipway to the merge. Compare the
-split and merge times to judge your route. H hides both HUD and ghost.
-The tour and each standalone configuration have separate references.
-The split, merge and sector ghost keep their own timing rules. You can
-still improve the sector after using reverse on a run.
+Finish a Grand Prix or World Tour race to save a clean dive ghost from
+the slipway to the merge. Compare split and merge times to judge your
+route. H hides the HUD and ghost. Tour and Grand Prix ghosts are
+separate. Match field, distance, conditions and Assisted or Direct
+class. Either channel can set the ghost. Reversing alone does not rule
+out a better dive sector. In Time trial use the channel splits instead.
+Powered reverse rules out the whole Time trial run.
 
 Narrows has its own bests and ghosts. Open 4.15.0 separately to race
 the original Borealis layout and use its times. Your first Tour in
@@ -742,11 +803,11 @@ tests hide the captions.
 Menu navigation and Pause are silent. Saved tracks and favourites
 carry over from older versions.
 
-At the flag, the engine and rivals fade out. The camera follows your
-car over the line, then widens to show the gap. It switches to Chase
-for a blocked view. Skip with Enter or A to see the results immediately.
-The automatic finish film and standings are silent. Replays you open
-still have driving sounds.
+With Race cinematics on, the engine and rivals fade out at the flag.
+The camera follows your car over the line, then widens to show the gap.
+It switches to Chase for a blocked view. Skip with Enter or A to see
+the results immediately. The finish film and standings are silent.
+Time trials skip the finish film. Replays you open have driving sounds.
 Switch Replay music on for a quieter half-time arrangement. Pausing
 stops both music and race sounds. Vehicle, traffic and environmental
 sounds follow the replay speed. Set Music volume to 0% to silence the
@@ -827,7 +888,7 @@ changes made while paused take effect the next time the circuit loads.
 Low        Simpler road highlights. No real-time shadows, bloom, full
            scene reflections or motion blur. Up to 1350 pixels wide.
 Medium     Up to 1920 pixels wide. A good choice for lighter hardware.
-High       Up to 2560 x 1440. Aim for 60 FPS on an RTX 5060 at 100%.
+High       Up to 2560 x 1440. Run a performance test at your target FPS.
 Ultra      Up to 4096 pixels wide, with higher-resolution reflections.
 Ultra+     Up to 3840 x 2160. Two sun shadow maps, screen-space
            reflections, ambient occlusion and volumetric sunlight.

@@ -80,6 +80,12 @@ export function garageCars(settings,kit=null){
       }
     }while(performance.now()<end)
   }
+  // Let a cold opening build the selected chassis in the same steps
+  // as the idle garage, without scheduling speculative work.
+  function* first(budget=32){
+    while(!prepare(key(),budget))yield
+    return update()
+  }
   function warm(){
     if(disposed||idle!==undefined||ready.size===chassis.length)return
     const token=requestIdleCallback(deadline=>{
@@ -118,5 +124,5 @@ export function garageCars(settings,kit=null){
     pause()
     disposed=true
   }
-  return {update,warm,pause,stop,cache,get pending(){return !ready.has(key())}}
+  return {first,update,warm,pause,stop,cache,get pending(){return !ready.has(key())}}
 }

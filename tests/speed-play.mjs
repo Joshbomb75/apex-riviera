@@ -125,6 +125,31 @@ try{
       assert.equal(await speed(kind,'km/h'),60/3.6)
       await back();await units('mph');await click('Resume');await frame()
       assert.equal(await speed(kind,'mph'),60/3.6)
+      // Keep driving through the actual release, not just the limited stretch.
+      const reach=phase=>page.evaluate(phase=>{
+        const p=window.roadSession().player
+        for(let step=0;step<200;step++){
+          window.advance(.1)
+          if(phase?p.pitPhase===phase:!p.pitting)return p.speed
+        }
+        throw Error('Missing pit phase '+phase)
+      },phase)
+      await reach('service')
+      assert.match(await text('#stint'),/^Service\s+[0-9.]+ s$/)
+      await reach('exit')
+      assert.ok((await text('#stint')).includes('37 mph'))
+      await reach('merge')
+      await frame(.25)
+      assert.ok((await speed(kind,'mph'))>60/3.6)
+      for(const unit of ['mph','km/h']){
+        if(unit==='km/h'){await back();await units(unit);await click('Resume');await frame()}
+        assert.match(await text('#stint'),/^Pit exit\s+\/\s+Auto merge$/)
+        assert.ok(await page.locator('#stint').isVisible())
+      }
+      await reach('')
+      assert.doesNotMatch(await text('#stint'),/Pit exit|Auto merge|60 km\/h/)
+      assert.match(await text('#toast'),/You have control/)
+      await back();await units('mph');await click('Resume');await frame()
     }
     if(kind==='flight'||kind==='orbit'){
       const orbital=kind==='orbit'

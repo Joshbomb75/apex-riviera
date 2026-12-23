@@ -118,19 +118,19 @@ function dashboard(rotor, customPage) {
     label((orbital?'DRIFT ':'BANK ')+signed(drift)+'°',345,341,37,color);
     texture.needsUpdate=true;
   }
-  return (speed, gear, rpm, lap, c={}, t=0, wet=false, gateCount=0, settings) => {
+  return (speed, gear, rpm, lap, c={}, t=0, wet=false, gateCount=0, settings, playback) => {
     // Throttle ordinary texture uploads. A new gear, warning, page or
     // replay seek must still be drawn immediately, even if paused there.
     const now = performance.now();
     const unit=speedUnit(settings).toUpperCase();
     const pit=pitSignal(c,settings);
     const alert=wheelAlert(c,pit);
-    const urgent=[unit,gear,lap,c.air,c.gates,c.capture,c.drs,c.eligible,c.deploying,alert].join('|');
+    const urgent=[unit,gear,lap,c.air,c.gates,c.resets,c.capture,c.drs,c.eligible,c.deploying,alert].join('|');
     // Contact can cost several gears' worth of speed in one step.
     // Refresh the wheel on the same rise that drives audio and rumble.
     const impact=c.impact||0, hit=impact>lastImpact+.025;
     lastImpact=impact;
-    if (!hit && now<next && state===urgent && t>stamp && t-stamp<.05) return;
+    if (!hit && !playback?.replayEnd && now<next && state===urgent && t>stamp && t-stamp<.05) return;
     stamp=t;
     state=urgent;
     next = now + 32;
@@ -142,7 +142,7 @@ function dashboard(rotor, customPage) {
     if(c.air&&gateCount)return flightPage(c,speed,lap,gateCount,unit);
     wet=wet||c.compound==='Wet';
     const shift = (rpm >= 0.968 || c.limiter) && Math.floor(t * 5) % 2 === 1;
-    const rev = Math.round(rpm * 100);
+    const rev = playback?.dialStep ?? Math.round(rpm * 100);
     const warning=alert;
     const charge=Math.round(100*THREE.MathUtils.clamp(c.energy??1,0,1));
     const brake=Math.round((c.brake||0)*12),power=Math.round((c.throttle||0)*12);
@@ -545,7 +545,7 @@ function sleeveGeometry({primary,trim}) {
   return geometry;
 }
 
-export function createWheel(liveryIndex=0, customPage, palette) {
+export function createWheel(liveryIndex=0, customPage, palette, mechanism) {
   const scheme=palette??getLivery(liveryIndex);
   const {primary,trim}=scheme;
   const column = new THREE.Group();
@@ -556,6 +556,8 @@ export function createWheel(liveryIndex=0, customPage, palette) {
   assembly.position.set(0, 0.816, -0.126);
   assembly.scale.setScalar(0.001);
   assembly.rotation.x = -0.25;
+  const rig=mechanism?.(rotor,scheme);
+  const fascia=rig?.fascia??rotor;
   const controls = [
     [-85, 46, 'DRS', 0x16f8ca], [-86, 15, 'N', 0xffcd22], [-83, -16, 'RAD', 0x387dff],
     [85, 46, 'PIT', 0xfd3730], [86, 15, 'OV', 0xeaee26], [83, -16, 'OK', 0x24e796],
@@ -616,7 +618,7 @@ export function createWheel(liveryIndex=0, customPage, palette) {
     map: face, normalMap:carbonNormal(), metalness:.28, roughness:.41, emissive:0xa2afbd, emissiveMap:face,
   }));
   panel.position.z = 18.2;
-  rotor.add(panel);
+  fascia.add(panel);
   part(new THREE.BoxGeometry(134, 96, 2).translate(0, 30, 19.2), 0x040506);
   for (const s of [-1,1]) {
     part(new THREE.BoxGeometry(132, .75, 1).translate(0, 30+s*47, 20), 0x536579, alloy);
@@ -631,7 +633,8 @@ export function createWheel(liveryIndex=0, customPage, palette) {
   }
   disk(0, 0, -35, 54, 46, ink);
   disk(0, 0, -58, 46, 22, silver, alloy);
-  disk(0, 0, -132, 26, 148, ink);
+  if(rig)rig.stowedColumn(ink,casing);
+  else disk(0, 0, -132, 26, 148, ink);
 
   for(const s of [-1,1]){
     // Anodised contact guards just inside the high button pods.
@@ -664,15 +667,16 @@ export function createWheel(liveryIndex=0, customPage, palette) {
   const slipLights=new THREE.InstancedMesh(new THREE.BoxGeometry(8,2.9,.8),
     new THREE.MeshBasicMaterial({toneMapped:false}),8);
   slipLights.name='Brake and traction lamps';
+  const lampHousing=rig?.lampHousing??part;
   for(const side of [-1,1]){
     for(let i=0;i<4;i++){
       const x=side*(23+10*i);
-      part(new THREE.BoxGeometry(9.8,4.4,3).translate(x,80.5,17.9),0x121821,casing);
+      lampHousing(new THREE.BoxGeometry(9.8,4.4,3).translate(x,80.5,17.9),0x121821,casing);
       slipLights.setMatrixAt((side<0?0:4)+i,new THREE.Matrix4().makeTranslation(x,80.5,19.6));
     }
   }
-  part(new THREE.BoxGeometry(5.6,4.6,3.5).translate(0,80.6,17.9),trim,buttons);
-  rotor.add(slipLights);
+  lampHousing(new THREE.BoxGeometry(5.6,4.6,3.5).translate(0,80.6,17.9),trim,buttons);
+  (rig?.display??rotor).add(slipLights);
   const hue=new THREE.Color();
   let previousLights=-1;
   function illuminate(c={}){
@@ -694,7 +698,7 @@ export function createWheel(liveryIndex=0, customPage, palette) {
     }
     slipLights.instanceColor.needsUpdate=true;
   }
-  rotor.add(lamps);
+  fascia.add(lamps);
   for (const [x, y,,,color] of knobs) {
     disk(x, y, 20, 12, 4, color, buttons);
     disk(x, y, 25, 10.6, 8, rubber, casing, 12);
@@ -720,13 +724,20 @@ export function createWheel(liveryIndex=0, customPage, palette) {
       disk(x * side, y, 19, 3.2, 1.5, 0x98a0a8, alloy);
       disk(x * side, y, 20, 1.9, 1, ink, casing, 6);
     }
+    const carrier=rig?.carrier(side)??rotor;
+    // Split the rim and livery stripe along existing vertex rows.
+    const handle=(pts,r,color,mat,n,first,last)=>{
+      if(!rig)return tube(pts,r,color,mat,n);
+      const curve=new THREE.CatmullRomCurve3(pts.map(vec));
+      rig.splitGrip(new THREE.TubeGeometry(curve,n,r,10,false),first,last,color,mat,side);
+    };
     const handPath = arr => arr.map(([x,y,z]) => [x * side,y,z]);
-    tube(handPath([[97,60,0], [133,64,0], [149,52,0], [153,0,2], [147,-40,0], [130,-55,0], [88,-46,0]]),
-      16, rubber, casing, 36);
-    tube(handPath([[97,66,14], [131,69,14], [149,53,14], [151,26,14]]), 2.4, primary, buttons);
+    handle(handPath([[97,60,0], [133,64,0], [149,52,0], [153,0,2], [147,-40,0], [130,-55,0], [88,-46,0]]),
+      16, rubber, casing, 36, 5, 30);
+    handle(handPath([[97,66,14], [131,69,14], [149,53,14], [151,26,14]]), 2.4, primary, buttons, 18, 7, 18);
     const lever = new THREE.Group();
     lever.position.set(side*51,39,-37);
-    rotor.add(lever);
+    carrier.add(lever);
     const blade=new THREE.Shape([
       [0,-9],[48,-13],[67,-28],[78,-26],[81,31],[90,46],[88,57],
       [78,61],[64,55],[54,25],[40,12],[0,8]
@@ -753,13 +764,14 @@ export function createWheel(liveryIndex=0, customPage, palette) {
     const decal=new THREE.Mesh(new THREE.PlaneGeometry(19,15),new THREE.MeshBasicMaterial({map:map(mark)}));
     decal.position.set(side*76,48,4.2);
     lever.add(decal);
+    rig?.trigger(side,lever,bar,decal);
 
     const hand = new THREE.Mesh(glove, skin);
     hand.name=(side<0?'Left':'Right')+' glove';
     hand.scale.x = side;
-    rotor.add(hand);
+    carrier.add(hand);
     lever.name=(side<0?'Left':'Right')+' paddle';
-    const fingers=digits(rotor,side,tailoring,cloth);
+    const fingers=digits(carrier,side,tailoring,cloth);
     levers.push({lever,hand,side,fingers});
 
     const sleeve = new THREE.Mesh(sleeveGeo, cloth);
@@ -767,10 +779,11 @@ export function createWheel(liveryIndex=0, customPage, palette) {
     forearms.push({ side, hand, sleeve, wrist: new THREE.Vector3(side*169,-21,73),
       elbow: new THREE.Vector3(side*213,-146,294) });
   }
-  for (const [mat, geo] of batches) rotor.add(new THREE.Mesh(mergeGeometries(geo), mat));
+  for (const [mat, geo] of batches) fascia.add(new THREE.Mesh(mergeGeometries(geo), mat));
 
-  const draw = dashboard(rotor, customPage);
-  column.userData.update = (steer, mps, gear, rpm, lap, currentCar, t=0, wet=false,gateCount=0,motion=1,settings) => {
+  rig?.complete();
+  const draw = dashboard(rig?.display??rotor, customPage);
+  column.userData.update = (steer, mps, gear, rpm, lap, currentCar, t=0, wet=false,gateCount=0,motion=1,settings,playback,sampleTime=playback?.sampleTime??t) => {
     // Submillimetre rack kick and shift pulses share the driver's motion
     // preference. Tie them to simulation time so seeking is repeatable.
     illuminate(currentCar);
@@ -788,6 +801,7 @@ export function createWheel(liveryIndex=0, customPage, palette) {
     assembly.position.y=.816+.0012*kick*Math.sin(123*t);
     assembly.rotation.z=.002*kick*Math.sin(95*t)-.0042*crossload;
     rotor.rotation.z = -1.15 * Math.tanh(7.8 * steer);
+    rig?.pose(currentCar,sampleTime,motion);
     // Phase follows the drivetrain timer. Replaying, pausing, or rendering
     // at a low frame rate never advances it independently of the car.
     const phase=THREE.MathUtils.clamp((currentCar?.shiftTime??0)/.14,0,1);
@@ -820,13 +834,20 @@ export function createWheel(liveryIndex=0, customPage, palette) {
       // Keep the fingertips planted, let the shoulder tuck the outside
       // elbow and follow the raised wrist, then aim the cuff back at it.
       sleeve.position.copy(wrist).applyQuaternion(hand.quaternion)
-        .add(hand.position).applyQuaternion(rotor.quaternion);
+        .add(hand.position);
+      if(rig)sleeve.position.applyQuaternion(hand.parent.quaternion).add(hand.parent.position);
+      sleeve.position.applyQuaternion(rotor.quaternion);
       const lift=sleeve.position.y-wrist.y;
       elbow.set(side*(213+Math.abs(lift)*.13)-g*motion*3,
         -146+.45*lift+motion*load*1.6,294-.09*lift-motion*load*3);
+      if(rig){
+        const tuck=THREE.MathUtils.smoothstep(hand.parent.position.z,0,35);
+        elbow.x+=tuck*(side*162-elbow.x);
+        elbow.y+=tuck*(-208-.45*Math.max(0,lift)-elbow.y);
+      }
       sleeve.quaternion.setFromUnitVectors(forward,direction.subVectors(elbow,sleeve.position).normalize());
     }
-    draw(speedValue(mps,settings),gear,rpm,lap,currentCar,t,wet,gateCount,settings);
+    draw(speedValue(mps,settings),gear,rpm,lap,currentCar,t,wet,gateCount,settings,playback);
   };
   const forward = new THREE.Vector3(0,0,1), direction = new THREE.Vector3();
   column.userData.update(0, 0, 1, 0.18, 1);

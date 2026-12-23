@@ -1,4 +1,5 @@
 import {oldTownPlot,promenade} from './promenade.js'
+import {loadNow} from './loadingSteps.js'
 import {roadLife} from './roadLife.js'
 import {cutoutMips} from './coverage.js'
 import {roadsideNursery,roadsideTree,foliageLight,palmSkirt} from './roadside.js'
@@ -70,9 +71,13 @@ function canvasMap(w,h,draw) {
 }
 
 export function buildScenery(scene,track) {
+  return loadNow(prepareScenery(scene,track))
+}
+
+export function* prepareScenery(scene,track) {
   const living=roadLife(scene,track)
-  const audience=(lit,clock)=>spectators(lit,clock,living.player)
   if(track.id==='summit'||track.id==='dune'){
+    const audience=(lit,clock)=>loadNow(spectators(lit,clock,living.player))
     const landscape=buildLandscape(scene,track,{Batch,canvasMap,lightHalos,spectators:audience,interiorsMap})
     return (t,wet,quality,s)=>{
       landscape(t,wet,quality)
@@ -379,6 +384,7 @@ export function buildScenery(scene,track) {
   }
   marina()
 
+  yield
   // Outer harbour breakwater and a striped navigation tower. An animated
   // Fresnel lamp periodically faces the promenade without a real point light.
   function breakwater(){
@@ -426,7 +432,7 @@ export function buildScenery(scene,track) {
 
   // Separate people and steps give the grandstands parallax during a fly-by.
   const clock=water.uniforms.t
-  const fans=audience(lambert,clock)
+  const fans=yield* spectators(lambert,clock,living.player)
   const flags=lambert()
   flags.onBeforeCompile=shader=>{
     shader.uniforms.clock=clock
@@ -596,6 +602,7 @@ export function buildScenery(scene,track) {
   pits()
   for(const stream of streams())for(let i=beforePit.get(stream)??0;i<stream.length;i+=3)stream[i]+=7.3
 
+  yield
   // The wheel rotates as one truss. Each suspended cabin is instanced with
   // its own translation, so gravity keeps the floors level through a revolution.
   function wheel(){
@@ -779,6 +786,7 @@ export function buildScenery(scene,track) {
       `)
   }
   const occupied=[]
+  yield
   // The spectator galleries follow the gradient at their centre. Place them
   // on the outside of selected corners where the field comes into view.
   const stands=[[310,-1],[470,1],[745,-1],[1018,1],[1240,1],[1498,-1],
@@ -988,6 +996,7 @@ export function buildScenery(scene,track) {
     const towers=(x<205||z>360||z<-380)&&rnd()<.41
     hotel(x,z,w,d,towers?floor(between(7,16)):floor(between(2,6)),towers)
   }
+  yield
   // Low hillside villages follow the ridge contours in staggered terraces.
   // Reuse facade batches and a single triangle per roof slope at this distance.
   for(const [cx,cz] of [[789,410],[329,557],[80,-523],[646,-510],[899,-78],[-60,494]]){
@@ -1150,9 +1159,12 @@ export function buildScenery(scene,track) {
     if(clear(p.x,p.z,1)&&rnd()<.55)palm(p.x,p.y-1,p.z,between(7,11))
   }
 
+  yield
   const canopy=lambert({map:canvasMap(1024,1024,roadsideNursery),alphaTest:.35})
+  yield
   cutoutMips(canopy,2,2)
   cutoutMips(fronds)
+  yield
   canopy.onBeforeCompile=shader=>foliageLight(shader,scene.userData.solar,nocturnal,clock)
   function tree(x,z,y,h,kind,near=false){
     const angle=rnd()*PI
@@ -1182,6 +1194,7 @@ export function buildScenery(scene,track) {
     const p=pos.addScaledVector(right,(rnd()<.5?-1:1)*between(16,26))
     if(clear(p.x,p.z,1)&&distance(p.x,p.z)>15)tree(p.x,p.z,p.y-1.9,between(5,14),rnd()<.6?1:0,true)
   }
+  yield
   const quarter=promenade({batch,lights,track,canvasMap})
   for(const {b,material,cast} of groups.values())b.mesh(scene,material,cast)
   const luminous=lights.mesh(scene,new THREE.MeshBasicMaterial({side:THREE.DoubleSide,vertexColors:true}),false)
@@ -1334,8 +1347,9 @@ function sea(scene,rnd,nocturnal){
 }
 // Four arm poses for each of 64 spectators. The indexed quad ID is the
 // same across all four vertices, even on raked rows and in the mirrors.
-function spectators(lit,clock,player){
+function* spectators(lit,clock,player){
   const map=spectatorAtlas()
+  yield
   const fans=lit({map,emissiveMap:map,alphaTest:.31})
   cutoutMips(fans,32,8)
   fans.onBeforeCompile=shader=>{

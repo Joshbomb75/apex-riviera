@@ -15,7 +15,7 @@ import {transmission} from '../transmission.js'
 import {prepareRide,suspension} from '../suspension.js'
 import {
   width,length,curvature,distance,slope,reference,launch,landing,split,merge,
-  gates,sample,hairpin,quay,lip,waterIn,waterOut
+  gates,sample,hairpin,quay,lip,waterIn,waterOut,returnTurn
 } from './course.js'
 
 const {min,max,abs,sin,cos,atan,atan2,hypot,sqrt,exp,PI,sign}=Math
@@ -285,6 +285,20 @@ export class DiveRace {
   get position(){return this.order.indexOf(this.player)+1}
   get finishTime(){return this.player.finishTime}
 
+  // The last bend ends at the stripe. Aim at the slipway centre from
+  // inside the two approach lanes. Steering after the green is unchanged.
+  alignGrid(){
+    const p=this.player,d=this.road.cars[0]
+    const {x,z,yaw}=sample(p.s)
+    // A rollback can put the driver behind the original box. Use the
+    // slipway corridor while it overlaps the bend. Farther around the
+    // turn, keep the normal recovery on the centreline and tangent.
+    if(p.s<returnTurn-length||x>width/2)return
+    const line=min(x,4)
+    p.x=d.x=(line-x)/cos(yaw)
+    p.heading=d.heading=d.yaw=wrap(yaw-atan2(line,launch+z-p.x*sin(yaw)))
+  }
+
   disarmWaterReverse(){
     if(this.player.air)clearReverse(this.player)
   }
@@ -342,6 +356,7 @@ export class DiveRace {
       c.pitch=atan(slope(c.s))
       equip(c,checkpoint)
       this.attach(c)
+      if(!c.id&&this.gridStart<0&&c.s<0)this.alignGrid()
     }
     this.notify(c,message,2.4)
   }

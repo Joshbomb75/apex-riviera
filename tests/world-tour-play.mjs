@@ -181,7 +181,7 @@ try{
   for(const [index,event] of schedule.entries()){
     const road=event.type==='road',live=road?'drive':'sky',pause=road?'pause':'skyPause'
     const final=road?'finish':'skyResults'
-    if(index===0||index===3){
+    if(index===0||index===1||index===3){
       if(!road){
         // Returning from the table keeps Standings focused. The next
         // round's driving advice belongs to Start round.
@@ -201,7 +201,17 @@ try{
       if(!road)assert.equal(restarted.special.assist,false)
       await page.keyboard.press('Escape')
       await mode(pause)
+      await page.evaluate(()=>{
+        window.returnLabels=[]
+        const cover=document.querySelector('#loading')
+        window.returnWatch=new MutationObserver(()=>{
+          if(!cover.hidden)window.returnLabels.push(document.querySelector('#status').textContent)
+        })
+        window.returnWatch.observe(cover,{attributes:true,subtree:true,childList:true})
+      })
       await leaveFromPause(page,click,'World Tour');await mode('worldTour')
+      const labels=await page.evaluate(()=>{window.returnWatch.disconnect();return window.returnLabels})
+      assert.ok(labels.length>0&&labels.every(s=>s==='Returning to World Tour'),event.name+' exit destination')
       assert.equal((await get(tourKey))?.results.length||0,index)
     }
     if(index===3){
@@ -248,6 +258,11 @@ try{
     assert.equal(await get('riviera-canyon-ridge-414'),null)
     assert.equal(await get('riviera-earthrise-arc-415'),null)
     assert.equal(await get('riviera-borealis-narrows-416'),null)
+    for(const course of ['flight','earthrise','borealis']){
+      for(const version of [1,2])assert.equal(await get('riviera-'+course+'-grid-'+version),null)
+    }
+    assert.equal(await get('riviera-flight-grid-3'),null)
+    assert.equal(await get('riviera-flight-grid-4'),null)
     assert.equal(await get('riviera-world-tour-arc-415'),null)
     assert.equal(await get('riviera-world-tour-ridge-414'),null)
     assert.equal(await get('riviera-world-tour-21'),null)
@@ -288,6 +303,7 @@ try{
     await mode(final)
     assert.deepEqual(await get(tourKey),saved)
     await go('World Tour','worldTour')
+    if(event.course!=='dune')assert.equal(await page.locator('#status').textContent(),'Returning to World Tour')
     await checkOriginal()
     await page.reload()
     await mode('home')

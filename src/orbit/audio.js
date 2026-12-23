@@ -242,10 +242,11 @@ export class OrbitAudio {
     this.tones.clear()
   }
 
-  dispose(){
+  dispose(fade=false){
     if(!this.mix)return
-    this.mute()
-    this.mix.dispose()
+    if(fade)this.tones.clear()
+    else this.mute()
+    this.mix.dispose(fade)
     this.mix=this.cabin=this.race=this.driver=null
   }
 }

@@ -36,13 +36,17 @@ const {outputFiles}=await build({bundle:true,write:false,stdin:{resolveDir:proce
   // The driver can still arrive too fast after the entry board clears.
   // Probe the live instruments separately from the recorded guided lap.
   window.advice=(pilot,road)=>{
-    const solo=new CanyonRace({wet:settings.wet,course:'canyon',assist:false,solo:true});
+    const solo=new CanyonRace({wet:settings.wet,course:window.course,assist:false,solo:true});
     solo.countdown=0;
     setDrivingMode(solo,{assist:pilot},{assist:road,abs:true,tc:true});
     const {route,player:p}=solo;
-    return [[route.south-50,90],[route.south+45,80],[route.south+45,30],
-      [route.turns[2].start+15,83],[route.turns[2].start+15,30]].map(([s,speed])=>{
-      Object.assign(p,{s,speed,y:route.sample(s).y,gates:2});
+    const probes=window.course==='fjord'?[[route.north-50,90],[route.north+15,30]]:
+      [[route.south-50,90],[route.south+45,80],[route.south+45,30],
+      [route.turns[2].start+15,83],[route.turns[2].start+15,30]];
+    probes.push([route.north-145,86,true],[route.north-145,35,true]);
+    return probes.map(([s,speed,landed])=>{
+      if(landed)solo.notify(p,'Touchdown');
+      Object.assign(p,{s,speed,y:route.sample(s).y,gates:route.gates.length});
       hud.drive(solo,1,false,false,k=>k.slice(3),g.camera);
       return [cue.hidden, cue.classList.contains('warn'),cue.children[0].textContent,cue.children[1].textContent];
     });
@@ -111,18 +115,24 @@ try{
     await page.evaluate(()=>window.ready);
     assert.deepEqual(errors,[]);
     if(!wet)assert.equal(await page.evaluate(()=>window.clearance()),null);
-    if(course==='canyon'){
-      // Flight guidance and road braking can be switched independently.
-      for(const pilot of [false,true])for(const road of [false,true]){
-        const readings=await page.evaluate(args=>window.advice(...args),[pilot,road]);
-        assert.deepEqual(readings,[
-          [false,!road,'Right uphill   /   50 m',road?'Approach':'Brake'],
-          [false,!road,'Right uphill',road?'Tightens':'Slow gently'],
-          [false,false,'Right uphill','Tightens'],
-          [false,!road,'Right sweep',road?'Cornering':'Slow gently'],
-          [false,false,'Right sweep',road?'Cornering':'Hold right']
-        ],JSON.stringify({wet,pilot,road,readings}));
-      }
+    // Flight guidance and road braking can be switched independently.
+    for(const pilot of [false,true])for(const road of [false,true]){
+      const readings=await page.evaluate(args=>window.advice(...args),[pilot,road]);
+      const confirmation=[false,false,flightCourse(course).name,'Touchdown'];
+      const turn=course==='fjord'?'Left':'Right';
+      const urgent=[false,true,turn+' hairpin   /   145 m','Brake'];
+      const expected=course==='fjord'?[
+        [false,!road,'Left hairpin   /   50 m',road?'Approach':'Brake'],
+        [false,false,'Left hairpin',road?'Cornering':'Hold left']
+      ]:[
+        [false,!road,'Right uphill   /   50 m',road?'Approach':'Brake'],
+        [false,!road,'Right uphill',road?'Tightens':'Slow gently'],
+        [false,false,'Right uphill','Tightens'],
+        [false,!road,'Right sweep',road?'Cornering':'Slow gently'],
+        [false,false,'Right sweep',road?'Cornering':'Hold right']
+      ];
+      expected.push(wet&&!road?urgent:confirmation,confirmation);
+      assert.deepEqual(readings,expected,JSON.stringify({wet,pilot,road,readings}));
     }
     for(const [name,s,view,replay=false] of course==='fjord'?[
       ['grid',0,0],['extend',371,1],['launch',506,1],['gate',608,1],

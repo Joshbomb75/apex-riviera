@@ -7,6 +7,7 @@ const level=({assist,approach})=>assist?assisted:
 export class AssistHistory {
   constructor(){
     this.laps=[]
+    this.guided=false
     this.highest=undefined
   }
 
@@ -17,6 +18,7 @@ export class AssistHistory {
     // Road steering and braking can now be selected independently of the
     // pilot. Count them only when the car actually uses its road controls.
     // Gearbox, ABS and traction control were never separate record classes.
+    if(race.assist)this.guided=true
     const pavementHelp=!race.player?.air&&input?.assist
     const lap=race.lap,value=pavementHelp?assisted:level(race)
     this.laps[lap]=Math.max(value,this.laps[lap]??manual)
@@ -25,6 +27,12 @@ export class AssistHistory {
 
   get assisted(){
     return this.highest==null?undefined:this.highest===assisted
+  }
+
+  // Explain a record promoted solely by the road controls. Changing
+  // settings in Pause cannot rewrite the source of a timed class.
+  get roadOnly(){
+    return this.highest===assisted&&!this.guided
   }
 
   // Supply the race setup, plus a one-based lap number for a lap summary.

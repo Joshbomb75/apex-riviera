@@ -113,6 +113,67 @@ try{
       assert.equal(await page.getAttribute('html','data-menu-motion'),effective)
       const loading=await page.locator('#loading').evaluate(el=>getComputedStyle(el,'::after').animationName)
       assert.equal(loading,still?'none':'traverse')
+      // The selection is immediate. Only the label and leading icon glide.
+      // Inspect the path inside the first frame, before it can settle.
+      const glide=await page.evaluate(()=>{
+        const row=document.querySelectorAll('#choices button')[2]
+        const rect=n=>n.getBoundingClientRect()
+        const label=document.createRange(),icon=row.querySelector(':scope > svg'),end=row.querySelector('i')
+        label.selectNodeContents(icon.nextSibling)
+        const read=()=>[rect(row).left,rect(row).width,rect(end).left,rect(icon).left,rect(label).left]
+        const base=read()
+        window.tick('ArrowDown','ArrowDown')
+        if(!row.matches('.active:focus[tabindex="0"]'))throw Error('Wrong selection')
+        const items=row.getAnimations({subtree:true})
+        const frames=[0,50,125].map(t=>{
+          for(const a of items){a.pause();a.currentTime=t}
+          return read().map((x,i)=>x-base[i])
+        })
+        for(const a of items)a.finish()
+        window.tick('Home')
+        return {frames,count:items.length}
+      })
+      assert.equal(glide.count,still?0:2)
+      const [start,part,end]=glide.frames
+      for(const [x,width,arrow,icon,label] of glide.frames){
+        assert.ok(Math.max(Math.abs(x),Math.abs(width),Math.abs(arrow))<.05)
+        assert.ok(Math.abs(icon-label)<.05)
+        if(still)assert.equal(label,0)
+      }
+      assert.ok(Math.abs(start[4])<.05)
+      if(!still)assert.ok(part[4]>0&&part[4]<end[4]&&end[4]<=6.05)
+      if(choice==='system'&&!still){
+        // A fast reversal leaves a return transition on an inactive row.
+        // Pause both directions at a known fraction before the live switch.
+        const held=await page.evaluate(()=>{
+          const menu=document.querySelector('#choices')
+          const option=menu.querySelector('button.option')
+          const pos=()=>[...option.querySelectorAll('i svg')].map(s=>s.getBoundingClientRect().x)
+          for(const a of menu.getAnimations({subtree:true}))a.finish()
+          const start=pos()
+          window.tick('ArrowDown')
+          const running=menu.getAnimations({subtree:true})
+          for(const a of running){a.pause();a.currentTime=55}
+          const during=pos()
+          window.tick('ArrowUp')
+          const returning=menu.getAnimations({subtree:true})
+          for(const a of returning){a.pause();a.currentTime=16}
+          const label=option.querySelector('.menuLabel')
+          const outgoing=returning.some(a=>a.effect.target===label&&a.transitionProperty==='transform')
+          return {start,during,end:pos(),outgoing}
+        })
+        assert.equal(held.start.length,2)
+        assert.deepEqual(held.during,held.start)
+        assert.deepEqual(held.end,held.start)
+        assert.ok(held.outgoing)
+        await media('reduce','reduced')
+        const rest=await page.locator('#choices').evaluate(nav=>({
+          moving:nav.getAnimations({subtree:true}).length,
+          still:[...nav.querySelectorAll('button > svg, .menuLabel')].every(x=>getComputedStyle(x).transform==='none')
+        }))
+        assert.deepEqual(rest,{moving:0,still:true})
+        await media(system,initial)
+      }
       const first=await tick(),second=await tick()
       assert.equal(first.position[0]===second.position[0],still)
       assert.equal((await tick('Enter')).fading,!still)

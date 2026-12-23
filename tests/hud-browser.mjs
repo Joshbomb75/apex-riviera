@@ -36,6 +36,7 @@ export async function hudGame(probe=''){
           window.drawnLook=pad?.axes[2]??null;
           window.drawnRear=!!behind;
           window.roadFrame=race;
+          window.drawnMenu=!!menu;
           window.drawnLights=lights;
           window.drawnView=film?.view??settings.view;
         },updateSettings(){},dispose(){}};

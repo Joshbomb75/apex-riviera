@@ -67,9 +67,9 @@ function flyingStart(session) {
 }
 
 export class WeekendSession extends Session {
-  constructor(track, wet, stage, grid, totalLaps = 3, {dynamic=false}={}) {
+  constructor(track, wet, stage, grid, totalLaps = 3, {dynamic=false,lateWindow=0}={}) {
     if (!['practice', 'qualifying', 'race'].includes(stage)) throw new Error('Unknown weekend session')
-    super(track, stage !== 'race', wet, stage === 'race' && totalLaps === 9 ? 9 : 3)
+    super(track, stage !== 'race', wet, stage === 'race' && totalLaps === 9 ? 9 : 3, undefined, lateWindow)
     this.stage = stage
     const field = qualifyingGrid(track, wet)
     this.grid = stage === 'race' && validGrid(grid) ? grid.slice() : field.grid
