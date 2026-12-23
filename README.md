@@ -6,7 +6,7 @@
 
 ### [Download APEX Riviera 4.16.7 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.16.7/Apex-Riviera-4.16.7-Windows-x64.zip) · 165 MB
 
-[Download the gameplay trailer](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.16.6/Apex-Riviera-Gameplay-Trailer-Final.mp4) · 1 min 18 sec · 166 MB
+[Download the gameplay trailer](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.16.6/Apex-Riviera-Gameplay-Trailer-Final.mp4) · 1 min 18 sec
 
 </div>
 
