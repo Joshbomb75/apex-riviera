@@ -2,7 +2,7 @@
 
 <div align="center">
 
-**Catch up to your opponent at the end of a lap through the pouring rain. Then a full lap through the mountains.**
+**Catch your opponent before the end of a lap in Port Azur. Then a full lap through the mountains.**
 
 ### [Download APEX Riviera 4.16.7 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.16.7/Apex-Riviera-4.16.7-Windows-x64.zip) · 173 MB
 
