@@ -35,7 +35,9 @@ const road=`
    updateSettings()
    return {renderer:{domElement:el},track,draw(){},updateSettings,dispose(){},changeCar(){}}
  }`
-const html=await gameHtml({road})
+// This fixture starts directly on Home without the opening script.
+// Remove its matching pre-paint cover so the CSS posters are visible.
+const html=(await gameHtml({road})).replace('<html lang="en" data-arrival>','<html lang="en">')
 const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',args:['--no-sandbox']})
 try{
  const page=await browser.newPage({offline:true,userAgent:'Mock Electron/45.7.0'})

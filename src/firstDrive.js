@@ -175,7 +175,7 @@ export function driveCue(s,settings,pad,wheel){
   const power=s.powerHint??(wheel&&(s.pedal??!pad)?'wheel':pad?'pad':'key');
   const pedal=power==='wheel';
   const gas=pedal?'pedal':power==='pad'?'RT':key('KeyW');
-  if(s.waiting)return [s.launchTitle||'Race Marchi  /  930 m',s.centreStick?'Centre left stick':s.lift?'Release '+(s.release??gas):
+  if(s.waiting)return [s.launchTitle||(s.campaign?'Three turns  /  930 m':'Race Marchi  /  930 m'),s.centreStick?'Centre left stick':s.lift?'Release '+(s.release??gas):
     pedal?'Press the pedal':'Hold '+gas+' to go'];
   // Quote the cost before the driver chooses recovery. The officials
   // confirm it only when there is room to put the car back on track.

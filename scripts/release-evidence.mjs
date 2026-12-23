@@ -12,7 +12,7 @@ export function checkEvidence(record,version,sha256){
   assert.match(version,/^\d+\.\d+\.\d+$/)
   assert.match(sha256,/^[a-f0-9]{64}$/)
   assert.equal(record.schema,1)
-  if(version==='4.16.6'){
+  if(version==='4.16.6'||version==='4.16.7'){
     assert.equal(record.sourceAnalysis,'skipped')
     assert.equal(record.securityScope,'dependency advisories and desktop policy tests')
   }
@@ -35,7 +35,7 @@ export function evidence(version,sha256,needs,env){
   const checks=Object.fromEntries(jobs.map(name=>[name,needs[name]?.result]))
   const record={schema:1,version,archive:archive(version),sha256,commit:env.GITHUB_SHA,
     run:env.GITHUB_RUN_ID,tested:new Date().toISOString(),checks,runner,launcher,helper,hardware:'pending'}
-  if(version==='4.16.6'){
+  if(version==='4.16.6'||version==='4.16.7'){
     record.sourceAnalysis='skipped'
     record.securityScope='dependency advisories and desktop policy tests'
   }
@@ -47,7 +47,7 @@ export function playerReport(record){
   const {version,archive,sha256,commit,run,tested}=record
   checkEvidence(record,version,sha256)
   const release=repo+'/releases'
-  if(version==='4.16.6')return `# APEX Riviera ${version} · Security checks
+  if(version==='4.16.6'||version==='4.16.7')return `# APEX Riviera ${version} · Security checks
 
 [GitHub Actions](${repo}/actions/runs/${run}) tested **${archive}** on ${tested.slice(0,10)} UTC.
 
@@ -56,10 +56,10 @@ Both the game and the wheel helper are unsigned. Windows can show an unknown pub
 | Check | Result for this build |
 | --- | --- |
 | Download | The Windows runner verified the [SHA-256](${release}/download/v${version}/${archive}.sha256) and launched the extracted game. |
-| Opening and Campaign | The game reached Home automatically and started the Port Azur lesson against Marchi. |
+| Opening and Campaign | ${version==='4.16.7'?'The full stereo intro played automatically on the Windows audio clock. The game reached Home and started Port Azur. Physical speaker output was not tested.':'The game reached Home automatically and started the Port Azur lesson against Marchi.'} |
 | Package and wheel | Archive integrity, desktop permissions and the wheel helper self-test passed. |
 | Dependencies | The locked dependencies and Electron passed advisory checks. |
-| Source analysis | Skipped for this release. Earlier JavaScript and C++ scans do not cover 4.16.6. |
+| Source analysis | Skipped for this release. Earlier JavaScript and C++ scans do not cover ${version}. |
 
 These checks did not include a physical wheel or a long session on gaming hardware.
 

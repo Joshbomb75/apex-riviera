@@ -7,7 +7,7 @@ const readings=[
     'One lap · First place','One lap · Second place'
   ],
   [
-    'Reserve car. “Set up the last right.” — Marchi',
+    'Three turns. Set up the last right.',
     'I knew I should’ve kept that note.','Keep my note. Another left, another right.',
     'Now I’m taking notes from you.','I won. I’d still like your notes.'
   ],
@@ -30,9 +30,11 @@ export function campaignWriting(fragment=''){
   const control='Race control'
   function reply(result,mountain,valid){
     if(!valid)return {speaker:control,message:'No classification. No progress recorded.'}
-    if(result==='pending')return {speaker:control,message:'Your time is in. Timing Marchi.'}
+    if(result==='pending')return {speaker:control,message:'Your time is in. Waiting for the other car.'}
     if(result!=='win'&&result!=='loss')
-      return {speaker:control,message:'Your time is in. Marchi’s time is unavailable.'}
+      return {speaker:control,message:'Your time is in. The other time is unavailable.'}
+    if(index<0)return {speaker:control,message:result==='win'?
+      'Take that pace into the mountains.':'Race again or take on a full lap at Col du Vent.'}
     const speaker=reading===0?control:reading===3?
       (mountain?'Jo · Red express':'Lou · Water taxi'):'F. Marchi'
     return {speaker,message:lines[(mountain?3:1)+Number(result==='loss')]}

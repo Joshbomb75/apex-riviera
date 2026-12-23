@@ -390,14 +390,105 @@ async function checkArrivalHandoff(browser){
         await pad(true);
       }
       await page.waitForSelector('#coach',{state:'visible'});
-      assert.match(await page.locator('#coach').innerText(),/Marchi/i);
+      const cue=await page.locator('#coach').innerText();
+      assert.match(cue,/Three turns\s*\/\s*930 m/i);
+      assert.doesNotMatch(cue,/Marchi/i);
       assert.deepEqual(errors,[]);
     }
   }finally{await page.close()}
 }
 
+// The shipped opening enables direct Race selection, unlike the older
+// browse-then-confirm fixture below. Drive the actual pad polling path.
+async function checkDirectCircuitNavigation(browser){
+  const body=await gameHtml({road,probe:probe+`
+    window.pickerSnapshot=()=>({mode,course:venueIndex,browse:browseIndex,
+      label:document.querySelector('#choices .active:focus')?.textContent,
+      ready:circuitReady,last:localStorage.getItem('riviera-last-race')});
+  `,define:{RIVIERA_OPENING:'true',RIVIERA_OPEN_ROAD:'true',RIVIERA_SERIES_FIRST:'false'}});
+  const page=await browser.newPage({reducedMotion:'reduce',offline:true});
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  try{
+    await page.route('**/*',route=>route.fulfill({contentType:'text/html',body}));
+    await page.addInitScript(()=>{
+      localStorage.setItem('riviera-08',JSON.stringify({settings:{volume:0,music:0,profileResolved:true,nintendo:false}}));
+      const pad={id:'Navigation controller',mapping:'standard',connected:true,index:0,axes:[0,0,0,0],
+        buttons:Array.from({length:17},()=>({value:0,pressed:false}))};
+      window.inputs=[pad];
+      Object.defineProperty(navigator,'getGamepads',{value:()=>[pad]});
+    });
+    const click=name=>page.locator('#choices button').filter({hasText:new RegExp('^'+name)}).first().click();
+    const snapshot=()=>page.evaluate(()=>window.pickerSnapshot());
+    const trace=(device,steps)=>page.evaluate(({device,steps})=>{
+      const pad=window.inputs[0];
+      let now=performance.now();
+      return steps.map(([button,elapsed=16])=>{
+        pad.axes=[0,0,0,0];
+        for(const b of pad.buttons){b.pressed=false;b.value=0}
+        if(device==='Stick'&&(button===12||button===13))pad.axes[1]=button===12?-1:1;
+        else if(button>=0)pad.buttons[button]={pressed:true,value:1};
+        window.pollPad(now+=elapsed);
+        return window.pickerSnapshot();
+      });
+    },{device,steps});
+    await page.goto('http://localhost/direct-circuit-controller');
+    await page.waitForSelector('#panel.home:not([hidden])');
+    const original=(await snapshot()).last;
+    const at=(states,labels,course=0)=>{
+      assert.equal(states.length,labels.length);
+      for(const [i,state] of states.entries()){
+        assert.match(state.label,new RegExp('^'+labels[i]));
+        assert.equal(state.mode,'venues');
+        assert.equal(state.course,course);
+        assert.equal(state.ready,true);
+        assert.equal(state.last,original);
+      }
+    };
+    for(const device of ['D-pad','Stick']){
+      await click('Race');
+      at([await snapshot()],['Start Grand Prix']);
+      const path=await trace(device,[[-1],[12],[-1],[12],[-1],[13],[-1],[13],[-1],[13],[-1]]);
+      at(path.slice(1).filter((_,i)=>!(i%2)),['Format','Borealis Sound','Format','Garage','Start Grand Prix']);
+      assert.equal(path[3].browse,6,'Borealis is previewed without replacing the current race');
+      assert.equal(path[5].browse,0,'Options describe the current race');
+      // Hold Down beyond the initial repeat delay and through the next repeat.
+      await page.keyboard.press('Home');await page.locator('button.route').last().focus();
+      const repeat=await trace(device,[[-1],[13],[13,200],[13,200],[13,165],[-1]]);
+      at(repeat.slice(1),['Format','Format','Garage','Start Grand Prix','Start Grand Prix']);
+      // The keyboard still jumps directly to the selected route and wraps.
+      await page.keyboard.press('ArrowUp');at([await snapshot()],['Port Azur']);
+      await page.locator('button.route').last().focus();
+      await page.keyboard.press('ArrowDown');at([await snapshot()],['Port Azur']);
+      // Confirming a preview with A must update selection only once.
+      await page.locator('button.route').last().focus();
+      const confirm=await trace(device,[[-1],[0],[0,500],[-1]]);
+      at(confirm.slice(1),['Start Grand Prix','Start Grand Prix','Start Grand Prix'],6);
+      // Right column still offers Conditions and Back. The selected format
+      // can be adjusted by horizontal input and restored without starting.
+      at(await trace(device,[[15],[-1],[13],[-1],[13],[-1]]),
+        ['Race setup','Race setup','Format','Format','Conditions','Conditions'],6);
+      const adjustment=await trace(device,[[12],[-1],[15],[-1],[14],[-1]]);
+      at(adjustment,['FormatGrand Prix','FormatGrand Prix','FormatTime trial','FormatTime trial',
+        'FormatGrand Prix','FormatGrand Prix'],6);
+      await click('Earthrise');
+      at([await snapshot()],['Start Grand Prix'],5);
+      assert.ok(await page.locator('#choices button.option').last().isHidden());
+      at(await trace(device,[[15],[-1],[13],[-1],[13],[-1]]),
+        ['Race setup','Race setup','Format','Format','Back','Back'],5);
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('#panel.home:not([hidden])');
+      // With no real race started, the next visit still recalls Port Azur.
+      assert.equal((await snapshot()).last,original);
+    }
+    assert.deepEqual(errors,[]);
+    console.log('Direct Choose circuit controller taps, repeat, preview, confirmation and keyboard navigation passed.');
+  }finally{await page.close()}
+}
+
 const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',args:['--no-sandbox']});
 try{
+  await checkDirectCircuitNavigation(browser);
   await checkArrivalHandoff(browser);
   const page=await browser.newPage({viewport:{width:1280,height:720}});
   page.setDefaultTimeout(30000);

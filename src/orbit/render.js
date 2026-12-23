@@ -22,11 +22,17 @@ import {createOrbitalKit} from './kit.js';
 import {createStation} from './station.js';
 import {orbitalPanel} from './instruments.js';
 import {orbitSky} from './space.js';
+import {cockpitLateralG} from './systems.js';
 
 const {sin,cos}=Math;
 const {clamp}=T.MathUtils;
 const V=(...p)=>new T.Vector3(...p);
 const colors=[0xff5d0a,0x0fe2c7,0xffb815,0x2a75f0,0xfafcfc];
+
+export function orbitCamera(camera,car,p,view,t,settings,glance,behind=false){
+  const lateralG=view===0&&p.air?cockpitLateralG(p):p.latG;
+  eventCamera('orbit',course,camera,car,p,view,t,settings,glance,behind,lateralG);
+}
 
 export function createOrbitCar(scene,id,settings){
   const player=id===0,primary=player?getLivery(settings.livery).primary:colors[id];
@@ -153,7 +159,7 @@ export function createOrbitGraphics(canvas,settings,recording){
     if(photo.active||view===4)frameCamera(camera,models,p,'orbit',race.cars.length);
     else if(cutscene?.kind==='intro')openingCamera(camera,car,'orbit',cutscene);
     else if(cutscene?.kind==='finish')finishCamera(camera,course,race,cutscene);
-    else eventCamera('orbit',course,camera,car,p,view,t,settings,glance,behind);
+    else orbitCamera(camera,car,p,view,t,settings,glance,behind);
     if(budget.shadow){
       const grid=budget.shadow/(2*radius),q=light.shadow.camera.quaternion;
       shadow.set(0,0,behind||replayOnly(view)||photo.active?0:-radius*.39).applyQuaternion(car.quaternion).add(car.position);

@@ -4,7 +4,7 @@ import {createTrack} from '../src/track.js';
 import {Race} from '../src/physics.js';
 import {nextCorner} from '../src/coach.js';
 import {Keyboard} from '../src/keyboard.js';
-import {ArrivalButtons} from '../src/arrival.js';
+import {ArrivalButtons,coastSound} from '../src/arrival.js';
 import {shore} from '../src/shore.js';
 import {loadBetweenFrames,loadNow,waitForPrograms} from '../src/loadingSteps.js';
 
@@ -28,6 +28,74 @@ test('The listening study starts softly, passes under the credit and leaves room
     assert.ok(lead>0&&power(channel,5.5,7)>lead);
     assert.ok(power(channel,9.5,10.5)<lead/4);
     assert.equal(power(channel,10.5,10.6),0);
+  }
+});
+
+test('The studio pass starts once, joins a delayed unlock in sync and never starts over Home',async()=>{
+  const original=globalThis.AudioContext;
+  let clock=0,ctx;
+  class Context{
+    state='suspended';
+    currentTime=0;
+    starts=[];
+    resumes=[];
+    createGain(){
+      return {gain:{setValueAtTime(){},linearRampToValueAtTime(){},setTargetAtTime(){}},connect(){}};
+    }
+    createBufferSource(){
+      const source={connect:()=>this.createGain(),start:(...args)=>this.starts.push(args),
+        stop:()=>source.onended()};
+      return source;
+    }
+    createBuffer(channels,length,rate){
+      assert.deepEqual([channels,length,rate],[2,254400,24000]);
+      return {duration:length/rate,getChannelData:()=>new Float32Array(length)};
+    }
+    constructor(){ctx=this}
+    resume(){return new Promise(resolve=>this.resumes.push(resolve))}
+    suspend(){this.state='suspended';return Promise.resolve()}
+    close(){this.state='closed';return Promise.resolve()}
+    async allow(){
+      if(this.state!=='closed')this.state='running';
+      for(const resolve of this.resumes.splice(0))resolve();
+      await Promise.resolve();
+    }
+  }
+  try{
+    globalThis.AudioContext=Context;
+    const start=()=>coastSound(70,()=>clock);
+    assert.equal(coastSound(0,()=>0),undefined);
+    assert.equal(ctx,undefined);
+    const immediate=start();
+    await ctx.allow();
+    assert.deepEqual(ctx.starts,[[]]);
+    immediate.stop();
+    const blocked=start();
+    clock=2140;
+    blocked.unlock();
+    assert.equal(ctx.resumes.length,2);
+    await ctx.allow();
+    blocked.unlock();
+    assert.deepEqual(ctx.starts,[[0,2.14]]);
+    blocked.visible(false);
+    blocked.visible(true);
+    await ctx.allow();
+    assert.equal(ctx.starts.length,1);
+    blocked.stop();
+    assert.equal(ctx.state,'closed');
+    const skipped=start();
+    skipped.stop();
+    await ctx.allow();
+    assert.deepEqual(ctx.starts,[]);
+    const late=start();
+    clock=10600;
+    await ctx.allow();
+    late.unlock();
+    assert.deepEqual(ctx.starts,[]);
+    assert.equal(ctx.state,'closed');
+  }finally{
+    if(original===undefined)delete globalThis.AudioContext;
+    else globalThis.AudioContext=original;
   }
 });
 

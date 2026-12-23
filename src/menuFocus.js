@@ -50,7 +50,7 @@ export function menuInput(code,{panel,commands,list,selected,focus}){
   }
 }
 
-export function pickerInput(code,{commands,circuitReady,browseIndex,rightColumn,selected,list,focus,garage,direct=false}){
+export function pickerInput(code,{commands,circuitReady,browseIndex,rightColumn,selected,list,focus,garage,direct=false,fromPad=false}){
   if(code==='KeyG'){garage(true);return}
   const order=circuitReady?[...(direct?courses.keys():[]),primary,setupRow,formatRow,weatherRow,garageRow,backRow]:
     [...courses.keys(),garageRow,backRow];
@@ -74,6 +74,16 @@ export function pickerInput(code,{commands,circuitReady,browseIndex,rightColumn,
   // With a runnable race, the left column stays available. Directional
   // navigation only moves focus. Confirming a circuit never starts a race.
   if(direct){
+    if(fromPad&&v){
+      // Continue past the circuit list to Format, Garage and Start.
+      // The right column still leads through Conditions and Back.
+      const route=[...circuits,formatRow,garageRow,primary].filter(i=>rows.includes(i));
+      if(selected<primary||!rightColumn&&route.includes(selected)){
+        if(v<0&&selected===primary&&rows.includes(formatRow))return focus(formatRow,false);
+        if(v<0&&selected===circuits[0])return focus(circuits.at(-1),false);
+        return focus(step(route,selected,v),false);
+      }
+    }
     if(selected<primary){
       if(h>0)focus(primary);
       else if(v)focus(step(circuits,selected,v));

@@ -15,6 +15,8 @@ app.whenReady().then(() => {
     fullscreen: true, show: false, icon: path.join(__dirname,'icon.png'),
     webPreferences: {
       contextIsolation: true, sandbox: true, nodeIntegration: false,
+      // The offline studio pass plays before the first input.
+      autoplayPolicy: 'no-user-gesture-required',
       preload: path.join(__dirname, 'preload.cjs'),
       additionalArguments: native ? ['--riviera-native-wheel'] : []
     }

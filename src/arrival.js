@@ -61,9 +61,9 @@ export class ArrivalButtons {
   release(key){this.held.delete(key)}
 }
 
-// The trackside pass belongs to the first black frame. If autoplay is
-// unavailable, never queue the engine for a later menu or steering input.
-function coastSound(volume){
+// Keep the pass on the studio credit's clock. A browser can withhold
+// playback until a trusted key or tap well after the first black frame.
+export function coastSound(volume,elapsed){
   if(!volume||!globalThis.AudioContext)return;
   let ctx;
   try{
@@ -74,35 +74,55 @@ function coastSound(volume){
     gain.gain.value=Math.min(1,volume/100);
     sound.buffer=buffer;
     sound.connect(gain).connect(ctx.destination);
-    let done=false,started=false,timeout;
+    let done=false,started=false,stopped=false,visible=true;
     const close=()=>{
       if(done)return;
       done=true;
-      clearTimeout(timeout);
       ctx.close().catch(()=>{});
     };
-    sound.onended=close;
-    const deadline=performance.now()+400;
-    const play=()=>{
-      if(done)return;
-      if(ctx.state!=='running'||document.hidden||performance.now()>deadline)return close();
-      clearTimeout(timeout);
-      sound.start();
-      started=true;
+    // Local timing marks let the packaged Windows check observe real
+    // playback without launching the game with an autoplay override.
+    sound.onended=()=>{
+      performance.mark('riviera-pass-end',{detail:{clock:ctx.currentTime,stopped}});
+      close();
     };
-    if(ctx.state==='running')play();
-    else{
-      timeout=setTimeout(close,400);
-      ctx.resume().then(play).catch(close);
-    }
+    const play=()=>{
+      if(done||started||!visible||ctx.state!=='running')return;
+      const position=Math.max(0,elapsed()/1000);
+      if(position>=buffer.duration)return close();
+      const offset=position<=.05||position<1&&!navigator.userActivation?.hasBeenActive?0:position;
+      const clock=ctx.currentTime;
+      // Avoid a click when joining an engine note already in progress.
+      if(offset>.05){
+        const level=gain.gain.value;
+        gain.gain.setValueAtTime(0,clock);
+        gain.gain.linearRampToValueAtTime(level,clock+.015);
+        sound.start(0,offset);
+      }else sound.start();
+      started=true;
+      performance.mark('riviera-pass-start',{detail:{state:ctx.state,rate:buffer.sampleRate,
+        frames:buffer.length,channels:buffer.numberOfChannels,offset,gain:Math.min(1,volume/100),clock}});
+    };
+    const unlock=()=>{
+      if(done||!visible||started)return;
+      if(ctx.state==='running')play();
+      else ctx.resume().then(play).catch(()=>{if(ctx.state==='closed')close()});
+    };
+    unlock();
     return {
+      unlock,
+      get pending(){return !started&&!done},
       visible(on){
-        if(!started)return close();
-        if(!done)(on?ctx.resume():ctx.suspend()).catch(close);
+        if(done)return;
+        visible=on;
+        if(!on)ctx.suspend().catch(close);
+        else if(started)ctx.resume().catch(close);
+        else unlock();
       },
       stop(){
         if(done)return;
         if(!started||ctx.state!=='running')return close();
+        stopped=true;
         const now=ctx.currentTime;
         gain.gain.setTargetAtTime(0,now,.012);
         sound.stop(now+.08);
@@ -153,15 +173,20 @@ export function arrival({wheel,reducedMotion,complete,volume,showCar}){
     sample();
     buttons.press(e.code,e.repeat);
     check();
+    if(!e.repeat)sound?.unlock();
   });
   listen('keyup',e=>{sample();buttons.release(e.code)});
   const pointer=e=>'pointer'+e.pointerId;
   listen('pointerdown',e=>{
     e.preventDefault();
+    if(document.hidden)return;
     sample();
     buttons.press(pointer(e));
     check();
+    sound?.unlock();
   });
+  // Touch devices can grant activation on release rather than contact.
+  listen('pointerup',()=>sound?.unlock());
   for(const event of ['pointerup','pointercancel'])listen(event,e=>buttons.release(pointer(e)));
   listen('contextmenu',e=>e.preventDefault());
   listen('blur',()=>buttons.reset());
@@ -206,9 +231,14 @@ export function arrival({wheel,reducedMotion,complete,volume,showCar}){
     }
     if(!credit){
       // Sound over black. Two gentle fades around a 3.6 s full-white hold.
-      sound=coastSound(volume);
+      sound=coastSound(volume,()=>credit?.currentTime??0);
       credit=fade(stage.querySelector('.credit'),[0,1,1,0],8300,2500,450,[0,22/83,58/83,1]);
       fade(stage.querySelector('.waiting'),[0,1],500,12100);
+    }
+    // Never let a pending resume carry over to the car, menu or race.
+    if(sound?.pending&&credit.currentTime>=10600){
+      sound.stop();
+      sound=null;
     }
     // Each reveal follows a presented stage. On a slow first frame the
     // car can take longer than the entire title and button animation.

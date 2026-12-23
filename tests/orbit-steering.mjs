@@ -1,14 +1,19 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Group} from 'three'
+import {Group,PerspectiveCamera} from 'three'
 import {flightInput} from '../src/flight/event.js'
+import {PilotInput} from '../src/flight/pilotInput.js'
 import {FlightReplay} from '../src/flight/replay.js'
+import {FreeLook} from '../src/freeLook.js'
+import {drivingKeys} from '../src/keyboard.js'
 import {dock,flightBends,gates,turnIn,turnOut} from '../src/orbit/course.js'
+import {dockLimits} from '../src/orbit/dock.js'
 import {burnCue} from '../src/orbit/hud.js'
 import {orbitalPanel} from '../src/orbit/instruments.js'
 import {createOrbitalKit} from '../src/orbit/kit.js'
 import {OrbitRace} from '../src/orbit/race.js'
-import {ports} from '../src/orbit/systems.js'
+import {orbitCamera} from '../src/orbit/render.js'
+import {bankPerThrust,cockpitLateralG,ports} from '../src/orbit/systems.js'
 import {step} from '../src/session.js'
 
 function launch(approach='manual'){
@@ -18,6 +23,90 @@ function launch(approach='manual'){
   assert.ok(r.player.air)
   return r
 }
+
+test('guided keyboard steering keeps the cockpit steady through a bend and reversals',()=>{
+  const r=new OrbitRace({solo:true,assist:true})
+  const tape=new FlightReplay(),pilot=new PilotInput(),p=r.player
+  const camera=new PerspectiveCamera(),car=new Group(),look=new FreeLook()
+  const settings={fov:63,motion:1,apex:1}
+  const commands=[[740,1010,'KeyD'],[1300,1330,'KeyA'],[1330,1380,'KeyD'],
+    [1380,1430,'KeyA'],[1430,1480,'KeyD']]
+  const samples=[]
+  let previous,held=0,swaps=0,transitions=0
+  r.countdown=0
+  for(let i=0;i<95/step&&r.finishTime===null;i++){
+    const key=commands.find(([a,b])=>p.air&&!p.capture&&p.s>=a&&p.s<b)?.[2]
+    const keys=new Set(key?['KeyW',key]:['KeyW'])
+    const input=flightInput({...drivingKeys(keys),digital:true},null,null,keys,.1)
+    r.tick(step,pilot.tick(input,p.air,r))
+    tape.record(r)
+    if(i%2===0)continue
+    // The identity chassis gives eye position and angle in cockpit coordinates.
+    orbitCamera(camera,car,p,0,r.time,settings,look)
+    const x=camera.position.x,q=camera.quaternion.clone()
+    if(previous){
+      const shift=Math.abs(x-previous.x)
+      const rotation=q.angleTo(previous.q)*180/Math.PI
+      if(p.air&&!p.capture&&previous.air&&!previous.capture){
+        assert.ok(shift<.003,'cockpit eye jumped '+shift+' m at '+p.s)
+        if(key==='KeyD'&&previous.key===key&&p.s>835&&p.s<900)held++
+        if(key&&previous.key&&key!==previous.key){
+          assert.ok(rotation<.5,'rapid cabin rotation on steering reversal')
+          swaps++
+        }
+      }
+      if(p.air!==previous.air||p.capture!==previous.capture){
+        assert.ok(shift<.003&&rotation<.5,'cockpit snapped at flight transition')
+        transitions++
+      }
+    }
+    if(i%4===3&&(p.s>855&&p.s<870||p.s>1330&&p.s<1345))
+      samples.push({time:r.time,x,q})
+    previous={x,q,key,air:p.air,capture:p.capture}
+  }
+  assert.ok(r.finishTime&&p.gates===gates.length&&!p.resets)
+  assert.ok(held>20&&swaps===3&&transitions===3&&samples.length>1)
+  // Seek the same recorded steering poses in a different order, after
+  // changing view and motion. The cabin must not depend on recent frames.
+  for(const {time,x,q} of samples.reverse()){
+    const frame=tape.at(time).player
+    orbitCamera(camera,car,frame,1,time,settings,look)
+    orbitCamera(camera,car,frame,0,time,{...settings,motion:0},look)
+    assert.equal(camera.position.x,0)
+    orbitCamera(camera,car,frame,0,time,settings,look)
+    assert.ok(Math.abs(camera.position.x-x)<1e-7)
+    assert.ok(camera.quaternion.angleTo(q)<1e-6)
+  }
+})
+
+test('settled head lean keeps its sign and strength without an instant force reversal',()=>{
+  for(const force of [-44,-20,20,44]){
+    const p={bank:-force*bankPerThrust}
+    assert.ok(Math.abs(cockpitLateralG(p)-force/9.81)<1e-12)
+  }
+  // A collision or rapid bank reversal may overshoot the normal attitude.
+  assert.equal(cockpitLateralG({bank:1}),-44/9.81)
+  assert.equal(cockpitLateralG({bank:-1}),44/9.81)
+})
+
+test('a marginal late capture restores magnetic head loading before wheel contact',()=>{
+  const camera=new PerspectiveCamera(),car=new Group(),look=new FreeLook()
+  for(const speed of [52,105])for(const side of [-1,1]){
+    const r=new OrbitRace({solo:true,assist:false})
+    r.countdown=0
+    const p=Object.assign(r.player,{air:true,canopy:1,jets:1,deploy:1,gates:3,
+      s:dock+dockLimits.window-.6,speed,vz:speed,vx:-side*7.9,x:side*7.9,
+      y:6.9,vertical:6.9})
+    let x=0
+    for(let i=0;i<240&&p.air;i++){
+      r.tick(step)
+      orbitCamera(camera,car,p,0,r.time,{motion:1,fov:63},look)
+      if(!p.air)assert.ok(Math.abs(camera.position.x-x)<.004)
+      x=camera.position.x
+    }
+    assert.ok(!p.air&&!p.resets&&Math.abs(p.latG)>3)
+  }
+})
 
 test('stick alone bends the flight path proportionally at racing speed',()=>{
   function pass(steer,approach){

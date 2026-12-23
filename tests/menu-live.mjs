@@ -15,6 +15,7 @@ assert.ok(Number.isInteger(frames)&&frames>=4&&Number.isInteger(height))
 const settings={venue:'azur',wet:false,golden:false,chassis:1,livery:3,volume:0,music:0,
   preset:0,quality:0,scale:Number(SCALE)}
 const html=readFileSync(HTML)
+const arrival=html.includes('<html lang="en" data-arrival>')
 const report={html:createHash('sha256').update(html).digest('hex'),settings,width,height,step,frames,conditions:[]}
 mkdirSync(OUT,{recursive:true})
 const browser=await chromium.launch({executablePath:CHROME,args:[
@@ -28,8 +29,10 @@ try{
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(-1200))})
   // Advance only the game's animation callbacks. Two real compositor turns
   // surround each sample so the screenshot contains exactly that game frame.
-  await page.addInitScript(({settings,step})=>{
+  await page.addInitScript(({settings,step,arrival})=>{
     localStorage.setItem('riviera-08',JSON.stringify({settings}))
+    // Browse without a confirmed circuit now opens through Explore.
+    if(arrival)localStorage.setItem('riviera-campaign-1',JSON.stringify({version:1,completed:2}))
     const next=requestAnimationFrame.bind(window),callbacks=new Map()
     let token=0,t=1000
     performance.now=()=>t
@@ -44,7 +47,7 @@ try{
         next(()=>ok(t))
       }catch(e){fail(e)}
     }))
-  },{settings,step})
+  },{settings,step,arrival})
   await page.route('http://localhost/menu',route=>route.fulfill({body:html,contentType:'text/html'}))
   await page.goto('http://localhost/menu')
   await page.evaluate(()=>document.fonts.ready)
@@ -63,7 +66,19 @@ try{
   }
   const home=page.locator('#panel.home')
   const start=Date.now()
-  if(LEGACY!=='1'){
+  if(arrival){
+    assert.ok(await page.locator('#arrival .blackout').isVisible())
+    assert.equal(await page.locator('#arrival .credit').textContent(),'The Josh Johnson Game Studio')
+    assert.ok(await page.locator('#arrival .skip').isHidden())
+    await page.screenshot({path:join(OUT,'loading.png')})
+    await page.keyboard.press('Enter')
+    assert.ok(await page.locator('#arrival .skip').isVisible())
+    await page.keyboard.press('Enter')
+    for(let i=0;i<120&&await page.locator('#arrival').count();i++)await tick()
+    assert.equal(await page.locator('#arrival').count(),0)
+    assert.equal(await page.locator('html[data-arrival]').count(),0)
+    assert.equal(await page.locator('#panel').evaluate(el=>el.inert),false)
+  }else if(LEGACY!=='1'){
     // The boot callback is still queued. The first paint must already
     // identify the loading state before the expensive WebGL prewarm.
     const status=page.locator('#loading #status')
@@ -109,11 +124,19 @@ try{
   }
 
   const labels=['Sunny day','Golden hour','Night rain']
+  const conditions=async (change,label)=>{
+    if(arrival){
+      await click(/^Race/)
+      assert.ok(await page.locator('#panel.venues[data-ready] .launch.active:enabled').isVisible())
+    }
+    if(change)await click('Conditions','button.option')
+    assert.ok((await button('Conditions','.option').textContent()).includes(label),'expected '+label)
+    if(arrival)await page.keyboard.press('Escape')
+    assert.ok(await home.isVisible())
+  }
   let prior
   for(const [i,label] of labels.entries()){
-    if(i)await click('Conditions','button.option')
-    assert.ok(await home.isVisible())
-    assert.ok((await button('Conditions','.option').textContent()).includes(label),'expected '+label)
+    await conditions(i>0,label)
     const state=await saved()
     assert.equal(state.wet,i===2)
     assert.equal(state.golden,i===1)
@@ -150,7 +173,11 @@ try{
     }
     await capture('series-back')
     await page.keyboard.press('Escape')
-    await click(/^Race/)
+    if(arrival){
+      await click(/^Campaign/)
+      await click(/^Explore/)
+      assert.ok(await page.locator('#panel.venues[data-preview]').isVisible())
+    }else await click(/^Race/)
     const orbit=await button(/^Earthrise/).boundingBox()
     await at(orbit)
     assert.equal(await page.textContent('#survey strong'),'Earthrise')
@@ -215,7 +242,7 @@ try{
       await settled('reselect-'+course)
     }
     await page.keyboard.press('Escape')
-    await click('Conditions','button.option')
+    await conditions(true,labels[0])
     await tick()
     const initial=await capture('before-garage')
     await click('Garage')

@@ -1,8 +1,8 @@
 name: Windows game
 on:
   push:
-    branches: [codex/harbour-4166]
-    tags: ['v4.16.6']
+    branches: [codex/finish-4167]
+    tags: ['v4.16.7']
 permissions:
   contents: read
 
@@ -64,7 +64,7 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           node scripts/check-test-inventory.mjs
           npm test
-          test "$(node -p "require('./package.json').version")" = 4.16.6
+          test "$(node -p "require('./package.json').version")" = 4.16.7
           node --version
           npm --version
           dpkg-query -W g++-mingw-w64-x86-64-posix
@@ -76,7 +76,7 @@ jobs:
           if [ "$GITHUB_REF_TYPE" = tag ]; then test "v$version" = "$GITHUB_REF_NAME"; fi
           FILE="Apex-Riviera-$version-Windows-x64.zip"
           npm run package
-          echo "6c147709f40fdb0f22e64c16e9911532716bd33e08e254b57b036e11567b1b2f  dist/index.html" | sha256sum -c -
+          echo "cdd7c43705fcfd47718df38eaf88f15767c0e4b514aac38326019da09b839d18  dist/index.html" | sha256sum -c -
           node tests/package.mjs "$FILE"
           unzip -tq "$FILE"
           unzip -Z1 "$FILE" | grep -Fx 'Apex Riviera.exe'
@@ -84,23 +84,23 @@ jobs:
           unzip -Z1 "$FILE" | grep -Fx 'resources/wheel.exe'
           sha256sum "$FILE" > "$FILE.sha256"
       - name: Identify the successful Windows rehearsal of this exact commit
-        if: github.ref == 'refs/tags/v4.16.6'
+        if: github.ref == 'refs/tags/v4.16.7'
         id: rehearsal
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/windows.yml/runs?branch=codex%2Fharbour-4166&event=push&head_sha=$GITHUB_SHA" |
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/windows.yml/runs?branch=codex%2Ffinish-4167&event=push&head_sha=$GITHUB_SHA" |
             jq -er --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '
               select(.total_count == 1) | .workflow_runs[0] |
-              select(.head_sha == $sha and .head_branch == "codex/harbour-4166" and
+              select(.head_sha == $sha and .head_branch == "codex/finish-4167" and
                 .head_repository.full_name == $repo and .repository.full_name == $repo and
                 .event == "push" and .path == ".github/workflows/windows.yml" and
                 .run_attempt == 1 and .conclusion == "success") | .id')
           [[ "$run" =~ ^[0-9]+$ ]]
           echo "run=$run" >> "$GITHUB_OUTPUT"
       - name: Retrieve the rehearsed archive
-        if: github.ref == 'refs/tags/v4.16.6'
+        if: github.ref == 'refs/tags/v4.16.7'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           github-token: ${{ github.token }}
@@ -108,10 +108,10 @@ jobs:
           name: windows-game
           path: ${{ runner.temp }}/accepted
       - name: Compare every file with the new build and promote the original bytes
-        if: github.ref == 'refs/tags/v4.16.6'
+        if: github.ref == 'refs/tags/v4.16.7'
         run: |
           set -euo pipefail
-          file=Apex-Riviera-4.16.6-Windows-x64.zip
+          file=Apex-Riviera-4.16.7-Windows-x64.zip
           accepted="$RUNNER_TEMP/accepted/$file"
           unzip -tq "$accepted"
           node tests/package.mjs "$accepted"
@@ -124,7 +124,7 @@ jobs:
           sha256sum "$file" > "$file.sha256"
           cmp "$accepted.sha256" "$file.sha256"
       - name: Record the exact ZIP for Windows
-        run: cat Apex-Riviera-4.16.6-Windows-x64.zip.sha256 >> "$GITHUB_STEP_SUMMARY"
+        run: cat Apex-Riviera-4.16.7-Windows-x64.zip.sha256 >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-game
@@ -199,7 +199,7 @@ jobs:
           retention-days: 3
           if-no-files-found: error
   publish:
-    if: github.ref == 'refs/tags/v4.16.6' && github.run_attempt == 1 && github.repository == 'Joshbomb75/apex-riviera'
+    if: github.ref == 'refs/tags/v4.16.7' && github.run_attempt == 1 && github.repository == 'Joshbomb75/apex-riviera'
     needs: evidence
     runs-on: ubuntu-24.04
     timeout-minutes: 10

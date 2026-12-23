@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 4.16.6 | Offline
+Windows x64 | 4.16.7 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -11,12 +11,14 @@ The opening starts automatically and uses your game volume. Press once
 to show the skip hint, release, then press again to skip. Reduced
 motion takes you straight to Home.
 
-Choose Campaign on Home. Catch Marchi through the last three turns
+Choose Campaign on Home. Chase your rival through the last three turns
 at Port Azur in the rain. Hold W or RT when ready. Follow the prompts
 and try half a stick for turns. Finish in either place to unlock a
 full lap at Col du Vent in golden hour. After the second flag choose
 Explore to see all seven circuits. Campaign starts in high chase view
 with automatic gears and driving assists. Pause to restart or leave.
+At each finish, watch the crossing or press Enter or A to skip.
+Choose Instant replay to watch again. Press F or RB for Photo mode.
 Your usual race settings return when you leave.
 
 For a full race, choose Race, select Port Azur and Start Grand Prix with
@@ -41,7 +43,7 @@ On the Keyboard screen, use all four arrows to move between bindings.
 Back returns to the row that opened the screen. Esc cancels a reset
 without losing keys or wheel calibration.
 
-Campaign   Race Marchi at Port Azur and Col du Vent or try Free drive.
+Campaign   Race at Port Azur and Col du Vent or try Free drive.
 Race       Choose a circuit, start driving or change the race setup.
 Series     Open Riviera Cup, Championship or World Tour. Highlight Series
            to see the next championship round during an active season.
@@ -64,7 +66,10 @@ buttons and centre the stick before selecting.
 
 RACE
 Choose Race on Home to return to your last circuit. From Start, press
-Left or Up for the circuit list. Use Up / Down or hover to preview.
+Left for the circuit list. Use Up / Down or hover to preview.
+On a controller, Up from Start goes to Format. Down from Borealis
+Sound moves through Format, Garage and Start. On a keyboard, Up
+from Start returns to the circuit list.
 Click a circuit or press Enter / A to select it. A green check marks
 your choice. Release Select before pressing again to drive.
 

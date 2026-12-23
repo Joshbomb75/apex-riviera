@@ -246,8 +246,10 @@ function guides(parent,side,alloy,ceramic,light){
   // of the slot make the feed point readable even in the open cockpit.
   rail(alloy,[[-.021,-.086],[.036,-.086],[.054,-.055],[.054,-.012],[.04,0],
     [.026,0],[.026,-.034],[.046,-.034],[.046,-.077],[-.012,-.077],[-.012,0],[-.021,0]]);
-  rail(ceramic,[[-.021,-.004],[-.011,-.004],[-.011,.002],[-.021,.002]]);
-  rail(ceramic,[[.026,-.004],[.041,-.004],[.039,.002],[.026,.002]]);
+  // Overhang both cabin-facing walls by 1 mm. Flush ceramic and alloy
+  // compete for depth along the entire sunlit edge as the camera moves.
+  rail(ceramic,[[-.022,-.004],[-.011,-.004],[-.011,.002],[-.022,.002]]);
+  rail(ceramic,[[.025,-.004],[.041,-.004],[.039,.002],[.025,.002]]);
   rail(light,[[.052,-.028],[.055,-.028],[.055,-.024],[.052,-.024]],9,32);
   // A continuous bolster seats the rail on the tub. The heads of the
   // through-fasteners are recessed in the sloping inner face.

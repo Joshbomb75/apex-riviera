@@ -4,7 +4,7 @@ import {createTrack} from '../src/track.js'
 import {FirstDrive, driveCue} from '../src/firstDrive.js'
 import {drivers} from '../src/session.js'
 import {Benchmark} from '../src/benchmark.js'
-import {campaign, campaignConditions, campaignSlot, campaignFinish, campaignResult, campaignMargin, gearPractice, summitReveal} from '../src/campaign.js'
+import {campaign, campaignConditions, campaignSlot, campaignFinish, campaignResult, campaignHeading, campaignMargin, gearPractice, summitReveal} from '../src/campaign.js'
 import {fitTestRatios, resetTransmission, transmission} from '../src/transmission.js'
 import {campaignWriting} from '../src/campaignWriting.js'
 
@@ -136,6 +136,30 @@ test('Private readings change the dialogue only after the official order is know
   for(const unknown of ['#reading-e','#reading-a/xx','#constructor','#reading-d&reading-b','']){
     assert.equal(campaignWriting(unknown).index,-1)
     assert.equal(campaignWriting(unknown).opening,campaignWriting('#reading-b').opening)
+  }
+})
+
+test('Campaign copy waits for official times and keeps both finish screens about the player',()=>{
+  const writing=campaignWriting(),story=campaign(profile(saved(2)))
+  assert.doesNotMatch(writing.opening,/Marchi/i)
+  for(const track of [azur,summit]){
+    const s=story.start(track)
+    s.campaign=true
+    if(track===azur)assert.doesNotMatch(driveCue(s,{key:k=>k},false,false)[0],/Marchi/i)
+    assert.equal(campaignHeading(s),'No result')
+    crossing(s)
+    assert.equal(campaignHeading(s),'At the flag')
+    finishReview(s)
+    const rival=s.race.cars[1]
+    assert.equal(campaignHeading(s),'You won!')
+    for(const [gap,expected] of [[0,'Level on time'],[.4,'So close!'],[4,'Good effort!']]){
+      s.classify(rival,s.finishTime-gap,0)
+      assert.equal(campaignHeading(s),expected)
+    }
+    for(const result of ['pending','unknown','win','loss']){
+      const {speaker,message}=writing.reply(result,track===summit,true)
+      assert.doesNotMatch(speaker+' '+message,/Marchi/i)
+    }
   }
 })
 
@@ -487,6 +511,7 @@ test('a missing rival has a neutral response without losing the player result',(
   finishReview(s)
   assert.equal(s.results.size,1)
   assert.equal(campaignResult(s),'unknown')
+  assert.equal(campaignHeading(s),'You finished')
   assert.equal(campaignMargin(s),'')
   assert.equal(story.settle(s),true)
   assert.equal(db.raw,saved(1))

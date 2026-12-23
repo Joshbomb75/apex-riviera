@@ -164,6 +164,16 @@ export function campaignResult(s){
   return s.position===1?'win':'loss'
 }
 
+export function campaignHeading(s){
+  const result=campaignResult(s)
+  if(result==='pending')return 'At the flag'
+  if(result==='unknown')return campaignFinish(s)?'You finished':'No result'
+  const delta=s.results.get(s.player)-s.results.get(s.race.cars[1])
+  if(delta===0)return 'Level on time'
+  if(result==='win')return 'You won!'
+  return delta<=2?'So close!':'Good effort!'
+}
+
 // Use the two official times after all penalties. Keep exact ties and
 // sub-millisecond margins distinct even when both clocks round alike.
 export function campaignMargin(s){

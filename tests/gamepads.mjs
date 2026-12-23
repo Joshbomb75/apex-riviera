@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Gamepads,pulse} from '../src/gamepad.js';
 import {courses,courseCard} from '../src/courseCards.js';
+import {pickerInput,primary,setupRow,formatRow,weatherRow,garageRow,backRow} from '../src/menuFocus.js';
 const device=(index,down=[],axes=[0,0])=>({index,id:'controller '+index,axes,mapping:'standard',buttons:Array.from({length:17},(_,i)=>({pressed:down.includes(i)}))});
 test('menu follows a second pad, locks in a race and disarms a held button after removal',()=>{
   const game=new Gamepads();
@@ -41,6 +42,51 @@ test('all seven mapped circuits have distinct cards and elevation traces',()=>{
     const {text}=courseCard(i);
     assert.match(text,/Elevation profile/);
     assert.doesNotMatch(text,/NaN|Infinity|undefined/);
+  }
+});
+test('direct circuit picker follows controller navigation through Format, Garage and Start',()=>{
+  for(const stick of [false,true]){
+    const manager=new Gamepads();
+    let selected=primary,browseIndex=0,rightColumn=false,actions=0,now=0;
+    const list=Array.from({length:weatherRow+1},()=>['',()=>actions++]);
+    const commands={children:list.map(()=>({disabled:false,hidden:false}))};
+    const focus=(row,column)=>{
+      assert.ok(!commands.children[row].disabled&&!commands.children[row].hidden);
+      selected=row;
+      if(column!==undefined)rightColumn=column;
+      else if([primary,setupRow,garageRow,backRow].includes(row))rightColumn=row===setupRow||row===backRow;
+      browseIndex=row<primary?row:0;
+    };
+    const input=(code,fromPad=true)=>pickerInput(code,{commands,circuitReady:true,browseIndex,rightColumn,selected,list,focus,direct:true,fromPad});
+    const poll=(y=0,elapsed=16)=>{
+      const sample=manager.read([device(0,stick||!y?[]:[y<0?12:13],stick?[0,y]:[0,0])],true,now+=elapsed);
+      if(sample.step)input(sample.step);
+      assert.equal(actions,0,'Directional input must only move focus');
+      return selected;
+    };
+    const tap=y=>{const row=poll(y);poll();return row};
+    poll();
+    assert.equal(tap(-1),formatRow);
+    assert.equal(tap(-1),primary-1);
+    assert.deepEqual([tap(1),tap(1),tap(1),tap(1)],[formatRow,garageRow,primary,0]);
+    focus(primary-1);
+    assert.deepEqual([poll(1),poll(1,200),poll(1,200),poll(1,165),poll()],[formatRow,formatRow,garageRow,primary,primary]);
+    // Enter the right column, skip hidden Conditions and return via Back.
+    input('ArrowRight');assert.equal(selected,setupRow);
+    assert.equal(tap(1),formatRow);
+    commands.children[weatherRow].hidden=true;
+    assert.equal(tap(1),backRow);
+    assert.equal(tap(1),setupRow);
+    // A browse focus must no longer carry the old right-column intent.
+    focus(primary-1);
+    assert.deepEqual([tap(1),tap(1),tap(1)],[formatRow,garageRow,primary]);
+    // Disabled controls are skipped, including in the new path.
+    commands.children[garageRow].disabled=true;
+    focus(primary-1);
+    assert.deepEqual([tap(1),tap(1)],[formatRow,primary]);
+    // Keyboard direction retains the original immediate preview and wrapping.
+    focus(primary);input('ArrowUp',false);assert.equal(selected,0);
+    focus(primary-1);input('ArrowDown',false);assert.equal(selected,0);
   }
 });
 test('a diagonal can turn a corner without oscillating between move and adjust',()=>{

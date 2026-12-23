@@ -15,6 +15,8 @@ const main=readFileSync('src/main.js','utf8')
     'session.tick(window.auto?window.auto.control(session):benchmark?benchmark.control(session):input,audio)')
 const probe=`
 window.read=()=>({
+  filmKind:mode==='film'?film.kind:null,photoActive:photo.active,
+  heading:el('heading').textContent,clip:recording?recording.end-recording.start:0,
   mode,active:list[selected]?.[0],course:g?.track.id,ready:session?.waiting,
   raceVolume:audio?.volume,
   count:story.completed,clock:session?.race.time,speed:session?.player.speed,
@@ -71,13 +73,13 @@ try{
       navigator.getGamepads=()=>window.trigger==null?[]:[{
         id:'Test controller',index:0,connected:true,mapping:'standard',axes:[window.stick||0,0,0,0],
         buttons:Array.from({length:17},(_,i)=>{
-          const value=i===7?window.trigger:i===0&&window.selectPad?1:0
+          const value=i===7?window.trigger:(i===0&&window.selectPad||i===1&&window.backPad)?1:0
           return {pressed:value>.5,value}
         })
       }]
       if(!localStorage.getItem('riviera-08')){
         localStorage.setItem('riviera-08',JSON.stringify({settings:{
-          venue:'dune',wet:true,manual:true,view:1,films:false,volume:40,music:0,profileResolved:true
+          venue:'dune',wet:true,manual:true,view:1,films:!deny,volume:40,music:0,profileResolved:true
         },records:{'azur-dry':58.252}}))
       }
       if(deny){
@@ -109,7 +111,21 @@ try{
     await set(0)
     await run(3)
     for(const [i,id] of ['azur','summit'].entries()){
-      const result=await run(3000,true)
+      let result=await run(3000,true)
+      if(!deny){
+        assert.equal(result.filmKind,'finish')
+        assert.equal(result.count,i+1)
+        assert.equal(result.slot,JSON.stringify({version:1,completed:i+1}))
+        if(i===0){
+          await page.keyboard.down('Enter')
+          await page.evaluate(()=>{window.selectPad=true})
+          assert.equal((await run()).mode,'finish')
+          await page.keyboard.up('Enter')
+          await page.evaluate(()=>{window.selectPad=false})
+          await run()
+        }else await run(420)
+        result=await read()
+      }
       assert.equal(result.mode,'finish')
       assert.equal(result.course,id)
       assert.equal(result.count,i+1)
@@ -119,6 +135,31 @@ try{
       assert.ok(summary.includes('By '+(gap/1000).toFixed(3)+' s'),summary)
       assert.equal(result.slot,deny?null:JSON.stringify({version:1,completed:i+1}))
       assert.equal(!!result.notice,deny)
+      assert.doesNotMatch(await page.locator('#panel').innerText(),/Marchi/i)
+      assert.ok(result.clip>0&&result.clip<=30.001)
+      await choose('Instant replay','film')
+      const playing=await run(6)
+      assert.equal(playing.filmKind,'replay')
+      await key('f')
+      assert.ok((await run()).photoActive)
+      if(i===0)await page.keyboard.down('Escape')
+      await page.evaluate(()=>{window.backPad=true})
+      await run()
+      if(i===1)await page.keyboard.down('Escape')
+      assert.equal((await read()).photoActive,false)
+      assert.equal((await read()).filmKind,'replay')
+      await page.keyboard.up('Escape')
+      await page.evaluate(()=>{window.backPad=false})
+      await run()
+      await key('Escape')
+      const returned=await read()
+      assert.equal(returned.active,'Instant replay')
+      assert.equal(returned.mode,'finish')
+      assert.equal(returned.count,result.count)
+      assert.equal(returned.slot,result.slot)
+      assert.equal(returned.clock,result.clock)
+      assert.equal(returned.profile,result.profile)
+      assert.equal(returned.heading,a<b?'You won!':a===b?'Level on time':a-b<=2?'So close!':'Good effort!')
       const free=row('Free drive')
       await free.hover()
       const box=await free.boundingBox()
@@ -129,6 +170,10 @@ try{
       await key('ArrowLeft')
       assert.equal((await read()).action,'Standing')
       await free.locator('i svg:last-child').click()
+      assert.equal((await read()).action,'Rolling')
+      await choose('Instant replay','film')
+      await key('Escape')
+      await free.hover()
       assert.equal((await read()).action,'Rolling')
       assert.deepEqual(await free.boundingBox(),box)
       assert.equal((await read()).mode,'finish')
@@ -231,7 +276,18 @@ try{
     await choose('Campaign','drive')
     await set(0)
     await run(2)
-    const flag=await run(3000,true)
+    let flag=await run(3000,true)
+    if(!deny){
+      assert.equal(flag.filmKind,'finish')
+      await page.evaluate(()=>{window.selectPad=true})
+      await run()
+      await page.keyboard.down('Enter')
+      assert.equal((await read()).mode,'finish')
+      await page.keyboard.up('Enter')
+      await page.evaluate(()=>{window.selectPad=false})
+      await run()
+      flag=await read()
+    }
     assert.equal(flag.mode,'finish')
     assert.equal(flag.active,'Canyon Flight')
     assert.equal(await page.locator('.chartCanyon circle[cx][cy]').count(),2)

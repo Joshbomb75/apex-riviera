@@ -13,7 +13,7 @@ import {
   captureEnd,capturePace,captureRail,captureContact
 } from './dock.js'
 import {stationPace,deckLock} from './deck.js'
-import {orient,magnet} from './systems.js'
+import {orient,magnet,bankPerThrust} from './systems.js'
 import {Race} from '../physics.js'
 import {eventSize} from '../field.js'
 import {transmission,resetTransmission} from '../transmission.js'
@@ -200,7 +200,7 @@ function fly(c,rates,dt,input,limit,trim){
   const final=direct&&c.gates===gates.length?ease(1-(dock-distance(c.s))/(dock-gates.at(-1).s)):0
   const yaw=direct?steer*clamp(c.speed*.0032,.12,.32-.18*final):clamp(right*.006,-.25,.25)
   const pitch=direct?stick*.22:clamp(up*.008,-.18,.18)
-  orient(c,rates,drift+yaw,clamp(c.climb+pitch,-.48,.48),-right*.011,dt)
+  orient(c,rates,drift+yaw,clamp(c.climb+pitch,-.48,.48),-right*bankPerThrust,dt)
   c.jetX=right/44
   c.jetY=up/21
   c.thrust=clamp(forward/18)

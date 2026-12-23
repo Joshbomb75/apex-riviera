@@ -1,5 +1,5 @@
 import {FirstDrive,drivePrompts} from './firstDrive.js';
-import {campaign,campaignConditions,campaignFinish,campaignResult,campaignMargin,gearPractice,summitReveal} from './campaign.js';
+import {campaign,campaignConditions,campaignFinish,campaignResult,campaignHeading,campaignMargin,gearPractice,summitReveal} from './campaign.js';
 import {campaignWriting} from './campaignWriting.js';
 import {campaignChart} from './campaignChart.js';
 import {leaveRace} from './leaveRace.js';
@@ -209,7 +209,7 @@ function crossingToGarage(e,i){
   const x=e.clientX+e.movementX*(garage.top-e.clientY)/e.movementY;
   return x>=garage.left-12&&x<=garage.right+12;
 }
-function focus(index){
+function focus(index,column){
   routeHover=null;
   scrollPixels=0;
   if(index!==selected&&(mode==='venues'||mode==='leaveRace'))cancelMenuPress();
@@ -217,7 +217,8 @@ function focus(index){
   if(mode==='venues'&&!circuitReady&&index===garageRow)stopRepeat();
   if(mode==='seating')dirty=true;
   selected=(index+list.length)%list.length;
-  if(mode==='venues'&&[primary,setupRow,garageRow,backRow].includes(selected)){
+  if(mode==='venues'&&column!==undefined)rightColumn=column;
+  else if(mode==='venues'&&[primary,setupRow,garageRow,backRow].includes(selected)){
     rightColumn=selected===setupRow||selected===backRow;
   }
   if(mode==='pause'||mode==='skyPause')pausedRow=selected;
@@ -425,8 +426,8 @@ function home(which=lastHome,staging=false){
     [details.format,details.distance,road?details.field:details.conditions].join('   /   ');
   const buttons=[];
   if(story){
-    const note=story.completed===0?'Port Azur · Race Marchi · Brake assist':
-      story.completed===1?'One race finished. Marchi is waiting at Col du Vent.':
+    const note=story.completed===0?'Port Azur · Night rain · Brake assist':
+      story.completed===1?'One race finished. Next up, a full lap at Col du Vent.':
         openRoad?'Both races finished. Explore all seven circuits or pick a rematch.':
           'Both races finished. Revisit the coast or head back to the mountains.';
     const temporary=['Port Azur · Brake assist','Next up · Col du Vent','Both races finished'];
@@ -1140,6 +1141,7 @@ function storyDrive(course,practice=false,rolling=false){
   lesson.reveal=openRoad&&!practice&&course==='summit'&&story.completed===1&&lesson.original.films;
   lesson.practice=practice;
   lesson.rolling=rolling;
+  lesson.freeRolling=false;
   story.leave();
   prepareDrive(course);
 }
@@ -1188,25 +1190,28 @@ function storyMenu(s=null,highlight='',message=''){
   if(wingStudy&&story.completed&&!done)actions.push(invitation);
   if(story.completed&&course!=='summit'){
     add(done?'Return to Col du Vent':'Race at Col du Vent','summit','go',
-      'One lap against Marchi. Climb the switchbacks and race back down.');
+      'One full lap. Climb the switchbacks and race back down.');
   }
-  add(s?'Race again':done?'Race at Col du Vent':'Race Marchi again',course,'retry',
-    s&&openRoad&&course==='summit'?'One more lap against Marchi. Try to beat your time.':
+  add(!s&&done?'Race at Col du Vent':'Race again',course,'retry',
+    s&&openRoad&&course==='summit'?'One more lap. Try to beat your time.':
     s?'Push through the left or set up the last right?':
-      course==='azur'?'Another run at the last three turns.':'Take on Marchi over a full mountain lap.');
-  if(course==='summit'&&(!openRoad||!s))add(openRoad?'Race at Port Azur':'Return to Port Azur','azur','race','Race Marchi through the harbour again.');
+      course==='azur'?'Another run at the last three turns.':'Race a full mountain lap.');
+  if(s&&recording&&recording.end>recording.start)actions.push(linkReplay());
+  if(course==='summit'&&(!openRoad||!s))add(openRoad?'Race at Port Azur':'Return to Port Azur','azur','race','Race through the harbour again.');
   if(wingStudy&&done)actions.push(invitation);
   // Reuse the replay row interaction. The arrows change the launch,
   // the label starts it. Keep the choice local to this particular map.
-  let rolling=false;
-  const practice=['Free drive',()=>storyDrive(course,true,rolling),'gauge','Standing',
-    'Solo from rest. Use the arrows for a rolling start. No clock.'];
-  const standingNote=practice[4];
+  let rolling=!!s&&lesson.freeRolling;
+  const standingNote='Solo from rest. Use the arrows for a rolling start. No clock.';
+  const rollingNote='Solo in second gear. Press the throttle when ready. No clock.';
+  const practice=['Free drive',()=>storyDrive(course,true,rolling),'gauge',
+    rolling?'Rolling':'Standing',rolling?rollingNote:standingNote];
   practice.destination=course;
   practice.adjust=()=>{
     rolling=!rolling;
+    if(s)lesson.freeRolling=rolling;
     practice[3]=rolling?'Rolling':'Standing';
-    practice[4]=rolling?'Solo in second gear. Press the throttle when ready. No clock.':standingNote;
+    practice[4]=rolling?rollingNote:standingNote;
     buttonLabel(commands.children[selected],practice[0],practice[2],practice[3]);
     el('note').textContent=practice[4];
   };
@@ -1228,8 +1233,7 @@ function storyMenu(s=null,highlight='',message=''){
 function refreshCampaignResult(s){
   const result=campaignResult(s),mountain=s.stage==='summitDuel',valid=campaignFinish(s);
   const ranked=result==='win'||result==='loss';
-  el('heading').textContent=!valid?'No result':result==='win'?'You beat Marchi':
-    result==='loss'?'Marchi wins':result==='pending'?'At the flag':'You finished';
+  el('heading').textContent=campaignHeading(s);
   chart.rows.innerHTML=valid?finishRows(s,ranked,ranked?campaignMargin(s):''):'';
   const signedOff=openRoad&&mountain&&ranked&&valid&&story.completed===2&&writing.index<0;
   const reply=signedOff?{speaker:'Race control',message:'You’re ready to explore. Where to next?'}:
@@ -1271,10 +1275,9 @@ function drivePause(index){
     ['Restart',restartDrive,'retry'],...driveLinks
   ],'','Three turns to the flag. Race Marchi or take it at your own pace.',index);
 }
-function driveFinish(s){
+function driveFinish(s,index){
   if(lesson.campaign){
-    story.settle(s);
-    return storyMenu(s);
+    return storyMenu(s,list[index]?.[0]==='Instant replay'?'Instant replay':'');
   }
   const fact=s.boosted?'Boost on the final straight':'930 m harbour sprint';
   panel('finish',s.position===1?'You beat Marchi':'You made it',
@@ -1501,7 +1504,8 @@ function finishRows(s,ranked=true,margin=''){
   const showStops=s.stage==='race'&&s.totalLaps===9;
   const rows=s.order.map((c,i)=>{
     const t=s.results.get(c),penalty=s.finishPenalty(c);
-    const driver=(ranked?i+1+'　':'')+drivers[c.id]+(penalty?'  +'+penalty+'s':'')+
+    const name=s.campaign&&c.id?'Rival':drivers[c.id];
+    const driver=(ranked?i+1+'　':'')+name+(penalty?'  +'+penalty+'s':'')+
       (!i&&margin?'  ·  '+margin:'');
     const time=t!=null?duration(t):missing;
     if(!showStops)return row(driver,time,!c.id);
@@ -1515,7 +1519,7 @@ function finishRows(s,ranked=true,margin=''){
 function results(index=0){
   audio.fadeFinish();
   const s=session;
-  if(lesson)return driveFinish(s);
+  if(lesson)return driveFinish(s,index);
   if(s.stage==='qualifying'){qualifyingResults();return}
   scoreSeason(s);
   const finish=finishRows(s);
@@ -1885,7 +1889,8 @@ function start(solo,short=false,stage,round=null,timing=false){
   if(!stage&&!timing&&!solo&&!session.race.damageEnabled)session.sprintStops=settings.sprintStops;
   lab.start(timing||lesson?.campaign?null:session);
   shift=0;
-  recording=timing||lesson?null:new Recorder(session.race);
+  const campaignRace=lesson?.campaign&&!lesson.practice;
+  recording=timing||(lesson&&!campaignRace)?null:new Recorder(session.race);
   g.track.setLights(0);
   // A new road renderer can be cold even after the main menu. Use
   // the chosen grid while the venue cover is still up, before the
@@ -1962,7 +1967,7 @@ function press(code,fromPad=false){
     }
     return;
   }
-  if(mode==='venues')pickerInput(code,{commands,circuitReady,browseIndex,rightColumn,selected,list,focus,garage,direct:directRace});
+  if(mode==='venues')pickerInput(code,{commands,circuitReady,browseIndex,rightColumn,selected,list,focus,garage,direct:directRace,fromPad});
   else menuInput(code,{panel:el('panel'),commands,list,selected,focus});
 }
 addEventListener('keydown',e=>{
@@ -1984,7 +1989,17 @@ addEventListener('keydown',e=>{
   }
   if(!e.repeat)stopRepeat();
   if(!e.repeat&&padUsed){padUsed=false;footer()}
-  if(photo.active){e.preventDefault();photo.press(e.code,e.repeat);return}
+  if(photo.active){
+    e.preventDefault();
+    // A mapped Escape and physical Back must leave only the photo.
+    if(e.code==='Escape'){
+      const held=menuBackKeys.size>0||padBack&&holdingPadBack();
+      menuBackKeys.add(e.code);
+      if(held||e.repeat)return;
+    }
+    photo.press(e.code,e.repeat);
+    return;
+  }
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Tab'].includes(e.code))e.preventDefault();
   if(mode==='capture'){
     if(!e.repeat){
@@ -2007,7 +2022,7 @@ addEventListener('keydown',e=>{
   }
   // A controller can also send Enter through a keyboard mapping. Count
   // overlapping Select inputs as one press, even across menu changes.
-  if(select&&(menu||(mode==='film'||mode==='skyReplay')&&holdingSelect())){
+  if(select&&(menu||mode==='film'&&film.kind==='finish'||(mode==='film'||mode==='skyReplay')&&holdingSelect())){
     const held=holdingSelect();
     menuSelectKeys.add(e.code);
     if(held)return;
@@ -2161,7 +2176,11 @@ function readPad(now){
   // undo a pause. Leave the physical levels and other edges intact.
   if(!menu&&held)b[0]=false;
   if(backHeld)b[1]=b[9]=false;
-  if(photo.active){photo.pad(b);return}
+  if(photo.active){
+    if(b[1]||b[9]){trackMenuPads(true);padBack=true}
+    photo.pad(b);
+    return;
+  }
   if(menu){
     if(sample.active||sample.step)keyRepeat=null;
     // Never route B through the adjustable row's previous-value action.
@@ -2170,7 +2189,7 @@ function readPad(now){
       if(!held)press('Enter');
     }
     else if(b[3]&&mode==='venues')press('KeyG');
-    else if(sample.step)press(sample.step);
+    else if(sample.step)press(sample.step,true);
     return;
   }
   // Pause takes priority over shifts or D-pad taps from the same poll.
@@ -2251,7 +2270,7 @@ function playFilm(kind,eventName='Grand Prix'){
   el('grip').hidden=el('radio').hidden=true;
   document.body.classList.add('driving');
   const course=special?courseCard(flight.course).name:g.track.name;
-  el('filmTitle').textContent=kind==='intro'?course:replay?'Replay':count===1?'Solo':'P'+s.position+'  /  '+count;
+  el('filmTitle').textContent=kind==='intro'?course:replay?'Replay':s.campaign?course:count===1?'Solo':'P'+s.position+'  /  '+count;
   el('filmSub').textContent=kind==='intro'?eventName+'   /   '+(special?flight.conditions():conditions()):
     replay?(replayCameras[film.view]||'Director'):'Chequered flag   /   '+duration(s.finishTime);
   if(kind==='finish'&&!special&&(s.player.penalty||s.race.time<s.rulingUntil)){
@@ -2272,6 +2291,7 @@ function updateFilmHints(){
     hint(['Skip',padUsed?'A':wheel.input?'Enter / Paddle':'Enter']);
 }
 function stopFilm(){
+  if(film.kind==='finish')trackMenuPads(true);
   photo.close();
   if(film.kind==='intro'){
     endOpening(film);
@@ -2441,7 +2461,7 @@ function loop(now){
       // A button edge is consumed by exactly one simulation step, even at
       // 144 Hz where some displayed frames have no new physics sample.
       shift=input.shift=0;
-      if(moving&&!benchmark&&recording)recording.record(session.race,session.finishTime!==null);
+      if(moving&&!session.waiting&&!benchmark&&recording)recording.record(session.race,session.finishTime!==null);
       acc-=step;
       if(session.finishTime!==null)break;
     }
@@ -2475,7 +2495,11 @@ function loop(now){
       if(done){report();requestAnimationFrame(loop);return}
     }else if(session.finishTime!==null){
       scoreSeason(session);
-      if(settings.films&&!session.solo){
+      // Commit the invitation at the live crossing, before any film or
+      // photo. Revisiting the results never advances the campaign.
+      if(session.campaign)story.settle(session);
+      const showFinish=session.campaign?lesson.original.films&&!reducedMotion():settings.films;
+      if(showFinish&&!session.solo){
         playFilm('finish');
         requestAnimationFrame(loop);
         return;

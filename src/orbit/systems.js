@@ -1,8 +1,25 @@
 // Shared between sim and instrumentation. Reconstruct every visible
 // actuator from the recorded channels, even on a backwards replay seek.
 import {distance,dock,launch,touchdown} from './course.js'
+import {dockLimits} from './dock.js'
 const clamp=(x,lo=0,hi=1)=>Math.max(lo,Math.min(hi,x))
 const ease=x=>clamp(x)**2*(3-2*clamp(x))
+
+export const bankPerThrust=.011
+
+// Side jets can reverse within one simulation tick. The driver's head
+// follows the torque-limited chassis bank, with the same settled lean
+// as the original lateral acceleration. Bank is also recorded on replay.
+export function cockpitLateralG(c){
+  const lean=clamp(-c.bank/(bankPerThrust*9.81),-44/9.81,44/9.81)
+  if(!c.capture)return lean
+  // Let the magnets load the seat as the car settles. Start beyond the
+  // latest latch (including the last simulation step) and finish before
+  // wheel contact, where the road camera resumes using actual lateral G.
+  const start=dock+dockLimits.window+1
+  const blend=ease(2*(distance(c.s)-start)/(touchdown-start))
+  return lean+blend*(c.latG-lean)
+}
 
 // Torque-limited attitude jets arrest angular momentum independently of
 // linear velocity. Rates are in inertial radians per second. The moving

@@ -15,7 +15,7 @@ function rig(dive){
     for(const move of actuators)move(t)
     car.updateMatrixWorld(true)
   }
-  return {pose,find,leaves}
+  return {pose,find,leaves,trim}
 }
 
 // Check the actual pressure boundary, excluding cosmetic trim and rails.
@@ -58,6 +58,26 @@ function audit(meshes){
 
 for(const dive of [false,true]){
   const event=dive?'Borealis Sound':'Earthrise'
+  test(event+' seats both bright guide lips proud of the alloy walls',()=>{
+    const {pose,leaves,trim:[alloy,ceramic]}=rig(dive)
+    pose(1)
+    for(const [i,pane] of leaves.entries()){
+      const side=i?1:-1
+      const guides=pane.parent.children
+      // Cross both vertical faces 2 mm below the sill, first from the
+      // cockpit and then from inside the slot. A flush overlap flickers.
+      for(const z of [-.42,-.23,-.06]){
+        const ray=new T.Raycaster(new T.Vector3(0,.902,z),new T.Vector3(side,0,0))
+        const hits=mat=>ray.intersectObject(guides.find(o=>o.material===mat),false)
+        const wall=hits(alloy),lip=hits(ceramic)
+        for(const j of [0,1]){
+          const offset=wall[j].distance-lip[j].distance
+          assert.ok(offset>.0005&&offset<.002,'ceramic overhang in metres: '+offset)
+        }
+      }
+    }
+  })
+
   test(event+' closes two curved halves and the tub into one continuous surface',()=>{
     const {pose,find,leaves}=rig(dive)
     assert.equal(leaves.length,2)

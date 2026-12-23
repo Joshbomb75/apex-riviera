@@ -69,7 +69,7 @@ function clearRing(course,p,eye,origin,gap){
 
 // Use the same seat, helmet and chase selection throughout a lap. The arm
 // extends with actual deployment and the aim follows each course's pitch.
-export function eventCamera(kind,course,camera,car,p,view,t,s,glance,behind=false){
+export function eventCamera(kind,course,camera,car,p,view,t,s,glance,behind=false,lateralG=p.latG){
   const settling=kind==='flight'?(p.settling??0):0;
   if(behind){
     rearCamera(camera,car,p.air||settling?p.bank:0);
@@ -95,7 +95,7 @@ export function eventCamera(kind,course,camera,car,p,view,t,s,glance,behind=fals
   if(cockpit||view===2){
     const seat=(s.seat??0)/100,reach=(s.reach??0)/100;
     const helmet=cockpit&&s.helmet;
-    if(cockpit)camera.position.set(clamp(-.004*p.latG*motion,-.02,.02)+kick,
+    if(cockpit)camera.position.set(clamp(-.004*lateralG*motion,-.02,.02)+kick,
       1.02+seat+bob+(helmet ? .026 : 0),.30+reach+.003*p.longG*motion+(helmet ? .038 : 0));
     else camera.position.set(kick,(flight?1.54:orbit?1.78:1.85)+bob,flight ? .78 : orbit ? .89 : 1.12);
     camera.position.applyQuaternion(car.quaternion).add(car.position);
@@ -109,7 +109,7 @@ export function eventCamera(kind,course,camera,car,p,view,t,s,glance,behind=fals
     else if(settling)correction+=settling*(.55*p.landingAlpha-.37*p.landingPitch);
     camera.rotateX((cockpit?-.065-.66*seat+.17*reach:flight?-.129:-.156)
       +.005*p.longG*motion-correction);
-    camera.rotateZ(-p.bank*(cockpit ? .57 : .25)+.005*p.latG*motion);
+    camera.rotateZ(-p.bank*(cockpit ? .57 : .25)+.005*lateralG*motion);
     glance.turn(camera,cockpit);
     camera.fov=(cockpit?s.fov+(helmet?3:0):68)+zoom;
   }else{
