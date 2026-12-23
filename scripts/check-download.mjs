@@ -14,7 +14,26 @@ assert.ok(version,'Missing Windows download version in README')
 const name=`Apex-Riviera-${version}-Windows-x64.zip`
 const zip=`${releases}/download/v${version}/${name}`
 const links=Array.from(readme.matchAll(/\]\(([^)]+)\)/g),m=>m[1])
-assert.deepEqual(links.filter(url=>url.includes('/releases/download/')).sort(),[zip,zip+'.sha256'])
+const trailer=version==='4.16.6'?releases+'/download/v4.16.6/Apex-Riviera-Gameplay-Trailer-Final.mp4':null
+const expected=[zip,zip+'.sha256']
+if(trailer)expected.push(trailer)
+assert.deepEqual(links.filter(url=>url.includes('/releases/download/')).sort(),expected.sort())
+if(trailer){
+  const media=directory?createReadStream(join(directory,trailer.split('/').pop())):
+    await fetch(trailer,{signal:AbortSignal.timeout(300000)}).then(response=>{
+      assert.ok(response.ok,'Trailer is unavailable')
+      return response.body
+    })
+  const digest=createHash('sha256')
+  let bytes=0
+  for await(const chunk of media){
+    bytes+=chunk.length
+    assert.ok(bytes<=174780941,'Unexpected video size')
+    digest.update(chunk)
+  }
+  assert.equal(bytes,174780941)
+  assert.equal(digest.digest('hex'),'98ebea566ccf39ae26245ca25624e0d8d3733e212fb9ea6f586adc9918baf42f','Wrong gameplay trailer')
+}
 assert.ok(links.includes(releases+'/latest'),'Missing latest release link')
 assert.ok(links.includes(releases+'/tag/v'+version),'Missing versioned release notes')
 assert.ok(readme.includes(`[Download APEX Riviera ${version} for Windows x64](${zip})`),'Incorrect download link')

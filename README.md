@@ -2,11 +2,11 @@
 
 <div align="center">
 
-**Seven circuits. Take the hairpin. Open the wings. Dive under the ice.**
+**Three wet corners to catch Marchi. Then a full lap through the mountains.**
 
-### [Download APEX Riviera 4.16.5 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.16.5/Apex-Riviera-4.16.5-Windows-x64.zip)
+### [Download APEX Riviera 4.16.6 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.16.6/Apex-Riviera-4.16.6-Windows-x64.zip)
 
-165 MiB · Offline · Keyboard, gamepad or wheel · [Security checks](releases/checks/4.16.5.md)
+[Download the gameplay trailer](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.16.6/Apex-Riviera-Gameplay-Trailer-Final.mp4) · 1 min 18 sec · MP4 · 1080p60 · 175 MB
 
 </div>
 
@@ -15,14 +15,20 @@
   <img width="49%" src="media/readme/borealis-ice.jpg" alt="Two rivals disappear under the ice in Borealis Sound">
 </p>
 
-Extract the ZIP into a fresh folder and open **Apex Riviera.exe**.
+**Start with Campaign.** Chase the taillights through Port Azur, then climb Col du Vent at golden hour. Finish both races, win or lose, and choose **Explore** for all seven circuits. Spread your wings above the falls, dive under the ice or race in orbit.
+
+Extract the ZIP into a fresh folder and open **Apex Riviera.exe**. Play offline with a keyboard, gamepad or wheel. Hold **W** or **RT** to accelerate and steer with **A / D** or the left stick.
 
 <details>
-<summary>Before you drive</summary>
+<summary>First drive and Windows notes</summary>
 
-The game and wheel helper are unsigned. Windows may show an unknown publisher warning. Only run a copy you trust.
+The opening plays automatically. To skip, press any button, release it, then press again. Reduced motion takes you straight to Home. Use **Esc** or **Start** to pause.
 
-The [driving guide](PLAY.txt) still says 4.16.2. Check the home screen for **4.16.5**. Canyon Flight has split times and no ghost.
+The game and wheel helper are unsigned. Windows may show an unknown publisher warning. Only run a copy you trust. [Security checks](releases/checks/4.16.6.md)
+
+The **PLAY.txt** inside the ZIP covers driving aids, camera controls, and race setup. If you get pinned against the wall at Port Azur, release the steering and use **Recover** when offered. In a race, recovery adds five seconds.
+
+Wait for both times at the flag. Release between controller presses during loading. Canyon Flight has split times and no ghost.
 
 Keep one copy open at a time. Close the game before signing out of Windows. If progress disappears, close without changing settings or starting a round. Restore storage access before reopening.
 
@@ -33,16 +39,16 @@ Leave room at the Earthrise docking rails. Two cars can briefly overlap on the s
 <details>
 <summary>Verify your download</summary>
 
-In the download folder, run this in PowerShell and compare the result with the [published checksum](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.16.5/Apex-Riviera-4.16.5-Windows-x64.zip.sha256).
+In the download folder, run this in PowerShell and compare the result with the [published checksum](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.16.6/Apex-Riviera-4.16.6-Windows-x64.zip.sha256).
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\Apex-Riviera-4.16.5-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\Apex-Riviera-4.16.6-Windows-x64.zip
 ```
 
 ```text
-5db85bb18149a3fd174b745f04585329e805ccb9b70b6081404d9e34a8e26ded
+6b3ccea7b9074e7f492fd9b791cf6ae3e12e947d98787f99996c27cf96a1b2c6
 ```
 
 </details>
 
-[What’s new](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.16.5) · [Latest release](https://github.com/Joshbomb75/apex-riviera/releases/latest) · [Report an issue](https://github.com/Joshbomb75/apex-riviera/issues/new)
+[What’s new](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.16.6) · [Latest release](https://github.com/Joshbomb75/apex-riviera/releases/latest) · [Report an issue](https://github.com/Joshbomb75/apex-riviera/issues/new)
