@@ -2,7 +2,7 @@
 
 <div align="center">
 
-**Catch your opponent before the end of the lap in Port Azur. Then a full lap through the mountains.**
+**Test your speed. Catch your opponent. Try not to spin out.**
 
 ### [Download APEX Riviera 4.16.7 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.16.7/Apex-Riviera-4.16.7-Windows-x64.zip) · 165 MB
 
