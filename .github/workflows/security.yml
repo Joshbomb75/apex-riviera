@@ -4,7 +4,7 @@ on:
   workflow_call:
   pull_request:
   push:
-    branches: [main, codex/front-4.16.6]
+    branches: [main, codex/front-4.16.7]
   schedule:
     - cron: '23 6 * * 2'
   workflow_dispatch:
@@ -48,7 +48,7 @@ jobs:
 
   # Temporary while fresh CodeQL use is under review. Recheck both completed
   # analyses of the historical main game. Those scans exclude the new verification
-  # code and the separate 4.16.6 release.
+  # code and the separate 4.16.7 release.
   source:
     name: Verify prior JS and C++ scans on unchanged main game source
     runs-on: ubuntu-24.04
@@ -71,27 +71,27 @@ jobs:
           import { execFileSync } from 'node:child_process'
 
           const repo = 'Joshbomb75/apex-riviera'
-          const base = '3e7a03729cf32b9034c61963aeb28b4791778bfd'
+          const base = 'd6bdcf6c2edb220d23b10bb8d4b13d84a96505b6'
           const scanned = 'eb41f4304812e94c02c29d15c43333a00aba57c9'
           const workflow = '.github/workflows/security.yml'
           const run = 50447340878
-          const seal = '8431b580112666187ede38ef0cf95af2d96885a064fc36bc8015f6a72847d5df'
+          const seal = 'e3af1691e21d19fa4f99049701dad9f76bba20f9ac330a6be323545235ae7e4a'
 
           function scope(env, lineage, changed, entries, contents) {
             assert.equal(env.GITHUB_REPOSITORY, repo)
             assert.ok((env.GITHUB_REF === 'refs/heads/main' &&
               ['push', 'schedule', 'workflow_dispatch'].includes(env.GITHUB_EVENT_NAME)) ||
-              (env.GITHUB_REF === 'refs/heads/codex/front-4.16.6' && env.GITHUB_EVENT_NAME === 'push'))
+              (env.GITHUB_REF === 'refs/heads/codex/front-4.16.7' && env.GITHUB_EVENT_NAME === 'push'))
             assert.match(env.GITHUB_SHA, /^[a-f0-9]{40}$/)
             assert.equal(lineage, env.GITHUB_SHA + ' ' + base, 'Require the one reviewed parent')
-            const files = [workflow, 'README.md', 'releases/checks/4.16.6.md', 'scripts/check-download.mjs', 'scripts/release-evidence.mjs']
+            const files = [workflow, 'README.md', 'releases/checks/4.16.7.md', 'scripts/check-download.mjs', 'scripts/release-evidence.mjs']
             assert.deepEqual(changed, files, 'Changed source requires fresh approved scans')
             assert.equal(entries.length, 5)
             assert.match(entries[0], /^100644 blob [a-f0-9]{40}\t\.github\/workflows\/security\.yml$/)
-            assert.equal(entries[1], '100644 blob f77d5dedec01fa2ae355cb57e2e59e28888c38a6\t' + files[1])
-            assert.equal(entries[2], '100644 blob 2cdb239834bf9936edf475e381478ef6062b88ea\t' + files[2])
-            assert.equal(entries[3], '100644 blob c6434db7a1fada4b76a9c7f73fe38b124322d526\t' + files[3])
-            assert.equal(entries[4], '100644 blob 304eae3a7ccfaf41d3f61e693717953a38c921e7\t' + files[4])
+            assert.equal(entries[1], '100644 blob 637b09d6efaeb99cd5f8bf8d72322163c16b83d6\t' + files[1])
+            assert.equal(entries[2], '100644 blob 4e26b76af7f18be75876ae6b0d6197e14281f282\t' + files[2])
+            assert.equal(entries[3], '100644 blob abfc4012dd91bde8214040e01607a87f194a8d0e\t' + files[3])
+            assert.equal(entries[4], '100644 blob d8d152f7ad79fb2102c36a1c6c6d640ebbbc814a\t' + files[4])
             // Pin this workflow too. Normalize only its single embedded digest.
             assert.equal(contents.split(seal).length, 2)
             assert.equal(createHash('sha256').update(contents.replace(seal, '0'.repeat(64))).digest('hex'), seal)
@@ -147,9 +147,16 @@ jobs:
             return items
           }
           const changed = paths(git('diff-tree', '--no-commit-id', '--no-renames', '--name-only', '-r', '-z', base, 'HEAD'))
-          const entries = paths(git('ls-tree', '-r', '-z', 'HEAD', '--', workflow, 'README.md', 'releases/checks/4.16.6.md', 'scripts/check-download.mjs', 'scripts/release-evidence.mjs'))
+          const entries = paths(git('ls-tree', '-r', '-z', 'HEAD', '--', workflow, 'README.md', 'releases/checks/4.16.7.md', 'scripts/check-download.mjs', 'scripts/release-evidence.mjs'))
           scope(process.env, git('rev-list', '--parents', '-n', '1', 'HEAD').trim(),
             changed, entries, git('show', 'HEAD:' + workflow))
+
+          const priorEntries = paths(git('ls-tree', '-r', '-z', 'HEAD', '--',
+            'releases/checks/4.16.5.md', 'releases/checks/4.16.6.md'))
+          assert.deepEqual(priorEntries, [
+            '100644 blob 604bb7fbf06ae356e8b3714da1e529038917c63c\treleases/checks/4.16.5.md',
+            '100644 blob 2cdb239834bf9936edf475e381478ef6062b88ea\treleases/checks/4.16.6.md'
+          ], 'Earlier release reports must remain unchanged')
 
           async function read(path) {
             const response = await fetch('https://api.github.com/repos/' + repo + '/actions/runs/' + run + path, {
@@ -161,10 +168,10 @@ jobs:
             return response.json()
           }
           verify(await read(''), await read('/attempts/1/jobs?per_page=100'))
-          console.log('Matched earlier scans of the unchanged main game. No scan of the new verification code or the separate 4.16.6 game.')
+          console.log('Matched earlier scans of the unchanged main game. No scan of the new verification code or the separate 4.16.7 game.')
           NODE
       - name: Verify the proposed front page against the published Windows ZIP before promotion
-        if: github.ref == 'refs/heads/codex/front-4.16.6'
+        if: github.ref == 'refs/heads/codex/front-4.16.7'
         run: node scripts/check-download.mjs
 
   regression:

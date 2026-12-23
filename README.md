@@ -4,7 +4,7 @@
 
 **Three wet corners to catch Marchi. Then a full lap through the mountains.**
 
-### [Download APEX Riviera 4.16.6 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.16.6/Apex-Riviera-4.16.6-Windows-x64.zip)
+### [Download APEX Riviera 4.16.7 for Windows x64](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.16.7/Apex-Riviera-4.16.7-Windows-x64.zip) · 173 MB
 
 [Download the gameplay trailer](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.16.6/Apex-Riviera-Gameplay-Trailer-Final.mp4) · 1 min 18 sec · MP4 · 1080p60 · 175 MB
 
@@ -24,7 +24,7 @@ Extract the ZIP into a fresh folder and open **Apex Riviera.exe**. Play offline 
 
 The opening plays automatically. To skip, press any button, release it, then press again. Reduced motion takes you straight to Home. Use **Esc** or **Start** to pause.
 
-The game and wheel helper are unsigned. Windows may show an unknown publisher warning. Only run a copy you trust. [Security checks](releases/checks/4.16.6.md)
+The game and wheel helper are unsigned. Windows may show an unknown publisher warning. Only run a copy you trust. [Security checks](releases/checks/4.16.7.md)
 
 The **PLAY.txt** inside the ZIP covers driving aids, camera controls, and race setup. If you get pinned against the wall at Port Azur, release the steering and use **Recover** when offered. In a race, recovery adds five seconds.
 
@@ -39,16 +39,16 @@ Leave room at the Earthrise docking rails. Two cars can briefly overlap on the s
 <details>
 <summary>Verify your download</summary>
 
-In the download folder, run this in PowerShell and compare the result with the [published checksum](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.16.6/Apex-Riviera-4.16.6-Windows-x64.zip.sha256).
+In the download folder, run this in PowerShell and compare the result with the [published checksum](https://github.com/Joshbomb75/apex-riviera/releases/download/v4.16.7/Apex-Riviera-4.16.7-Windows-x64.zip.sha256).
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\Apex-Riviera-4.16.6-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\Apex-Riviera-4.16.7-Windows-x64.zip
 ```
 
 ```text
-6b3ccea7b9074e7f492fd9b791cf6ae3e12e947d98787f99996c27cf96a1b2c6
+dc2c9b3d6c3deb0e4831e28de97cda657f8216271d4b5b5027eb71b705d35eee
 ```
 
 </details>
 
-[What’s new](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.16.6) · [Latest release](https://github.com/Joshbomb75/apex-riviera/releases/latest) · [Report an issue](https://github.com/Joshbomb75/apex-riviera/issues/new)
+[What’s new](https://github.com/Joshbomb75/apex-riviera/releases/tag/v4.16.7) · [Latest release](https://github.com/Joshbomb75/apex-riviera/releases/latest) · [Report an issue](https://github.com/Joshbomb75/apex-riviera/issues/new)
