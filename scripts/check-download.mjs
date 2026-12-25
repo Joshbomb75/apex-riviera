@@ -16,7 +16,7 @@ assert.ok(version,'Missing Windows download version in README')
 const name=`Apex-Riviera-${version}-Windows-x64.zip`
 const zip=`${releases}/download/v${version}/${name}`
 const links=Array.from(readme.matchAll(/\]\(([^)]+)\)/g),m=>m[1])
-const trailer=['4.16.6','4.16.7'].includes(version)?releases+'/download/v4.16.6/Apex-Riviera-Gameplay-Trailer-Final.mp4':null
+const trailer=['4.16.6','4.16.7','4.16.8'].includes(version)?releases+'/download/v4.16.6/Apex-Riviera-Gameplay-Trailer-Final.mp4':null
 const expected=[zip,zip+'.sha256']
 if(trailer)expected.push(trailer)
 assert.deepEqual(links.filter(url=>url.includes('/releases/download/')).sort(),expected.sort())
@@ -35,7 +35,8 @@ if(trailer){
     digest.update(chunk)
   }
   assert.equal(bytes,174780941)
-  assert.ok(readme.includes('[Download the gameplay trailer]('+trailer+') · 1 min 18 sec · MP4 · 1080p60 · '+Math.round(bytes/1_000_000)+' MB\n'),'Incorrect trailer label')
+  if(version==='4.16.8')assert.ok(readme.includes('[Download the gameplay trailer]('+trailer+') · 1 min 18 sec\n'),'Incorrect trailer label')
+  else assert.ok(readme.includes('[Download the gameplay trailer]('+trailer+') · 1 min 18 sec · MP4 · 1080p60 · '+Math.round(bytes/1_000_000)+' MB\n'),'Incorrect trailer label')
   assert.equal(digest.digest('hex'),'98ebea566ccf39ae26245ca25624e0d8d3733e212fb9ea6f586adc9918baf42f','Wrong gameplay trailer')
 }
 assert.ok(links.includes(releases+'/latest'),'Missing latest release link')
@@ -77,13 +78,21 @@ for await(const chunk of await asset()){
 }
 assert.ok(bytes>0,'Empty Windows ZIP')
 assert.equal(digest.digest('hex'),hash,'ZIP differs from published checksum')
+// Use the actual downloaded archive and Windows Explorer units for the displayed size.
 if(version==='4.16.7')assert.ok(readme.includes('### [Download APEX Riviera '+version+' for Windows x64]('+zip+') · '+Math.round(bytes/1_000_000)+' MB\n'),'Incorrect displayed Windows ZIP size')
+if(version.localeCompare('4.16.8','en',{numeric:true})>=0)assert.ok(readme.includes('### [Download APEX Riviera '+version+' for Windows x64]('+zip+') · '+Math.round(bytes/1048576)+' MB\n'),'Incorrect displayed Windows ZIP size')
 // 4.9.1 predates the separate evidence asset. Never label it with checks
 // from a later development build.
 const [major,minor,patch]=version.split('.').map(Number)
 if(major>4||major===4&&(minor>10||minor===10&&patch>=1)){
   const record=JSON.parse(await metadata('.checks.json'))
   checkEvidence(record,version,hash)
+  if(version==='4.16.8'){
+    assert.equal(record.commit,'d5e2987413e1568d65dee41e066452ffffd5b476')
+    assert.equal(record.run,'51858651827')
+    assert.equal(record.sha256,'269d624cd076cce46ca9ac3310083a1a0a2ca3711d4a9749b3c8ceab7d2f9ed2')
+    assert.equal(bytes,173215787)
+  }
   if(version==='4.16.7'){
     assert.equal(record.commit,"c01d016bf4c4c1226b4c07187c902735f2dfb448",'Unexpected 4.16.7 verification commit')
     assert.equal(record.sha256,"dc2c9b3d6c3deb0e4831e28de97cda657f8216271d4b5b5027eb71b705d35eee",'Unexpected 4.16.7 verification sha256')
