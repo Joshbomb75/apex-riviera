@@ -3,6 +3,22 @@
 // The gate events clamp below 1e-8, giving 0/120/240/360. Both clocks
 // keep the full 120 ticks per number. Neither is advanced here.
 const greenTime=.72
+// Unlike a moving car the staged grid can safely tick through a slow
+// render. Count real elapsed time here instead of losing everything over
+// the driving frame cap. After a longer stall stop at the next light, so
+// no cue is skipped and no backlog can launch a car past GO.
+export function gridDelta(clock,elapsed,capped,acc,step){
+  if(!(clock.countdown>0)||elapsed<=capped)return capped
+  const second=Math.round(1/step)
+  const ticks=Math.round(clock.countdown/step)+Number(!!clock.race)
+  const remaining=((ticks-1)%second+1)*step-acc
+  // Keep ordinary slow-frame overshoot on the next numbered light so a
+  // variable frame rate cannot accumulate drift. Retire a long freeze at
+  // the boundary, and never allow more than a driving frame after green.
+  const carry=ticks<=second?capped:.3
+  return elapsed>remaining+carry?remaining+1e-9:elapsed
+}
+
 export function gridSignal(clock){
   if(clock.countdown<=0)return (clock.race??clock).time<greenTime?'GO':''
   const left=clock.countdown-(clock.race?0:1e-8)

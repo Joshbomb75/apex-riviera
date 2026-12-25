@@ -1,5 +1,5 @@
 // This record lives alongside the tested ZIP. Producing it cannot change the
-// bytes tested on Windows. This branch produces a playtest artifact only.
+// bytes tested on Windows. The tag job attests to the ZIP and its record.
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import {createReadStream,readFileSync,writeFileSync} from 'node:fs'
@@ -45,7 +45,6 @@ export function evidence(version,sha256,needs,env){
 
 export function playerReport(record){
   const {version,archive,sha256,commit,run,tested}=record
-  assert.notEqual(version,'4.16.8','Playtest only. No release report.')
   checkEvidence(record,version,sha256)
   const release=repo+'/releases'
   if(version==='4.16.6'||version==='4.16.7'||version==='4.16.8')return `# APEX Riviera ${version} · Security checks

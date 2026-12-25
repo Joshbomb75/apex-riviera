@@ -67,7 +67,7 @@ buttons and centre the stick before selecting.
 RACE
 Choose Race on Home to return to your last circuit. From Start, press
 Left for the circuit list. Use Up / Down or hover to preview.
-Up from Start goes to Format. Down from Borealis Sound moves through
+Up from Start goes to Garage. Down from Borealis Sound moves through
 Format, Conditions (when available), Garage and Start. From Back,
 keep pressing Up to return through those options to the circuits.
 Click a circuit or press Enter / A to select it. The check mark

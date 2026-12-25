@@ -66,8 +66,7 @@ test('controller follows visible rows in both directions and never traps focus b
     };
     const tap=y=>{const row=poll(y);poll();return row};
     poll();
-    assert.equal(tap(-1),formatRow);
-    assert.equal(tap(-1),primary-1);
+    assert.deepEqual([tap(-1),tap(-1),tap(-1),tap(-1)],[garageRow,weatherRow,formatRow,primary-1]);
     assert.deepEqual([tap(1),tap(1),tap(1),tap(1),tap(1)],[formatRow,weatherRow,garageRow,primary,0]);
     focus(primary-1);
     assert.deepEqual([poll(1),poll(1,200),poll(1,200),poll(1,165),poll(1,165),poll()],[formatRow,formatRow,weatherRow,garageRow,primary,primary]);
@@ -84,6 +83,8 @@ test('controller follows visible rows in both directions and never traps focus b
     // A browse focus must no longer carry the old right-column intent.
     focus(primary-1);
     assert.deepEqual([tap(1),tap(1),tap(1)],[formatRow,garageRow,primary]);
+    assert.deepEqual([tap(-1),tap(-1),tap(-1)],[garageRow,formatRow,primary-1]);
+    focus(primary);input('ArrowUp',false);assert.equal(selected,garageRow);
     // Disabled controls are skipped, including in the new path.
     commands.children[garageRow].disabled=true;
     focus(primary-1);

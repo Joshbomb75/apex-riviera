@@ -1,4 +1,5 @@
 import {FirstDrive,drivePrompts} from './firstDrive.js';
+import {gridDelta} from './countdown.js';
 import {campaign,campaignConditions,campaignFinish,campaignResult,campaignHeading,campaignMargin,gearPractice,summitReveal} from './campaign.js';
 import {campaignWriting} from './campaignWriting.js';
 import {campaignChart} from './campaignChart.js';
@@ -1826,12 +1827,15 @@ function gridView(){
 }
 function drive(){
   document.body.classList.remove('tuning');
-  clearDriveCommands();mode='drive';acc=0;last=performance.now();
+  clearDriveCommands();mode='drive';acc=0;
   // Menus can miss a pedal press during a venue change. Arm only
   // after the first fresh device poll on entry or resume.
   if(session.waiting)session.lift=null;
   if(!benchmark&&!session.player.pitting)session.race.configureCar(session.player,controls());
   el('film').hidden=true;
+  audio.start();
+  if(session.waiting)audio.primeEngine(session.player,settings.view,settings.volume/100,true);
+  else audio.setVolume(settings.volume/100);
   g.track.setLights(session.signal);
   if(session.onGrid)g.draw(0,clock,session.race,session.lap,false,false,null,null,activeLine(session,settings.racingLine,benchmark),gridView());
   // Resume may follow a disconnect. Wait for a fresh poll to show the gauge.
@@ -1842,12 +1846,9 @@ function drive(){
   el('radio').hidden=true;
   el('grip').hidden=true;
   document.body.classList.add('driving');
-  audio.start();
-  // A restart can leave the previous car's sustained revs under the
-  // muted pause panel. Keep the grid quiet until a deliberate launch.
-  if(session.waiting)audio.fadeFinish();
-  else audio.setVolume(settings.volume/100);
   if(el('loading').hidden)sampleGridControls();
+  // Don't debit a cold draw or audio buffer creation from the first light.
+  last=performance.now();
 }
 function start(solo,short=false,stage,round=null,timing=false){
   if(roadInterrupted())return;
@@ -1899,8 +1900,11 @@ function start(solo,short=false,stage,round=null,timing=false){
     if(roadInterrupted())return;
   }
   const opening=session,request=sceneRequest;
-  if(!solo&&!short&&settings.films){
+  if(!timing&&!benchmark&&!session.waiting){
     audio.start();
+    audio.primeEngine(session.player,settings.view,settings.volume/100);
+  }
+  if(!solo&&!short&&settings.films){
     playFilm('intro',stageName());
   }else drive();
   // Both paths draw synchronously. Only the scene that opened owns the shortcut.
@@ -2400,13 +2404,13 @@ function loop(now){
   // A button edge consumed on this animation frame already drew the
   // complete first grid frame. Don't charge the preceding interval to it.
   if(opening&&(mode==='drive'||mode==='sky')){
-    last=now;
+    last=Math.max(last,now);
     requestAnimationFrame(loop);
     return;
   }
   const delta=Math.max(0,(now-last)*.001);
   const dt=Math.min(delta,.125);
-  last=now;
+  last=Math.max(last,now);
   frames++;frameTime+=delta;
   el('fps').hidden=!settings.fps;
   if(frameTime>.5){
@@ -2452,7 +2456,7 @@ function loop(now){
       input.trigger=pad?.buttons[7]?.value||0;
     }
     const laps=session.completedLaps;
-    acc+=dt;
+    acc+=benchmark?dt:gridDelta(session,delta,dt,acc,step);
     while(acc>=step){
       const moving=session.countdown<=0;
       session.tick(benchmark?benchmark.control(session):input,audio);

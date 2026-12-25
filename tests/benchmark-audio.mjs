@@ -48,6 +48,37 @@ function installClock(t){
   }
 }
 
+test('a cold grid has both engine voices before the next frame and a silent lesson stays ready',t=>{
+  installClock(t)
+  const audio=new RaceAudio()
+  audio.setVolume(0)
+  audio.start()
+  const player=Object.freeze({rpm:.26})
+  const ctx=audio.ctx
+  t.mock.timers.tick(800)
+  assert.equal(ctx.state,'suspended')
+  audio.primeEngine(player,1,.7)
+  assert.equal(ctx.state,'running')
+  assert.equal(audio.output.gain.target.value,.7)
+  for(const voice of [audio.power,audio.intake]){
+    assert.ok(voice.gain.gain.target.value>0)
+    assert.equal(voice.gain.gain.target.at,ctx.currentTime)
+    assert.equal(voice.source.playbackRate.target.value,player.rpm*(15000/9000))
+  }
+  assert.equal(audio.startCue,undefined)
+  assert.equal(audio.prevPlayer,null)
+  audio.primeEngine(player,3,.4,true)
+  t.mock.timers.tick(1500)
+  assert.equal(audio.output.gain.target.value,0)
+  assert.equal(ctx.state,'running')
+  audio.setVolume(.4)
+  assert.equal(audio.output.gain.target.value,.4)
+  audio.primeEngine(player,0,0,true)
+  t.mock.timers.tick(600)
+  assert.equal(ctx.state,'suspended')
+  audio.dispose()
+})
+
 test('road samples retire wet traffic, revs and a pending GO across immediate and suspended restarts',t=>{
   installClock(t)
   const audio=new RaceAudio(2800)

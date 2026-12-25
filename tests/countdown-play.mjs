@@ -105,6 +105,19 @@ window.startClock=()=>{
   const s=flight.active?window.gridRace:session;
   return {left:s.countdown,time:(s.race??s).time,mode};
 };
+window.slowStarts=()=>{
+  // Single real loop calls, deliberately slower than the driving frame cap.
+  // Alternating 10 and 4 FPS used to stretch only the second beat.
+  const frames=ms=>{for(let t=0;t<1000;t+=ms)window.nextFrame(last+ms)};
+  if(mode==='drive')frames(100);
+  const beat=()=>document.getElementById('count').textContent;
+  const result=[beat()];
+  for(const ms of [100,250,200]){
+    frames(ms);
+    result.push(beat());
+  }
+  return result;
+};
 `)
 
 const names=['Port Azur','Col du Vent','Sirocco Park','Canyon Flight','Frostfjord','Earthrise','Borealis Sound']
@@ -118,7 +131,7 @@ try{
   await page.route('http://localhost/grid',r=>r.fulfill({contentType:'text/html',body:html}))
   const keys=Object.fromEntries(bindings.map(([,code])=>[code,code]))
   await page.addInitScript(map=>{
-    const settings={volume:100,music:0,films:true,hud:true,wet:true,telemetry:true,coach:true}
+    const settings={volume:100,music:0,films:true,hud:true,wet:true,telemetry:true,coach:true,quality:0,preset:0,profileResolved:true}
     localStorage.setItem('riviera-08',JSON.stringify({settings}))
     localStorage.setItem('riviera-keys-10',JSON.stringify({...map,KeyW:'Numpad7'}))
     const start=OscillatorNode.prototype.start
@@ -240,6 +253,9 @@ try{
       await click('Restart');await mode(live)
       const restart=await scan(hz,5*hz,false,true)
       assert.deepEqual(restart.beats,[...(road?['SET']:[]),'3','2','1','GO',''])
+      await back();await click('Restart');await mode(live)
+      assert.deepEqual(await page.evaluate(()=>window.slowStarts()),['3','2','1','GO'])
+      assert.deepEqual(await page.evaluate(()=>window.tones),[])
       await page.keyboard.press('h')
       await back();await click('Settings');await click('Sound & radio');await page.keyboard.press('ArrowLeft')
       await back();await back()

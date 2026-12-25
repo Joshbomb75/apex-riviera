@@ -2,7 +2,7 @@ import {trialBook} from './trial.js';
 import {standingRace,gridRecords} from './grid.js';
 import {sectorMap} from '../lab/sectorMap.js';
 import {speedText} from '../speed.js';
-import {gridSignal,showSignals} from '../countdown.js';
+import {gridSignal,gridDelta,showSignals} from '../countdown.js';
 import {awaitingThrottle} from '../firstDrive.js';
 import {photo} from '../photo.js';
 import {mechanismFraming} from '../photoLens.js';
@@ -458,10 +458,10 @@ export function flightEvent({exitChoice,trialExits,trialDestinations,playFilm,gr
     trace=dive&&!trial?new DiveGhost(race,!!round):null;
     clip=new FlightReplay();
     record=false;
-    resume(intro===true);
+    resume(intro===true,true);
     clip.record(race);
   }
-  function resume(intro=false){
+  function resume(intro=false,fresh=false){
     if(race.waiting)race.lift=null;
     pilot.reset(keys,false,race);
     if(!sample){
@@ -473,6 +473,14 @@ export function flightEvent({exitChoice,trialExits,trialDestinations,playFilm,gr
     disarmReverse(race);
     replay=null;acc=0;
     sound.start();
+    // The flyover and grid share the same engine. The first countdown
+    // tone still belongs to the live grid, never the opening camera.
+    if(sound.mix&&(fresh||race.waiting)){
+      sound.mix.primeEngine(race.player,drivingView(config.view),settings.volume/100,race.waiting);
+      // A silent waiting grid still owns the device until pause or launch.
+      sound.muted=!(settings.volume>0);
+      sound.cabin?.outside.gain.setTargetAtTime(1,sound.mix.ctx.currentTime,.04);
+    }
     if(intro===true)playFilm('intro',trial?'Time trial':round?'World Tour':undefined);
     else activate('sky');
   }
@@ -775,7 +783,7 @@ export function flightEvent({exitChoice,trialExits,trialDestinations,playFilm,gr
       if(race.lift)document.getElementById('hint').textContent='Release '+race.release;
       return;
     }
-    acc+=dt;
+    acc+=sample?dt:gridDelta(race,delta,dt,acc,step);
     while(acc+stepTolerance>=step&&race.finishTime===null){
       race.assistHistory?.tick(race,input);
       const {air,resets}=race.player;

@@ -80,7 +80,6 @@ export function pickerInput(code,{commands,circuitReady,browseIndex,rightColumn,
       const right=selected>=primary&&rightColumn;
       const route=[...circuits,formatRow,weatherRow,right?backRow:garageRow,right?setupRow:primary]
         .filter(i=>rows.includes(i));
-      if(v<0&&selected===primary&&rows.includes(formatRow))return focus(formatRow,false);
       if(v<0&&selected===circuits[0])return focus(circuits.at(-1),false);
       if(v>0&&selected===setupRow&&rows.includes(formatRow))return focus(formatRow,true);
       const next=step(route,selected,v);

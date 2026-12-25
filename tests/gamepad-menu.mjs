@@ -448,15 +448,15 @@ async function checkDirectCircuitNavigation(browser){
     for(const device of ['D-pad','Stick']){
       await click('Race');
       at([await snapshot()],['Start Grand Prix']);
-      const path=await trace(device,[[-1],[12],[-1],[12],[-1],[13],[-1],[13],[-1],[13],[-1],[13],[-1]]);
-      at(path.slice(1).filter((_,i)=>!(i%2)),['Format','Borealis Sound','Format','Conditions','Garage','Start Grand Prix']);
-      assert.equal(path[3].browse,6,'Borealis is previewed without replacing the current race');
-      assert.equal(path[5].browse,0,'Options describe the current race');
+      const path=await trace(device,[[-1],[12],[-1],[12],[-1],[12],[-1],[12],[-1],[13],[-1],[13],[-1],[13],[-1],[13],[-1]]);
+      at(path.slice(1).filter((_,i)=>!(i%2)),['Garage','Conditions','Format','Borealis Sound','Format','Conditions','Garage','Start Grand Prix']);
+      assert.equal(path[7].browse,6,'Borealis is previewed without replacing the current race');
+      assert.equal(path[9].browse,0,'Options describe the current race');
       // Hold Down beyond the initial repeat delay and through the next repeat.
       await page.keyboard.press('Home');await page.locator('button.route').last().focus();
       const repeat=await trace(device,[[-1],[13],[13,200],[13,200],[13,165],[13,165],[-1]]);
       at(repeat.slice(1),['Format','Format','Conditions','Garage','Start Grand Prix','Start Grand Prix']);
-      await page.keyboard.press('ArrowUp');at([await snapshot()],['Format']);
+      await page.keyboard.press('ArrowUp');at([await snapshot()],['Garage']);
       await page.locator('button.route').last().focus();
       await page.keyboard.press('ArrowDown');at([await snapshot()],['Format']);
       // Confirming a preview with A must update selection only once.

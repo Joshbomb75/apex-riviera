@@ -236,6 +236,23 @@ export function filmAudio({kind,paused}) {
   return !paused && (kind === 'intro' || kind === 'replay') ? kind : 'off'
 }
 
+function driveAt(t,playback){
+  return (voice,level,rate,cutoff,response=.035,shaft=.022)=>{
+    voice.gain.gain.setTargetAtTime(level,t,response)
+    voice.source.playbackRate.setTargetAtTime(rate*playback,t,shaft)
+    voice.filter.frequency.setTargetAtTime(cutoff,t,.05)
+  }
+}
+
+// The first picture can take a long time to draw. Put the actual intake
+// and exhaust on the audio clock without simulating a frame or consuming
+// any radio, impact, shift or start-light events.
+function enginePair(mix,drive,inside,rpm,rate,torque=0,brake=0,braking=0,firing=1,clutchTime=.023){
+  drive(mix.intake, (.13 + .18 * rpm + .058 * brake) * (inside ? 1 : .57), rate, 650 + 1220 * rpm, .033,clutchTime)
+  drive(mix.power, (.053 + .31 * torque + .054 * rpm + .046 * braking) * (inside ? .88 : 1.23), rate,
+    (inside ? 1250 : 1670) + 3640 * torque, firing<.5?.009:.023,clutchTime)
+}
+
 export class RaceAudio {
   get caption() { return this.engineer.caption || '' }
 
@@ -425,6 +442,17 @@ export class RaceAudio {
     for (const gain of this.loopGains) gain.setTargetAtTime(0, now, .028)
   }
 
+  primeEngine(player,view,volume,waiting=false) {
+    this.fadeFinish()
+    if (!this.ctx || !(volume>0)) return
+    // The rolling lesson stays silent until a fresh throttle press. Keep
+    // the device awake behind its closed master so that press needs no resume.
+    if (waiting) this.activity.setActive(true)
+    else this.setVolume(volume)
+    const rpm=Math.max(.24,player.rpm)
+    enginePair(this,driveAt(this.ctx.currentTime,1),view===0,rpm,rpm*(15000/9000))
+  }
+
   beep(go) {
     const ctx = this.ctx
     if (!ctx || !this.volume) return
@@ -509,11 +537,7 @@ export class RaceAudio {
     if (!this.ctx || !this.volume || !player || dt <= 0) return
     const t = this.ctx.currentTime
     const set = (param, value, time = .035) => param.setTargetAtTime(value, t, time)
-    const drive = (voice, level, rate, cutoff, response, shaft=.022) => {
-      set(voice.gain.gain, level, response)
-      set(voice.source.playbackRate, rate * playback, shaft)
-      set(voice.filter.frequency, cutoff, .05)
-    }
+    const drive = driveAt(t,playback)
 
     const { gear, throttle, brake, speed, slip, impact, draft } = player
     const rpm = Math.max(.24, player.rpm)
@@ -590,9 +614,7 @@ export class RaceAudio {
     const clutchTime=.023+.015*change
     set(this.induction.gain,(inside?.26:.13)*torque*(.4+.6*rpm),.036)
     set(this.plenum.frequency,810+215*this.boost,.104)
-    drive(this.intake, (.13 + .18 * rpm + .058 * brake) * (inside ? 1 : .57), rate, 650 + 1220 * rpm, .033,clutchTime)
-    drive(this.power, (.053 + .31 * torque + .054 * rpm + .046 * braking) * (inside ? .88 : 1.23), rate,
-      (inside ? 1250 : 1670) + 3640 * torque, firing<.5?.009:.023,clutchTime)
+    enginePair(this,drive,inside,rpm,rate,torque,brake,braking,firing,clutchTime)
     drive(this.overrun, .15 * braking + .05 * (player.limiter ? 1 : 0), .5 * rate, 540 + 610 * rpm)
     drive(this.turbo, .165 * this.boost + .045 * brake, .77 + .23 * rpm, 1150 + 1900 * this.boost, .11)
     drive(this.whistle, .071 * this.boost ** 1.5, .42 + .83 * this.boost, 3500)
