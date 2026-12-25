@@ -228,7 +228,7 @@ function focus(index,column){
     if(!circuitReady&&selected<primary&&selected!==browseIndex){
       browseIndex=selected;
       previewCircuit(browseIndex);
-    }else if(circuitReady&&directRace&&el('panel').hasAttribute('data-ready')){
+    }else if(circuitReady&&openingStudy&&el('panel').hasAttribute('data-ready')){
       // Previewing another course must never replace the Start target
       // (or an option arrow) between pointer-down and activation.
       const i=selected<primary?selected:venueIndex;
@@ -596,7 +596,7 @@ function showPreview(i){
   // Keep a quiet marker on the preview when focus moves below the list.
   // Only an explicit confirmation earns the check mark.
   for(let row=0;row<primary;row++)commands.children[row].toggleAttribute('data-preview',browsing&&row===i);
-  defaultNote=directRace&&browsing?'Select '+courseCard(id).name+' to switch circuits.':
+  defaultNote=circuitReady&&browsing?'Select '+courseCard(id).name+' to switch circuits.':
     !circuitReady?courseCard(id).description:
     info.trial?info.controls||'Solo laps · Unlimited · Ghost and analysis':
     info.lighting==='changing'?'Dry qualifying. A shower and a drying line during the race.':info.controls||courseCard(id).description;
@@ -633,8 +633,9 @@ function pickerState(ready,index){
   el('panel').toggleAttribute('data-ready',ready);
   el('panel').toggleAttribute('data-preview',!ready);
   Array.from(commands.children).forEach((button,i)=>{
-    button.disabled=i!==backRow&&i!==garageRow&&(i<primary?ready&&!directRace:!ready);
+    button.disabled=i!==backRow&&i!==garageRow&&(i<primary?ready&&!openingStudy:!ready);
     if(i>=primary)return;
+    list[i][4]=ready&&i===venueIndex?'Selected. Press → to go to Start, or keep browsing.':undefined;
     button.setAttribute('aria-pressed',String(ready&&i===venueIndex));
     button.querySelector('i').textContent=discipline[i];
   });
@@ -649,7 +650,7 @@ function pickerState(ready,index){
 // Scroll the list without wrapping at either end. A trackpad can keep
 // sending small deltas after release. Never turn these into adjustments.
 el('panel').addEventListener('wheel',e=>{
-  if(mode!=='venues'||(circuitReady&&!directRace)||!document.hasFocus()||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey)return;
+  if(mode!=='venues'||(circuitReady&&!openingStudy)||!document.hasFocus()||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey)return;
   if(Math.abs(e.deltaY)<=Math.abs(e.deltaX))return;
   e.preventDefault();
   cancelMenuPress();
@@ -659,8 +660,7 @@ el('panel').addEventListener('wheel',e=>{
   scrollPixels+=e.deltaY;
   if(!e.deltaMode&&Math.abs(scrollPixels)<40)return;
   stopRepeat();
-  if(directRace&&(selected>=primary||e.deltaY>0&&selected===primary-1))return;
-  if(e.deltaY>0?selected>=primary:selected===0)return;
+  if(e.deltaY>0?(circuitReady?selected===primary||selected===setupRow:selected>=primary):selected===0)return;
   if(padUsed){padUsed=false;footer()}
   press(e.deltaY>0?'ArrowDown':'ArrowUp');
 },{passive:false});
@@ -694,7 +694,7 @@ function paddock(index,ready=index>=primary){
     // Weekend starts depend on a specific road, so never transfer that grid.
     raceFormat=previewFormat(i);
     venueIndex=i;
-    pickerState(true,primary);
+    pickerState(true,openingStudy?i:primary);
   }]);
   items.push(['Start',()=>enterCircuit(true),'race'],['Race setup',()=>enterCircuit(false),'tune'],
     ['Garage',()=>garage(true),'garage'],['Back',back,'back'],
@@ -950,7 +950,6 @@ function weekend(index=0){
 function invalidReason(reason){
   if(reason==='Recovery')return 'Recovery reset your car during the timed lap.';
   if(reason==='Track limits')return 'All four wheels crossed the white line.';
-  if(reason==='Reverse')return 'Driving in reverse invalidated the lap.';
   return 'Lap invalid.';
 }
 function qualifyingResults(){
@@ -1967,7 +1966,7 @@ function press(code,fromPad=false){
     }
     return;
   }
-  if(mode==='venues')pickerInput(code,{commands,circuitReady,browseIndex,rightColumn,selected,list,focus,garage,direct:directRace,fromPad});
+  if(mode==='venues')pickerInput(code,{commands,circuitReady,browseIndex,rightColumn,selected,list,focus,garage,direct:openingStudy});
   else menuInput(code,{panel:el('panel'),commands,list,selected,focus});
 }
 addEventListener('keydown',e=>{

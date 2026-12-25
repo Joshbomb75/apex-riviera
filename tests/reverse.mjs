@@ -179,7 +179,7 @@ test('reverse before the first timing gantry leaves the unstarted lap clean',()=
   assert.ok(s.start!==null && !p.invalidLap && s.lap===1)
 })
 
-test('reversing over a timing line cannot duplicate a lap or produce a best time',()=>{
+test('reversing and recrossing the timing line preserves the next lap without duplicating the first',()=>{
   const {s,p,run} = session(true)
   s.countdown=0
   s.start=0
@@ -192,16 +192,18 @@ test('reversing over a timing line cannot duplicate a lap or produce a best time
   run(70,{brake:1})
   run(10)
   run(160,{brake:1})
-  assert.ok(p.s<line && p.invalidLap && s.lap===2)
+  assert.ok(p.s<line && !p.invalidLap && s.lap===2)
   run(200,{throttle:1})
   assert.ok(p.s>line && s.lap===2 && s.laps.length===1)
+  assert.equal(s.bestLap,first)
+  s.race.time+=first
   p.s=line+pad.length-1
   run(20,{throttle:1})
-  assert.deepEqual(s.lapValid,[true,false])
+  assert.deepEqual(s.lapValid,[true,true])
   assert.equal(s.bestLap,first)
 })
 
-test('a spun car backing in the race direction can advance but cannot post a record',()=>{
+test('a spun car crossing in the race direction counts once regardless of gear',()=>{
   const {s,p,run} = session(true)
   s.countdown=0
   s.start=0
@@ -209,11 +211,11 @@ test('a spun car backing in the race direction can advance but cannot post a rec
   Object.assign(p,{s:pad.length+84, yaw:Math.PI,heading:Math.PI})
   run(1,down)
   run(140,{manual:true,throttle:1})
-  assert.deepEqual(s.lapValid,[false])
-  assert.ok(s.lap===2 && p.invalidLap && s.bestLap===Infinity)
+  assert.deepEqual(s.lapValid,[true])
+  assert.ok(s.lap===2 && !p.invalidLap && s.bestLap===s.laps[0])
 })
 
-test('a stopped driver pushed in R keeps the timed lap until they reverse under power',()=>{
+test('a stopped driver pushed in R keeps the timed lap when they reverse under power',()=>{
   const track=createTrack(null,'azur')
   for(const side of [-1,1])for(const wait of [0,1,120]){
     const s=new Session(track,false,false,3,1)
@@ -236,8 +238,8 @@ test('a stopped driver pushed in R keeps the timed lap until they reverse under 
     assert.ok(p.impact>0&&side*(p.s-115)<-.1)
     assert.equal(p.invalidLap,false)
     for(let i=0;i<30;i++)s.tick({...idle,manual:true,throttle:1})
-    assert.equal(p.invalidLap,true)
-    assert.equal(s.lapReason,'Reverse')
+    assert.equal(p.invalidLap,false)
+    assert.equal(s.lapReason,'')
     assert.equal(p.penalty,0)
   }
 })

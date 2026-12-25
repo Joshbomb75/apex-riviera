@@ -133,8 +133,9 @@ export async function qualifyingJourney({page,load,ready,click,back,tick,key,sav
     await page.keyboard.down('s');await tick(5);await page.keyboard.up('s');await tick(.15);
     assert.equal((await read()).valid,true);
     await page.keyboard.down('s');await tick(.8);await page.keyboard.up('s');
-    assert.equal((await read()).reason,'Reverse');
-    await back();assert.match(await note(),/Driving in reverse.*restart/i);
+    assert.equal((await read()).valid,true);
+    assert.equal((await read()).reason,'');
+    await back();assert.doesNotMatch(await note(),/invalid|Finish for P7|Driving in reverse/i);
     await visible();
     console.log(mode,'qualifying P1 to invalid P7, restart, retry, failed writes, limits, reverse and reload');
   }

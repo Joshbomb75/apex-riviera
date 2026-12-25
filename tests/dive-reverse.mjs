@@ -306,7 +306,7 @@ test('brief waterjet reversals and rearming cues survive inside one replay pose'
   }
 })
 
-test('waterjet braking and readiness preserve record eligibility until reverse travel',()=>{
+test('waterjet braking and readiness do not register as reverse travel',()=>{
   const r=underwater(720)
   ready(r)
   assert.ok(!r.reversed)

@@ -104,6 +104,10 @@ export function orbitHud(settings){
       <svg viewBox="-20 -15 40 30" id="orbitTravel"><circle r="7"/><path d="M-19 0h12M0-7v-7M7 0h12"/></svg>
     </div>`,p=>onFinal(p)?p.vz:p.speed)
   const readDock=dockReadout(vector)
+  const revs=document.createElement('div')
+  revs.id='orbitRevs'
+  revs.innerHTML='<i></i>'
+  speed.lastElementChild.before(revs)
   const retry=document.createElement('div')
   retry.id='orbitRecovery'
   retry.className='raceRecovery'
@@ -113,6 +117,8 @@ export function orbitHud(settings){
     if(!start(r,view,hidden,pad,key,wheel))return
     const message=launchMessage(r.message,launchSpeed,settings)
     const p=r.player,s=guideStation(r,distance),f=sample(s)
+    revs.hidden=view!==1&&view!==5
+    if(!revs.hidden)revs.firstElementChild.style.width=Math.round(100*Math.min(1,p.rpm))+'%'
     const seal=cabinState(p.canopy,s>=dock)
     vector.classList.toggle('locking',p.canopy>0&&p.canopy<.985)
     const gate=gates[p.gates],air=p.air,approach=air&&!gate

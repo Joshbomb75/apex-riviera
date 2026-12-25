@@ -50,7 +50,7 @@ export function menuInput(code,{panel,commands,list,selected,focus}){
   }
 }
 
-export function pickerInput(code,{commands,circuitReady,browseIndex,rightColumn,selected,list,focus,garage,direct=false,fromPad=false}){
+export function pickerInput(code,{commands,circuitReady,browseIndex,rightColumn,selected,list,focus,garage,direct=false}){
   if(code==='KeyG'){garage(true);return}
   const order=circuitReady?[...(direct?courses.keys():[]),primary,setupRow,formatRow,weatherRow,garageRow,backRow]:
     [...courses.keys(),garageRow,backRow];
@@ -74,23 +74,23 @@ export function pickerInput(code,{commands,circuitReady,browseIndex,rightColumn,
   // With a runnable race, the left column stays available. Directional
   // navigation only moves focus. Confirming a circuit never starts a race.
   if(direct){
-    if(fromPad&&v){
-      // Continue past the circuit list to Format, Garage and Start.
-      // The right column still leads through Conditions and Back.
-      const route=[...circuits,formatRow,garageRow,primary].filter(i=>rows.includes(i));
-      if(selected<primary||!rightColumn&&route.includes(selected)){
-        if(v<0&&selected===primary&&rows.includes(formatRow))return focus(formatRow,false);
-        if(v<0&&selected===circuits[0])return focus(circuits.at(-1),false);
-        return focus(step(route,selected,v),false);
-      }
+    if(v){
+      // The two columns share the whole circuit list and both option rows.
+      // Once back in the list, the next trip down leads to Garage again.
+      const right=selected>=primary&&rightColumn;
+      const route=[...circuits,formatRow,weatherRow,right?backRow:garageRow,right?setupRow:primary]
+        .filter(i=>rows.includes(i));
+      if(v<0&&selected===primary&&rows.includes(formatRow))return focus(formatRow,false);
+      if(v<0&&selected===circuits[0])return focus(circuits.at(-1),false);
+      if(v>0&&selected===setupRow&&rows.includes(formatRow))return focus(formatRow,true);
+      const next=step(route,selected,v);
+      return focus(next,next>=primary&&right);
     }
     if(selected<primary){
       if(h>0)focus(primary);
-      else if(v)focus(step(circuits,selected,v));
       return;
     }
     if(h<0&&(selected===primary||selected===garageRow))return focus(browseIndex);
-    if(v<0&&selected===primary)return focus(browseIndex);
   }
   if(v){
     // Keep the column through the full-width Format and Conditions rows.

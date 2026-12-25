@@ -82,11 +82,10 @@ export class Session {
     this.decision=decision;
     this.rulingUntil=this.race.time+4;
   }
-  // Judge each side of the line. A stop, a continuing excursion or
-  // driving in reverse through the beam also affects the following lap.
-  beginLap(backing){
+  // A pit stop or a continuing excursion also affects the following lap.
+  beginLap(){
     const p=this.player;
-    this.lapReason=p.pitting?'Pit stop':cutting(p)?'Track limits':backing?'Reverse':'';
+    this.lapReason=p.pitting?'Pit stop':cutting(p)?'Track limits':'';
     p.invalidLap=!!this.lapReason;
     // The timing beam can fall inside the four seconds of a ruling.
     // Keep its original expiry and make clear which lap is affected.
@@ -175,18 +174,11 @@ export class Session {
     }
     this.race.surface.step(this.race.cars,step);
     trackLimits(this,step);
-    // Race progress is the unwrapped distance travelled around the course.
-    // Reverse can clear an obstruction but cannot set a timed record, even
-    // if a spun car happens to back across a line in the race direction.
-    const backing=p.reversing;
-    if(backing&&this.start!==null&&!p.invalidLap){
-      this.invalidateLap('Reverse');
-      if(!this.solo)this.notify('Reverse   /   Lap invalid',2.5);
-    }
+    // Each lap requires the next forward crossing in unwrapped distance.
     const cross=(c,line)=>crossedAt(this.race.time,step,old[c.id],c.s,line);
     if(this.start===null){
       this.start=cross(p,startLine);
-      if(this.start!==null)this.beginLap(backing);
+      if(this.start!==null)this.beginLap();
     }
     const line=startLine+this.lap*this.track.length;
     const at=cross(p,line);
@@ -204,7 +196,7 @@ export class Session {
       if(valid)this.bestLap=Math.min(this.bestLap,delta);
       this.lastLapReason=this.lapReason;
       this.lastLapUntil=this.race.time+4;
-      this.beginLap(backing);
+      this.beginLap();
       this.lap++;
       if(!p.pitting)this.notify('Lap '+this.completedLaps+'   /   '+(valid?duration(delta):'Invalid'),2.5);
     }

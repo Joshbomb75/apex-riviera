@@ -469,7 +469,7 @@ test('First drive distinguishes a deliberate reverse from a spin or a blocked ca
     s.race.configureCar(p,input);
     s.tick(input);
     // Brake to a halt on the approach, let go, then press again to
-    // back up. Keep reversing beyond the lap warning and return to W.
+    // back up. Keep reversing for a few seconds and return to W.
     let backing=0;
     for(let i=0;i<2200;i++){
       input.throttle=+(i<1331||i>=2038);

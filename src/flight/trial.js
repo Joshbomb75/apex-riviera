@@ -180,17 +180,7 @@ export function trialBook(storage,course='canyon'){
       }
     }
     function status(reason='Recovery'){
-      // Powered reverse rules out the whole session, including a
-      // provisional best on lap two. A retry costs only the current lap.
-      if(race.reversed&&lap.invalid!=='Reverse'){
-        times={...records}
-        for(const previous of laps){
-          previous.invalid='Reverse'
-          compare(previous,times)
-        }
-        lap.invalid='Reverse'
-        lap.best=times[lap.key]??null
-      }else if(p.resets!==resets)lap.invalid||=reason
+      if(p.resets!==resets)lap.invalid||=reason
       // A retry can return to the open fork. Clear the old comparison
       // until the driver commits again, retaining the invalid verdict.
       if(course==='dive'&&lap.invalid&&p.s<lap.lap*route.length&&lap.channel!==p.route){

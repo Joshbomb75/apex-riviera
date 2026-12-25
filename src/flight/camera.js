@@ -83,7 +83,11 @@ export function eventCamera(kind,course,camera,car,p,view,t,s,glance,behind=fals
     +(p.capture ? .0032*sin(t*72) : 0) : 0;
   const cockpit=view===0;
   const kick=impactSway(p,motion);
-  const strike=p.air ? .026*p.impact*sin(t*81) : .018*p.impact*sin(t*51);
+  // At a station wall the road solver alternates between driving and
+  // bracing the wheels. Isolate the chase arm from that one-tick load
+  // reversal. Use the recorded pose so a replay seek gives the same shot.
+  const deckChase=orbit&&!p.air&&(view===1||view===highChase);
+  const strike=p.air ? .026*p.impact*sin(t*81) : (deckChase ? .004 : .018)*p.impact*sin(t*51);
   const bob=motion*(cockpit ? .43*cabin+headMotion(p,t,s.helmet)
     :cabin+.0013*p.rpm*sin(t*102)+.006*p.shock*sin(t*51)+strike);
   const {yaw,pitch}=course.sample(p.s);
@@ -138,7 +142,8 @@ export function eventCamera(kind,course,camera,car,p,view,t,s,glance,behind=fals
       const length=flight?max(10.59+1.77*abs(p.bank),13.1/camera.aspect)
         :max((orbit?6.23:7.08)+1.13*abs(p.bank),5.4/camera.aspect);
       camera.position.addScaledVector(new Vector3(cos(heading),0,-sin(heading)),2*kick);
-      height=(flight?lerp(2.26,4.36,open):lerp(2.42,2.78,open))+bob+motion*.03*p.longG;
+      const lift=deckChase ? .005*Math.tanh(p.longG) : .03*p.longG;
+      height=(flight?lerp(2.26,4.36,open):lerp(2.42,2.78,open))+bob+motion*lift;
       gap=lerp(flight?6.28:6.15,length,open)+p.speed*.003;
       lead=lerp(2.7,flight?3.46:3.28,open);
       if(high){

@@ -432,9 +432,11 @@ function prepare(){
       }else{
         race.reversed=true
         live()
-        insist(root.querySelector('.raceClock small').textContent==='No record · Reverse','missing record status')
+        insist(root.querySelector('.raceClock small').textContent==='Race time','reverse changed record status')
         layout(root)
         race.recover()
+        live()
+        insist(root.querySelector('.raceClock small').textContent==='No record · Recovery','missing recovery status')
       }
       live()
       layout(root)

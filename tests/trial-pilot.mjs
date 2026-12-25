@@ -118,7 +118,7 @@ test('Both flying laps recovered on the bridge leave the previous time intact',(
   assert.equal(db[slot],before)
 })
 
-test('Selecting reverse at rest is safe, powered reverse before launch rules out a session best',()=>{
+test('Selecting reverse at rest or backing up before launch preserves a session best',()=>{
   for(const move of [false,true]){
     const {race,p,trial,db,until,finish}=run()
     until(()=>!race.countdown)
@@ -134,8 +134,9 @@ test('Selecting reverse at rest is safe, powered reverse before launch rules out
     assert.equal(race.laps.length,0)
     assert.equal(!!race.reversed,move)
     const laps=finish()
-    assert.equal(laps.some(l=>l.record),!move)
-    assert.equal(!!db[slot],!move)
+    assert.ok(laps.every(l=>!l.invalid))
+    assert.ok(laps.some(l=>l.record))
+    assert.ok(db[slot])
   }
 })
 
@@ -307,17 +308,17 @@ test('The table has a finite set of independent class keys and ignores historica
   assert.equal(db['riviera-canyon-ridge-414'],db['riviera-flight-11'])
 })
 
-test('Powered reverse on the final road return withdraws a provisional flying best before results',()=>{
+test('Powered reverse on the final road return preserves a provisional flying best through results',()=>{
   const {trial,race,p,route,until,finish,db}=run()
   until(()=>p.s>2*route.length+route.bridge.start+100)
   assert.ok(trial.laps[1].record&&trial.best)
   until(()=>!p.speed,()=>({brake:1}))
   trial.tick(step,{})
   until(()=>race.reversed,()=>({brake:1}))
-  assert.equal(trial.best,null)
-  assert.equal(trial.laps[1].record,false)
-  assert.ok(finish().every(l=>l.invalid==='Reverse'&&!l.record))
-  assert.equal(db[slot],undefined)
+  assert.equal(trial.best.time,trial.laps[1].time)
+  const [,first,last]=finish()
+  assert.ok(first.record&&!first.invalid&&!last.invalid)
+  assert.equal(trialBook(db).best(setup,flat).time,first.time)
 })
 
 test('An unobserved stretch of road cannot improve a flying time, even after a clean landing',()=>{

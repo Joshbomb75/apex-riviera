@@ -79,8 +79,7 @@ export function eventHud(kind,settings,course,reticles='',readSpeed=p=>p.speed){
     }
     set(place.children[1],r.cars.length===1?'Solo':'P'+r.position+' / '+r.cars.length)
     set(place.children[2],'Lap '+r.lap+' / '+r.totalLaps)
-    const reason=r.player.resets?'Recovery':r.reversed?'Reverse':''
-    set(timer.firstElementChild,reason&&!r.tourRound?'No record · '+reason:'Race time')
+    set(timer.firstElementChild,r.player.resets&&!r.tourRound?'No record · Recovery':'Race time')
     set(timer.lastElementChild,duration(r.time))
     const progressMetres=r.gridStart<0&&r.player.s<0?0:route.distance(r.player.s)
     progress.lastElementChild.style.left=100*progressMetres/route.length+'%'

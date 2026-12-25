@@ -36,7 +36,8 @@ export async function launchArchive(executable, args=[], directory=mkdtempSync(r
       if(child.exitCode!==null || child.signalCode) throw Error('Launcher exited early');
       if(Date.now()-start>90000) throw Error('Timed out waiting for the packaged game');
       const ready=await fetch(url+'/json/version',{signal:AbortSignal.timeout(1500)}).catch(()=>null);
-      if(ready?.ok) browser=await chromium.connectOverCDP(url,{timeout:30000});
+      // Preserve the native motion setting, even when attaching after startup.
+      if(ready?.ok) browser=await chromium.connectOverCDP(url,{timeout:30000,noDefaults:true});
       else await delay(200);
     }
     const [context]=browser.contexts();

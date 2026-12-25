@@ -233,7 +233,7 @@ test('Shifts are single-step road commands, then Q/E and paddles become pitch af
   }
 })
 
-test('moving in reverse costs the event best on every grid, selecting R while stopped does not',()=>{
+test('every grid distinguishes reverse travel from selecting R while stopped',()=>{
   for(const [course,Race] of courses){
     const r=new Race({course,solo:true})
     r.countdown=0

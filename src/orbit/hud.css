@@ -28,6 +28,10 @@
 #orbitVector.risk span{color:#ffce82}
 #orbitSpeed b{font-size:2.85rem}
 #orbitSpeed em{font-size:1.14rem}
+#orbitRevs{height:.36rem;margin-top:.32rem;background:#6580966e}
+#orbitRevs i{
+  display:block;height:100%;background:linear-gradient(90deg,var(--a) 65%,#fc903d)
+}
 #orbitProgress{position:absolute;bottom:3.6vh;left:var(--edge);right:var(--edge);height:.2rem;background:#04132de6}
 #orbitProgress>*{display:block;position:absolute;height:100%}
 #orbitProgress i{background:#6eaddb}

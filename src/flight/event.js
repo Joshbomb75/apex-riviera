@@ -531,8 +531,7 @@ export function flightEvent({exitChoice,trialExits,trialDestinations,playFilm,gr
   }
   function trialAdvice(best){
     const {lap,invalid}=trial.current;
-    if(!invalid)return 'Finish both flying laps. Recovery voids one lap, powered reverse voids the run.';
-    if(invalid==='Reverse')return 'Reverse voids both flying laps. Restart to set a time.';
+    if(!invalid)return 'Finish both flying laps. Recovery voids the current lap.';
     if(lap===1)return 'Practice only. Both flying laps can still count.';
     if(lap===2)return invalid+' · Your second flying lap can still count.';
     if(best)return invalid+' · Finish to try to save your first flying lap.';
@@ -566,9 +565,9 @@ export function flightEvent({exitChoice,trialExits,trialDestinations,playFilm,gr
     }
     if(round)round.signature=pilotSettings();
     // The completed flyer owns its class and channel even if lap three
-    // has different settings or a recovery. Reverse voids both flyers.
+    // has different settings or a recovery.
     const flyer=trial?.laps[1];
-    const best=flyer?.record&&!race.reversed?
+    const best=flyer?.record?
       duration(flyer.time)+(dive?' · '+channelName(flyer.channel):''):'';
     const retry=['Restart',restart,'retry'];
     panel('skyPause','Paused',(trial?'Time trial':round?'World Tour':'Grand Prix')+'   /   '+route().name,[
@@ -583,7 +582,7 @@ export function flightEvent({exitChoice,trialExits,trialDestinations,playFilm,gr
         row('Lap time',duration(trial.current.time))+
         (best?row('Unsaved best',best):row('Flying best',duration(trial.best?.time))):
       row('Lap',race.lap+' / '+race.totalLaps)+row('Time',duration(race.time))+
-      (round?'':row('Record',race.player.resets?'Ineligible after recovery':race.reversed?'Ineligible after reverse':recordClass(race.assistHistory.classify(projected(config)))))),trial?
+      (round?'':row('Record',race.player.resets?'Ineligible after recovery':recordClass(race.assistHistory.classify(projected(config)))))),trial?
         trialAdvice(best):brief(config),index);
     if(trial)document.getElementById('panel').classList.add('trialPause');
   }
@@ -610,7 +609,7 @@ export function flightEvent({exitChoice,trialExits,trialDestinations,playFilm,gr
     const driven=race.assistHistory.classify(config);
     if(round)round.receipt=round.award(race,driven);
     else{
-      record=!race.player.resets&&!race.reversed&&progress.improve(driven,race.finishTime);
+      record=!race.player.resets&&progress.improve(driven,race.finishTime);
       save();
       // Another game may have supplied a quicker time during the save.
       if(record&&progress.best(driven)!==race.finishTime)record=false;
@@ -668,8 +667,7 @@ export function flightEvent({exitChoice,trialExits,trialDestinations,playFilm,gr
       return;
     }
     const headline=race.cars.length===1?'Solo complete':'P'+race.position+'  /  '+race.cars.length;
-    const reason=race.player.resets?'Recovered '+race.player.resets+(race.player.resets===1?' time':' times')+'. Complete a clean race to set a record.':
-      race.reversed?'Reversing rules out a personal best for this race.':'';
+    const reason=race.player.resets?'Recovered '+race.player.resets+(race.player.resets===1?' time':' times')+'. Complete a clean race to set a record.':'';
     const pending=standing||layouts[config.course]?progress.pending:!saved;
     // Preserve the storage warning on ineligible runs. A new layout best
     // can still reach its own slot when only the settings write fails.
@@ -824,9 +822,7 @@ export function flightEvent({exitChoice,trialExits,trialDestinations,playFilm,gr
       const lap=trial.current;
       place.children[1].textContent=lap.lap===1?'Out lap':'Fly '+(lap.lap-1)+'/2';
       place.children[2].textContent=trial.sections[lap.splits.length]?.name??'Finish';
-      // Powered reverse withdraws the whole run, even during practice.
-      clock.children[0].textContent=lap.invalid==='Reverse'?'Run invalid':
-        lap.lap===1?'Practice':lap.invalid?'Invalid':'Flying lap';
+      clock.children[0].textContent=lap.lap===1?'Practice':lap.invalid?'Invalid':'Flying lap';
       clock.children[1].textContent=duration(lap.time);
     }
     tyrePanel(race.player,settings.telemetry&&!hidden&&!sample,performance.now(),race.road.surface,race);

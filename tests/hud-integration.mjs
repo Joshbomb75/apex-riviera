@@ -351,13 +351,14 @@ try{
   await click('Start Grand Prix');await mode('sky');
   await page.keyboard.down('s');await advance(5);await page.keyboard.up('s');await advance(.12);
   await page.keyboard.down('s');await advance(.6);await page.keyboard.up('s');
-  assert.match(await text('#flightTime'),/No record · Reverse/);
+  assert.match(await text('#flightTime'),/Race time/);
   await key('Escape');await mode('skyPause');
-  assert.match(await text('#extra'),/Ineligible after reverse/);
+  assert.match(await text('#extra'),/Record/);
+  assert.doesNotMatch(await text('#extra'),/Ineligible/);
   await click('Resume');await mode('sky');
   await page.evaluate(()=>{Storage.prototype.setItem=()=>{throw new DOMException('Blocked','SecurityError')}});
   await page.keyboard.down('w');await advance(95);await page.keyboard.up('w');await mode('skyResults');
-  assert.match(await text('#note'),/Storage unavailable.*Reversing rules out a personal best/);
+  assert.match(await text('#note'),/Storage unavailable.*This time is kept in memory/);
   console.log('Checked reverse status on the road, pause and gated finish with blocked storage');
   assert.deepEqual(errors,[]);
 }finally{await browser.close()}

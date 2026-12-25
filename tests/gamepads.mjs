@@ -44,7 +44,7 @@ test('all seven mapped circuits have distinct cards and elevation traces',()=>{
     assert.doesNotMatch(text,/NaN|Infinity|undefined/);
   }
 });
-test('direct circuit picker follows controller navigation through Format, Garage and Start',()=>{
+test('controller follows visible rows in both directions and never traps focus below the circuits',()=>{
   for(const stick of [false,true]){
     const manager=new Gamepads();
     let selected=primary,browseIndex=0,rightColumn=false,actions=0,now=0;
@@ -68,15 +68,19 @@ test('direct circuit picker follows controller navigation through Format, Garage
     poll();
     assert.equal(tap(-1),formatRow);
     assert.equal(tap(-1),primary-1);
-    assert.deepEqual([tap(1),tap(1),tap(1),tap(1)],[formatRow,garageRow,primary,0]);
+    assert.deepEqual([tap(1),tap(1),tap(1),tap(1),tap(1)],[formatRow,weatherRow,garageRow,primary,0]);
     focus(primary-1);
-    assert.deepEqual([poll(1),poll(1,200),poll(1,200),poll(1,165),poll()],[formatRow,formatRow,garageRow,primary,primary]);
+    assert.deepEqual([poll(1),poll(1,200),poll(1,200),poll(1,165),poll(1,165),poll()],[formatRow,formatRow,weatherRow,garageRow,primary,primary]);
+    focus(backRow);
+    assert.deepEqual([tap(-1),tap(-1),tap(-1)],[weatherRow,formatRow,primary-1]);
+    assert.deepEqual([tap(1),tap(1),tap(1),tap(1)],[formatRow,weatherRow,garageRow,primary]);
     // Enter the right column, skip hidden Conditions and return via Back.
     input('ArrowRight');assert.equal(selected,setupRow);
     assert.equal(tap(1),formatRow);
     commands.children[weatherRow].hidden=true;
     assert.equal(tap(1),backRow);
     assert.equal(tap(1),setupRow);
+    assert.deepEqual([tap(-1),tap(-1),tap(-1)],[backRow,formatRow,primary-1]);
     // A browse focus must no longer carry the old right-column intent.
     focus(primary-1);
     assert.deepEqual([tap(1),tap(1),tap(1)],[formatRow,garageRow,primary]);
@@ -84,9 +88,39 @@ test('direct circuit picker follows controller navigation through Format, Garage
     commands.children[garageRow].disabled=true;
     focus(primary-1);
     assert.deepEqual([tap(1),tap(1)],[formatRow,primary]);
-    // Keyboard direction retains the original immediate preview and wrapping.
-    focus(primary);input('ArrowUp',false);assert.equal(selected,0);
-    focus(primary-1);input('ArrowDown',false);assert.equal(selected,0);
+    // Keyboard directions follow the same rows, including hidden conditions.
+    focus(primary);input('ArrowUp',false);assert.equal(selected,formatRow);
+    focus(primary-1);input('ArrowDown',false);assert.equal(selected,formatRow);
+  }
+});
+test('a newcomer can reach every available circuit and action from any row without shortcuts',()=>{
+  const directions=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'];
+  const list=Array.from({length:weatherRow+1},(_,i)=>['',()=>assert.fail('activated row '+i)]);
+  // Left and Right adjust these values in place. They cannot be escape routes.
+  for(const row of [formatRow,weatherRow])list[row]=['',()=>{},null,'value'];
+  for(const circuitReady of [false,true])for(const hidden of [false,true]){
+    const commands={children:list.map((_,i)=>({
+      disabled:!circuitReady&&i>=primary&&i!==garageRow&&i!==backRow,
+      hidden:i===weatherRow&&hidden
+    }))};
+    const rows=list.map((_,i)=>i).filter(i=>!commands.children[i].disabled&&!commands.children[i].hidden);
+    for(const start of rows){
+      const pending=[[start,start===setupRow||start===backRow]],seen=new Set(),reached=new Set();
+      for(const [selected,rightColumn] of pending){
+        const state=selected+'-'+rightColumn;
+        if(seen.has(state))continue;
+        seen.add(state);
+        reached.add(selected);
+        const focus=(row,column)=>{
+          assert.ok(rows.includes(row),'focus landed on unavailable row '+row);
+          const paired=[primary,setupRow,garageRow,backRow].includes(row);
+          pending.push([row,column??(paired?row===setupRow||row===backRow:rightColumn)]);
+        };
+        for(const code of directions)pickerInput(code,{commands,circuitReady,browseIndex:0,
+          rightColumn,selected,list,focus,direct:true});
+      }
+      assert.deepEqual(reached,new Set(rows),'unreachable choice from row '+start);
+    }
   }
 });
 test('a diagonal can turn a corner without oscillating between move and adjust',()=>{

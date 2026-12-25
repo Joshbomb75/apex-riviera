@@ -1,6 +1,6 @@
 {
   "name": "apex-riviera",
-  "version": "4.16.7",
+  "version": "4.16.8",
   "type": "module",
   "private": true,
   "scripts": {

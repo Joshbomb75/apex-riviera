@@ -13,6 +13,44 @@ import {cockpitAppearance,drivingView,drySettings,eventCamera,eventViews,replayO
 
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,a+' != '+b);
 
+test('Earthrise chase stays steady through a deck strike and pull away on either side',()=>{
+  for(const side of [-1,1])for(const view of [1,drivingView(3)]){
+    const race=new OrbitRace({solo:true,assist:false});
+    const p=race.player,car=new Object3D(),camera=new PerspectiveCamera(53,16/9);
+    const glance=new FreeLook(),tape=new FlightReplay();
+    const input={steer:side,pitch:0,digital:true,throttle:1,brake:0};
+    race.countdown=0;
+    const start={x:side*6,speed:45,heading:side*.75};
+    Object.assign(p,start);
+    Object.assign(race.road.cars[0],start,{yaw:start.heading});
+    let hit,previous;
+    function draw(c,t){
+      const {x,z,yaw}=orbit.sample(c.s);
+      car.position.set(x+c.x*Math.cos(yaw),c.ride+.009,z-c.x*Math.sin(yaw));
+      car.rotation.set(c.pitch,yaw-c.heading,c.bank,'YXZ');
+      eventCamera('orbit',orbit,camera,car,c,view,t,{motion:1},glance);
+      assert.ok(camera.matrixWorld.elements.every(Number.isFinite));
+      return camera.position.y-car.position.y;
+    }
+    for(let tick=0;tick<145;tick++){
+      race.tick(1/120,input);
+      tape.record(race);
+      if(!hit&&p.impact)hit=race.time;
+      if(hit&&race.time-hit>.2)input.steer=-side;
+      const height=draw(p,race.time);
+      if(hit)assert.ok(Math.abs(height-previous)<.012,'abrupt lift at wall');
+      previous=height;
+    }
+    assert.ok(hit&&p.impact<.01&&side*p.x<8);
+    const frame=tape.at(hit);
+    draw(frame.player,frame.time);
+    const pose=camera.matrixWorld.clone();
+    draw(p,race.time);
+    draw(frame.player,frame.time);
+    assert.ok(camera.matrixWorld.equals(pose));
+  }
+});
+
 test('High chase is a driving view, distinct from Flyby and Mechanism in replay',()=>{
   assert.deepEqual([0,1,2,3].map(drivingView),[0,1,2,5]);
   assert.deepEqual(eventViews.filter((_,v)=>!replayOnly(v)),['Cockpit','Low chase','T-cam','High chase']);

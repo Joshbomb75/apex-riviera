@@ -95,6 +95,27 @@ for(const [course,Race] of Object.entries(races)){
     assert.ok(trial.laps.slice(1).some(l=>l.record))
     assert.equal(race.player.resets,0)
   })
+
+  test(course+' keeps flying laps eligible after reversing and crossing the grid again',()=>{
+    const {p,trial,route,race,until,finish}=run(course)
+    // The underwater course starts deploying on the approach to launch.
+    // Back up before launch there, and across the out-lap beam elsewhere.
+    const line=course==='dive'?0:route.length
+    if(line){
+      until(()=>p.lap===2)
+      until(()=>!p.speed,()=>({brake:1}))
+    }
+    until(()=>p.gear===-1,()=>({manual:true,shift:-1}))
+    until(()=>p.s<line-1,()=>({manual:true,throttle:1}))
+    assert.ok(race.reversed&&!trial.current.invalid)
+    until(()=>!p.speed,()=>({manual:true,brake:1}))
+    until(()=>p.gear===1,()=>({manual:true,shift:1}))
+    until(()=>p.s>line+1)
+    assert.equal(race.laps.length,course==='dive'?0:1)
+    assert.deepEqual(trial.current.splits,[])
+    const [,first,last]=finish()
+    assert.ok(first.record&&!first.invalid&&!last.invalid)
+  })
 }
 
 // Use the unwrapped station and uninstrumented solver as the oracle.
@@ -248,16 +269,17 @@ for(const course of ['fjord','orbit','dive']){
   })
 }
 
-test('Powered waterjet reverse on the last lap withdraws the earlier channel time',()=>{
-  const {p,trial,race,db,until,finish}=run('dive')
+test('Powered waterjet reverse on the last lap preserves the earlier channel time',()=>{
+  const {p,trial,race,db,until,finish,config}=run('dive')
   until(()=>p.lap===3&&p.gates===1)
   assert.ok(trial.laps[1].record&&trial.best)
   until(()=>p.reverseHeld,()=>({brake:1}))
   trial.tick(step,{})
   until(()=>race.reversed,()=>({brake:1}))
-  assert.equal(trial.best,null)
-  assert.ok(finish().every(l=>l.invalid==='Reverse'&&!l.record))
-  assert.equal(db.writes,0)
+  assert.equal(trial.best.time,trial.laps[1].time)
+  const [,first,last]=finish()
+  assert.ok(first.record&&!first.invalid&&!last.invalid)
+  assert.equal(trialBook(db,'dive').best(config,flat,first.channel).time,first.time)
 })
 
 test('Missed dock and lost magnetic lock independently rule out each flyer',()=>{

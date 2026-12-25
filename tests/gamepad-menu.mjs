@@ -448,22 +448,22 @@ async function checkDirectCircuitNavigation(browser){
     for(const device of ['D-pad','Stick']){
       await click('Race');
       at([await snapshot()],['Start Grand Prix']);
-      const path=await trace(device,[[-1],[12],[-1],[12],[-1],[13],[-1],[13],[-1],[13],[-1]]);
-      at(path.slice(1).filter((_,i)=>!(i%2)),['Format','Borealis Sound','Format','Garage','Start Grand Prix']);
+      const path=await trace(device,[[-1],[12],[-1],[12],[-1],[13],[-1],[13],[-1],[13],[-1],[13],[-1]]);
+      at(path.slice(1).filter((_,i)=>!(i%2)),['Format','Borealis Sound','Format','Conditions','Garage','Start Grand Prix']);
       assert.equal(path[3].browse,6,'Borealis is previewed without replacing the current race');
       assert.equal(path[5].browse,0,'Options describe the current race');
       // Hold Down beyond the initial repeat delay and through the next repeat.
       await page.keyboard.press('Home');await page.locator('button.route').last().focus();
-      const repeat=await trace(device,[[-1],[13],[13,200],[13,200],[13,165],[-1]]);
-      at(repeat.slice(1),['Format','Format','Garage','Start Grand Prix','Start Grand Prix']);
-      // The keyboard still jumps directly to the selected route and wraps.
-      await page.keyboard.press('ArrowUp');at([await snapshot()],['Port Azur']);
+      const repeat=await trace(device,[[-1],[13],[13,200],[13,200],[13,165],[13,165],[-1]]);
+      at(repeat.slice(1),['Format','Format','Conditions','Garage','Start Grand Prix','Start Grand Prix']);
+      await page.keyboard.press('ArrowUp');at([await snapshot()],['Format']);
       await page.locator('button.route').last().focus();
-      await page.keyboard.press('ArrowDown');at([await snapshot()],['Port Azur']);
+      await page.keyboard.press('ArrowDown');at([await snapshot()],['Format']);
       // Confirming a preview with A must update selection only once.
       await page.locator('button.route').last().focus();
       const confirm=await trace(device,[[-1],[0],[0,500],[-1]]);
-      at(confirm.slice(1),['Start Grand Prix','Start Grand Prix','Start Grand Prix'],6);
+      at(confirm.slice(1),['Borealis Sound','Borealis Sound','Borealis Sound'],6);
+      at(await trace(device,[[15],[-1]]),['Start Grand Prix','Start Grand Prix'],6);
       // Right column still offers Conditions and Back. The selected format
       // can be adjusted by horizontal input and restored without starting.
       at(await trace(device,[[15],[-1],[13],[-1],[13],[-1]]),
@@ -471,11 +471,16 @@ async function checkDirectCircuitNavigation(browser){
       const adjustment=await trace(device,[[12],[-1],[15],[-1],[14],[-1]]);
       at(adjustment,['FormatGrand Prix','FormatGrand Prix','FormatTime trial','FormatTime trial',
         'FormatGrand Prix','FormatGrand Prix'],6);
+      await page.keyboard.press('End');
+      at(await trace(device,[[12],[-1],[12],[-1],[12],[-1],[12],[-1]]),
+        ['Conditions','Conditions','Format','Format','Borealis Sound','Borealis Sound','Earthrise','Earthrise'],6);
       await click('Earthrise');
-      at([await snapshot()],['Start Grand Prix'],5);
+      at([await snapshot()],['Earthrise'],5);
+      at(await trace(device,[[15],[-1]]),['Start Grand Prix','Start Grand Prix'],5);
       assert.ok(await page.locator('#choices button.option').last().isHidden());
       at(await trace(device,[[15],[-1],[13],[-1],[13],[-1]]),
         ['Race setup','Race setup','Format','Format','Back','Back'],5);
+      at(await trace(device,[[12],[-1],[12],[-1]]),['Format','Format','Borealis Sound','Borealis Sound'],5);
       await page.keyboard.press('Escape');
       await page.waitForSelector('#panel.home:not([hidden])');
       // With no real race started, the next visit still recalls Port Azur.

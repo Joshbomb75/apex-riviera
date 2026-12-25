@@ -101,17 +101,17 @@ try{
     await check('telemetry',place+','+clock+',.trialTiming #grip')
     assert.ok(await page.locator('.trialTiming #grip').isVisible())
     await key('t');await advance(.05)
-    // Early reverse spoils the run before the first timed lap. Preserve
+    // Early reverse keeps practice eligible. Preserve
     // the normal two-press brake gesture and real start countdown.
     await advance(5)
     await page.keyboard.down('s');await advance(.4);await page.keyboard.up('s');await advance(.125)
     await page.keyboard.down('s');await advance(.5);await page.keyboard.up('s')
     assert.equal(await page.evaluate(()=>window.gridRace.reversed),true,id)
-    assert.match(await text(clock),/Run invalid/)
+    assert.match(await text(clock),/Practice/)
     await check('practice',place+','+clock,'practice-reverse')
     await page.evaluate(()=>window.dispatchEvent(new Event('blur')))
     await mode('skyPause')
-    assert.match(await text('#note'),/Reverse voids both flying laps.*Restart/)
+    assert.match(await text('#note'),/Finish both flying laps.*Recovery voids the current lap/)
     await check('pause','#subtitle,#heading,#extra,#choices button,#note','pause-reverse')
     await click('Settings');await key('Escape');await mode('skyPause')
     await click('Restart');await advance(.125)
@@ -401,10 +401,17 @@ try{
         await click('Restart');await risk('Restart',time)
         if(id==='canyon'){
           await key('Escape');await key('Escape')
+          assert.match(await text(clock),/Invalid/) // Recovery spoiled only this lap.
           await page.keyboard.down('s');await advance(4);await page.keyboard.up('s');await advance(.125)
           await page.keyboard.down('s');await advance(.5);await page.keyboard.up('s')
           assert.equal(await page.evaluate(()=>window.gridRace.reversed),true)
-          assert.match(await text(clock),/Run invalid/)
+          assert.match(await text(clock),/Invalid/)
+          // Backing up must not erase the provisional first flying lap.
+          await key('Escape')
+          assert.match(await text('#note'),/Finish to try to save your first flying lap/)
+          await click('Restart');await risk('Restart',time)
+          await click('Restart');await mode('sky');await advance(.125)
+          assert.match(await text(place),/Out lap/)
         }else{
           await pad(15);await pad(0);await mode('sky')
           assert.match(await text(place),/Out lap/)

@@ -140,7 +140,32 @@ if(process.env.ORBIT_LAYOUT)test('cockpit, chase and T-cam keep approach and ret
         const cameraView=()=>node('orbitDock').getClientRects().length>0
         const check=(ok,why)=>{if(!ok)throw Error(innerWidth+' '+why)}
         await document.fonts.ready
-        for(const view of [0,1,2])for(const approach of ['manual','cues','assist','guided']){
+        const launch=new Orbit.OrbitRace({solo:true,assist:false})
+        launch.countdown=0
+        const revs=node('orbitRevs')
+        const gauge=view=>{
+          hud.drive(launch,view,false,false,k=>k,camera)
+          const visible=revs.getClientRects().length>0
+          check(visible===(view===1||view===5),'chase revs only')
+          if(visible){
+            const fraction=revs.firstElementChild.offsetWidth/revs.offsetWidth
+            check(Math.abs(fraction-launch.player.rpm)<.012,'RPM fill')
+            return fraction
+          }
+        }
+        const idle=gauge(1)
+        const throttle={steer:0,pitch:0,throttle:1,brake:0}
+        for(let i=0;i<20;i++)launch.tick(1/120,throttle)
+        check(gauge(5)>idle+.2,'launch revs')
+        gauge(0)
+        gauge(2)
+        for(let i=0;i<1500&&!launch.player.air;i++)launch.tick(1/120,throttle)
+        check(launch.player.air,'launch')
+        for(let i=0;i<90;i++)launch.tick(1/120,{...throttle,throttle:0})
+        const coast=gauge(1)
+        for(let i=0;i<90;i++)launch.tick(1/120,throttle)
+        check(launch.player.thrust>0&&gauge(5)>coast+.2,'powered flight revs')
+        for(const view of [0,1,2,5])for(const approach of ['manual','cues','assist','guided']){
           const r=new Orbit.OrbitRace({assist:approach==='guided',approach,solo:true})
           r.countdown=0
           const p=Object.assign(r.player,car,{vz:102,speed:102,x:3,vx:-5,s:Orbit.dock-395})
@@ -222,9 +247,11 @@ if(process.env.ORBIT_LAYOUT)test('cockpit, chase and T-cam keep approach and ret
           }
           hud.showReplay({frame:r,view,time:1,clip:{start:0,end:2},speed:1},false,false)
           check(!cameraView()&&!node('orbitTravel').getClientRects().length,'replay overlay')
+          check(!revs.getClientRects().length,'replay revs')
           draw()
           draw(true)
           check(!cameraView(),'HUD toggle')
+          check(!revs.getClientRects().length,'hidden revs')
           Object.assign(p,{capture:true,ghost:0,s:Orbit.dock+70,gates:3,vz:105})
           draw()
           check(!cameraView()&&cue.textContent.includes('Magnetic lock'),'capture')

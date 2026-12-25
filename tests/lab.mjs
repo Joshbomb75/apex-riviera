@@ -20,9 +20,9 @@ function session(book,frontWing=3){
   const s=new Session(track,true),driver=new Benchmark(),setup={...settings,frontWing};
   const trial=new Trial(s,setup,book);
   s.countdown=0;
-  function until(done){
+  function until(done,control=()=>driver.control(s)){
     for(let i=0;i<100/step&&!done();i++){
-      const input=driver.control(s);
+      const input={throttle:0,brake:0,steer:0,...control()};
       input.setup=setup;
       s.tick(input);
       trial.tick();
@@ -31,6 +31,27 @@ function session(book,frontWing=3){
   }
   return {s,trial,until};
 }
+
+test('backing across the timing line keeps a single clock and saves the full ghost',()=>{
+  const db=store(),{s,trial,until}=session(new LapBook(db));
+  const p=s.player;
+  until(()=>s.start!==null);
+  const start=s.start;
+  until(()=>!p.speed,()=>({brake:1}));
+  until(()=>p.reverseReady,()=>({}));
+  until(()=>p.s<84,()=>({brake:1}));
+  assert.ok(p.reversing&&!p.invalidLap);
+  until(()=>p.s>88,()=>({throttle:1}));
+  assert.equal(s.start,start);
+  assert.equal(s.completedLaps,0);
+  assert.deepEqual(trial.splits,[]);
+  until(()=>s.completedLaps===1);
+  const ghost=new LapBook(db).read(trial.key,track.length).best;
+  assert.equal(ghost.time,s.laps[0]);
+  assert.ok(ghost.samples.some(sample=>sample.s<0));
+  assert.equal(ghost.atDistance(0).time,0);
+  assert.ok(Math.abs(ghost.sectors.reduce((a,b)=>a+b)-ghost.time)<1e-9);
+});
 
 test('same turn with two real setups, official sector totals and persistent fastest ghost',()=>{
   const db=store();

@@ -1,5 +1,5 @@
 APEX | RIVIERA GRAND PRIX
-Windows x64 | 4.16.7 | Offline
+Windows x64 | 4.16.8 | Offline
 
 START
 Extract the entire ZIP into a fresh folder. Open "Apex Riviera.exe" in
@@ -67,14 +67,15 @@ buttons and centre the stick before selecting.
 RACE
 Choose Race on Home to return to your last circuit. From Start, press
 Left for the circuit list. Use Up / Down or hover to preview.
-On a controller, Up from Start goes to Format. Down from Borealis
-Sound moves through Format, Garage and Start. On a keyboard, Up
-from Start returns to the circuit list.
-Click a circuit or press Enter / A to select it. A green check marks
-your choice. Release Select before pressing again to drive.
+Up from Start goes to Format. Down from Borealis Sound moves through
+Format, Conditions (when available), Garage and Start. From Back,
+keep pressing Up to return through those options to the circuits.
+Click a circuit or press Enter / A to select it. The check mark
+confirms your choice without moving focus. Press Right to reach
+Start, then Enter / A to drive, or keep browsing.
 
 Move Right from Start to Race setup. On roads, use Conditions to choose
-the lighting and weather. Up and Down move through the available choices.
+the lighting and weather. Up and Down move between rows.
 Left and Right change a value. G or Y opens Garage from a preview.
 Back from setup returns to the circuit. Back from Race takes you Home.
 
@@ -336,7 +337,7 @@ Learn the route on the out lap. It does not count. Finish both flying
 laps to give a clean time a chance to save. An improved first lap is
 still provisional. If you see Unsaved best, choose Stay, then Resume.
 Restart takes you back to the out lap. A recovery voids the lap you
-are on. Powered reverse rules out the whole run, even after a clean lap.
+are on. Reversing costs time but does not invalidate a lap.
 Watch for a storage warning before relying on a result. These four
 trials use splits instead of a ghost.
 
@@ -397,8 +398,8 @@ as track. To finish an excursion, bring all four centres back inside
 or onto the white line for a quarter of a second. A continuous scrape
 can draw only one warning.
 
-A cut, recovery, reversing during a timed lap or passing through the
-pits invalidates that lap. If you cross the timing line still cutting
+A cut, recovery or passing through the pits invalidates that lap.
+If you cross the timing line still cutting
 the course or in pit control, the next lap is invalid too. Solo laps
 get no time penalty. Pause to check the current and last lap.
 
@@ -507,8 +508,8 @@ Manual      Stop in first gear. Downshift once more (Q, B or paddle)
             to select R. Use the throttle to reverse. Brake to a stop
             and upshift once (E, A or paddle) to select first again.
 
-The road lap timer keeps running. Backing up during a timed lap rules
-out a personal best for that lap. Reverse is unavailable during the
+The lap timer keeps running. Backing up is allowed. Crossing the line
+backwards earns no lap credit. Reverse is unavailable during the
 starting lights and automatic pit service.
 
 Both methods work on open tarmac across all seven circuits. Near a
@@ -607,10 +608,10 @@ briefing. Optional wheel feedback works on the road and stops during
 flight, diving, landing assistance and recovery.
 
 Press H or D-pad left to hide the HUD. R or X recovers the car. Wait a
-second between recoveries. The clock keeps running. A recovery or a
-move in reverse under power rules out a personal best for the whole Grand Prix
-on these circuits. This includes reverse thrust underwater. Selecting R
-at rest is safe. You can still finish and score World Tour points.
+second between recoveries. The clock keeps running. Recovery rules out
+a personal best for the whole Grand Prix on these circuits. Backing up,
+including reverse thrust underwater, is allowed. You can still finish
+and score World Tour points.
 
 A Grand Prix record depends on the circuit, field, distance,
 conditions and strongest help you used. Braking & steering assist on
@@ -678,6 +679,9 @@ through gate one. Coast across the gap or start the long right
 early. Carry that turn up past Earth through the second ring.
 On the way down, switch left and then right. There are 871 metres
 to line up with the deck, with gate three on the straight.
+
+In either Chase view, watch the rev bar rise as you accelerate on
+the deck and in free flight.
 
 In the cockpit, the wheel shows the next gate, height,
 vertical speed and drift. Pressure difference rises in the airlock and
@@ -748,7 +752,7 @@ route. H hides the HUD and ghost. Tour and Grand Prix ghosts are
 separate. Match field, distance, conditions and Assisted or Direct
 class. Either channel can set the ghost. Reversing alone does not rule
 out a better dive sector. In Time trial use the channel splits instead.
-Powered reverse rules out the whole Time trial run.
+Reverse thrust keeps the timer running and your lap eligible.
 
 Narrows has its own bests and ghosts. Open 4.15.0 separately to race
 the original Borealis layout and use its times. Your first Tour in
